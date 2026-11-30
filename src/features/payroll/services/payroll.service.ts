@@ -109,7 +109,6 @@ export class PayrollService {
     return config?.enabled ? payslipButton() : null;
   }
 
-  /** La fiche n'est gardée que si le compte a bien été crédité : c'est elle que relit « Mon salaire ». */
   private static async pay(slip: Payslip, weekKey: string, rank: number, headcount: number): Promise<void> {
     const credited = await UserService.updateUserMoney(slip.userId, slip.total, `Salaire ${weekKey}`, 'mint');
     if (!credited) return;
