@@ -1,15 +1,13 @@
-import { ContainerBuilder, MessageFlags, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
-import { BotClient } from '../../../bot/client';
+import { ButtonBuilder } from 'discord.js';
 import { UserService } from '../../user/services/user.service';
 import { LogService } from '../../../shared/logs/logs.service';
 import { parisWeekKey } from '../../../shared/time/week-key';
 import { PayrollConfigRepository } from '../repositories/payroll-config.repository';
+import { PayslipRepository } from '../repositories/payslip.repository';
 import PayrollRunModel from '../models/payroll-run.model';
-import { rc } from '../../../shared/economy/currency';
+import { payslipButton } from '../events/payslip-button';
 
 const LOG_FEATURE = '💰 Paie';
-const ACCENT_COLOR = 0xf1c40f;
-const fmt = (n: number) => n.toLocaleString('fr-FR');
 
 export interface ActivityScore {
   userId: string;
@@ -62,7 +60,7 @@ export class PayrollService {
    * Le marqueur de semaine est posé avant tout versement : en cas de crash au milieu de
    * la paie, mieux vaut personne payé et un rattrapage manuel que tout le monde payé deux fois.
    */
-  static async run(client: BotClient, scores: ActivityScore[]): Promise<Payslip[]> {
+  static async run(scores: ActivityScore[]): Promise<Payslip[]> {
     const config = await PayrollConfigRepository.get();
     if (!config?.enabled) return [];
 
@@ -89,9 +87,8 @@ export class PayrollService {
     }
 
     for (const [index, slip] of payslips.entries()) {
-      await UserService.updateUserMoney(slip.userId, slip.total, `Salaire ${weekKey}`, 'mint')
+      await this.pay(slip, weekKey, index + 1, payslips.length)
         .catch(err => console.error(`[Payroll] Versement impossible pour ${slip.userId}:`, err));
-      await this.sendPayslip(client, slip, index + 1, payslips.length);
     }
 
     const top3 = payslips
@@ -107,32 +104,18 @@ export class PayrollService {
     return payslips;
   }
 
-  private static async sendPayslip(
-    client: BotClient,
-    slip: Payslip,
-    rank: number,
-    qualified: number,
-  ): Promise<void> {
-    const user = await client.users.fetch(slip.userId).catch(() => null);
-    if (!user) return;
+  static async announcementButton(): Promise<ButtonBuilder | null> {
+    const config = await PayrollConfigRepository.get();
+    return config?.enabled ? payslipButton() : null;
+  }
 
-    const container = new ContainerBuilder()
-      .setAccentColor(ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        `# ${rc()} Ta paie de la semaine\n-# ${fmt(slip.points)} points d'activité · ${rank}ᵉ sur ${qualified} qualifié${qualified > 1 ? 's' : ''}`,
-      ))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [
-          `Base fixe — **${fmt(slip.base)}** ${rc()}`,
-          `Part d'activité — **${fmt(slip.variable)}** ${rc()}`,
-          '',
-          `## **${fmt(slip.total)}** ${rc()} versés`,
-          '-# Voc et messages comptent · rendez-vous lundi prochain',
-        ].join('\n'),
-      ));
+  /** La fiche n'est gardée que si le compte a bien été crédité : c'est elle que relit « Mon salaire ». */
+  private static async pay(slip: Payslip, weekKey: string, rank: number, headcount: number): Promise<void> {
+    const credited = await UserService.updateUserMoney(slip.userId, slip.total, `Salaire ${weekKey}`, 'mint');
+    if (!credited) return;
 
-    await user.send({ components: [container], flags: MessageFlags.IsComponentsV2 })
-      .catch(() => {});
+    const { userId, points, base, variable, total } = slip;
+    await PayslipRepository.record({ userId, weekKey, points, rank, headcount, base, variable, total })
+      .catch(err => console.error(`[Payroll] Fiche de paie non enregistrée pour ${userId}:`, err));
   }
 }
