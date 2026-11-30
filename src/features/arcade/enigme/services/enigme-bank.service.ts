@@ -1,5 +1,5 @@
 import bank from '../data/enigmes.json';
-import type { EnigmeType, Riddle } from '../models/enigme-state.model';
+import type { EnigmeType, Riddle, RiddleSource } from '../models/enigme-state.model';
 import { pickLeastRecent } from '../../../../shared/utils/bag';
 
 const ANAGRAM_WORDS = [
@@ -154,6 +154,11 @@ export const ENIGME_TYPE_LABELS: Record<EnigmeType, string> = {
   charade: '🎭 Charade',
   emoji: '🔣 Rébus emoji',
 };
+
+export function sourceCredit(source: RiddleSource): string {
+  const by = source.attributedTo ? `${source.attributedTo} · ` : '';
+  return `-# 📜 ${by}*${source.book}* (${source.author}, ${source.year}), ${source.item.toLowerCase()} · [Wikisource](${source.url})`;
+}
 
 export class EnigmeBankService {
   /** Un type au hasard, puis une énigme de ce type pas encore posée récemment (générée ou piochée dans la banque). */

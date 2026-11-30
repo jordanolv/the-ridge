@@ -27,7 +27,7 @@ import { ArcadeScheduleService } from '../../schedule/services/arcade-schedule.s
 import { GameResultRepository } from '../../results/repositories/game-result.repository';
 import { EnigmeRepository } from '../repositories/enigme.repository';
 import type { IEnigmeStateDoc, Riddle, Solver } from '../models/enigme-state.model';
-import { EnigmeBankService, ENIGME_TYPE_LABELS, riddleKey } from './enigme-bank.service';
+import { EnigmeBankService, ENIGME_TYPE_LABELS, riddleKey, sourceCredit } from './enigme-bank.service';
 import { podiumSolvers, rankSolvers } from './enigme-ranking';
 import {
   ENIGME_ACCENT_COLOR,
@@ -177,6 +177,7 @@ export class EnigmeService {
           ...(others.length > 0 ? [`🧠 et **${others.length}** autre${others.length > 1 ? 's' : ''} ont trouvé (dont ${others.filter((s) => s.usedHint).length} avec l'indice 💡)`] : []),
           `👥 ${triedCount} participant${triedCount > 1 ? 's' : ''}`,
           "-# L'indice fait sortir du podium, mais garde les fragments.",
+          ...(riddle.source ? [sourceCredit(riddle.source)] : []),
         ].join('\n'),
       ));
   }
