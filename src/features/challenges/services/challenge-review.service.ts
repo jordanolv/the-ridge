@@ -263,6 +263,7 @@ export class ChallengeReviewService {
     if (!proof || !challenge) return;
     if (JSON.stringify(renderProofCard(challenge, proof)) !== JSON.stringify(shown)) {
       await this.deps.proofs.patchCard(proofId, { cardSynced: false });
+      if (challenge.status === 'closed') await this.deps.challenges.patchDiscord(challenge.id, { headerSyncedRevision: -1 });
       return;
     }
     if (!proof.cardSynced) await this.deps.proofs.transition(proofId, [proof.status], { cardSynced: true });

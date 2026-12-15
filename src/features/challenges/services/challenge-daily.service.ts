@@ -1,5 +1,5 @@
 import { ChallengeDeps, ChallengeRecord, RelayReward } from '../challenge.types';
-import { STALE_LOCK_MS } from '../challenge.constants';
+import { PAYMENT_ABANDONED_MS, STALE_LOCK_MS } from '../challenge.constants';
 import { recapMinutes } from './challenge-config';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
 import { renderRecap } from './challenge-views';
@@ -11,6 +11,8 @@ const RETRYABLE: RelayReward['status'][] = ['pending', 'failed'];
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class ChallengeDailyService {
+  private readonly paying = new Set<string>();
+
   constructor(
     private readonly deps: ChallengeDeps,
     private readonly review: ChallengeReviewService,
@@ -118,6 +120,7 @@ export class ChallengeDailyService {
       if (!claimed) continue;
 
       let outcome: Partial<RelayReward>;
+      this.paying.add(contribution.proofId);
       try {
         await this.deps.wallet.credit(
           contribution.userId,
@@ -129,9 +132,23 @@ export class ChallengeDailyService {
         outcome = { status: 'failed', error: errorText(error) };
         await this.deps.log('warning', 'Prime de challenge non versée',
           `<@${contribution.userId}> : ${errorText(error)} — nouvel essai au prochain récap.`);
+      } finally {
+        this.paying.delete(contribution.proofId);
       }
-      await mutateChallenge(this.deps.challenges, id, current => this.withReward(current, contribution.proofId, outcome));
+      await mutateChallenge(this.deps.challenges, id, current =>
+        current.contributions.find(c => c.proofId === contribution.proofId)?.reward.status === 'paying'
+          ? this.withReward(current, contribution.proofId, outcome)
+          : null);
     }
+  }
+
+  /**
+   * Un versement `paying` n'est abandonné que s'il ne tourne plus dans ce processus et qu'il est
+   * assez ancien pour qu'aucun autre processus (redéploiement) ne puisse encore l'achever.
+   */
+  isPaymentAbandoned(reward: RelayReward, proofId: string): boolean {
+    if (reward.status !== 'paying' || this.paying.has(proofId)) return false;
+    return !reward.claimedAt || this.deps.now().getTime() - reward.claimedAt.getTime() > PAYMENT_ABANDONED_MS;
   }
 
   private withReward(current: ChallengeRecord, proofId: string, patch: Partial<RelayReward>) {

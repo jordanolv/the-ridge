@@ -80,7 +80,9 @@ récompense ne touche pas les paliers déjà validés.
 3. **Le versement est revendiqué avant d'être fait** (`pending` → `paying` → `paid`). Un
    échec repasse en `failed` et sera retenté au récap suivant. Un `paying` qui survit à un
    crash n'est **jamais** retenté automatiquement : le dashboard le signale et l'admin
-   tranche (déjà versé / à reverser). Mieux vaut un versement à vérifier qu'un double
+   tranche (déjà versé / à reverser). Il ne peut le faire que si le versement ne tourne plus
+   dans le processus et a été revendiqué il y a plus de 10 minutes : un appel lent au
+   portefeuille ne peut pas être doublé par une décision admin. Mieux vaut un versement à vérifier qu'un double
    versement.
 4. **Discord est un affichage.** Entête, cartes de preuve et récap se recalculent depuis
    la base ; un échec Discord laisse l'état intact et la synchro est retentée à chaque

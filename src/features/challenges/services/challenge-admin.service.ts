@@ -1,5 +1,4 @@
 import { ChallengeConfig, ChallengeDeps, ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
-import { STALE_LOCK_MS } from '../challenge.constants';
 import { DEFAULT_CONFIG, lockedChanges, parseConfig } from './challenge-config';
 import { mutateChallenge, newDraft, toMutable } from './challenge-record';
 import { renderHeader, renderProofCard, renderRecap } from './challenge-views';
@@ -132,7 +131,7 @@ export class ChallengeAdminService {
     let found = false;
     const saved = await mutateChallenge(this.deps.challenges, id, current => {
       const contribution = current.contributions.find(c => c.proofId === proofId);
-      found = contribution?.reward.status === 'paying';
+      found = !!contribution && this.daily.isPaymentAbandoned(contribution.reward, proofId);
       if (!found) return null;
       return {
         ...toMutable(current),
@@ -145,7 +144,7 @@ export class ChallengeAdminService {
       };
     });
     if (!saved) return fail(404, 'Défi introuvable');
-    if (!found) return fail(409, 'Cette prime n\'est pas en attente de vérification');
+    if (!found) return fail(409, 'Cette prime n\'est pas un versement interrompu à vérifier (peut-être encore en cours)');
     await this.deps.log('warning', 'Prime de challenge tranchée',
       `Prime de la preuve ${proofId} marquée ${paid ? 'versée' : 'à reverser au prochain récap'} depuis le dashboard.`);
     return { ok: true, value: saved };
@@ -168,15 +167,13 @@ export class ChallengeAdminService {
     const challenge = await this.deps.challenges.get(id);
     if (!challenge) return null;
     const proofs = await this.deps.proofs.listByChallenge(id);
-    const now = this.deps.now().getTime();
     const queue = reviewQueue(proofs);
     return {
       challenge,
       queue,
       recentProofs: [...proofs].sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime()).slice(0, 50),
       members: memberTotals(challenge.contributions),
-      rewardsToCheck: challenge.contributions.filter(c => c.reward.status === 'paying'
-        && (!c.reward.claimedAt || now - c.reward.claimedAt.getTime() > STALE_LOCK_MS)),
+      rewardsToCheck: challenge.contributions.filter(c => this.daily.isPaymentAbandoned(c.reward, c.proofId)),
       rewardsFailed: challenge.contributions.filter(c => c.reward.status === 'failed'),
       unsyncedCards: proofs.filter(p => !p.cardSynced).length,
     };
