@@ -28,9 +28,11 @@ validée par un admin.
 | Récompense par palier validé | 25 💰 (0–50) | oui, pour les paliers validés ensuite |
 | Autoriser l'autovalidation | non | non |
 | Rôle validateur (en plus de *Gérer le serveur*) | aucun | oui |
+| Paliers de récompense collectifs (cible → 💰) | aucun | non |
 
 Les réglages qui décident de l'état (cibles, remise à zéro, délai) sont figés à la
 publication : les changer en cours de route rendrait la série et le record incohérents.
+Les paliers de récompense aussi : une promesse faite aux joueurs ne bouge plus.
 
 ### Les règles, dans l'ordre où le code les applique
 
@@ -85,19 +87,54 @@ joueurs différents par le délai.
 Le montant est figé sur la contribution au moment de la validation : changer la
 récompense ne touche pas les paliers déjà validés.
 
+### Paliers de récompense collectifs
+
+Un défi peut annoncer jusqu'à **5** paliers de récompense : une cible → une somme. Ils
+récompensent le groupe, pas celui qui valide.
+
+1. **Atteint une fois = acquis.** Un palier de récompense est atteint la première fois
+   qu'un palier validé a une cible **supérieure ou égale** à la sienne (avec +5, un palier
+   de récompense à 82 tombe quand 85 est validé ; un même palier validé peut en franchir
+   plusieurs). Une remise à zéro ne le reprend pas, et repasser la cible ne le redonne pas.
+2. **Bénéficiaires figés à l'atteinte.** Chaque membre qui a au moins un palier validé dans
+   le défi à cet instant (celui qui l'atteint compris, remises à zéro comprises) reçoit la
+   somme **une fois**, quel que soit son nombre de paliers. Un membre qui valide son
+   premier palier après n'en profite pas, même avant le récap.
+3. **Versé et annoncé au récap suivant**, comme les primes (`flow: mint`, motif « palier de
+   récompense »). Chaque récap annonce les paliers atteints qu'aucun récap posté n'a encore
+   affichés, avec leurs bénéficiaires, puis liste ceux qui restent. `milestoneAwards[].recapDay`
+   n'est fixé que dans l'écriture qui marque le récap `posted`, et seulement pour les paliers
+   qu'il a affichés : un récap refusé par Discord, même toute la journée, laisse l'annonce au
+   suivant, et un palier atteint pendant le rendu part au récap d'après (le récap final, lui,
+   voit toujours le palier atteint par la preuve finale). Les mentions de bénéficiaires sont
+   plafonnées à 20 pour tout le bloc : au-delà de 4 000 caractères, Discord refuse le récap,
+   qui serait retenté sans fin et ne clôrait jamais le défi. Un défi terminé à la main verse
+   ses paliers dus sans récap pour les annoncer.
+4. **Plafonds vérifiés côté serveur** : cible au-dessus de la première cible et au plus la
+   cible finale (sinon inatteignable), 1 à **100** par palier, **250** au total par membre
+   et par défi (une paie hebdomadaire médiane, [`economy.md`](economy.md) §6 : un défi
+   collectif court sur plusieurs semaines).
+
+La récompense est un objet (`reward.money`) pour accueillir d'autres types (boosters TCG)
+sans migration ; seule la monnaie existe aujourd'hui.
+
 ---
 
 ## 3. Invariants — ce qui casse en silence
 
-1. **Le document du challenge est la source de vérité.** Série, record et contributions
-   vivent dans un seul document, modifié uniquement par écriture conditionnelle sur
-   `revision` : deux validations simultanées ne peuvent pas produire deux paliers.
+1. **Le document du challenge est la source de vérité.** Série, record, contributions et
+   paliers de récompense atteints vivent dans un seul document, modifié uniquement par
+   écriture conditionnelle sur `revision` : deux validations simultanées ne peuvent pas
+   produire deux paliers. Un palier de récompense est attribué dans **la même écriture**
+   que la contribution qui l'atteint : jamais attribué deux fois, jamais sans le palier.
 2. **Une preuve est verrouillée (`validating`) avant validation.** Un double clic ne
    passe qu'une fois. Une preuve restée `validating` est finalisée si sa contribution
    existe ; sinon, une fois le verrou vieux de 2 minutes et plus actif dans le processus, son
    jeton est annulé dans le document du challenge (`voidedLocks`) avant de la remettre en
    attente : une validation encore en vol ailleurs ne peut plus enregistrer son palier.
-3. **Le versement est revendiqué avant d'être fait** (`pending` → `paying` → `paid`). Un
+3. **Le versement est revendiqué avant d'être fait** (`pending` → `paying` → `paid`), primes
+   de palier et paliers de récompense pareil (`challenge-payouts.ts`, un identifiant par
+   versement : `proofId`, ou `milestone:<cible>:<userId>`). Un
    échec repasse en `failed` et sera retenté au récap suivant. Un `paying` qui survit à un
    crash n'est **jamais** retenté automatiquement : le dashboard le signale et l'admin
    tranche (déjà versé / à reverser). Il ne peut le faire que si le versement ne tourne plus
@@ -114,7 +151,8 @@ récompense ne touche pas les paliers déjà validés.
    publié, et le défi clos, que dans une seule écriture : une coupure entre les deux le fait
    reposter avec le même `nonce`, jamais clore un défi sans récap final.
 6. **Les documents d'avant la cible finale** n'ont ni `finalTarget`, ni `state.completedDay`,
-   ni `allowSelfValidation`, ni `validatorRoleId`, ni `state.resetUndo`, ni `recap.final`, ni `discord.headerInvalidations`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
+   ni `allowSelfValidation`, ni `validatorRoleId`, ni `state.resetUndo`, ni `recap.final`, ni `discord.headerInvalidations`,
+   ni `milestones`, ni `milestoneAwards`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
    complète à la lecture (`withLegacyDefaults`). Absent = sans plafond.
 
 ---
@@ -125,6 +163,8 @@ récompense ne touche pas les paliers déjà validés.
 |---|---|
 | `services/relay.rules.ts` | Règles pures : jour Paris, file, éligibilité, validation, remise à zéro |
 | `services/challenge-config.ts` | Validation des réglages saisis au dashboard, réglages figés |
+| `services/milestone.rules.ts` | Paliers de récompense : atteinte, bénéficiaires, annonce |
+| `services/challenge-payouts.ts` | Liste unique des versements (primes et paliers de récompense) |
 | `services/challenge-review.service.ts` | Dépôt de preuve, revue, reprise des preuves verrouillées, cartes |
 | `services/challenge-publication.service.ts` | Publication rejouable (bail de 60 s), entête |
 | `services/challenge-daily.service.ts` | Passage du cron : remise à zéro, primes, récap |

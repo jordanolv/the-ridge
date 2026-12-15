@@ -1,8 +1,10 @@
 import { ChallengeConfig, ChallengeDeps, ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
 import { DEFAULT_CONFIG, lockedChanges, parseConfig } from './challenge-config';
 import { mutateChallenge, newDraft, toMutable } from './challenge-record';
+import { findPayout, listPayouts, withPayoutReward } from './challenge-payouts';
+import { awardMilestones } from './milestone.rules';
 import { planSummary, renderHeader, renderProofCard, renderRecap } from './challenge-views';
-import { applyValidation, finalPlan, initialState, memberTotals, parisDay, reviewQueue } from './relay.rules';
+import { addDays, applyValidation, finalPlan, initialState, memberTotals, parisDay, reviewQueue } from './relay.rules';
 import { ChallengeReviewService } from './challenge-review.service';
 import { ChallengePublicationService } from './challenge-publication.service';
 import { ChallengeDailyService } from './challenge-daily.service';
@@ -16,6 +18,7 @@ export interface ChallengePreview {
   proofCard: MessageView;
   recap: MessageView;
   finalRecap: MessageView | null;
+  milestoneRecap: MessageView | null;
   plan: string;
 }
 
@@ -99,6 +102,7 @@ export class ChallengeAdminService {
         proofCard: renderProofCard(sample, proof),
         recap: renderRecap(afterOneTier, today),
         finalRecap: this.previewFinalRecap(sample, contribution, today),
+        milestoneRecap: this.previewMilestoneRecap(sample, contribution, today),
         plan: planSummary(parsed.config),
       },
     };
@@ -112,6 +116,9 @@ export class ChallengeAdminService {
     const plan = finalPlan(sample);
     if (!plan) return null;
     const { finalTarget } = sample;
+    const reaching = contribution(finalTarget);
+    const announcedBefore = awardMilestones(sample.milestones, [], [reaching], reaching)
+      .map(a => ({ ...a, recapDay: addDays(today, -1) }));
     return renderRecap({
       ...sample,
       state: {
@@ -124,8 +131,22 @@ export class ChallengeAdminService {
         lastValidatedDay: today,
         completedDay: today,
       },
-      contributions: [contribution(finalTarget)],
+      contributions: [reaching],
+      milestoneAwards: announcedBefore,
     }, today);
+  }
+
+  private previewMilestoneRecap(
+    sample: ChallengeRecord,
+    contribution: (target: number) => ChallengeRecord['contributions'][number],
+    today: string,
+  ): MessageView | null {
+    const [first] = sample.milestones;
+    if (!first) return null;
+    const reaching = contribution(first.target);
+    const award = awardMilestones(sample.milestones, [], [reaching], reaching)[0];
+    const paid = { ...award, payouts: award.payouts.map(p => ({ ...p, reward: { ...p.reward, status: 'paid' as const } })) };
+    return renderRecap({ ...sample, contributions: [reaching], milestoneAwards: [paid] }, today);
   }
 
   async publish(id: string): Promise<AdminResult<ChallengeRecord>> {
@@ -156,26 +177,20 @@ export class ChallengeAdminService {
     return { ok: true, value: true };
   }
 
-  async resolveReward(id: string, proofId: string, paid: boolean): Promise<AdminResult<ChallengeRecord>> {
+  async resolveReward(id: string, payoutId: string, paid: boolean): Promise<AdminResult<ChallengeRecord>> {
     let found = false;
     const saved = await mutateChallenge(this.deps.challenges, id, current => {
-      const contribution = current.contributions.find(c => c.proofId === proofId);
-      found = !!contribution && this.daily.isPaymentAbandoned(contribution.reward, proofId);
+      const payout = findPayout(current, payoutId);
+      found = !!payout && this.daily.isPaymentAbandoned(payout.reward, payoutId);
       if (!found) return null;
-      return {
-        ...toMutable(current),
-        contributions: current.contributions.map(c => c.proofId !== proofId ? c : {
-          ...c,
-          reward: paid
-            ? { ...c.reward, status: 'paid' as const, paidAt: this.deps.now(), error: null }
-            : { ...c.reward, status: 'failed' as const, error: 'À reverser (décision admin)' },
-        }),
-      };
+      return withPayoutReward(current, payoutId, paid
+        ? { status: 'paid', paidAt: this.deps.now(), error: null }
+        : { status: 'failed', error: 'À reverser (décision admin)' });
     });
     if (!saved) return fail(404, 'Défi introuvable');
     if (!found) return fail(409, 'Cette prime n\'est pas un versement interrompu à vérifier (peut-être encore en cours)');
     await this.deps.log('warning', 'Prime de challenge tranchée',
-      `Prime de la preuve ${proofId} marquée ${paid ? 'versée' : 'à reverser au prochain récap'} depuis le dashboard.`);
+      `Prime ${payoutId} marquée ${paid ? 'versée' : 'à reverser au prochain récap'} depuis le dashboard.`);
     return { ok: true, value: saved };
   }
 
@@ -197,13 +212,14 @@ export class ChallengeAdminService {
     if (!challenge) return null;
     const proofs = await this.deps.proofs.listByChallenge(id);
     const queue = reviewQueue(proofs);
+    const payouts = listPayouts(challenge);
     return {
       challenge,
       queue,
       recentProofs: [...proofs].sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime()).slice(0, 50),
-      members: memberTotals(challenge.contributions),
-      rewardsToCheck: challenge.contributions.filter(c => this.daily.isPaymentAbandoned(c.reward, c.proofId)),
-      rewardsFailed: challenge.contributions.filter(c => c.reward.status === 'failed'),
+      members: memberTotals(challenge.contributions, challenge.milestoneAwards),
+      rewardsToCheck: payouts.filter(p => this.daily.isPaymentAbandoned(p.reward, p.id)),
+      rewardsFailed: payouts.filter(p => p.reward.status === 'failed'),
       unsyncedCards: proofs.filter(p => !p.cardSynced).length,
     };
   }

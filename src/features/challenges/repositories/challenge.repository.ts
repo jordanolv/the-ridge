@@ -12,6 +12,8 @@ export function withLegacyDefaults(record: ChallengeRecord): ChallengeRecord {
     finalTarget: record.finalTarget ?? null,
     allowSelfValidation: record.allowSelfValidation ?? false,
     validatorRoleId: record.validatorRoleId ?? null,
+    milestones: record.milestones ?? [],
+    milestoneAwards: record.milestoneAwards ?? [],
     state: { ...record.state, completedDay: record.state.completedDay ?? null, resetUndo: record.state.resetUndo ?? null },
     recap: { ...record.recap, final: record.recap.final ?? false },
     discord: { ...record.discord, headerInvalidations: record.discord.headerInvalidations ?? 0 },
@@ -50,6 +52,7 @@ export const ChallengeRepository: ChallengeStore = {
       $or: [
         { status: { $in: ['publishing', 'published'] } },
         { 'contributions.reward.status': { $in: ['pending', 'failed'] } },
+        { 'milestoneAwards.payouts.reward.status': { $in: ['pending', 'failed'] } },
         { status: 'closed', $expr: { $ne: ['$discord.headerSyncedRevision', '$revision'] } },
       ],
     }).lean<LeanChallenge[]>();

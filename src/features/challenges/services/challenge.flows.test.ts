@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { fromZonedTime } from 'date-fns-tz';
 import { ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
 import { createChallengeServices } from './challenge.services';
-import { toMutable } from './challenge-record';
+import { newDraft, toMutable } from './challenge-record';
+import { renderRecap } from './challenge-views';
+import { parseConfig } from './challenge-config';
 import { withLegacyDefaults } from '../repositories/challenge.repository';
 import { FakeDiscord, FakeWallet, MemoryChallenges, MemoryProofs, pause } from '../testing/challenge-fakes';
 
@@ -1170,4 +1172,322 @@ test('réglages de validation : autovalidation figée après publication, rôle 
   const normalized = withLegacyDefaults(structuredClone(row));
   assert.deepEqual([normalized.allowSelfValidation, normalized.validatorRoleId], [false, null]);
   assert.equal((await w.s.admin.update(challenge.id, { title: 'Renommé' })).ok, true, 'ancien défi : pas de faux conflit');
+});
+
+const MILESTONES = [{ target: 82, reward: { money: 50 } }, { target: 84, reward: { money: 100 } }];
+const milestoneCredits = (w: ReturnType<typeof world>) => w.env.wallet.credits.filter(c => /palier de récompense/.test(c.reason));
+
+test('palier de récompense : versé au récap suivant à ceux qui ont un palier validé au moment où il est atteint', async () => {
+  const w = world();
+  const challenge = await w.published({ milestones: MILESTONES });
+  const header = w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!));
+  assert.match(header, /🎁 Paliers de récompense : 82 km\/h → \*\*50\*\*.* · 84 km\/h → \*\*100\*\*/);
+
+  for (const [user, day] of [['alice', '14'], ['bob', '15']]) {
+    assert.equal((await w.review((await w.post(challenge, user, `2026-12-${day}T12:00`))!, 'validate')).ok, true);
+  }
+  const carol = (await w.post(challenge, 'carol', '2026-12-16T12:00'))!;
+  const clicks = await Promise.all([w.review(carol, 'validate'), w.review(carol, 'validate', ADMIN_2)]);
+  const ok = clicks.filter(r => r.ok);
+  assert.equal(ok.length, 1, 'double clic : un seul palier');
+  assert.match(ok[0].message, /palier de récompense 82 km\/h atteint/);
+
+  let state = await w.state(challenge.id);
+  assert.equal(state.milestoneAwards.length, 1, 'une seule attribution');
+  assert.deepEqual(state.milestoneAwards[0].payouts.map(p => p.userId), ['alice', 'bob', 'carol']);
+  assert.equal(milestoneCredits(w).length, 0, 'rien avant le récap');
+  assert.ok(w.env.logs.some(l => /Palier de récompense atteint/.test(l)));
+
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  w.restart();
+  await w.s.daily.tick();
+  assert.deepEqual(milestoneCredits(w).map(c => [c.userId, c.amount]), [['alice', 50], ['bob', 50], ['carol', 50]]);
+  assert.match(milestoneCredits(w)[0].reason, /Challenge « Relais vitesse » — palier de récompense 82 km\/h/);
+  const [recap] = recapsOf(w, challenge);
+  assert.match(w.env.discord.text(recap), /🎉 \*\*82 km\/h\*\* atteint le mercredi 16 décembre : \*\*50\*\* .* pour 3 contributeurs — <@alice>, <@bob>, <@carol>/);
+  assert.match(w.env.discord.text(recap), /Encore à atteindre : \*\*84 km\/h\*\* → 100/);
+  assert.match(w.env.discord.text(recap), /<@alice> — 1 palier · 75/, 'primes et palier de récompense cumulés');
+
+  assert.equal((await w.review((await w.post(challenge, 'dave', '2026-12-17T12:00'))!, 'validate')).ok, true);
+  w.at('2026-12-17T21:00');
+  await w.s.daily.tick();
+  assert.equal(w.env.wallet.total('dave'), 25, 'arrivé après : pas de palier de récompense');
+  assert.equal(milestoneCredits(w).length, 3);
+  const second = recapsOf(w, challenge)[1];
+  assert.doesNotMatch(w.env.discord.text(second), /🎉/, 'annoncé une seule fois');
+  assert.match(w.env.discord.text(second), /Encore à atteindre : \*\*84 km\/h\*\*/);
+
+  state = await w.state(challenge.id);
+  assert.ok(state.milestoneAwards[0].payouts.every(p => p.reward.status === 'paid'));
+  const members = (await w.s.admin.details(challenge.id))!.members;
+  assert.deepEqual(members.find(m => m.userId === 'bob'), { userId: 'bob', tiers: 1, earned: 75 });
+});
+
+test('palier de récompense atteint une fois = acquis : versé malgré la remise à zéro, jamais une seconde fois', async () => {
+  const w = world();
+  const challenge = await w.published({ milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  assert.equal((await w.review((await w.post(challenge, 'bob', '2026-12-15T12:00'))!, 'validate')).ok, true);
+
+  w.at('2026-12-18T21:00');
+  await w.s.daily.tick();
+  let state = await w.state(challenge.id);
+  assert.equal(state.state.streak, 0, 'série remise à zéro');
+  assert.deepEqual(milestoneCredits(w).map(c => c.userId), ['alice', 'bob']);
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[0]), /🎉 \*\*81 km\/h\*\* atteint/);
+
+  assert.equal((await w.review((await w.post(challenge, 'carol', '2026-12-18T22:00'))!, 'validate')).ok, true);
+  const again = await w.review((await w.post(challenge, 'dave', '2026-12-19T12:00'))!, 'validate');
+  assert.equal(again.ok, true);
+  assert.match(again.message, /81 km\/h/);
+  assert.doesNotMatch(again.message, /palier de récompense/);
+  w.at('2026-12-19T21:00');
+  await w.s.daily.tick();
+  state = await w.state(challenge.id);
+  assert.equal(state.milestoneAwards.length, 1);
+  assert.equal(milestoneCredits(w).length, 2);
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[1]), /Tous les paliers de récompense sont atteints/);
+});
+
+test('palier de récompense atteint après le récap du jour : annoncé et versé au récap du lendemain', async () => {
+  const w = world();
+  const challenge = await w.published({ milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  w.at('2026-12-15T21:00');
+  await w.s.daily.tick();
+  assert.equal((await w.review((await w.post(challenge, 'bob', '2026-12-15T22:00'))!, 'validate')).ok, true);
+  await w.s.daily.tick();
+  assert.equal(milestoneCredits(w).length, 0, 'le récap du jour est déjà passé');
+  assert.equal((await w.state(challenge.id)).milestoneAwards[0].recapDay, null);
+  assert.equal((await w.review((await w.post(challenge, 'carol', '2026-12-16T12:00'))!, 'validate')).ok, true);
+
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  assert.deepEqual(milestoneCredits(w).map(c => c.userId), ['alice', 'bob'], 'bénéficiaires figés à l atteinte, pas au versement');
+  assert.equal((await w.state(challenge.id)).milestoneAwards[0].recapDay, '2026-12-16');
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[1]), /🎉 \*\*81 km\/h\*\* atteint le mardi 15 décembre/);
+});
+
+test('palier de récompense en échec ou interrompu : retenté une fois, tranché par l admin avec son identifiant', async () => {
+  const w = world();
+  const challenge = await w.published({ rewardAmount: 0, milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  assert.equal((await w.review((await w.post(challenge, 'bob', '2026-12-15T12:00'))!, 'validate')).ok, true);
+
+  w.env.wallet.failing.add('bob');
+  let release!: () => void;
+  const hang = new Promise<void>(resolve => { release = resolve; });
+  const credit = w.env.wallet.credit.bind(w.env.wallet);
+  w.env.wallet.credit = async (userId, amount, reason) => {
+    if (userId === 'alice') await hang;
+    return credit(userId, amount, reason);
+  };
+  w.at('2026-12-15T21:00');
+  void w.s.daily.tick();
+  const payout = async (user: string) => (await w.state(challenge.id)).milestoneAwards[0].payouts.find(p => p.userId === user)!;
+  for (let i = 0; i < 50 && (await payout('alice')).reward.status !== 'paying'; i++) await pause();
+  assert.equal((await payout('alice')).reward.status, 'paying');
+
+  w.restart();
+  w.env.wallet.credit = credit;
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  assert.equal(w.env.wallet.total('alice'), 0, 'un versement revendiqué n est jamais repris seul');
+  assert.equal((await payout('bob')).reward.status, 'failed');
+  const details = (await w.s.admin.details(challenge.id))!;
+  assert.deepEqual(details.rewardsToCheck.map(p => [p.id, p.source]), [['milestone:81:alice', 'milestone']]);
+  assert.deepEqual(details.rewardsFailed.map(p => p.id), ['milestone:81:bob']);
+
+  assert.equal((await w.s.admin.resolveReward(challenge.id, 'milestone:81:alice', false)).ok, true);
+  assert.equal((await w.s.admin.resolveReward(challenge.id, 'milestone:81:alice', true)).ok, false);
+  w.env.wallet.failing.clear();
+  w.at('2026-12-17T21:00');
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  assert.equal(w.env.wallet.total('alice'), 50);
+  assert.equal(w.env.wallet.total('bob'), 50);
+  release();
+});
+
+test('paliers de récompense figés après publication, plafonnés côté serveur, montrés dans l aperçu', async () => {
+  const w = world();
+  const tooMany = await w.s.admin.create({ title: 'R', milestones: [81, 82, 83, 84, 85, 86].map(t => ({ target: t, reward: { money: 10 } })) });
+  assert.equal(tooMany.ok, false);
+  const tooRich = await w.s.admin.create({ title: 'R', milestones: [{ target: 85, reward: { money: 500 } }] });
+  assert.equal(tooRich.ok, false);
+
+  const preview = w.s.admin.preview({ title: 'R', milestones: MILESTONES });
+  assert.equal(preview.ok, true);
+  const views = (preview as { value: { header: MessageView; recap: MessageView; milestoneRecap: MessageView | null } }).value;
+  assert.match(views.header.blocks.join('\n'), /🎁 Paliers de récompense/);
+  assert.match(views.recap.blocks.join('\n'), /Encore à atteindre : \*\*82 km\/h\*\* → 50 .* · \*\*84 km\/h\*\* → 100/);
+  assert.match(views.milestoneRecap!.blocks.join('\n'), /🎉 \*\*82 km\/h\*\* atteint/);
+  const capped = w.s.admin.preview({ title: 'R', finalTarget: 90, milestones: MILESTONES });
+  const finalRecap = (capped as { value: { finalRecap: MessageView } }).value.finalRecap.blocks.join('\n');
+  assert.match(finalRecap, /Tous les paliers de récompense sont atteints/);
+  assert.doesNotMatch(finalRecap, /🎉/, 'déjà annoncés aux récaps précédents');
+  const plain = w.s.admin.preview({ title: 'R' });
+  assert.equal((plain as { value: { milestoneRecap: MessageView | null } }).value.milestoneRecap, null);
+
+  const challenge = await w.published({ milestones: MILESTONES });
+  const changed = await w.s.admin.update(challenge.id, { milestones: [{ target: 82, reward: { money: 60 } }] });
+  assert.equal(changed.ok, false);
+  assert.match((changed as { error: string }).error, /milestones/);
+  const resent = await w.s.admin.update(challenge.id, {
+    title: 'Renommé', milestones: MILESTONES.map(m => ({ target: String(m.target), reward: { money: String(m.reward.money) } })),
+  });
+  assert.equal(resent.ok, true, 'renvoyer les mêmes paliers depuis le formulaire n est pas un changement');
+});
+
+test('ancien défi sans paliers de récompense : lu sans paliers, rien ne change', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const row = w.env.challenges.rows.get(challenge.id)! as Partial<ChallengeRecord> & ChallengeRecord;
+  delete row.milestones;
+  delete row.milestoneAwards;
+  const normalized = withLegacyDefaults(structuredClone(row));
+  assert.deepEqual([normalized.milestones, normalized.milestoneAwards], [[], []]);
+  w.env.challenges.rows.set(challenge.id, normalized);
+
+  for (const [user, day] of [['alice', '14'], ['bob', '15']]) {
+    assert.equal((await w.review((await w.post(challenge, user, `2026-12-${day}T12:00`))!, 'validate')).ok, true);
+  }
+  w.at('2026-12-15T21:00');
+  await w.s.daily.tick();
+  const state = await w.state(challenge.id);
+  assert.deepEqual(state.milestoneAwards, []);
+  assert.doesNotMatch(w.env.discord.text(recapsOf(w, challenge)[0]), /🎁/);
+  assert.doesNotMatch(w.env.discord.text(w.env.discord.messages.get(state.discord.headerMessageId!)), /🎁/);
+  assert.equal((await w.s.admin.update(challenge.id, { title: 'Renommé' })).ok, true, 'pas de faux conflit');
+});
+
+test('palier de récompense atteint avec la cible finale : versement en échec retenté après la clôture du défi', async () => {
+  const w = world();
+  const challenge = await w.published({ finalTarget: 81, rewardAmount: 0, milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  const last = await w.review((await w.post(challenge, 'bob', '2026-12-15T12:00'))!, 'validate');
+  assert.match(last.message, /palier de récompense 81 km\/h atteint — cible finale atteinte/);
+
+  w.env.wallet.failing.add('bob');
+  w.at('2026-12-15T21:00');
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).status, 'closed');
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[0]), /récap final[\s\S]*🎉 \*\*81 km\/h\*\* atteint/);
+  assert.equal(w.env.wallet.total('alice'), 50);
+  assert.equal(w.env.wallet.total('bob'), 0);
+
+  w.env.wallet.failing.clear();
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  assert.equal(w.env.wallet.total('bob'), 50);
+});
+
+test('deux passages de versement simultanés (cron et clôture) : chaque prime et palier de récompense versé une fois', async () => {
+  const w = world();
+  const challenge = await w.published({ milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  assert.equal((await w.review((await w.post(challenge, 'bob', '2026-12-15T12:00'))!, 'validate')).ok, true);
+
+  await Promise.all([w.s.daily.payRewards(challenge.id), w.s.daily.payRewards(challenge.id)]);
+  assert.equal(w.env.wallet.total('alice'), 75);
+  assert.equal(w.env.wallet.total('bob'), 75);
+  assert.equal(w.env.wallet.credits.length, 4);
+});
+
+test('récap qui annonce beaucoup de paliers et de bénéficiaires : mentions plafonnées, message sous la limite Discord', () => {
+  const parsed = parseConfig({
+    title: 'R'.repeat(80), unit: 'km/h', firstTarget: 100, increment: 50,
+    milestones: [110, 120, 130, 140, 150].map(target => ({ target, reward: { money: 50 } })),
+  });
+  assert.equal(parsed.ok, true);
+  const config = (parsed as { config: ReturnType<typeof newDraft> }).config;
+  const users = Array.from({ length: 30 }, (_, i) => String(1300000000000000000n + BigInt(i)));
+  const contributions = users.map((userId, i) => ({
+    proofId: `p${i}`, userId, day: '2026-12-14', target: 150, reviewerId: 'admin', validatedAt: new Date(),
+    reward: { amount: 50, status: 'paid' as const, claimedAt: null, paidAt: null, error: null },
+  }));
+  const record: ChallengeRecord = {
+    ...newDraft(config), id: 'c', kind: 'daily-relay', revision: 0, status: 'published', createdAt: new Date(),
+    discord: { channelId: null, headerMessageId: null, threadId: null, headerSyncedRevision: 0, headerInvalidations: 0, lastError: null },
+    contributions,
+    milestoneAwards: config.milestones.map(m => ({
+      target: m.target, day: '2026-12-14', proofId: 'p29', reachedAt: new Date(), recapDay: null,
+      payouts: users.map(userId => ({ userId, reward: { amount: 50, status: 'paid' as const, claimedAt: null, paidAt: null, error: null } })),
+    })),
+  };
+  const view = renderRecap(record, '2026-12-14');
+  const block = view.blocks.find(b => b.startsWith('### 🎁'))!;
+  assert.equal(block.match(/<@\d+>/g)!.length, 20, '20 mentions pour tout le bloc, pas par palier');
+  assert.equal(block.match(/🎉/g)!.length, 5, 'chaque palier reste annoncé');
+  assert.match(block, /et 10 autres/);
+  assert.match(block, /— 30 membres/);
+  const text = view.blocks.join('\n');
+  const customEmojiExtra = 40 * (text.match(/💰/g) ?? []).length;
+  assert.ok(text.length + customEmojiExtra < 4000, `${text.length + customEmojiExtra} caractères`);
+});
+
+test('palier atteint par la preuve finale pendant le récap : annoncé par le récap final, marqué annoncé à la clôture', async () => {
+  const w = world();
+  const challenge = await w.published({ finalTarget: 81, milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  const last = (await w.post(challenge, 'bob', '2026-12-15T20:59'))!;
+
+  let release!: () => void;
+  w.env.wallet.hang = new Promise(resolve => { release = resolve; });
+  w.at('2026-12-15T21:00');
+  const tick = w.s.daily.tick();
+  for (let i = 0; i < 50 && (await w.state(challenge.id)).recap.status !== 'posting'; i++) await pause();
+  assert.equal((await w.state(challenge.id)).recap.status, 'posting', 'récap revendiqué, versements en cours');
+  assert.equal((await w.review(last, 'validate')).ok, true);
+  w.env.wallet.hang = null;
+  release();
+  await tick;
+
+  const state = await w.state(challenge.id);
+  assert.equal(state.status, 'closed');
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[0]), /récap final[\s\S]*🎉 \*\*81 km\/h\*\* atteint/);
+  assert.equal(state.milestoneAwards[0].recapDay, '2026-12-15');
+});
+
+test('récap refusé par Discord toute la journée : le palier reste à annoncer et part au récap suivant', async () => {
+  const w = world();
+  const challenge = await w.published({ milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  assert.equal((await w.review((await w.post(challenge, 'bob', '2026-12-15T12:00'))!, 'validate')).ok, true);
+
+  w.env.discord.down = true;
+  for (const time of ['21:00', '22:00', '23:59']) {
+    w.at(`2026-12-15T${time}`);
+    await w.s.daily.tick();
+  }
+  let state = await w.state(challenge.id);
+  assert.equal(state.recap.status, 'failed');
+  assert.equal(state.milestoneAwards[0].recapDay, null, 'jamais affiché : pas annoncé');
+  assert.equal(recapsOf(w, challenge).length, 0);
+
+  w.env.discord.down = false;
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  state = await w.state(challenge.id);
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[0]), /🎉 \*\*81 km\/h\*\* atteint le mardi 15 décembre/);
+  assert.equal(state.milestoneAwards[0].recapDay, '2026-12-16');
+});
+
+test('crash entre le palier de récompense enregistré et la preuve : la reprise le journalise une fois', async () => {
+  const w = world();
+  const challenge = await w.published({ milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  const proof = (await w.post(challenge, 'bob', '2026-12-15T12:00'))!;
+  w.env.proofs.failTransitionTo = 'validated';
+  await assert.rejects(w.review(proof, 'validate'));
+  assert.equal((await w.state(challenge.id)).milestoneAwards.length, 1);
+
+  w.restart();
+  w.at('2026-12-15T12:10');
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'validated');
+  assert.equal(w.env.logs.filter(l => /Palier de récompense atteint/.test(l)).length, 1);
 });

@@ -1,5 +1,6 @@
 import { PARIS_TZ, toParisDayYMD } from '../../../shared/time/day-split';
 import type {
+  MilestoneAward,
   ProofStatus,
   RelayContribution,
   RelaySettings,
@@ -206,7 +207,7 @@ export interface MemberTotal {
   earned: number;
 }
 
-export function memberTotals(contributions: RelayContribution[]): MemberTotal[] {
+export function memberTotals(contributions: RelayContribution[], awards: MilestoneAward[] = []): MemberTotal[] {
   const totals = new Map<string, MemberTotal & { first: string }>();
   for (const c of contributions) {
     const entry = totals.get(c.userId) ?? { userId: c.userId, tiers: 0, earned: 0, first: c.day };
@@ -214,6 +215,10 @@ export function memberTotals(contributions: RelayContribution[]): MemberTotal[] 
     if (c.reward.status === 'paid') entry.earned += c.reward.amount;
     if (c.day < entry.first) entry.first = c.day;
     totals.set(c.userId, entry);
+  }
+  for (const payout of awards.flatMap(a => a.payouts)) {
+    const entry = totals.get(payout.userId);
+    if (entry && payout.reward.status === 'paid') entry.earned += payout.reward.amount;
   }
   return [...totals.values()]
     .sort((a, b) => b.tiers - a.tiers || a.first.localeCompare(b.first))

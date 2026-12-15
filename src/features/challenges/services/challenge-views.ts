@@ -1,12 +1,15 @@
 import { rc } from '../../../shared/economy/currency';
-import { ChallengeConfig, ChallengeRecord, MessageView, ProofRecord, RelayState } from '../challenge.types';
+import { ChallengeConfig, ChallengeRecord, MessageView, MilestoneAward, ProofRecord, RelayState } from '../challenge.types';
 import { CHALLENGE_PROOF_PREFIX } from '../challenge.constants';
 import { MemberTotal, finalPlan, isCompleted, memberTotals, missedDays } from './relay.rules';
+import { remainingMilestones, unannounced } from './milestone.rules';
 
 const ACCENT = 0xf5a623;
 const ACCENT_DONE = 0x3fb47f;
 const ACCENT_MUTED = 0x4f545c;
 const MEDALS = ['🥇', '🥈', '🥉'];
+/** Pour tout le bloc : un message Components V2 est refusé au-delà de 4 000 caractères. */
+const MAX_NAMED_BENEFICIARIES = 20;
 const KIND_LABELS = { video: 'vidéo', image: 'capture' } as const;
 
 export function formatDay(day: string): string {
@@ -54,7 +57,16 @@ function reviewersLine(config: ChallengeConfig): string {
   return `🛡️ Preuves examinées par les admins${role}${self}.`;
 }
 
-function ruleLines(config: ChallengeConfig): string[] {
+function milestonesLine(config: ChallengeConfig, awards: MilestoneAward[]): string | null {
+  if (!config.milestones.length) return null;
+  const reached = new Set(awards.map(a => a.target));
+  const list = config.milestones
+    .map(m => `${reached.has(m.target) ? '✅ ' : ''}${measure(config, m.target)} → **${m.reward.money}** ${rc()}`)
+    .join(' · ');
+  return `🎁 Paliers de récompense : ${list}. La première fois qu'une cible est atteinte, chaque membre qui a déjà un palier validé est récompensé.`;
+}
+
+function ruleLines(config: ChallengeConfig, awards: MilestoneAward[]): string[] {
   const kinds = config.proofKinds.map(k => KIND_LABELS[k]).join(' ou ');
   const lines = [
     `📎 Dépose ta preuve (${kinds}) dans ce fil : elle compte pour le jour où tu la postes.`,
@@ -65,17 +77,21 @@ function ruleLines(config: ChallengeConfig): string[] {
     `🕘 Récap chaque jour à ${config.recapTime}.`,
   ];
   if (config.rewardAmount > 0) lines.push(`${rc()} **${config.rewardAmount}** par palier validé.`);
+  const milestones = milestonesLine(config, awards);
+  if (milestones) lines.push(milestones);
   lines.push(reviewersLine(config));
   return lines;
 }
 
-export function renderHeader(challenge: Pick<ChallengeRecord, 'title' | 'rules' | 'status' | 'state'> & ChallengeConfig): MessageView {
+export function renderHeader(
+  challenge: Pick<ChallengeRecord, 'title' | 'rules' | 'status' | 'state' | 'milestoneAwards'> & ChallengeConfig,
+): MessageView {
   const closed = challenge.status === 'closed';
   const completed = isCompleted(challenge.state);
   const subtitle = completed ? '-# Relais terminé · cible finale atteinte' : closed ? '-# Défi terminé' : '-# Relais quotidien';
   const blocks = [[`## 🏁 ${challenge.title}`, subtitle].join('\n')];
   if (challenge.rules) blocks.push(challenge.rules);
-  blocks.push(ruleLines(challenge).join('\n'));
+  blocks.push(ruleLines(challenge, challenge.milestoneAwards).join('\n'));
   blocks.push(statusLines(challenge, challenge.state).join('\n'));
   return { accent: completed ? ACCENT_DONE : closed ? ACCENT_MUTED : ACCENT, blocks, buttons: [] };
 }
@@ -138,14 +154,43 @@ function recapDayLine(challenge: ChallengeRecord, today: string): string {
   return `➖ Pas encore de palier validé aujourd'hui${resetTonight ? ' · ⚠️ sans palier d\'ici minuit, la série repart de zéro' : ''}`;
 }
 
+function beneficiaryList(award: MilestoneAward, budget: number): string {
+  const named = award.payouts.slice(0, budget).map(p => `<@${p.userId}>`);
+  const others = award.payouts.length - named.length;
+  if (!others) return named.join(', ');
+  return named.length ? `${named.join(', ')} et ${plural(others, 'autre')}` : plural(others, 'membre');
+}
+
+function announcementLines(challenge: ChallengeRecord): string[] {
+  let budget = MAX_NAMED_BENEFICIARIES;
+  return unannounced(challenge.milestoneAwards).map(a => {
+    const amount = a.payouts[0]?.reward.amount ?? 0;
+    const beneficiaries = beneficiaryList(a, budget);
+    budget = Math.max(0, budget - a.payouts.length);
+    return `🎉 **${measure(challenge, a.target)}** atteint le ${formatDay(a.day)} : **${amount}** ${rc()} pour ${plural(a.payouts.length, 'contributeur')} — ${beneficiaries}`;
+  });
+}
+
+function milestoneLines(challenge: ChallengeRecord): string[] {
+  if (!challenge.milestones.length) return [];
+  const announced = announcementLines(challenge);
+  const remaining = remainingMilestones(challenge.milestones, challenge.milestoneAwards);
+  const next = remaining.length
+    ? `🎯 Encore à atteindre : ${remaining.map(m => `**${measure(challenge, m.target)}** → ${m.reward.money} ${rc()} chacun`).join(' · ')}`
+    : '✅ Tous les paliers de récompense sont atteints.';
+  return ['### 🎁 Paliers de récompense', ...announced, next];
+}
+
 export function renderRecap(challenge: ChallengeRecord, today: string): MessageView {
   const heading = isCompleted(challenge.state) ? 'récap final' : `récap du ${formatDay(today)}`;
+  const milestones = milestoneLines(challenge);
   return {
     accent: isCompleted(challenge.state) ? ACCENT_DONE : ACCENT,
     blocks: [
       `## 🏁 ${challenge.title} — ${heading}`,
       [recapDayLine(challenge, today), ...statusLines(challenge, challenge.state, 'Prochaine cible')].join('\n'),
-      ['### 🙌 Contributions', ...contributionLines(memberTotals(challenge.contributions))].join('\n'),
+      ...(milestones.length ? [milestones.join('\n')] : []),
+      ['### 🙌 Contributions', ...contributionLines(memberTotals(challenge.contributions, challenge.milestoneAwards))].join('\n'),
     ],
     buttons: [],
   };

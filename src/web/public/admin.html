@@ -523,8 +523,12 @@
         <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindVideo" style="width:auto"> vidéo</label>
         <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindImage" style="width:auto"> capture</label>
       </div>
+      <div class="muted" style="margin-top:10px" title="La première fois qu'une cible est atteinte, chaque membre qui a déjà un palier validé reçoit la récompense, au récap suivant. Figés à la publication.">🎁 Paliers de récompense collectifs (5 au maximum, 1–100 💰 chacun, 250 au total)
+        <div id="chMilestones"></div>
+        <button class="ghost mini" id="chAddMilestone" style="margin-top:6px" onclick="addChallengeMilestone()">+ Ajouter un palier de récompense</button>
+      </div>
       <label class="muted" style="margin-top:10px">Règles<textarea id="chRules" rows="4" maxlength="1500" placeholder="Ce qui compte comme preuve valide…"></textarea></label>
-      <p id="chLockedNote" class="muted hidden" style="margin-top:8px">🔒 Défi publié : unité, cibles, remise à zéro, délai et autovalidation sont figés.</p>
+      <p id="chLockedNote" class="muted hidden" style="margin-top:8px">🔒 Défi publié : unité, cibles, remise à zéro, délai, autovalidation et paliers de récompense sont figés.</p>
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
         <button class="ghost" onclick="previewChallenge()">👁️ Prévisualiser</button>
         <button class="success" id="chSaveBtn" onclick="saveChallenge()">Enregistrer le brouillon</button>
@@ -1421,6 +1425,24 @@ function chTargetSummary(c) {
 function chDay(day) { return day ? new Date(day + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'; }
 function chDate(d) { return d ? new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'; }
 
+function chMilestoneRow(m, locked) {
+  const disabled = locked ? ' disabled' : '';
+  return `<div class="ch-milestone" style="display:flex;gap:8px;margin-top:6px;align-items:center">
+    <input class="ch-ms-target" type="number" min="0" placeholder="Cible" value="${esc(String(m?.target ?? ''))}" style="width:140px;margin-top:0"${disabled}>
+    <input class="ch-ms-money" type="number" min="1" max="100" placeholder="💰" value="${esc(String(m?.reward?.money ?? ''))}" style="width:110px;margin-top:0"${disabled}>
+    ${locked ? '' : '<button class="ghost mini" onclick="this.parentElement.remove()">✕</button>'}
+  </div>`;
+}
+function addChallengeMilestone() {
+  if (document.querySelectorAll('#chMilestones .ch-milestone').length >= 5) { toast('5 paliers de récompense au maximum'); return; }
+  $('chMilestones').insertAdjacentHTML('beforeend', chMilestoneRow(null, false));
+}
+function chMilestoneValues() {
+  return [...document.querySelectorAll('#chMilestones .ch-milestone')]
+    .map((row) => ({ target: row.querySelector('.ch-ms-target').value, reward: { money: row.querySelector('.ch-ms-money').value } }))
+    .filter((m) => m.target !== '' || m.reward.money !== '');
+}
+
 function fillChallengeForm(c) {
   $('chTitle').value = c.title ?? '';
   $('chUnit').value = c.unit ?? '';
@@ -1438,6 +1460,8 @@ function fillChallengeForm(c) {
   fillSelect($('chValidatorRole'), chRoles, c.validatorRoleId ?? '', '@');
   const locked = c.status && c.status !== 'draft';
   CH_LOCKED.forEach((id) => { $(id).disabled = !!locked; });
+  $('chMilestones').innerHTML = (c.milestones ?? []).map((m) => chMilestoneRow(m, !!locked)).join('');
+  $('chAddMilestone').classList.toggle('hidden', !!locked);
   $('chLockedNote').classList.toggle('hidden', !locked);
 }
 function chFormValues() {
@@ -1448,6 +1472,7 @@ function chFormValues() {
     recapTime: $('chRecap').value, rewardAmount: $('chReward').value,
     allowSelfValidation: $('chSelfValidate').checked, validatorRoleId: $('chValidatorRole').value,
     proofKinds: [$('chKindVideo').checked && 'video', $('chKindImage').checked && 'image'].filter(Boolean),
+    milestones: chMilestoneValues(),
   };
 }
 function resetChallengeForm() {
@@ -1515,6 +1540,7 @@ async function previewChallenge() {
       + chView(p.header, 'Entête du défi, dans #challenges')
       + chView(p.proofCard, 'Réponse du bot sous une preuve déposée dans le fil')
       + chView(p.recap, 'Récap quotidien (exemple après un premier palier)')
+      + (p.milestoneRecap ? chView(p.milestoneRecap, 'Récap qui annonce un palier de récompense atteint (exemple)') : '')
       + (p.finalRecap ? chView(p.finalRecap, 'Récap final, une fois la cible finale validée — le défi se clôt ensuite') : '');
     $('chPreview').classList.remove('hidden');
   } catch (err) { toast(err.message); }
@@ -1568,13 +1594,13 @@ async function deleteChallenge(id) {
     await loadChallenges();
   } catch (err) { toast(err.message); }
 }
-async function resolveChallengeReward(id, proofId, paid) {
+async function resolveChallengeReward(id, payoutId, paid) {
   const msg = paid
     ? 'Confirmer que cette prime a bien été versée (vérifie le solde du joueur) ? Elle ne sera pas reversée.'
     : 'Confirmer que cette prime n\'a PAS été versée ? Elle sera versée au prochain récap.';
   if (!confirm(msg)) return;
   try {
-    await api(`/api/admin/challenges/${id}/rewards/${proofId}/resolve`, { method: 'POST', body: JSON.stringify({ paid }) });
+    await api(`/api/admin/challenges/${id}/rewards/${encodeURIComponent(payoutId)}/resolve`, { method: 'POST', body: JSON.stringify({ paid }) });
     toast('Prime tranchée ✅');
     await loadChallengeDetail();
   } catch (err) { toast(err.message); }
@@ -1593,7 +1619,14 @@ async function loadChallengeDetail() {
   const c = d.challenge;
   const u = c.unit;
   const proofRow = (p, i) => `<tr><td>${i + 1}</td><td>${esc(p.userName)}</td><td>${chDate(p.postedAt)}</td><td>${chDay(p.day)}</td><td><a href="${p.link}" target="_blank" style="color:var(--accent)">Voir ↗</a></td></tr>`;
-  const reward = (r) => `${fmt(r.reward.amount)} 💰 · palier ${chMeasure(r.target, u)} (${chDay(r.day)})`;
+  const reward = (r) => `${fmt(r.reward.amount)} 💰 · ${r.source === 'milestone' ? 'palier de récompense' : 'palier'} ${chMeasure(r.target, u)} (${chDay(r.day)})`;
+  const milestoneRow = (m) => {
+    const award = (c.milestoneAwards ?? []).find((a) => a.target === m.target);
+    const status = award
+      ? `✅ atteint ${chDay(award.day)} · ${award.payouts.length} bénéficiaire(s) · ${award.payouts.filter((p) => p.reward.status === 'paid').length} versé(s)${award.recapDay ? '' : ' · annonce au prochain récap'}`
+      : '<span class="muted">à atteindre</span>';
+    return `<div class="item">${chMeasure(m.target, u)} → ${fmt(m.reward.money)} 💰 chacun · ${status}</div>`;
+  };
   $('chDetail').innerHTML = `
     <div class="card">
       <div class="row">
@@ -1617,12 +1650,15 @@ async function loadChallengeDetail() {
       <div class="muted" style="margin-top:4px">Salon : ${esc(c.channel ?? '—')} · Dernier palier : ${chDay(c.state.lastValidatedDay)} · Cartes à resynchroniser : ${d.unsyncedCards}</div>
       ${c.discord.lastError ? `<div class="muted" style="color:var(--red);margin-top:6px">⚠️ Discord : ${esc(c.discord.lastError)}</div>` : ''}
     </div>
+    ${(c.milestones ?? []).length ? `<div class="card"><strong>🎁 Paliers de récompense</strong>
+      <p class="muted" style="margin-top:4px">Versés au récap qui suit l'atteinte, à chaque membre qui avait déjà un palier validé à ce moment-là.</p>
+      ${c.milestones.map(milestoneRow).join('')}</div>` : ''}
     ${d.rewardsToCheck.length ? `<div class="card" style="border-color:var(--amber)">
       <strong>⚠️ Primes à vérifier</strong>
       <p class="muted" style="margin-top:4px">Un versement a été interrompu (redémarrage pendant le paiement). Vérifie le solde ou les logs Économie, puis tranche : il n'est jamais retenté seul.</p>
       ${d.rewardsToCheck.map((r) => `<div class="item row"><div>${esc(r.name)} — ${reward(r)}</div><div style="display:flex;gap:6px">
-        <button class="mini success" onclick="resolveChallengeReward('${c.id}','${r.proofId}',true)">Déjà versée</button>
-        <button class="mini" onclick="resolveChallengeReward('${c.id}','${r.proofId}',false)">À reverser</button></div></div>`).join('')}
+        <button class="mini success" onclick="resolveChallengeReward('${c.id}','${r.id}',true)">Déjà versée</button>
+        <button class="mini" onclick="resolveChallengeReward('${c.id}','${r.id}',false)">À reverser</button></div></div>`).join('')}
     </div>` : ''}
     ${d.rewardsFailed.length ? `<div class="card"><strong>🔁 Primes en échec</strong><p class="muted" style="margin-top:4px">Retentées automatiquement au prochain récap.</p>
       ${d.rewardsFailed.map((r) => `<div class="item">${esc(r.name)} — ${reward(r)} <span class="muted">${esc(r.reward.error ?? '')}</span></div>`).join('')}</div>` : ''}
