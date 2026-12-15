@@ -29,6 +29,7 @@ import { EnigmeRepository } from '../repositories/enigme.repository';
 import type { IEnigmeStateDoc, Riddle, Solver } from '../models/enigme-state.model';
 import { EnigmeBankService, ENIGME_TYPE_LABELS, riddleKey, sourceCredit } from './enigme-bank.service';
 import { podiumSolvers, rankSolvers } from './enigme-ranking';
+import { chronoLine, COMPONENTS_V2_TEXT_LIMIT, fitLines, formatDuration, hasChrono } from './enigme-recap';
 import {
   ENIGME_ACCENT_COLOR,
   ENIGME_BUTTON_ID,
@@ -47,16 +48,7 @@ import { rc } from '../../../../shared/economy/currency';
 
 const LOG_FEATURE = '🧩 Énigme';
 const MEDALS = ['🥇', '🥈', '🥉'];
-
-function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `${h} h ${String(m).padStart(2, '0')} min`;
-  if (m > 0) return `${m} min ${String(s).padStart(2, '0')} s`;
-  return `${s} s`;
-}
+const OTHER_CHRONOS_TITLE = '**⏱️ Les autres chronos**';
 
 export class EnigmeService {
   private static async isEnabled(): Promise<boolean> {
@@ -86,7 +78,7 @@ export class EnigmeService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         [
-          `Tout se joue en secret. **${ENIGME_MAX_ATTEMPTS}** essais par personne, et un indice si tu le demandes.`,
+          `Tout se joue en secret, chronos compris : ils sont tous dévoilés à la révélation. **${ENIGME_MAX_ATTEMPTS}** essais par personne, et un indice si tu le demandes.`,
           `Le podium récompense les **trois meilleurs chronos sans indice**, pas les plus matinaux · révélation <t:${unix}:t> (<t:${unix}:R>)`,
           '',
           ...this.buildRewardLines(),
@@ -121,9 +113,8 @@ export class EnigmeService {
     );
   }
 
-  private static buildRiddleView(state: IEnigmeStateDoc, revealedAt: Date, usedHint: boolean): ContainerBuilder {
+  private static buildRiddleView(state: IEnigmeStateDoc, usedHint: boolean): ContainerBuilder {
     const riddle = state.riddle!;
-    const unix = Math.floor(revealedAt.getTime() / 1000);
     const container = new ContainerBuilder()
       .setAccentColor(ENIGME_ACCENT_COLOR)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# 🧩 ÉNIGME\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`))
@@ -140,8 +131,8 @@ export class EnigmeService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         usedHint
-          ? `⏱️ Chrono lancé <t:${unix}:R> · 💡 indice pris, tu joues pour les fragments.`
-          : `⏱️ Chrono lancé <t:${unix}:R> · l'indice te sort du podium, à toi de voir.`,
+          ? `⏱️ Ton chrono tourne, dévoilé à la révélation · 💡 indice pris, tu joues pour les fragments.`
+          : `⏱️ Ton chrono tourne, dévoilé à la révélation · l'indice te sort du podium, à toi de voir.`,
       ));
   }
 
@@ -156,30 +147,41 @@ export class EnigmeService {
 
   private static buildResultContainer(state: IEnigmeStateDoc): ContainerBuilder {
     const riddle = state.riddle!;
-    const ranked = this.rankSolvers(state);
     const winners = this.podiumSolvers(state);
     const winnerIds = new Set(winners.map((s) => s.userId));
     const podium = winners.map((s, i) => `${MEDALS[i]} <@${s.userId}> · ${formatDuration(s.durationMs)}`);
-    const others = ranked.filter((s) => !winnerIds.has(s.userId));
+    const others = this.rankSolvers(state).filter((s) => !winnerIds.has(s.userId) && hasChrono(s));
     const triedCount = Object.keys(state.attempts ?? {}).length;
 
-    return new ContainerBuilder()
+    const header = `# 🧩 ÉNIGME — TERMINÉE\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`;
+    const results = [
+      `✅ La réponse était : **${riddle.answers[0]}**`,
+      '',
+      ...(podium.length > 0 ? podium : ['💨 Personne n\'a trouvé sans indice cette fois !']),
+    ].join('\n');
+    const footer = [
+      `👥 ${triedCount} participant${triedCount > 1 ? 's' : ''}`,
+      "-# L'indice fait sortir du podium, mais garde les fragments.",
+      ...(riddle.source ? [sourceCredit(riddle.source)] : []),
+    ].join('\n');
+
+    const container = new ContainerBuilder()
       .setAccentColor(ENIGME_FINISHED_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# 🧩 ÉNIGME — TERMINÉE\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(header))
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(riddle.question))
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [
-          `✅ La réponse était : **${riddle.answers[0]}**`,
-          '',
-          ...(podium.length > 0 ? podium : ['💨 Personne n\'a trouvé sans indice cette fois !']),
-          ...(others.length > 0 ? [`🧠 et **${others.length}** autre${others.length > 1 ? 's' : ''} ont trouvé (dont ${others.filter((s) => s.usedHint).length} avec l'indice 💡)`] : []),
-          `👥 ${triedCount} participant${triedCount > 1 ? 's' : ''}`,
-          "-# L'indice fait sortir du podium, mais garde les fragments.",
-          ...(riddle.source ? [sourceCredit(riddle.source)] : []),
-        ].join('\n'),
-      ));
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(results));
+
+    if (others.length > 0) {
+      const usedText = [header, riddle.question, results, footer, `${OTHER_CHRONOS_TITLE}\n`].join('').length;
+      const chronos = fitLines(others.map(chronoLine), COMPONENTS_V2_TEXT_LIMIT - usedText);
+      container.addTextDisplayComponents(new TextDisplayBuilder().setContent([OTHER_CHRONOS_TITLE, ...chronos].join('\n')));
+    }
+
+    return container
+      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(footer));
   }
 
   static async planDay(client: BotClient): Promise<void> {
@@ -282,11 +284,11 @@ export class EnigmeService {
     }
 
     const userId = interaction.user.id;
-    const revealedAt = await EnigmeRepository.revealFor(userId);
+    await EnigmeRepository.revealFor(userId);
     const usedHint = Boolean(state.hintedAt?.[userId]);
     const solved = (state.solvers ?? []).some((s) => s.userId === userId);
     const exhausted = (state.attempts?.[userId] ?? 0) >= ENIGME_MAX_ATTEMPTS;
-    const view = this.buildRiddleView(state, revealedAt, usedHint);
+    const view = this.buildRiddleView(state, usedHint);
 
     await interaction.reply({
       components: solved || exhausted ? [view] : [view, this.buildPlayRow(usedHint)],
@@ -303,9 +305,8 @@ export class EnigmeService {
 
     const userId = interaction.user.id;
     await EnigmeRepository.takeHint(userId);
-    const revealedAt = state.revealedAt?.[userId] ?? state.startedAt ?? new Date();
     await interaction.update({
-      components: [this.buildRiddleView(state, new Date(revealedAt), true), this.buildPlayRow(true)],
+      components: [this.buildRiddleView(state, true), this.buildPlayRow(true)],
       flags: MessageFlags.IsComponentsV2,
     });
   }
@@ -386,19 +387,18 @@ export class EnigmeService {
     const durationMs = now.getTime() - new Date(startedFrom).getTime();
     const usedHint = Boolean(state.hintedAt?.[userId]);
     await EnigmeRepository.addSolver(userId, now, durationMs, usedHint);
-    const elapsed = formatDuration(durationMs);
     await interaction.editReply({
       content: usedHint
-        ? `✅ **Trouvé en ${elapsed}**, mais avec l'indice 💡 — hors podium. Tu repars avec **${ENIGME_SOLVER_FRAGMENTS}** fragments à ${ENIGME_REVEAL_HOUR}h.`
-        : `✅ **Trouvé en ${elapsed} sans indice 🧠 !** Le podium se joue au chrono, verdict à la révélation de ${ENIGME_REVEAL_HOUR}h.`,
+        ? `✅ **Trouvé**, mais avec l'indice 💡 — hors podium. Ton chrono est enregistré et tu repars avec **${ENIGME_SOLVER_FRAGMENTS}** fragments à ${ENIGME_REVEAL_HOUR}h.`
+        : `✅ **Trouvé sans indice 🧠 !** Ton chrono est enregistré : tous les chronos et le podium sont dévoilés à la révélation de ${ENIGME_REVEAL_HOUR}h.`,
     });
 
     const guild = await interaction.client.guilds.fetch(getGuildId()).catch(() => null);
     const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
     if (thread?.isThread()) {
       await thread.send(usedHint
-        ? `💡 <@${userId}> a trouvé en **${elapsed}**, avec l'indice.`
-        : `🧠 <@${userId}> a trouvé en **${elapsed}**, sans indice !`,
+        ? `💡 <@${userId}> a trouvé, avec l'indice.`
+        : `🧠 <@${userId}> a trouvé, sans indice !`,
       ).catch(() => {});
     }
   }
