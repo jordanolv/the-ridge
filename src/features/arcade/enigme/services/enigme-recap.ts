@@ -21,18 +21,39 @@ export function chronoLine(solver: Solver): string {
   return `${solver.usedHint ? '💡' : '🧠'} <@${solver.userId}> · ${formatDuration(solver.durationMs)}`;
 }
 
-function overflowLine(hidden: number): string {
-  return `-# … et ${hidden} autre${hidden > 1 ? 's' : ''}`;
+export const CHRONOS_FILE_NAME = 'chronos-enigme.txt';
+
+export function overflowLine(hidden: number): string {
+  return `-# … et ${hidden} autre${hidden > 1 ? 's' : ''} : tous les chronos sont dans le fichier joint à la révélation`;
 }
 
-export function fitLines(lines: string[], budget: number): string[] {
+export interface FittedLines {
+  lines: string[];
+  hidden: number;
+}
+
+export function fitLines(lines: string[], budget: number): FittedLines {
   const length = (selection: string[]) => selection.join('\n').length;
-  if (length(lines) <= budget) return lines;
+  if (length(lines) <= budget) return { lines, hidden: 0 };
 
   const kept: string[] = [];
   for (const line of lines) {
     if (length([...kept, line, overflowLine(lines.length - kept.length - 1)]) > budget) break;
     kept.push(line);
   }
-  return [...kept, overflowLine(lines.length - kept.length)];
+  const hidden = lines.length - kept.length;
+  return { lines: [...kept, overflowLine(hidden)], hidden };
+}
+
+const MEDALS = ['🥇', '🥈', '🥉'];
+
+/** Liste complète en texte brut : un fichier joint n'affiche pas les mentions, d'où les pseudos. */
+export function buildChronosFile(title: string, ranked: Solver[], podiumIds: string[], nameOf: (userId: string) => string): string {
+  const rows = ranked.filter(hasChrono).map((s, i) => {
+    const place = podiumIds.indexOf(s.userId);
+    const mark = place >= 0 ? `${MEDALS[place]} ` : '';
+    const hint = s.usedHint ? ' (indice, hors podium)' : '';
+    return `${i + 1}. ${mark}${nameOf(s.userId)} · ${formatDuration(s.durationMs)}${hint}`;
+  });
+  return [title, '', ...rows, ''].join('\n');
 }

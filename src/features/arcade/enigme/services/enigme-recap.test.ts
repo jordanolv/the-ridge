@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Solver } from '../models/enigme-state.model';
-import { chronoLine, fitLines, formatDuration, hasChrono } from './enigme-recap';
+import { buildChronosFile, chronoLine, fitLines, formatDuration, hasChrono, overflowLine } from './enigme-recap';
+import { podiumSolvers, rankSolvers } from './enigme-ranking';
 
 const solver = (userId: string, durationMs: number, usedHint = false): Solver =>
   ({ userId, at: new Date(), durationMs, usedHint });
@@ -24,16 +25,41 @@ test('une bonne réponse d\'avant le chrono personnel n\'a pas de chrono à affi
 
 test('toutes les lignes sont gardées quand elles tiennent', () => {
   const lines = ['un', 'deux', 'trois'];
-  assert.deepEqual(fitLines(lines, 'un\ndeux\ntrois'.length), lines);
+  assert.deepEqual(fitLines(lines, 'un\ndeux\ntrois'.length), { lines, hidden: 0 });
 });
 
+const crowd = (size: number) => Array.from({ length: size }, (_, i) =>
+  solver(`${10n ** 17n + BigInt(i)}`, ((i * 7_919) % size + 1) * 1_000, i % 4 === 0));
+
 test('au-delà du budget, les dernières lignes sont résumées sans dépasser la limite', () => {
-  const lines = Array.from({ length: 500 }, (_, i) => chronoLine(solver(`${10n ** 17n + BigInt(i)}`, (i + 1) * 61_000, i % 4 === 0)));
+  const lines = rankSolvers(crowd(500)).map(chronoLine);
   const budget = 2_500;
   const fitted = fitLines(lines, budget);
 
-  assert.ok(fitted.join('\n').length <= budget);
-  assert.deepEqual(fitted.slice(0, -1), lines.slice(0, fitted.length - 1));
-  const hidden = lines.length - (fitted.length - 1);
-  assert.equal(fitted.at(-1), `-# … et ${hidden} autres`);
+  assert.ok(fitted.lines.join('\n').length <= budget);
+  assert.ok(fitted.hidden > 0);
+  assert.deepEqual(fitted.lines.slice(0, -1), lines.slice(0, lines.length - fitted.hidden));
+  assert.equal(fitted.lines.at(-1), overflowLine(fitted.hidden));
+});
+
+test('le fichier des chronos liste chaque joueur une fois, dans l\'ordre du classement', () => {
+  const solvers = crowd(500);
+  const ranked = rankSolvers(solvers);
+  const podiumIds = podiumSolvers(solvers).map((s) => s.userId);
+  const rows = buildChronosFile('Énigme', ranked, podiumIds, (id) => `joueur-${id}`)
+    .split('\n')
+    .filter((line) => /^\d+\. /.test(line));
+
+  assert.equal(rows.length, solvers.length);
+  const names = rows.map((row) => row.match(/joueur-(\d+)/)![1]);
+  assert.deepEqual(names, ranked.map((s) => s.userId));
+  assert.equal(new Set(names).size, solvers.length);
+  podiumIds.forEach((id, i) => assert.ok(rows[names.indexOf(id)].includes(['🥇', '🥈', '🥉'][i])));
+  assert.ok(rows.filter((row) => row.includes('(indice, hors podium)')).length === solvers.filter((s) => s.usedHint).length);
+});
+
+test('le fichier écarte une bonne réponse sans chrono enregistré', () => {
+  const legacy = { userId: 'legacy', at: new Date() } as Solver;
+  const text = buildChronosFile('Énigme', [solver('a', 4_000), legacy], ['a'], (id) => id);
+  assert.equal(text, 'Énigme\n\n1. 🥇 a · 4 s\n');
 });
