@@ -659,5 +659,44 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.12.0",
+    "timestamp": 1797352200,
+    "sections": [
+      {
+        "type": "new",
+        "blocks": [
+          {
+            "title": "🏁 #challenges — les défis du serveur",
+            "items": [
+              "Un nouveau salon **#challenges** : des **défis collectifs** où tout le serveur avance ensemble, chaque défi dans son propre fil",
+              "Premier défi : **Rocket League**, en relais. La vitesse de but à battre monte de **+1 km/h à chaque palier**, à raison d'**un palier par jour**",
+              "Pour valider un palier, poste ton **clip ou ton screen** dans le fil, avec la vitesse et ton pseudo bien visibles : un modo **valide ou refuse en un clic**",
+              "C'est un relais : une fois ton palier validé, tu passes la main aux autres pendant quelques jours avant de pouvoir recontribuer",
+              "**Deux jours de suite** sans preuve validée et la série repart **à zéro** — le **record**, lui, est conservé",
+              "Chaque preuve validée rapporte une **prime en 💰**, versée au récap",
+              "🎁 **Paliers de récompense** : quand le serveur atteint une **vitesse clé**, tous ceux qui ont déjà eu une preuve validée dans le défi reçoivent une récompense, **une fois par palier**",
+              "Un **récap chaque jour** dans le fil : les contributions de chacun, la série, le record et les paliers de récompense qu'il reste à atteindre"
+            ]
+          },
+          {
+            "title": "💼 Ton salaire en un clic",
+            "items": [
+              "La fiche de paie n'arrive plus en **MP**",
+              "Un bouton **« Mon salaire »** dans l'annonce du lundi affiche ta fiche de paie de la semaine — base, part d'activité, total et ton rang — visible de toi seul"
+            ]
+          },
+          {
+            "title": "🧩 Énigmes & charades",
+            "items": [
+              "**66 nouvelles énigmes et charades**, tirées de recueils du XIXᵉ siècle : la source de chacune s'affiche à la révélation",
+              "Les **chronos restent secrets** jusqu'à la révélation : plus aucun temps affiché avant",
+              "À la révélation, le récap montre **le chrono de tous ceux qui ont trouvé**, pas seulement le podium"
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]
