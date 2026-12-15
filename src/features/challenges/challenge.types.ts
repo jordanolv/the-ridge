@@ -25,6 +25,14 @@ export interface RelayState {
   lastValidatedDay: string | null;
   lastResetDay: string | null;
   completedDay: string | null;
+  /** État d'avant la dernière remise à zéro du cron, tant qu'aucun palier n'a été validé depuis. */
+  resetUndo: ResetUndo | null;
+}
+
+export interface ResetUndo {
+  streak: number;
+  currentTarget: number;
+  lastResetDay: string | null;
 }
 
 export interface RelayReward {

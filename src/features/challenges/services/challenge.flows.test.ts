@@ -952,12 +952,14 @@ test('ancienne configuration sans cible finale : relais sans plafond, réglages 
   const row = w.env.challenges.rows.get(challenge.id)! as Partial<ChallengeRecord> & ChallengeRecord;
   delete row.finalTarget;
   delete (row.state as Partial<ChallengeRecord['state']>).completedDay;
+  delete (row.state as Partial<ChallengeRecord['state']>).resetUndo;
   delete (row.recap as Partial<ChallengeRecord['recap']>).final;
   delete (row.discord as Partial<ChallengeRecord['discord']>).headerInvalidations;
 
   const normalized = withLegacyDefaults(structuredClone(row));
   assert.equal(normalized.finalTarget, null);
   assert.equal(normalized.state.completedDay, null);
+  assert.equal(normalized.state.resetUndo, null);
   assert.equal(normalized.recap.final, false);
   assert.equal(normalized.discord.headerInvalidations, 0);
 
@@ -1040,4 +1042,62 @@ test('édition obsolète arrivée pendant l entête de clôture : l invalidation
   assert.equal((await w.proof(proof.id)).status, 'superseded');
   assert.match(w.env.discord.text(w.card(proof)), /Le défi est terminé/);
   assert.equal((await w.env.challenges.listTracked()).length, 0);
+});
+
+test('preuve de 23:59 enregistrée après la remise à zéro de minuit : la remise à zéro s annule, la preuve reste examinable', async () => {
+  const w = world();
+  const challenge = await w.published();
+  await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate');
+
+  let release!: () => void;
+  w.env.proofs.insertGate = new Promise(resolve => { release = resolve; });
+  const posting = w.post(challenge, 'bob', '2026-12-16T23:59');
+  for (let i = 0; i < 10; i++) await pause();
+  w.at('2026-12-17T00:01');
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).state.streak, 0, 'remise à zéro faite sans voir la preuve en vol');
+
+  w.env.proofs.insertGate = null;
+  release();
+  const bob = (await posting)!;
+  assert.equal((await w.proof(bob.id)).status, 'pending');
+  let state = await w.state(challenge.id);
+  assert.deepEqual([state.state.streak, state.state.currentTarget, state.state.lastResetDay], [1, 81, null]);
+  assert.match(w.env.discord.text(w.card(bob)), /palier visé : \*\*81 km\/h\*\*/);
+
+  w.at('2026-12-17T00:02');
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).state.streak, 1, 'la preuve en attente retient la remise à zéro');
+  const res = await w.review(bob, 'validate');
+  assert.equal(res.ok, true);
+  assert.match(res.message, /Palier \*\*81 km\/h\*\*/);
+  state = await w.state(challenge.id);
+  assert.deepEqual([state.state.streak, state.state.currentTarget, state.state.resetUndo], [2, 82, null]);
+});
+
+test('preuve en retard enregistrée mais coupure avant l annulation : le cron annule, puis remet à zéro si elle est refusée', async () => {
+  const w = world();
+  const challenge = await w.published();
+  await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate');
+  w.at('2026-12-17T00:01');
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).state.streak, 0);
+
+  const { proof: bob } = await w.env.proofs.insert({
+    challengeId: challenge.id, threadId: challenge.discord.threadId!, messageId: '1299999999999999999', userId: 'bob',
+    postedAt: paris('2026-12-16T23:59'), day: '2026-12-16', attachments: [], status: 'pending', reason: null,
+    eligibleFrom: null, target: null, reviewerId: null, reviewedAt: null, lockedAt: null, lockToken: null,
+    cardMessageId: null, cardSynced: false,
+  });
+  w.restart();
+  w.at('2026-12-17T00:02');
+  await w.s.daily.tick();
+  assert.equal((await w.proof(bob.id)).status, 'pending');
+  assert.equal((await w.state(challenge.id)).state.streak, 1);
+
+  assert.equal((await w.review(bob, 'refuse')).ok, true);
+  w.at('2026-12-17T00:03');
+  await w.s.daily.tick();
+  const state = await w.state(challenge.id);
+  assert.deepEqual([state.state.streak, state.state.currentTarget, state.state.lastResetDay, state.state.recordTarget], [0, 80, '2026-12-17', 80]);
 });

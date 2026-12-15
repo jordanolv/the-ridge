@@ -85,7 +85,19 @@ test('remise à zéro après deux jours entiers sans palier, record conservé', 
     { streak: 0, target: 80, record: 82, recordStreak: 3 },
   );
   assert.equal(resetDue(SETTINGS, reset, '2026-12-20', []), false, 'pas de remise à zéro d une série vide');
-  assert.deepEqual(closureFor(SETTINGS, reset, [], { userId: 'z', day: '2026-12-14' }), { status: 'superseded', reason: 'reset' });
+  assert.equal(closureFor(SETTINGS, reset, [], { userId: 'z', day: '2026-12-14' }), null, 'preuve d un jour manqué arrivée en retard : examinable');
+
+  const rescued = applyValidation(SETTINGS, reset, '2026-12-14');
+  assert.deepEqual(
+    { target: rescued.target, streak: rescued.state.streak, lastResetDay: rescued.state.lastResetDay, undo: rescued.state.resetUndo },
+    { target: 83, streak: 4, lastResetDay: null, undo: null },
+    'la remise à zéro s annule et la série reprend',
+  );
+  const after = applyValidation(SETTINGS, reset, '2026-12-15').state;
+  assert.equal(after.resetUndo, null);
+  assert.deepEqual(closureFor(SETTINGS, after, [], { userId: 'z', day: '2026-12-14' }), { status: 'superseded', reason: 'day-done' });
+  const legacy = { ...reset, resetUndo: null };
+  assert.deepEqual(closureFor(SETTINGS, legacy, [], { userId: 'z', day: '2026-12-14' }), { status: 'superseded', reason: 'reset' });
 });
 
 test('une validation tardive après deux jours manqués repart de la première cible', () => {

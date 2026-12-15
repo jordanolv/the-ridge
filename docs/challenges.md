@@ -46,7 +46,10 @@ publication : les changer en cours de route rendrait la série et le record inco
 5. **Remise à zéro.** Après N jours consécutifs entièrement écoulés sans palier validé, la
    série repart de la première cible. Le **record est conservé**. La remise à zéro
    attend que les preuves encore en attente sur ces jours soient examinées : une preuve
-   validée en retard peut encore sauver la série.
+   validée en retard peut encore sauver la série. Une preuve d'un de ces jours enregistrée **après** la remise
+   à zéro (message livré ou écrit en retard autour de minuit) l'annule : l'état d'avant est
+   gardé dans `state.resetUndo` jusqu'au palier suivant, la preuve reste examinable et la
+   remise à zéro se rejoue si elle est refusée.
 6. **Cible finale.** Facultative, au moins égale à la première cible. Le dernier pas est
    **plafonné** pour tomber pile dessus (80 → 83 → 85 avec +3 et une cible finale de 85) :
    la cible est toujours atteignable, sans palier qui la dépasse. Une fois ce palier validé,
@@ -106,7 +109,7 @@ récompense ne touche pas les paliers déjà validés.
    publié, et le défi clos, que dans une seule écriture : une coupure entre les deux le fait
    reposter avec le même `nonce`, jamais clore un défi sans récap final.
 6. **Les documents d'avant la cible finale** n'ont ni `finalTarget`, ni `state.completedDay`,
-   ni `recap.final`, ni `discord.headerInvalidations`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
+   ni `state.resetUndo`, ni `recap.final`, ni `discord.headerInvalidations`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
    complète à la lecture (`withLegacyDefaults`). Absent = sans plafond.
 
 ---

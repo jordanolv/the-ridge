@@ -10,7 +10,7 @@ export function withLegacyDefaults(record: ChallengeRecord): ChallengeRecord {
   return {
     ...record,
     finalTarget: record.finalTarget ?? null,
-    state: { ...record.state, completedDay: record.state.completedDay ?? null },
+    state: { ...record.state, completedDay: record.state.completedDay ?? null, resetUndo: record.state.resetUndo ?? null },
     recap: { ...record.recap, final: record.recap.final ?? false },
     discord: { ...record.discord, headerInvalidations: record.discord.headerInvalidations ?? 0 },
   };

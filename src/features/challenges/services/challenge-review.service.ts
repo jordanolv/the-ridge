@@ -9,7 +9,7 @@ import {
 } from '../challenge.types';
 import { randomUUID } from 'crypto';
 import { STALE_LOCK_MS } from '../challenge.constants';
-import { Closure, applyValidation, closureFor, isCompleted, parisDay, reviewQueue } from './relay.rules';
+import { Closure, applyValidation, closureFor, isCompleted, parisDay, reviewQueue, revertibleReset, undoReset } from './relay.rules';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
 import { renderProofCard } from './challenge-views';
 
@@ -95,6 +95,7 @@ export class ChallengeReviewService {
 
     const latest = await this.deps.challenges.get(challenge.id);
     if (latest && latest.status !== 'published') return this.closeLateProof(latest, proof);
+    if (latest && proof.status === 'pending' && revertibleReset(latest.state, proof.day)) await this.settlePending(latest);
     await this.syncCard(proof.id);
     return proof;
   }
@@ -277,8 +278,10 @@ export class ChallengeReviewService {
     await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null, lockToken: null }, proof.lockToken);
   }
 
-  async settlePending(challenge: ChallengeRecord): Promise<void> {
-    const pending = await this.deps.proofs.listByChallenge(challenge.id, ['pending']);
+  async settlePending(known: ChallengeRecord): Promise<void> {
+    const pending = await this.deps.proofs.listByChallenge(known.id, ['pending']);
+    const rescued = pending.find(p => revertibleReset(known.state, p.day));
+    const challenge = (rescued && await this.undoReset(known.id, rescued)) || known;
     for (const proof of pending) {
       const closure = closureFor(challenge, challenge.state, challenge.contributions, proof);
       if (!closure) continue;
@@ -289,6 +292,19 @@ export class ChallengeReviewService {
         cardSynced: false,
       });
     }
+  }
+
+  private async undoReset(id: string, proof: ProofRecord): Promise<ChallengeRecord | null> {
+    let undone = false;
+    const saved = await mutateChallenge(this.deps.challenges, id, current => {
+      undone = current.status === 'published' && revertibleReset(current.state, proof.day);
+      return undone ? { ...toMutable(current), state: undoReset(current.state) } : null;
+    });
+    if (!undone || !saved) return saved;
+    await this.markPendingCardsStale(id);
+    await this.deps.log('info', 'Remise à zéro annulée',
+      `« ${saved.title} » : preuve de <@${proof.userId}> du ${proof.day} arrivée après la remise à zéro, série rétablie à ${saved.state.streak} en attendant sa revue.`);
+    return saved;
   }
 
   async closeAllPending(challengeId: string): Promise<void> {

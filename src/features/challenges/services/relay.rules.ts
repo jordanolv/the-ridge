@@ -63,7 +63,22 @@ export function initialState(settings: RelaySettings): RelayState {
     lastValidatedDay: null,
     lastResetDay: null,
     completedDay: null,
+    resetUndo: null,
   };
+}
+
+/**
+ * Une preuve d'un jour manqué arrivée après la remise à zéro (message livré ou enregistré en
+ * retard) aurait pu la retenir : tant qu'aucun palier n'a été validé depuis, la remise à zéro s'annule.
+ */
+export function revertibleReset(state: RelayState, day: string): boolean {
+  if (!state.resetUndo || !state.lastResetDay || day >= state.lastResetDay) return false;
+  return !state.lastValidatedDay || day > state.lastValidatedDay;
+}
+
+export function undoReset(state: RelayState): RelayState {
+  const { streak, currentTarget, lastResetDay } = state.resetUndo!;
+  return { ...state, streak, currentTarget, lastResetDay, resetUndo: null };
 }
 
 export type Closure =
@@ -80,7 +95,7 @@ export function closureFor(
   if (state.lastValidatedDay && proof.day <= state.lastValidatedDay) {
     return { status: 'superseded', reason: 'day-done' };
   }
-  if (state.lastResetDay && proof.day < state.lastResetDay) {
+  if (state.lastResetDay && proof.day < state.lastResetDay && !revertibleReset(state, proof.day)) {
     return { status: 'superseded', reason: 'reset' };
   }
   const lastPlayerDay = contributions
@@ -137,7 +152,10 @@ export function resetDue(
 }
 
 export function applyReset(settings: RelaySettings, state: RelayState, today: string): RelayState {
-  return resetState(settings, state, today);
+  return {
+    ...resetState(settings, state, today),
+    resetUndo: { streak: state.streak, currentTarget: state.currentTarget, lastResetDay: state.lastResetDay },
+  };
 }
 
 export interface ValidationOutcome {
@@ -147,7 +165,8 @@ export interface ValidationOutcome {
 }
 
 /** Valide le palier ouvert pour le jour de la preuve. L'éligibilité est vérifiée avant. */
-export function applyValidation(settings: RelaySettings, state: RelayState, proofDay: string): ValidationOutcome {
+export function applyValidation(settings: RelaySettings, current: RelayState, proofDay: string): ValidationOutcome {
+  const state = revertibleReset(current, proofDay) ? undoReset(current) : current;
   const resetBefore = state.streak > 0
     && state.lastValidatedDay !== null
     && missedDaysSince(state.lastValidatedDay, proofDay) >= settings.resetAfterMissedDays;
@@ -171,6 +190,7 @@ export function applyValidation(settings: RelaySettings, state: RelayState, proo
       recordStreak: beatsRecord ? streak : base.recordStreak,
       recordDay: beatsRecord ? proofDay : base.recordDay,
       completedDay: completed ? proofDay : null,
+      resetUndo: null,
     },
   };
 }

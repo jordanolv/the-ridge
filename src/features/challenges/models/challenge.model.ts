@@ -10,6 +10,13 @@ class RelayStateDoc {
   @prop({ type: String, default: null }) lastValidatedDay!: string | null;
   @prop({ type: String, default: null }) lastResetDay!: string | null;
   @prop({ type: String, default: null }) completedDay!: string | null;
+  @prop({ _id: false, type: () => ResetUndoDoc, default: null }) resetUndo!: ResetUndoDoc | null;
+}
+
+class ResetUndoDoc {
+  @prop({ required: true }) streak!: number;
+  @prop({ required: true }) currentTarget!: number;
+  @prop({ type: String, default: null }) lastResetDay!: string | null;
 }
 
 class RelayRewardDoc {
