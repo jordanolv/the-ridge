@@ -1575,7 +1575,7 @@ async function loadChallengeDetail() {
   const c = d.challenge;
   const u = c.unit;
   const proofRow = (p, i) => `<tr><td>${i + 1}</td><td>${esc(p.userName)}</td><td>${chDate(p.postedAt)}</td><td>${chDay(p.day)}</td><td><a href="${p.link}" target="_blank" style="color:var(--accent)">Voir ↗</a></td></tr>`;
-  const reward = (r) => `${fmt(r.amount)} 💰 · palier ${chMeasure(r.target, u)} (${chDay(r.day)})`;
+  const reward = (r) => `${fmt(r.reward.amount)} 💰 · palier ${chMeasure(r.target, u)} (${chDay(r.day)})`;
   $('chDetail').innerHTML = `
     <div class="card">
       <div class="row">

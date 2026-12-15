@@ -526,3 +526,22 @@ test('fin du défi pendant une panne Discord : cartes et entête rattrapés par 
   assert.match(w.env.discord.text(w.card(pending)), /Le défi est terminé/);
   assert.equal((await w.env.challenges.listTracked()).length, 0, 'plus suivi une fois à jour');
 });
+
+test('fin du défi interrompue avant de clore les preuves : le cron termine le travail', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const first = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const second = (await w.post(challenge, 'bob', '2026-12-14T12:05'))!;
+
+  w.env.proofs.failTransitionTo = 'superseded';
+  await assert.rejects(w.s.admin.close(challenge.id));
+  assert.equal((await w.state(challenge.id)).status, 'closed');
+  assert.equal((await w.proof(second.id)).status, 'pending');
+
+  w.restart();
+  await w.s.daily.tick();
+  assert.equal((await w.proof(first.id)).status, 'superseded');
+  assert.equal((await w.proof(second.id)).status, 'superseded');
+  assert.match(w.env.discord.text(w.env.discord.messages.get((await w.state(challenge.id)).discord.headerMessageId!)), /Défi terminé/);
+  assert.equal((await w.env.challenges.listTracked()).length, 0);
+});
