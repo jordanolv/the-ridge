@@ -67,6 +67,7 @@ export class MemoryProofs implements ProofStore {
   rows = new Map<string, ProofRecord>();
   failTransitionTo: ProofStatus | null = null;
   insertGate: Promise<void> | null = null;
+  holdTransitionTo: { status: ProofStatus; gate: Promise<void> } | null = null;
   private seq = 0;
 
   async insert(proof: NewProof) {
@@ -88,14 +89,20 @@ export class MemoryProofs implements ProofStore {
   async listUnsyncedCards(challengeId: string) {
     return (await this.listByChallenge(challengeId)).filter(p => !p.cardSynced);
   }
-  async transition(id: string, from: ProofStatus[], patch: Partial<ProofRecord>) {
+  async transition(id: string, from: ProofStatus[], patch: Partial<ProofRecord>, lockToken?: string | null) {
     await pause();
     if (patch.status && patch.status === this.failTransitionTo) {
       this.failTransitionTo = null;
       throw new Error('crash simulé');
     }
+    const hold = this.holdTransitionTo;
+    if (hold && patch.status === hold.status) {
+      this.holdTransitionTo = null;
+      await hold.gate;
+    }
     const p = this.rows.get(id);
     if (!p || !from.includes(p.status)) return null;
+    if (lockToken !== undefined && p.lockToken !== lockToken) return null;
     Object.assign(p, clone(patch));
     return clone(p);
   }

@@ -750,3 +750,33 @@ test('validation lente d un autre processus : verrou repris, son écriture tardi
   await w.s.admin.close(challenge.id);
   assert.equal(w.env.wallet.credits.length, 0);
 });
+
+test('deux reprises du même verrou périmé : la seconde, retardée, ne retire pas un verrou plus récent', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  await w.env.proofs.transition(proof.id, ['pending'], { status: 'validating', lockedAt: w.env.clock, reviewerId: 'admin', lockToken: 'ancien' });
+  w.at('2026-12-14T12:03');
+
+  let releaseFirst!: () => void;
+  w.env.proofs.holdTransitionTo = { status: 'pending', gate: new Promise(resolve => { releaseFirst = resolve; }) };
+  const firstReconcile = w.s.daily.tick();
+  for (let i = 0; i < 30 && !(await w.state(challenge.id)).voidedLocks.includes('ancien'); i++) await pause();
+  w.restart();
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'pending');
+
+  const hold = holdValidationWrite(w);
+  const validating = w.review(proof, 'validate', ADMIN_2);
+  for (let i = 0; i < 20; i++) await pause();
+  releaseFirst();
+  await firstReconcile;
+  assert.equal((await w.proof(proof.id)).status, 'validating', 'le nouveau verrou tient toujours');
+  assert.equal((await w.review(proof, 'refuse')).ok, false);
+
+  hold.release();
+  assert.equal((await validating).ok, true);
+  hold.restore();
+  assert.equal((await w.proof(proof.id)).status, 'validated');
+  assert.equal((await w.state(challenge.id)).contributions.length, 1);
+});

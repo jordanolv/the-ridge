@@ -41,11 +41,11 @@ export const ChallengeProofRepository: ProofStore = {
     return docs.map(d => toRecord(d)!);
   },
 
-  async transition(id, from, patch) {
+  async transition(id, from, patch, lockToken) {
     if (!isValidObjectId(id)) return null;
     const { id: _ignored, ...set } = patch;
     const doc = await ChallengeProofModel.findOneAndUpdate(
-      { _id: id, status: { $in: from } },
+      { _id: id, status: { $in: from }, ...(lockToken === undefined ? {} : { lockToken }) },
       { $set: set },
       { new: true },
     ).lean<LeanProof>();

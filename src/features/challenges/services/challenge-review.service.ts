@@ -190,7 +190,7 @@ export class ChallengeReviewService {
         return { ...toMutable(current), state: outcome.state, contributions: [...current.contributions, contribution] };
       });
     } catch (error) {
-      await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null });
+      await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null, lockToken: null }, lockToken);
       throw error;
     }
 
@@ -201,7 +201,7 @@ export class ChallengeReviewService {
     const contribution = saved?.contributions.find(c => c.proofId === proof.id);
     if (saved?.status === 'closed') {
       await this.deps.challenges.patchDiscord(saved.id, { headerSyncedRevision: -1 });
-      await this.deps.proofs.transition(proof.id, ['validating'], { status: 'superseded', reason: 'closed', lockedAt: null, cardSynced: false });
+      await this.deps.proofs.transition(proof.id, ['validating'], { status: 'superseded', reason: 'closed', lockedAt: null, lockToken: null, cardSynced: false }, lockToken);
       await this.syncCard(proof.id);
       return { ok: false, message: 'Ce défi est terminé : preuve close.' };
     }
@@ -209,8 +209,8 @@ export class ChallengeReviewService {
     if (!saved || !contribution) {
       const closure = rejection as Closure | null;
       await this.deps.proofs.transition(proof.id, ['validating'], closure
-        ? { status: closure.status, reason: closure.reason, eligibleFrom: closure.status === 'ineligible' ? closure.eligibleFrom : null, lockedAt: null, cardSynced: false }
-        : { status: 'pending', reviewerId: null, lockedAt: null });
+        ? { status: closure.status, reason: closure.reason, eligibleFrom: closure.status === 'ineligible' ? closure.eligibleFrom : null, lockedAt: null, lockToken: null, cardSynced: false }
+        : { status: 'pending', reviewerId: null, lockedAt: null, lockToken: null }, lockToken);
       await this.syncCard(proof.id);
       return { ok: false, message: closure ? closureMessage(closure) : 'Ce défi n\'est plus en cours.' };
     }
@@ -265,7 +265,7 @@ export class ChallengeReviewService {
       await this.finalize(saved, validated);
       return;
     }
-    await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null, lockToken: null });
+    await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null, lockToken: null }, proof.lockToken);
   }
 
   async settlePending(challenge: ChallengeRecord): Promise<void> {

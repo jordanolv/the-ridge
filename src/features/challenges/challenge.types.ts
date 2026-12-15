@@ -136,8 +136,11 @@ export interface ProofStore {
   get(id: string): Promise<ProofRecord | null>;
   listByChallenge(challengeId: string, statuses?: ProofStatus[]): Promise<ProofRecord[]>;
   listUnsyncedCards(challengeId: string): Promise<ProofRecord[]>;
-  /** Changement de statut conditionnel : `null` si la preuve n'est plus dans un des statuts `from`. */
-  transition(id: string, from: ProofStatus[], patch: Partial<ProofRecord>): Promise<ProofRecord | null>;
+  /**
+   * Changement de statut conditionnel : `null` si la preuve n'est plus dans un des statuts `from`,
+   * ou, quand `lockToken` est donné, si elle n'est plus tenue par ce verrou.
+   */
+  transition(id: string, from: ProofStatus[], patch: Partial<ProofRecord>, lockToken?: string | null): Promise<ProofRecord | null>;
   patchCard(id: string, patch: Pick<Partial<ProofRecord>, 'cardMessageId' | 'cardSynced'>): Promise<void>;
 }
 
