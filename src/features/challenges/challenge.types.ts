@@ -119,7 +119,7 @@ export interface ChallengeStore {
   get(id: string): Promise<ChallengeRecord | null>;
   findByThread(threadId: string): Promise<ChallengeRecord | null>;
   list(): Promise<ChallengeRecord[]>;
-  /** Défis que le cron doit suivre : en cours de publication, publiés, ou avec une prime à verser. */
+  /** Défis que le cron doit suivre : en cours de publication, publiés, avec une prime à verser, ou clos et pas encore à jour sur Discord. */
   listTracked(): Promise<ChallengeRecord[]>;
   /** Écriture conditionnelle : `null` si `revision` a bougé entre-temps. */
   replace(id: string, expectedRevision: number, next: ChallengeMutable): Promise<ChallengeRecord | null>;

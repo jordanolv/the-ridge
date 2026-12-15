@@ -37,6 +37,7 @@ export const ChallengeRepository: ChallengeStore = {
       $or: [
         { status: { $in: ['publishing', 'published'] } },
         { 'contributions.reward.status': { $in: ['pending', 'failed'] } },
+        { status: 'closed', $expr: { $ne: ['$discord.headerSyncedRevision', '$revision'] } },
       ],
     }).lean<LeanChallenge[]>();
     return docs.map(d => toRecord(d)!);

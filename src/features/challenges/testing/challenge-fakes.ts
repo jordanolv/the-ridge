@@ -39,7 +39,8 @@ export class MemoryChallenges implements ChallengeStore {
   async listTracked() {
     await pause();
     return [...this.rows.values()].filter(c => ['publishing', 'published'].includes(c.status)
-      || c.contributions.some(x => ['pending', 'failed'].includes(x.reward.status))).map(clone);
+      || c.contributions.some(x => ['pending', 'failed'].includes(x.reward.status))
+      || (c.status === 'closed' && c.discord.headerSyncedRevision !== c.revision)).map(clone);
   }
   async replace(id: string, expectedRevision: number, next: ChallengeMutable) {
     await pause();

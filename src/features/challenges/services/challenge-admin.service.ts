@@ -117,9 +117,7 @@ export class ChallengeAdminService {
     if (wrongStatus && saved.status !== 'closed') return fail(409, 'Seul un défi publié peut être terminé');
     await this.review.reconcile(saved);
     await this.review.closeAllPending(id);
-    await this.daily.payRewards(id);
-    await this.review.syncCards(id);
-    await this.publication.syncHeader(id);
+    await this.daily.syncClosed(id);
     return { ok: true, value: (await this.deps.challenges.get(id)) ?? saved };
   }
 

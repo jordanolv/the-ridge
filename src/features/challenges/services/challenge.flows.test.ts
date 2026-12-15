@@ -508,3 +508,21 @@ test('fin du défi : preuves en attente closes, plus de revue, primes dues vers�
   assert.match(header, /Défi terminé/);
   assert.equal((await w.s.admin.remove(challenge.id)).ok, false, 'un défi publié ne se supprime pas');
 });
+
+test('fin du défi pendant une panne Discord : cartes et entête rattrapés par le cron', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const pending = (await w.post(challenge, 'bob', '2026-12-14T12:00'))!;
+
+  w.env.discord.down = true;
+  assert.equal((await w.s.admin.close(challenge.id)).ok, true);
+  const headerId = (await w.state(challenge.id)).discord.headerMessageId!;
+  assert.doesNotMatch(w.env.discord.text(w.env.discord.messages.get(headerId)), /Défi terminé/);
+  assert.match(w.env.discord.text(w.card(pending)), /En attente/);
+
+  w.env.discord.down = false;
+  await w.s.daily.tick();
+  assert.match(w.env.discord.text(w.env.discord.messages.get(headerId)), /Défi terminé/);
+  assert.match(w.env.discord.text(w.card(pending)), /Le défi est terminé/);
+  assert.equal((await w.env.challenges.listTracked()).length, 0, 'plus suivi une fois à jour');
+});

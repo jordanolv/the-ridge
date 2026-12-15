@@ -34,7 +34,7 @@ export class ChallengeDailyService {
       return;
     }
     if (challenge.status !== 'published') {
-      await this.payRewards(challenge.id);
+      await this.syncClosed(challenge.id);
       return;
     }
 
@@ -51,6 +51,13 @@ export class ChallengeDailyService {
 
     await this.review.syncCards(challenge.id);
     await this.publication.syncHeader(challenge.id);
+  }
+
+  /** L'entête n'est marqué à jour qu'une fois toutes les cartes à jour : il sert de témoin au suivi. */
+  async syncClosed(id: string): Promise<void> {
+    await this.payRewards(id);
+    await this.review.syncCards(id);
+    if ((await this.deps.proofs.listUnsyncedCards(id)).length === 0) await this.publication.syncHeader(id);
   }
 
   private async resetIfDue(id: string, today: string): Promise<void> {

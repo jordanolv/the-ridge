@@ -1392,7 +1392,6 @@ async function loadEconomy() {
     eco.byDay.map((d) => `<tr><td>${d.date}</td><td class="amount pos">+${fmt(d.mint)}</td><td class="amount neg">${fmt(d.burn)}</td><td>${fmt(d.mint + d.burn)}</td><td class="muted">${fmt(d.transfer)}</td></tr>`).join('');
 }
 
-// ── Challenges ──
 let chDefaults = null;
 let chEditId = null;
 let chFormReady = false;
