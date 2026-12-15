@@ -163,18 +163,19 @@ export class ChallengeDailyService {
     const challenge = await this.deps.challenges.get(id);
     if (!challenge?.discord.threadId) return;
 
+    const completed = isCompleted(challenge.state);
     let messageId: string | null = null;
     try {
       messageId = await this.deps.discord.postMessage(
         challenge.discord.threadId,
         renderRecap(challenge, today),
-        discordNonce(`recap:${id}:${today}`),
+        discordNonce(`recap:${id}:${today}${completed ? ':final' : ''}`),
       );
     } catch (error) {
       await this.deps.challenges.patchDiscord(id, { lastError: `Récap : ${errorText(error)}` });
     }
 
-    const final = Boolean(messageId) && isCompleted(challenge.state);
+    const final = Boolean(messageId) && completed;
     let closedNow = false;
     const saved = await mutateChallenge(this.deps.challenges, id, current => {
       closedNow = false;

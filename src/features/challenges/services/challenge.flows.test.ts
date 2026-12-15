@@ -981,3 +981,29 @@ test('ancienne configuration sans cible finale : relais sans plafond, réglages 
   const capped = await w.s.admin.update(challenge.id, { finalTarget: 100 });
   assert.equal(capped.ok, false);
 });
+
+test('récap ordinaire coupé avant l écriture puis palier final validé : la reprise publie un vrai récap final', async () => {
+  const w = world();
+  const challenge = await w.published({ ...FINAL, finalTarget: 80 });
+  const alice = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+
+  w.env.challenges.crashOnReplace = next => next.recap.status === 'posted';
+  w.at('2026-12-14T21:00');
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).recap.status, 'posting');
+
+  w.at('2026-12-14T21:01');
+  await w.review(alice, 'validate');
+  w.restart();
+  w.at('2026-12-14T21:03');
+  await w.s.daily.tick();
+
+  const recaps = recapsOf(w, challenge);
+  assert.equal(recaps.length, 2);
+  assert.doesNotMatch(w.env.discord.text(recaps[0]), /récap final/);
+  assert.match(w.env.discord.text(recaps[1]), /récap final[\s\S]*atteinte par <@alice>/);
+  const closed = await w.state(challenge.id);
+  assert.equal(closed.status, 'closed');
+  assert.equal(closed.recap.messageId, recaps[1].id);
+  assert.deepEqual(w.env.wallet.credits.map(c => c.userId), ['alice']);
+});
