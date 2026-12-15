@@ -83,7 +83,7 @@ export class ChallengeReviewService {
 
     const latest = await this.deps.challenges.get(challenge.id);
     if (latest && latest.status !== 'published') return this.closeLateProof(latest, proof);
-    if (latest && proof.status === 'pending' && revertibleReset(latest.state, proof.day)) await this.settlePending(latest);
+    if (latest && proof.status === 'pending' && rescuesReset(latest, proof)) await this.settlePending(latest);
     await this.syncCard(proof.id);
     return proof;
   }
@@ -286,7 +286,7 @@ export class ChallengeReviewService {
 
   async settlePending(known: ChallengeRecord): Promise<void> {
     const pending = await this.deps.proofs.listByChallenge(known.id, ['pending']);
-    const rescued = pending.find(p => revertibleReset(known.state, p.day));
+    const rescued = pending.find(p => rescuesReset(known, p));
     const challenge = (rescued && await this.undoReset(known.id, rescued)) || known;
     for (const proof of pending) {
       const closure = closureFor(challenge, challenge.state, challenge.contributions, proof);
@@ -303,7 +303,7 @@ export class ChallengeReviewService {
   private async undoReset(id: string, proof: ProofRecord): Promise<ChallengeRecord | null> {
     let undone = false;
     const saved = await mutateChallenge(this.deps.challenges, id, current => {
-      undone = current.status === 'published' && revertibleReset(current.state, proof.day);
+      undone = current.status === 'published' && rescuesReset(current, proof);
       return undone ? { ...toMutable(current), state: undoReset(current.state) } : null;
     });
     if (!undone || !saved) return saved;
@@ -368,6 +368,12 @@ export class ChallengeReviewService {
         `Preuve ${proof.id} : ${error instanceof Error ? error.message : String(error)} — nouvel essai au prochain passage.`);
     }
   }
+}
+
+/** Seule une preuve qui resterait examinable une fois la remise à zéro annulée la fait annuler. */
+function rescuesReset(challenge: ChallengeRecord, proof: ProofRecord): boolean {
+  return revertibleReset(challenge.state, proof.day)
+    && !closureFor(challenge, undoReset(challenge.state), challenge.contributions, proof);
 }
 
 function closureOrHandled(proof: ProofRecord): string {
