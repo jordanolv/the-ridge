@@ -10,7 +10,6 @@ import { BingoService } from '../../arcade/bingo/services/bingo.service';
 import { JustePrixService } from '../../arcade/juste-prix/services/juste-prix.service';
 import { AvalancheService } from '../../arcade/avalanche/services/avalanche.service';
 import { getGuildId } from '../../../shared/guild';
-import { handleChallengeMessage } from '../../challenges/events/challenge-messages';
 
 export default {
   name: Events.MessageCreate,
@@ -56,7 +55,6 @@ export default {
       await BingoService.handleMessage(message, client);
       await JustePrixService.handleMessage(message, client);
       await AvalancheService.handleMessage(message, client);
-      await handleChallengeMessage(message);
 
     } catch (error) {
       console.error('Erreur dans l\'événement messageCreate:', error);

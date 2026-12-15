@@ -1,10 +1,9 @@
-import { ButtonInteraction, MessageFlags, PermissionFlagsBits } from 'discord.js';
+import { ButtonInteraction, Events, Interaction, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { CHALLENGE_PROOF_PREFIX } from '../challenge.constants';
 import { challengeServices } from '../services/challenge.runtime';
+import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 
-export { CHALLENGE_PROOF_PREFIX };
-
-export async function handleChallengeButton(interaction: ButtonInteraction): Promise<void> {
+async function handleProofButton(interaction: ButtonInteraction): Promise<void> {
   const [action, proofId] = interaction.customId.slice(CHALLENGE_PROOF_PREFIX.length + 1).split(':');
   if ((action !== 'validate' && action !== 'refuse') || !proofId) return;
 
@@ -23,3 +22,17 @@ export async function handleChallengeButton(interaction: ButtonInteraction): Pro
     await interaction.editReply('Une erreur est survenue, la preuve reste en attente : réessaie dans un instant.');
   }
 }
+
+export default {
+  name: Events.InteractionCreate,
+  once: false,
+
+  async execute(_client: unknown, interaction: Interaction) {
+    if (!interaction.isButton() || !interaction.customId.startsWith(CHALLENGE_PROOF_PREFIX + ':')) return;
+    try {
+      await handleProofButton(interaction);
+    } catch (error) {
+      if (!isSilentDiscordError(error)) console.error('[Challenges] Interaction échouée :', error);
+    }
+  },
+};
