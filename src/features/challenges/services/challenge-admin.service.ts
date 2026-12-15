@@ -145,7 +145,7 @@ export class ChallengeAdminService {
     if (!first) return null;
     const reaching = contribution(first.target);
     const award = awardMilestones(sample.milestones, [], [reaching], reaching)[0];
-    const paid = { ...award, recapDay: today, payouts: award.payouts.map(p => ({ ...p, reward: { ...p.reward, status: 'paid' as const } })) };
+    const paid = { ...award, payouts: award.payouts.map(p => ({ ...p, reward: { ...p.reward, status: 'paid' as const } })) };
     return renderRecap({ ...sample, contributions: [reaching], milestoneAwards: [paid] }, today);
   }
 

@@ -2,12 +2,13 @@ import { rc } from '../../../shared/economy/currency';
 import { ChallengeConfig, ChallengeRecord, MessageView, MilestoneAward, ProofRecord, RelayState } from '../challenge.types';
 import { CHALLENGE_PROOF_PREFIX } from '../challenge.constants';
 import { MemberTotal, finalPlan, isCompleted, memberTotals, missedDays } from './relay.rules';
-import { remainingMilestones } from './milestone.rules';
+import { remainingMilestones, unannounced } from './milestone.rules';
 
 const ACCENT = 0xf5a623;
 const ACCENT_DONE = 0x3fb47f;
 const ACCENT_MUTED = 0x4f545c;
 const MEDALS = ['🥇', '🥈', '🥉'];
+/** Pour tout le bloc : un message Components V2 est refusé au-delà de 4 000 caractères. */
 const MAX_NAMED_BENEFICIARIES = 20;
 const KIND_LABELS = { video: 'vidéo', image: 'capture' } as const;
 
@@ -153,20 +154,26 @@ function recapDayLine(challenge: ChallengeRecord, today: string): string {
   return `➖ Pas encore de palier validé aujourd'hui${resetTonight ? ' · ⚠️ sans palier d\'ici minuit, la série repart de zéro' : ''}`;
 }
 
-function beneficiaryList(award: MilestoneAward): string {
-  const named = award.payouts.slice(0, MAX_NAMED_BENEFICIARIES).map(p => `<@${p.userId}>`).join(', ');
-  const others = award.payouts.length - MAX_NAMED_BENEFICIARIES;
-  return others > 0 ? `${named} et ${plural(others, 'autre')}` : named;
+function beneficiaryList(award: MilestoneAward, budget: number): string {
+  const named = award.payouts.slice(0, budget).map(p => `<@${p.userId}>`);
+  const others = award.payouts.length - named.length;
+  if (!others) return named.join(', ');
+  return named.length ? `${named.join(', ')} et ${plural(others, 'autre')}` : plural(others, 'membre');
 }
 
-function milestoneLines(challenge: ChallengeRecord, today: string): string[] {
+function announcementLines(challenge: ChallengeRecord): string[] {
+  let budget = MAX_NAMED_BENEFICIARIES;
+  return unannounced(challenge.milestoneAwards).map(a => {
+    const amount = a.payouts[0]?.reward.amount ?? 0;
+    const beneficiaries = beneficiaryList(a, budget);
+    budget = Math.max(0, budget - a.payouts.length);
+    return `🎉 **${measure(challenge, a.target)}** atteint le ${formatDay(a.day)} : **${amount}** ${rc()} pour ${plural(a.payouts.length, 'contributeur')} — ${beneficiaries}`;
+  });
+}
+
+function milestoneLines(challenge: ChallengeRecord): string[] {
   if (!challenge.milestones.length) return [];
-  const announced = challenge.milestoneAwards
-    .filter(a => a.recapDay === today)
-    .map(a => {
-      const amount = a.payouts[0]?.reward.amount ?? 0;
-      return `🎉 **${measure(challenge, a.target)}** atteint le ${formatDay(a.day)} : **${amount}** ${rc()} pour ${plural(a.payouts.length, 'contributeur')} — ${beneficiaryList(a)}`;
-    });
+  const announced = announcementLines(challenge);
   const remaining = remainingMilestones(challenge.milestones, challenge.milestoneAwards);
   const next = remaining.length
     ? `🎯 Encore à atteindre : ${remaining.map(m => `**${measure(challenge, m.target)}** → ${m.reward.money} ${rc()} chacun`).join(' · ')}`
@@ -176,7 +183,7 @@ function milestoneLines(challenge: ChallengeRecord, today: string): string[] {
 
 export function renderRecap(challenge: ChallengeRecord, today: string): MessageView {
   const heading = isCompleted(challenge.state) ? 'récap final' : `récap du ${formatDay(today)}`;
-  const milestones = milestoneLines(challenge, today);
+  const milestones = milestoneLines(challenge);
   return {
     accent: isCompleted(challenge.state) ? ACCENT_DONE : ACCENT,
     blocks: [

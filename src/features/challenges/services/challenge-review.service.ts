@@ -243,10 +243,6 @@ export class ChallengeReviewService {
     await this.deps.log('info', 'Palier validé',
       `<@${reviewerId}> a validé le palier ${contribution.target} ${saved.unit} de <@${proof.userId}> (${proof.day}).`);
     const reached = saved.milestoneAwards.filter(a => a.proofId === proof.id);
-    for (const award of reached) {
-      await this.deps.log('info', 'Palier de récompense atteint',
-        `« ${saved.title} » : ${award.target} ${saved.unit} atteint, ${award.payouts.length} membre(s) récompensé(s) au prochain récap.`);
-    }
     const bonus = reached.map(a => ` — 🎁 palier de récompense ${a.target} ${saved.unit} atteint`).join('');
     if (isCompleted(saved.state)) {
       await this.deps.log('info', 'Cible finale atteinte',
@@ -257,7 +253,7 @@ export class ChallengeReviewService {
   }
 
   private async finalize(challenge: ChallengeRecord, contribution: RelayContribution): Promise<void> {
-    await this.deps.proofs.transition(contribution.proofId, ['validating', 'pending'], {
+    const finalized = await this.deps.proofs.transition(contribution.proofId, ['validating', 'pending'], {
       status: 'validated',
       target: contribution.target,
       reviewerId: contribution.reviewerId,
@@ -265,9 +261,17 @@ export class ChallengeReviewService {
       lockedAt: null,
       cardSynced: false,
     });
+    if (finalized) await this.logReachedMilestones(challenge, contribution.proofId);
     await this.settlePending(challenge);
     await this.markPendingCardsStale(challenge.id);
     await this.syncCards(challenge.id);
+  }
+
+  private async logReachedMilestones(challenge: ChallengeRecord, proofId: string): Promise<void> {
+    for (const award of challenge.milestoneAwards.filter(a => a.proofId === proofId)) {
+      await this.deps.log('info', 'Palier de récompense atteint',
+        `« ${challenge.title} » : ${award.target} ${challenge.unit} atteint, ${award.payouts.length} membre(s) récompensé(s) au prochain récap.`);
+    }
   }
 
   /** Reprise après crash : une preuve verrouillée suit ce que dit le document du challenge. */

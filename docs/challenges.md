@@ -101,10 +101,15 @@ récompensent le groupe, pas celui qui valide.
    somme **une fois**, quel que soit son nombre de paliers. Un membre qui valide son
    premier palier après n'en profite pas, même avant le récap.
 3. **Versé et annoncé au récap suivant**, comme les primes (`flow: mint`, motif « palier de
-   récompense »). Le récap revendiqué pour le jour annonce les paliers pas encore annoncés
-   (`milestoneAwards[].recapDay`) avec leurs bénéficiaires, puis liste ceux qui restent. Un
-   palier atteint après le récap du jour part au récap du lendemain. Un défi terminé à la
-   main verse ses paliers dus sans récap pour les annoncer.
+   récompense »). Chaque récap annonce les paliers atteints qu'aucun récap posté n'a encore
+   affichés, avec leurs bénéficiaires, puis liste ceux qui restent. `milestoneAwards[].recapDay`
+   n'est fixé que dans l'écriture qui marque le récap `posted`, et seulement pour les paliers
+   qu'il a affichés : un récap refusé par Discord, même toute la journée, laisse l'annonce au
+   suivant, et un palier atteint pendant le rendu part au récap d'après (le récap final, lui,
+   voit toujours le palier atteint par la preuve finale). Les mentions de bénéficiaires sont
+   plafonnées à 20 pour tout le bloc : au-delà de 4 000 caractères, Discord refuse le récap,
+   qui serait retenté sans fin et ne clôrait jamais le défi. Un défi terminé à la main verse
+   ses paliers dus sans récap pour les annoncer.
 4. **Plafonds vérifiés côté serveur** : cible au-dessus de la première cible et au plus la
    cible finale (sinon inatteignable), 1 à **100** par palier, **250** au total par membre
    et par défi (une paie hebdomadaire médiane, [`economy.md`](economy.md) §6 : un défi

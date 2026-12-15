@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { awardMilestones, assignRecapDay, remainingMilestones } from './milestone.rules';
+import { awardMilestones, markAnnounced, remainingMilestones, unannounced } from './milestone.rules';
 import { memberTotals } from './relay.rules';
 import { DEFAULT_CONFIG, lockedChanges, parseConfig } from './challenge-config';
 import type { MilestoneAward, RelayContribution, RelayMilestone } from '../challenge.types';
@@ -94,9 +94,10 @@ test('bénéficiaires : un versement par membre, même avec plusieurs paliers va
   for (const award of awards) assert.deepEqual(award.payouts.map(p => p.userId), ['alice', 'bob']);
 });
 
-test('le récap revendiqué annonce les paliers pas encore annoncés, sans toucher aux autres', () => {
-  const awards = [{ recapDay: '2026-12-15' }, { recapDay: null }] as MilestoneAward[];
-  assert.deepEqual(assignRecapDay(awards, '2026-12-16').map(a => a.recapDay), ['2026-12-15', '2026-12-16']);
+test('seuls les paliers affichés par le récap posté sont marqués annoncés', () => {
+  const awards = [{ target: 82, recapDay: '2026-12-15' }, { target: 84, recapDay: null }, { target: 86, recapDay: null }] as MilestoneAward[];
+  assert.deepEqual(unannounced(awards).map(a => a.target), [84, 86]);
+  assert.deepEqual(markAnnounced(awards, [82, 84], '2026-12-16').map(a => a.recapDay), ['2026-12-15', '2026-12-16', null]);
 });
 
 test('contributions par membre : les paliers de récompense versés comptent dans les primes', () => {

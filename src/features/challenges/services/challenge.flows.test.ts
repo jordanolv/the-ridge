@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { fromZonedTime } from 'date-fns-tz';
 import { ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
 import { createChallengeServices } from './challenge.services';
-import { toMutable } from './challenge-record';
+import { newDraft, toMutable } from './challenge-record';
+import { renderRecap } from './challenge-views';
+import { parseConfig } from './challenge-config';
 import { withLegacyDefaults } from '../repositories/challenge.repository';
 import { FakeDiscord, FakeWallet, MemoryChallenges, MemoryProofs, pause } from '../testing/challenge-fakes';
 
@@ -1392,4 +1394,100 @@ test('deux passages de versement simultanés (cron et clôture) : chaque prime e
   assert.equal(w.env.wallet.total('alice'), 75);
   assert.equal(w.env.wallet.total('bob'), 75);
   assert.equal(w.env.wallet.credits.length, 4);
+});
+
+test('récap qui annonce beaucoup de paliers et de bénéficiaires : mentions plafonnées, message sous la limite Discord', () => {
+  const parsed = parseConfig({
+    title: 'R'.repeat(80), unit: 'km/h', firstTarget: 100, increment: 50,
+    milestones: [110, 120, 130, 140, 150].map(target => ({ target, reward: { money: 50 } })),
+  });
+  assert.equal(parsed.ok, true);
+  const config = (parsed as { config: ReturnType<typeof newDraft> }).config;
+  const users = Array.from({ length: 30 }, (_, i) => String(1300000000000000000n + BigInt(i)));
+  const contributions = users.map((userId, i) => ({
+    proofId: `p${i}`, userId, day: '2026-12-14', target: 150, reviewerId: 'admin', validatedAt: new Date(),
+    reward: { amount: 50, status: 'paid' as const, claimedAt: null, paidAt: null, error: null },
+  }));
+  const record: ChallengeRecord = {
+    ...newDraft(config), id: 'c', kind: 'daily-relay', revision: 0, status: 'published', createdAt: new Date(),
+    discord: { channelId: null, headerMessageId: null, threadId: null, headerSyncedRevision: 0, headerInvalidations: 0, lastError: null },
+    contributions,
+    milestoneAwards: config.milestones.map(m => ({
+      target: m.target, day: '2026-12-14', proofId: 'p29', reachedAt: new Date(), recapDay: null,
+      payouts: users.map(userId => ({ userId, reward: { amount: 50, status: 'paid' as const, claimedAt: null, paidAt: null, error: null } })),
+    })),
+  };
+  const view = renderRecap(record, '2026-12-14');
+  const block = view.blocks.find(b => b.startsWith('### 🎁'))!;
+  assert.equal(block.match(/<@\d+>/g)!.length, 20, '20 mentions pour tout le bloc, pas par palier');
+  assert.equal(block.match(/🎉/g)!.length, 5, 'chaque palier reste annoncé');
+  assert.match(block, /et 10 autres/);
+  assert.match(block, /— 30 membres/);
+  const text = view.blocks.join('\n');
+  const customEmojiExtra = 40 * (text.match(/💰/g) ?? []).length;
+  assert.ok(text.length + customEmojiExtra < 4000, `${text.length + customEmojiExtra} caractères`);
+});
+
+test('palier atteint par la preuve finale pendant le récap : annoncé par le récap final, marqué annoncé à la clôture', async () => {
+  const w = world();
+  const challenge = await w.published({ finalTarget: 81, milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  const last = (await w.post(challenge, 'bob', '2026-12-15T20:59'))!;
+
+  let release!: () => void;
+  w.env.wallet.hang = new Promise(resolve => { release = resolve; });
+  w.at('2026-12-15T21:00');
+  const tick = w.s.daily.tick();
+  for (let i = 0; i < 50 && (await w.state(challenge.id)).recap.status !== 'posting'; i++) await pause();
+  assert.equal((await w.state(challenge.id)).recap.status, 'posting', 'récap revendiqué, versements en cours');
+  assert.equal((await w.review(last, 'validate')).ok, true);
+  w.env.wallet.hang = null;
+  release();
+  await tick;
+
+  const state = await w.state(challenge.id);
+  assert.equal(state.status, 'closed');
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[0]), /récap final[\s\S]*🎉 \*\*81 km\/h\*\* atteint/);
+  assert.equal(state.milestoneAwards[0].recapDay, '2026-12-15');
+});
+
+test('récap refusé par Discord toute la journée : le palier reste à annoncer et part au récap suivant', async () => {
+  const w = world();
+  const challenge = await w.published({ milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  assert.equal((await w.review((await w.post(challenge, 'bob', '2026-12-15T12:00'))!, 'validate')).ok, true);
+
+  w.env.discord.down = true;
+  for (const time of ['21:00', '22:00', '23:59']) {
+    w.at(`2026-12-15T${time}`);
+    await w.s.daily.tick();
+  }
+  let state = await w.state(challenge.id);
+  assert.equal(state.recap.status, 'failed');
+  assert.equal(state.milestoneAwards[0].recapDay, null, 'jamais affiché : pas annoncé');
+  assert.equal(recapsOf(w, challenge).length, 0);
+
+  w.env.discord.down = false;
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  state = await w.state(challenge.id);
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[0]), /🎉 \*\*81 km\/h\*\* atteint le mardi 15 décembre/);
+  assert.equal(state.milestoneAwards[0].recapDay, '2026-12-16');
+});
+
+test('crash entre le palier de récompense enregistré et la preuve : la reprise le journalise une fois', async () => {
+  const w = world();
+  const challenge = await w.published({ milestones: [{ target: 81, reward: { money: 50 } }] });
+  assert.equal((await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate')).ok, true);
+  const proof = (await w.post(challenge, 'bob', '2026-12-15T12:00'))!;
+  w.env.proofs.failTransitionTo = 'validated';
+  await assert.rejects(w.review(proof, 'validate'));
+  assert.equal((await w.state(challenge.id)).milestoneAwards.length, 1);
+
+  w.restart();
+  w.at('2026-12-15T12:10');
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'validated');
+  assert.equal(w.env.logs.filter(l => /Palier de récompense atteint/.test(l)).length, 1);
 });

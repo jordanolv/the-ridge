@@ -38,7 +38,9 @@ export function awardMilestones(
     }));
 }
 
-/** Le récap revendiqué pour `day` annonce les paliers atteints qu'aucun récap n'a encore annoncés. */
-export function assignRecapDay(awards: MilestoneAward[], day: string): MilestoneAward[] {
-  return awards.map(a => (a.recapDay ? a : { ...a, recapDay: day }));
+export const unannounced = (awards: MilestoneAward[]): MilestoneAward[] => awards.filter(a => !a.recapDay);
+
+/** Seuls les paliers affichés par un récap effectivement posté sont marqués annoncés. */
+export function markAnnounced(awards: MilestoneAward[], targets: number[], day: string): MilestoneAward[] {
+  return awards.map(a => (!a.recapDay && targets.includes(a.target) ? { ...a, recapDay: day } : a));
 }

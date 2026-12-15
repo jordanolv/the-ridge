@@ -74,7 +74,7 @@ export interface MilestoneAward {
   day: string;
   proofId: string;
   reachedAt: Date;
-  /** Jour du récap qui l'annonce, fixé quand ce récap est revendiqué. */
+  /** Jour du récap posté qui l'a annoncé ; `null` tant qu'aucun récap ne l'a affiché. */
   recapDay: string | null;
   payouts: MilestonePayout[];
 }

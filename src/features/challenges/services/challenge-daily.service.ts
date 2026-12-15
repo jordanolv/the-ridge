@@ -4,7 +4,7 @@ import { recapMinutes } from './challenge-config';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
 import { renderRecap } from './challenge-views';
 import { applyReset, isCompleted, parisDay, parisMinuteOfDay, resetDue } from './relay.rules';
-import { assignRecapDay } from './milestone.rules';
+import { markAnnounced, unannounced } from './milestone.rules';
 import { findPayout, listPayouts, payoutReason, withPayoutReward } from './challenge-payouts';
 import { ChallengeReviewService } from './challenge-review.service';
 import { ChallengePublicationService } from './challenge-publication.service';
@@ -145,11 +145,7 @@ export class ChallengeDailyService {
     await mutateChallenge(this.deps.challenges, id, current => {
       claimed = current.status === 'published' && this.recapDue(current, today);
       if (!claimed) return null;
-      return {
-        ...toMutable(current),
-        recap: { day: today, status: 'posting', claimedAt: this.deps.now(), messageId: null, final: false },
-        milestoneAwards: assignRecapDay(current.milestoneAwards, today),
-      };
+      return { ...toMutable(current), recap: { day: today, status: 'posting', claimedAt: this.deps.now(), messageId: null, final: false } };
     });
     if (!claimed) return;
 
@@ -158,6 +154,7 @@ export class ChallengeDailyService {
     if (!challenge?.discord.threadId) return;
 
     const completed = isCompleted(challenge.state);
+    const announced = unannounced(challenge.milestoneAwards).map(a => a.target);
     let messageId: string | null = null;
     try {
       messageId = await this.deps.discord.postMessage(
@@ -175,9 +172,10 @@ export class ChallengeDailyService {
       closedNow = false;
       if (current.recap.day !== today || current.recap.status !== 'posting') return null;
       const recap = { ...current.recap, status: messageId ? 'posted' as const : 'failed' as const, messageId, final };
-      if (!final || current.status !== 'published') return { ...toMutable(current), recap };
+      const milestoneAwards = messageId ? markAnnounced(current.milestoneAwards, announced, today) : current.milestoneAwards;
+      if (!final || current.status !== 'published') return { ...toMutable(current), recap, milestoneAwards };
       closedNow = true;
-      return { ...toMutable(current), recap, status: 'closed', closedAt: this.deps.now() };
+      return { ...toMutable(current), recap, milestoneAwards, status: 'closed', closedAt: this.deps.now() };
     });
     if (closedNow && saved) {
       await this.deps.log('info', 'Relais terminé',
