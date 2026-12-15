@@ -21,6 +21,7 @@ export const DEFAULT_CONFIG: ChallengeConfig = {
   allowSelfValidation: false,
   validatorRoleId: null,
   milestones: [],
+  proofOnlyThread: true,
 };
 
 /** Figés à la publication : les changer réécrirait la série et le record. */
@@ -93,6 +94,7 @@ export function parseConfig(input: Record<string, unknown>, base: ChallengeConfi
     allowSelfValidation: flag(input.allowSelfValidation, base.allowSelfValidation),
     validatorRoleId: roleId(input.validatorRoleId, base.validatorRoleId),
     milestones: milestoneList(input.milestones, base.milestones),
+    proofOnlyThread: flag(input.proofOnlyThread, base.proofOnlyThread),
   };
 
   if (!config.title) errors.push('Intitulé requis');

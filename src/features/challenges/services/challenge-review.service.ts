@@ -2,8 +2,6 @@ import {
   ChallengeDeps,
   ChallengeRecord,
   MessageView,
-  ProofAttachment,
-  ProofKind,
   ProofRecord,
   RelayContribution,
 } from '../challenge.types';
@@ -13,19 +11,14 @@ import { Closure, applyValidation, closureFor, isCompleted, parisDay, reviewQueu
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
 import { awardMilestones } from './milestone.rules';
 import { renderProofCard } from './challenge-views';
+import { IncomingAttachment, ReviewActor, acceptedAttachments, canReview } from './thread-guard.rules';
 
 export interface IncomingMessage {
   threadId: string;
   messageId: string;
   authorId: string;
   postedAt: Date;
-  attachments: { url: string; name: string; contentType: string | null }[];
-}
-
-export interface ReviewActor {
-  id: string;
-  isAdmin: boolean;
-  roleIds: string[];
+  attachments: IncomingAttachment[];
 }
 
 export interface ReviewRequest {
@@ -34,21 +27,7 @@ export interface ReviewRequest {
   actor: ReviewActor;
 }
 
-export function canReview(challenge: Pick<ChallengeRecord, 'validatorRoleId'>, actor: ReviewActor): boolean {
-  return actor.isAdmin || (!!challenge.validatorRoleId && actor.roleIds.includes(challenge.validatorRoleId));
-}
-
 export type ReviewResult = { ok: boolean; message: string };
-
-const VIDEO_EXT = /\.(mp4|mov|webm|mkv|avi|m4v)$/i;
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|heic|avif)$/i;
-
-function kindOf(attachment: IncomingMessage['attachments'][number]): ProofKind | null {
-  const type = attachment.contentType ?? '';
-  if (type.startsWith('video/') || VIDEO_EXT.test(attachment.name)) return 'video';
-  if (type.startsWith('image/') || IMAGE_EXT.test(attachment.name)) return 'image';
-  return null;
-}
 
 const SUPERSEDED_MESSAGES = {
   completed: 'Le relais est terminé, la cible finale est atteinte : preuve close.',
@@ -75,9 +54,7 @@ export class ChallengeReviewService {
     const challenge = await this.deps.challenges.findByThread(message.threadId);
     if (!challenge || challenge.status !== 'published') return null;
 
-    const attachments: ProofAttachment[] = message.attachments
-      .map(a => ({ url: a.url, name: a.name, kind: kindOf(a) }))
-      .filter((a): a is ProofAttachment => a.kind !== null && challenge.proofKinds.includes(a.kind));
+    const attachments = acceptedAttachments(challenge, message.attachments);
     if (!attachments.length) return null;
 
     const day = parisDay(message.postedAt);

@@ -13,6 +13,7 @@ export function withLegacyDefaults(record: ChallengeRecord): ChallengeRecord {
     allowSelfValidation: record.allowSelfValidation ?? false,
     validatorRoleId: record.validatorRoleId ?? null,
     milestones: record.milestones ?? [],
+    proofOnlyThread: record.proofOnlyThread ?? false,
     milestoneAwards: record.milestoneAwards ?? [],
     state: { ...record.state, completedDay: record.state.completedDay ?? null, resetUndo: record.state.resetUndo ?? null },
     recap: { ...record.recap, final: record.recap.final ?? false },

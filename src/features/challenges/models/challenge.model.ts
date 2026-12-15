@@ -98,6 +98,7 @@ export class Challenge {
   @prop({ default: false }) allowSelfValidation!: boolean;
   @prop({ type: String, default: null }) validatorRoleId!: string | null;
   @prop({ _id: false, type: () => [RelayMilestoneDoc], default: [] }) milestones!: RelayMilestoneDoc[];
+  @prop({ default: false }) proofOnlyThread!: boolean;
 
   @prop({ _id: false, required: true, type: () => RelayStateDoc }) state!: RelayStateDoc;
   @prop({ _id: false, type: () => [RelayContributionDoc], default: [] }) contributions!: RelayContributionDoc[];

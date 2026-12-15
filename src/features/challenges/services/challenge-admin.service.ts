@@ -8,6 +8,7 @@ import { addDays, applyValidation, finalPlan, initialState, memberTotals, parisD
 import { ChallengeReviewService } from './challenge-review.service';
 import { ChallengePublicationService } from './challenge-publication.service';
 import { ChallengeDailyService } from './challenge-daily.service';
+import { ChallengeThreadGuardService } from './challenge-thread-guard.service';
 
 export type AdminResult<T> = { ok: true; value: T } | { ok: false; status: number; error: string };
 
@@ -28,6 +29,7 @@ export class ChallengeAdminService {
     private readonly review: ChallengeReviewService,
     private readonly publication: ChallengePublicationService,
     private readonly daily: ChallengeDailyService,
+    private readonly threadGuard: ChallengeThreadGuardService,
   ) {}
 
   defaults(): ChallengeConfig {
@@ -66,6 +68,7 @@ export class ChallengeAdminService {
     if (saved.status === 'published') {
       await this.review.markPendingCardsStale(id);
       await this.publication.syncHeader(id);
+      await this.threadGuard.warnIfUnenforceable(saved);
     }
     return { ok: true, value: saved };
   }
@@ -221,6 +224,7 @@ export class ChallengeAdminService {
       rewardsToCheck: payouts.filter(p => this.daily.isPaymentAbandoned(p.reward, p.id)),
       rewardsFailed: payouts.filter(p => p.reward.status === 'failed'),
       unsyncedCards: proofs.filter(p => !p.cardSynced).length,
+      moderation: await this.threadGuard.status(challenge),
     };
   }
 }

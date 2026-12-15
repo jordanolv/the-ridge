@@ -66,10 +66,16 @@ function milestonesLine(config: ChallengeConfig, awards: MilestoneAward[]): stri
   return `🎁 Paliers de récompense : ${list}. La première fois qu'une cible est atteinte, chaque membre qui a déjà un palier validé est récompensé.`;
 }
 
+export function renderThreadNotice(config: Pick<ChallengeConfig, 'proofKinds'>, userId: string, discussionChannelId: string | null): string {
+  const elsewhere = discussionChannelId ? `<#${discussionChannelId}>` : '#général';
+  return `🧹 <@${userId}> Ce fil est réservé aux preuves (${config.proofKinds.map(k => KIND_LABELS[k]).join(', ')} ou lien). Discute dans ${elsewhere}.`;
+}
+
 function ruleLines(config: ChallengeConfig, awards: MilestoneAward[]): string[] {
   const kinds = config.proofKinds.map(k => KIND_LABELS[k]).join(' ou ');
   const lines = [
     `📎 Dépose ta preuve (${kinds}) dans ce fil : elle compte pour le jour où tu la postes.`,
+    ...(config.proofOnlyThread ? ['🧹 Fil réservé aux preuves : les autres messages y sont supprimés, les liens restent.'] : []),
     `🗓️ Un palier par jour, +${measure(config, config.increment)} à chaque palier. Le suivant ouvre le lendemain.`,
     planSummary(config),
     `⏳ Un palier validé le jour J : de nouveau éligible à J+${config.playerCooldownDays}.`,
@@ -88,7 +94,7 @@ export function renderHeader(
 ): MessageView {
   const closed = challenge.status === 'closed';
   const completed = isCompleted(challenge.state);
-  const subtitle = completed ? '-# Relais terminé · cible finale atteinte' : closed ? '-# Défi terminé' : '-# Relais quotidien';
+  const subtitle = completed ? '-# Relais terminé · cible finale atteinte' : closed ? '-# Défi terminé' : '-# Relais';
   const blocks = [[`## 🏁 ${challenge.title}`, subtitle].join('\n')];
   if (challenge.rules) blocks.push(challenge.rules);
   blocks.push(ruleLines(challenge, challenge.milestoneAwards).join('\n'));

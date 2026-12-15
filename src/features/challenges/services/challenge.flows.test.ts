@@ -8,6 +8,8 @@ import { renderRecap } from './challenge-views';
 import { parseConfig } from './challenge-config';
 import { withLegacyDefaults } from '../repositories/challenge.repository';
 import { FakeDiscord, FakeWallet, MemoryChallenges, MemoryProofs, pause } from '../testing/challenge-fakes';
+import { ThreadMessage } from './thread-guard.rules';
+import { NOTICE_TTL_MS } from './challenge-thread-guard.service';
 
 const paris = (local: string) => fromZonedTime(`${local}:00`, 'Europe/Paris');
 const ADMIN = { id: 'admin', isAdmin: true, roleIds: [] as string[] };
@@ -60,6 +62,20 @@ function world(existingChannels: Record<string, string> = {}) {
         authorId: userId,
         postedAt: env.clock,
         attachments: [{ url: `https://cdn/${file.name}`, ...file }],
+      });
+    },
+    say(challenge: ChallengeRecord, userId: string, local: string, patch: Partial<ThreadMessage> = {}) {
+      env.clock = paris(local);
+      env.snowflake += 1n;
+      return services.threadGuard.inspect({
+        threadId: challenge.discord.threadId!,
+        messageId: String(env.snowflake),
+        author: member(userId),
+        fromBot: false,
+        system: false,
+        content: 'on se retrouve ce soir ?',
+        attachments: [],
+        ...patch,
       });
     },
     review(proof: ProofRecord, action: 'validate' | 'refuse', actor = ADMIN) {
@@ -1490,4 +1506,146 @@ test('crash entre le palier de récompense enregistré et la preuve : la reprise
   await w.s.daily.tick();
   assert.equal((await w.proof(proof.id)).status, 'validated');
   assert.equal(w.env.logs.filter(l => /Palier de récompense atteint/.test(l)).length, 1);
+});
+
+const VIDEO = { url: 'https://cdn/run.mp4', name: 'run.mp4', contentType: 'video/mp4' };
+const permissionWarnings = (w: ReturnType<typeof world>) => w.env.logs.filter(l => l.includes('Fil réservé aux preuves inactif'));
+
+test('en-tête du défi : sous-titre « Relais », sans « quotidien »', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const [title] = w.env.discord.messages.get(challenge.discord.headerMessageId!)!.view.blocks;
+  assert.equal(title, '## 🏁 Relais vitesse\n-# Relais');
+});
+
+test('fil réservé aux preuves : activé par défaut, message sans preuve supprimé, avis temporaire limité par membre', async () => {
+  const w = world();
+  const challenge = await w.published();
+  assert.equal(challenge.proofOnlyThread, true);
+  assert.match(w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!)), /🧹 Fil réservé aux preuves/);
+
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00'), 'removed');
+  assert.equal(w.env.discord.deleted.length, 1);
+  assert.equal(w.env.discord.notices.length, 1);
+  const [notice] = w.env.discord.notices;
+  assert.equal(notice.channelId, challenge.discord.threadId);
+  assert.equal(notice.ttlMs, NOTICE_TTL_MS);
+  assert.match(notice.text, /<@alice> Ce fil est réservé aux preuves \(vidéo, capture ou lien\)\. Discute dans <#chan-general>/);
+
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00'), 'removed');
+  assert.equal(w.env.discord.deleted.length, 2);
+  assert.equal(w.env.discord.notices.length, 1, 'pas de second avis pour le même membre dans la minute');
+  assert.equal(await w.say(challenge, 'bob', '2026-12-14T12:00'), 'removed');
+  assert.equal(w.env.discord.notices.length, 2, 'un autre membre a son avis');
+  w.env.discord.discussion = null;
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:02'), 'removed');
+  assert.equal(w.env.discord.notices.length, 3, 'nouvel avis une fois la minute passée');
+  assert.match(w.env.discord.notices[2].text, /Discute dans #général/);
+});
+
+test('fil réservé aux preuves : liens et preuves jointes restent, la preuve est enregistrée comme avant', async () => {
+  const w = world();
+  const challenge = await w.published();
+  for (const content of ['https://medal.tv/games/forza/clips/abc', 'https://youtu.be/xyz', 'regardez https://example.org/run']) {
+    assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00', { content }), 'kept', content);
+  }
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00', { content: '', attachments: [VIDEO] }), 'kept');
+  assert.equal(w.env.discord.deleted.length, 0);
+  assert.equal(w.env.discord.notices.length, 0);
+  assert.equal(w.env.proofs.rows.size, 0, 'un lien n est pas enregistré comme preuve');
+
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:01'))!;
+  assert.equal(proof.status, 'pending');
+  assert.equal((await w.review(proof, 'validate')).ok, true);
+  assert.equal((await w.state(challenge.id)).contributions.length, 1);
+});
+
+test('fil réservé aux preuves : admins, rôle validateur, bots et messages système ne sont jamais supprimés', async () => {
+  const w = world();
+  const challenge = await w.published({ validatorRoleId: VALIDATOR_ROLE });
+  assert.equal(await w.say(challenge, 'admin', '2026-12-14T12:00', { author: ADMIN }), 'kept');
+  assert.equal(await w.say(challenge, 'vic', '2026-12-14T12:00', { author: member('vic', [VALIDATOR_ROLE]) }), 'kept');
+  assert.equal(await w.say(challenge, 'bot', '2026-12-14T12:00', { fromBot: true }), 'kept');
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00', { system: true }), 'kept');
+  assert.equal(w.env.discord.deleteAttempts, 0);
+});
+
+test('fil réservé aux preuves : modifiable après publication sans toucher au relais ; ancien défi lu désactivé', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  assert.equal((await w.review(proof, 'validate')).ok, true);
+  const before = await w.state(challenge.id);
+
+  const off = await w.s.admin.update(challenge.id, { proofOnlyThread: false });
+  assert.equal(off.ok, true, JSON.stringify(off));
+  const after = await w.state(challenge.id);
+  assert.equal(after.proofOnlyThread, false);
+  assert.deepEqual([after.state, after.contributions], [before.state, before.contributions]);
+  assert.doesNotMatch(w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!)), /🧹/);
+  assert.equal(await w.say(challenge, 'bob', '2026-12-14T13:00'), 'kept');
+  assert.equal(w.env.discord.deleted.length, 0);
+
+  assert.equal((await w.s.admin.update(challenge.id, { proofOnlyThread: true })).ok, true);
+  assert.equal(await w.say(challenge, 'bob', '2026-12-14T13:01'), 'removed');
+
+  const row = w.env.challenges.rows.get(challenge.id)! as Partial<ChallengeRecord> & ChallengeRecord;
+  delete row.proofOnlyThread;
+  assert.equal(withLegacyDefaults(structuredClone(row)).proofOnlyThread, false);
+  assert.equal((await w.create({ proofOnlyThread: false })).proofOnlyThread, false);
+});
+
+test('fil réservé aux preuves : sans « Gérer les messages », rien n est supprimé, alerte à la publication, au dashboard et au plus une par heure', async () => {
+  const w = world();
+  w.env.discord.manageMessages = false;
+  w.at('2026-12-14T12:00');
+  const challenge = await w.published();
+  assert.equal(permissionWarnings(w).length, 1, 'alerte dès la publication');
+  assert.deepEqual((await w.s.admin.details(challenge.id))!.moderation, { active: true, missingPermission: true });
+
+  for (const local of ['2026-12-14T12:00', '2026-12-14T12:01', '2026-12-14T12:30']) {
+    assert.equal(await w.say(challenge, 'alice', local), 'kept');
+  }
+  assert.equal(w.env.discord.deleteAttempts, 0, 'aucun appel voué au 403');
+  assert.equal(w.env.discord.notices.length, 0);
+  assert.equal(permissionWarnings(w).length, 1, 'pas d alerte en boucle');
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T13:01'), 'kept');
+  assert.equal(permissionWarnings(w).length, 2, 'rappel après une heure');
+
+  w.env.discord.manageMessages = true;
+  assert.deepEqual((await w.s.admin.details(challenge.id))!.moderation, { active: true, missingPermission: false });
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T13:02'), 'removed');
+  w.env.discord.manageMessages = null;
+  assert.deepEqual((await w.s.admin.details(challenge.id))!.moderation, { active: true, missingPermission: null });
+
+  const free = await w.published({ title: 'Relais libre', proofOnlyThread: false });
+  assert.deepEqual((await w.s.admin.details(free.id))!.moderation, { active: false, missingPermission: false });
+});
+
+test('fil réservé aux preuves : message déjà supprimé (10008) ignoré, sans avis ni erreur', async () => {
+  const w = world();
+  const challenge = await w.published();
+  w.env.discord.goneMessages.add(String(w.env.snowflake + 1n));
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00'), 'removed');
+  assert.equal(w.env.discord.notices.length, 0);
+  assert.equal(permissionWarnings(w).length, 0);
+});
+
+test('paliers de récompense : 200 💰 sur un palier refusé par le serveur avec un message clair', async () => {
+  const w = world();
+  const tooMuch = { milestones: [{ target: 85, reward: { money: 200 } }] };
+  const expected = /Palier de récompense 1, récompense : entier entre 1 et 100/;
+
+  const created = await w.s.admin.create({ title: 'Relais vitesse', ...tooMuch });
+  assert.equal(created.ok, false);
+  assert.deepEqual([(created as { status: number }).status, expected.test((created as { error: string }).error)], [400, true]);
+  const preview = w.s.admin.preview({ title: 'Relais vitesse', milestones: [{ target: '85', reward: { money: '200' } }] });
+  assert.equal(preview.ok, false);
+  assert.match((preview as { error: string }).error, expected);
+
+  const draft = await w.create();
+  const updated = await w.s.admin.update(draft.id, tooMuch);
+  assert.equal(updated.ok, false);
+  assert.match((updated as { error: string }).error, expected);
+  assert.deepEqual((await w.state(draft.id)).milestones, []);
 });

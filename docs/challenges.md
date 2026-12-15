@@ -29,6 +29,7 @@ validée par un admin.
 | Autoriser l'autovalidation | non | non |
 | Rôle validateur (en plus de *Gérer le serveur*) | aucun | oui |
 | Paliers de récompense collectifs (cible → 💰) | aucun | non |
+| Fil réservé aux preuves | activé | oui, sans effet sur le relais |
 
 Les réglages qui décident de l'état (cibles, remise à zéro, délai) sont figés à la
 publication : les changer en cours de route rendrait la série et le record incohérents.
@@ -74,6 +75,30 @@ Les paliers de récompense aussi : une promesse faite aux joueurs ne bouge plus.
 **Série** = paliers validés depuis la dernière remise à zéro. **Cible** = première cible
 + série × incrément, plafonnée à la cible finale. **Record** = plus haut palier jamais validé, avec sa date.
 
+### Fil réservé aux preuves
+
+Option par défi (`proofOnlyThread`), activée par défaut à la création, modifiable après
+publication : elle ne décide d'aucune règle du relais et ne touche ni à la série, ni aux
+preuves déjà déposées. Tant que le défi est **publié**, le bot supprime du fil tout message
+de membre qui n'a ni pièce jointe acceptée (vidéo / capture selon les types de preuve du
+défi), ni lien.
+
+- **Jamais supprimés** : les messages de bots, les messages système, ceux des admins
+  (*Gérer le serveur*) et du rôle validateur du défi, et tout message qui porte une preuve.
+- **Les liens restent** (Medal, YouTube, n'importe quel `http(s)://`) : un validateur peut
+  les juger, mais ils ne deviennent pas des preuves enregistrées — seule une pièce jointe
+  crée une carte de preuve, comme avant. Rien n'est validé automatiquement.
+- Après une suppression, un avis court (« Ce fil est réservé aux preuves… Discute dans
+  #général ») est posté dans le fil et supprimé au bout de 8 s ; au plus un par membre et par
+  fil toutes les 60 s. Le salon de discussion est le salon texte nommé `général` / `general`
+  (préfixe emoji toléré), sinon `#général` en texte.
+- Il faut au bot **Gérer les messages** sur `#challenges` (les fils en héritent). Sans elle,
+  rien n'est supprimé, aucun avis n'est posté et aucun appel voué au 403 n'est fait ; une
+  alerte part dans les logs dès la publication ou l'enregistrement d'un défi publié, puis au
+  plus une fois par heure et par défi, et le suivi du défi au dashboard l'affiche en rouge. Un message
+  déjà supprimé (10008) est ignoré.
+- Défi créé avant l'option : lu **désactivé**, rien ne change tant qu'un admin ne l'active pas.
+
 ---
 
 ## 2. Récompense
@@ -110,7 +135,7 @@ récompensent le groupe, pas celui qui valide.
    plafonnées à 20 pour tout le bloc : au-delà de 4 000 caractères, Discord refuse le récap,
    qui serait retenté sans fin et ne clôrait jamais le défi. Un défi terminé à la main verse
    ses paliers dus sans récap pour les annoncer.
-4. **Plafonds vérifiés côté serveur** : cible au-dessus de la première cible et au plus la
+4. **Plafonds vérifiés côté serveur** (création, modification, aperçu) : cible au-dessus de la première cible et au plus la
    cible finale (sinon inatteignable), 1 à **100** par palier, **250** au total par membre
    et par défi (une paie hebdomadaire médiane, [`economy.md`](economy.md) §6 : un défi
    collectif court sur plusieurs semaines).
@@ -152,8 +177,8 @@ sans migration ; seule la monnaie existe aujourd'hui.
    reposter avec le même `nonce`, jamais clore un défi sans récap final.
 6. **Les documents d'avant la cible finale** n'ont ni `finalTarget`, ni `state.completedDay`,
    ni `allowSelfValidation`, ni `validatorRoleId`, ni `state.resetUndo`, ni `recap.final`, ni `discord.headerInvalidations`,
-   ni `milestones`, ni `milestoneAwards`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
-   complète à la lecture (`withLegacyDefaults`). Absent = sans plafond.
+   ni `milestones`, ni `milestoneAwards`, ni `proofOnlyThread`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
+   complète à la lecture (`withLegacyDefaults`). Absent = sans plafond, fil libre (`proofOnlyThread: false`).
 
 ---
 
@@ -165,6 +190,8 @@ sans migration ; seule la monnaie existe aujourd'hui.
 | `services/challenge-config.ts` | Validation des réglages saisis au dashboard, réglages figés |
 | `services/milestone.rules.ts` | Paliers de récompense : atteinte, bénéficiaires, annonce |
 | `services/challenge-payouts.ts` | Liste unique des versements (primes et paliers de récompense) |
+| `services/thread-guard.rules.ts` | Pièces jointes acceptées, liens, qui peut examiner, message hors sujet dans le fil |
+| `services/challenge-thread-guard.service.ts` | Fil réservé aux preuves : suppression, avis temporaire, alerte de permission |
 | `services/challenge-review.service.ts` | Dépôt de preuve, revue, reprise des preuves verrouillées, cartes |
 | `services/challenge-publication.service.ts` | Publication rejouable (bail de 60 s), entête |
 | `services/challenge-daily.service.ts` | Passage du cron : remise à zéro, primes, récap |
