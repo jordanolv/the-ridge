@@ -7,6 +7,7 @@ export const DEFAULT_CONFIG: ChallengeConfig = {
   rules: '',
   unit: 'km/h',
   firstTarget: 80,
+  finalTarget: null,
   increment: 1,
   resetAfterMissedDays: 2,
   playerCooldownDays: 3,
@@ -17,13 +18,23 @@ export const DEFAULT_CONFIG: ChallengeConfig = {
 
 /** Figés à la publication : les changer réécrirait la série et le record. */
 export const LOCKED_AFTER_PUBLISH: (keyof ChallengeConfig)[] = [
-  'unit', 'firstTarget', 'increment', 'resetAfterMissedDays', 'playerCooldownDays',
+  'unit', 'firstTarget', 'finalTarget', 'increment', 'resetAfterMissedDays', 'playerCooldownDays',
 ];
+
+const MAX_TARGET = 1_000_000;
 
 export type ConfigResult = { ok: true; config: ChallengeConfig } | { ok: false; errors: string[] };
 
 function integer(raw: unknown, fallback: number): number {
   if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** Champ vide = sans plafond ; absent = valeur actuelle. */
+function optionalInteger(raw: unknown, fallback: number | null | undefined): number | null {
+  if (raw === undefined) return fallback ?? null;
+  if (raw === null || String(raw).trim() === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : NaN;
 }
@@ -44,6 +55,7 @@ export function parseConfig(input: Record<string, unknown>, base: ChallengeConfi
     rules: text('rules', 1500),
     unit: text('unit', 16),
     firstTarget: integer(input.firstTarget, base.firstTarget),
+    finalTarget: optionalInteger(input.finalTarget, base.finalTarget),
     increment: integer(input.increment, base.increment),
     resetAfterMissedDays: integer(input.resetAfterMissedDays, base.resetAfterMissedDays),
     playerCooldownDays: integer(input.playerCooldownDays, base.playerCooldownDays),
@@ -55,7 +67,11 @@ export function parseConfig(input: Record<string, unknown>, base: ChallengeConfi
   };
 
   if (!config.title) errors.push('Intitulé requis');
-  inRange(errors, 'Première cible', config.firstTarget, 0, 1_000_000);
+  inRange(errors, 'Première cible', config.firstTarget, 0, MAX_TARGET);
+  if (config.finalTarget !== null) {
+    inRange(errors, 'Cible finale', config.finalTarget, 0, MAX_TARGET);
+    if (config.finalTarget < config.firstTarget) errors.push('Cible finale : au moins égale à la première cible');
+  }
   inRange(errors, 'Incrément', config.increment, 1, 10_000);
   inRange(errors, 'Remise à zéro', config.resetAfterMissedDays, 1, 30);
   inRange(errors, 'Délai par joueur', config.playerCooldownDays, 1, 30);
@@ -68,7 +84,7 @@ export function parseConfig(input: Record<string, unknown>, base: ChallengeConfi
 
 export function lockedChanges(status: ChallengeStatus, current: ChallengeConfig, next: ChallengeConfig): string[] {
   if (status === 'draft') return [];
-  return LOCKED_AFTER_PUBLISH.filter(key => current[key] !== next[key]);
+  return LOCKED_AFTER_PUBLISH.filter(key => (current[key] ?? null) !== (next[key] ?? null));
 }
 
 export function recapMinutes(recapTime: string): number {

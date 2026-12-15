@@ -9,6 +9,8 @@ export type RewardStatus = 'none' | 'pending' | 'paying' | 'paid' | 'failed';
 
 export interface RelaySettings {
   firstTarget: number;
+  /** `null` : pas de plafond, le relais monte sans fin. */
+  finalTarget: number | null;
   increment: number;
   resetAfterMissedDays: number;
   playerCooldownDays: number;
@@ -22,6 +24,7 @@ export interface RelayState {
   recordDay: string | null;
   lastValidatedDay: string | null;
   lastResetDay: string | null;
+  completedDay: string | null;
 }
 
 export interface RelayReward {
@@ -66,6 +69,7 @@ export interface ChallengeRecap {
   status: RecapStatus | null;
   claimedAt: Date | null;
   messageId: string | null;
+  final: boolean;
 }
 
 export interface ChallengeMutable extends ChallengeConfig {

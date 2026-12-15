@@ -9,7 +9,7 @@ import {
 } from '../challenge.types';
 import { randomUUID } from 'crypto';
 import { STALE_LOCK_MS } from '../challenge.constants';
-import { Closure, applyValidation, closureFor, parisDay, reviewQueue } from './relay.rules';
+import { Closure, applyValidation, closureFor, isCompleted, parisDay, reviewQueue } from './relay.rules';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
 import { renderProofCard } from './challenge-views';
 
@@ -39,11 +39,15 @@ function kindOf(attachment: IncomingMessage['attachments'][number]): ProofKind |
   return null;
 }
 
+const SUPERSEDED_MESSAGES = {
+  completed: 'Le relais est terminé, la cible finale est atteinte : preuve close.',
+  reset: 'La série a été remise à zéro avant cette preuve : preuve close.',
+  'day-done': 'Le palier de ce jour est déjà validé : preuve close.',
+} as const;
+
 function closureMessage(closure: Closure): string {
   if (closure.status === 'ineligible') return 'Ce joueur n\'est pas encore éligible : preuve close.';
-  return closure.reason === 'reset'
-    ? 'La série a été remise à zéro avant cette preuve : preuve close.'
-    : 'Le palier de ce jour est déjà validé : preuve close.';
+  return SUPERSEDED_MESSAGES[closure.reason];
 }
 
 function alreadyHandled(proof: ProofRecord): string {
@@ -218,6 +222,11 @@ export class ChallengeReviewService {
     await this.finalize(saved, contribution);
     await this.deps.log('info', 'Palier validé',
       `<@${reviewerId}> a validé le palier ${contribution.target} ${saved.unit} de <@${proof.userId}> (${proof.day}).`);
+    if (isCompleted(saved.state)) {
+      await this.deps.log('info', 'Cible finale atteinte',
+        `« ${saved.title} » : ${contribution.target} ${saved.unit} validé, le relais se termine au prochain récap.`);
+      return { ok: true, message: `Palier **${contribution.target} ${saved.unit}** validé ✅ — cible finale atteinte, le relais est terminé 🏁` };
+    }
     return { ok: true, message: `Palier **${contribution.target} ${saved.unit}** validé ✅` };
   }
 
@@ -343,7 +352,7 @@ function closureOrHandled(proof: ProofRecord): string {
   if (proof.status === 'superseded' || proof.status === 'ineligible') {
     return closureMessage(proof.status === 'ineligible'
       ? { status: 'ineligible', reason: 'cooldown', eligibleFrom: proof.eligibleFrom ?? proof.day }
-      : { status: 'superseded', reason: proof.reason === 'reset' ? 'reset' : 'day-done' });
+      : { status: 'superseded', reason: proof.reason in SUPERSEDED_MESSAGES ? proof.reason as keyof typeof SUPERSEDED_MESSAGES : 'day-done' });
   }
   return alreadyHandled(proof);
 }

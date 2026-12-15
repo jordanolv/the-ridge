@@ -6,17 +6,19 @@ import {
   applyValidation,
   closureFor,
   dayDiff,
+  finalPlan,
   initialState,
   memberTotals,
   parisDay,
   parisMinuteOfDay,
   publicationOrder,
   resetDue,
+  targetForStreak,
 } from './relay.rules';
 import { parseConfig, lockedChanges, DEFAULT_CONFIG } from './challenge-config';
-import type { RelayContribution, RelaySettings } from '../challenge.types';
+import type { RelayContribution, RelaySettings, RelayState } from '../challenge.types';
 
-const SETTINGS: RelaySettings = { firstTarget: 80, increment: 1, resetAfterMissedDays: 2, playerCooldownDays: 3 };
+const SETTINGS: RelaySettings = { firstTarget: 80, finalTarget: null, increment: 1, resetAfterMissedDays: 2, playerCooldownDays: 3 };
 
 function contribution(userId: string, day: string, target: number, status: RelayContribution['reward']['status'] = 'paid'): RelayContribution {
   return {
@@ -133,4 +135,71 @@ test('les réglages qui décident de l état sont figés après publication', ()
   const next = { ...DEFAULT_CONFIG, firstTarget: 90, rewardAmount: 30 };
   assert.deepEqual(lockedChanges('draft', DEFAULT_CONFIG, next), []);
   assert.deepEqual(lockedChanges('published', DEFAULT_CONFIG, next), ['firstTarget']);
+});
+
+test('cible finale : le dernier pas est plafonné pour tomber pile dessus', () => {
+  const settings = { ...SETTINGS, firstTarget: 80, increment: 3, finalTarget: 90 };
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(n => targetForStreak(settings, n)), [80, 83, 86, 89, 90, 90]);
+  assert.deepEqual(finalPlan(settings), { tiers: 5, lastStep: 1 });
+  assert.deepEqual(finalPlan({ ...settings, finalTarget: 89 }), { tiers: 4, lastStep: 3 }, 'pas exact : rien à plafonner');
+  assert.deepEqual(finalPlan({ ...settings, finalTarget: 80 }), { tiers: 1, lastStep: 0 });
+  assert.equal(finalPlan(SETTINGS), null);
+});
+
+test('cible finale validée : relais terminé, record gardé, plus aucun palier ni remise à zéro', () => {
+  const settings = { ...SETTINGS, increment: 3, finalTarget: 85 };
+  let state = initialState(settings);
+  for (const day of ['2026-12-14', '2026-12-15']) state = applyValidation(settings, state, day).state;
+  assert.equal(state.currentTarget, 85);
+  assert.equal(state.completedDay, null);
+
+  const last = applyValidation(settings, state, '2026-12-16');
+  assert.equal(last.target, 85);
+  assert.equal(last.state.completedDay, '2026-12-16');
+  assert.equal(last.state.recordTarget, 85);
+  assert.equal(last.state.recordStreak, 3);
+
+  const done = last.state;
+  assert.deepEqual(closureFor(settings, done, [], { userId: 'zoe', day: '2026-12-17' }), { status: 'superseded', reason: 'completed' });
+  assert.deepEqual(closureFor(settings, done, [], { userId: 'zoe', day: '2026-12-16' }), { status: 'superseded', reason: 'completed' });
+  assert.equal(resetDue(settings, done, '2026-12-25', []), false, 'jamais de remise à zéro après la fin');
+});
+
+test('cible finale égale à la première : le premier palier termine le relais', () => {
+  const settings = { ...SETTINGS, finalTarget: 80 };
+  const outcome = applyValidation(settings, initialState(settings), '2026-12-14');
+  assert.equal(outcome.target, 80);
+  assert.equal(outcome.state.completedDay, '2026-12-14');
+});
+
+test('ancienne configuration sans cible finale : aucun plafond', () => {
+  const legacy = { firstTarget: 80, increment: 1, resetAfterMissedDays: 2, playerCooldownDays: 3 } as RelaySettings;
+  assert.equal(targetForStreak(legacy, 500), 580);
+  assert.equal(finalPlan(legacy), null);
+  const { completedDay: _absent, ...legacyState } = initialState(legacy);
+  const state = applyValidation(legacy, legacyState as RelayState, '2026-12-14').state;
+  assert.equal(state.completedDay, null);
+  assert.equal(closureFor(legacy, state, [], { userId: 'zoe', day: '2026-12-15' }), null);
+});
+
+test('la config : cible finale vide = illimitée, sinon entière et au moins égale à la première', () => {
+  const empty = parseConfig({ title: 'R', finalTarget: '' });
+  assert.equal(empty.ok === true && empty.config.finalTarget, null);
+  const blank = parseConfig({ title: 'R', finalTarget: '   ' });
+  assert.equal(blank.ok === true && blank.config.finalTarget, null);
+  const equal = parseConfig({ title: 'R', firstTarget: 80, finalTarget: '80' });
+  assert.equal(equal.ok === true && equal.config.finalTarget, 80);
+  const below = parseConfig({ title: 'R', firstTarget: 80, finalTarget: 79 });
+  assert.equal(below.ok, false);
+  assert.match(below.ok === false ? below.errors.join() : '', /au moins égale à la première cible/);
+  assert.equal(parseConfig({ title: 'R', finalTarget: 90.5 }).ok, false);
+  assert.equal(parseConfig({ title: 'R', finalTarget: 'abc' }).ok, false);
+  assert.equal(parseConfig({ title: 'R', finalTarget: 2_000_000 }).ok, false);
+
+  const legacy = { ...DEFAULT_CONFIG } as Partial<typeof DEFAULT_CONFIG>;
+  delete legacy.finalTarget;
+  const kept = parseConfig({ title: 'R' }, legacy as typeof DEFAULT_CONFIG);
+  assert.equal(kept.ok === true && kept.config.finalTarget, null, 'ancienne config sans le champ : sans plafond');
+  assert.deepEqual(lockedChanges('published', legacy as typeof DEFAULT_CONFIG, { ...DEFAULT_CONFIG, finalTarget: null }), []);
+  assert.deepEqual(lockedChanges('published', DEFAULT_CONFIG, { ...DEFAULT_CONFIG, finalTarget: 120 }), ['finalTarget']);
 });

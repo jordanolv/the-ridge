@@ -36,6 +36,7 @@ export default function challengesRoute(client: BotClient, services: () => Chall
         title: c.title,
         status: c.status,
         unit: c.unit,
+        finalTarget: c.finalTarget,
         state: c.state,
         contributions: c.contributions.length,
         channel: channelName(client, c.discord.channelId),

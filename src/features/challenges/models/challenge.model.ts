@@ -9,6 +9,7 @@ class RelayStateDoc {
   @prop({ type: String, default: null }) recordDay!: string | null;
   @prop({ type: String, default: null }) lastValidatedDay!: string | null;
   @prop({ type: String, default: null }) lastResetDay!: string | null;
+  @prop({ type: String, default: null }) completedDay!: string | null;
 }
 
 class RelayRewardDoc {
@@ -42,6 +43,7 @@ class ChallengeRecapDoc {
   @prop({ type: String, default: null }) status!: RecapStatus | null;
   @prop({ type: Date, default: null }) claimedAt!: Date | null;
   @prop({ type: String, default: null }) messageId!: string | null;
+  @prop({ default: false }) final!: boolean;
 }
 
 @index({ 'discord.threadId': 1 })
@@ -55,6 +57,7 @@ export class Challenge {
   @prop({ default: '' }) rules!: string;
   @prop({ default: '' }) unit!: string;
   @prop({ required: true }) firstTarget!: number;
+  @prop({ type: Number, default: null }) finalTarget!: number | null;
   @prop({ required: true }) increment!: number;
   @prop({ required: true }) resetAfterMissedDays!: number;
   @prop({ required: true }) playerCooldownDays!: number;

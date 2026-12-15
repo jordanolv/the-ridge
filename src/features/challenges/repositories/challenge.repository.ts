@@ -5,11 +5,21 @@ import { toMutable } from '../services/challenge-record';
 
 type LeanChallenge = Omit<ChallengeRecord, 'id'> & { _id: unknown };
 
+/** Les documents écrits avant la cible finale n'ont pas ces champs, et `lean` n'applique pas les défauts. */
+export function withLegacyDefaults(record: ChallengeRecord): ChallengeRecord {
+  return {
+    ...record,
+    finalTarget: record.finalTarget ?? null,
+    state: { ...record.state, completedDay: record.state.completedDay ?? null },
+    recap: { ...record.recap, final: record.recap.final ?? false },
+  };
+}
+
 function toRecord(doc: LeanChallenge | null): ChallengeRecord | null {
   if (!doc) return null;
   const { _id, ...rest } = doc as LeanChallenge & { __v?: number; updatedAt?: Date };
   delete (rest as { __v?: number }).__v;
-  return { ...rest, id: String(_id) } as ChallengeRecord;
+  return withLegacyDefaults({ ...rest, id: String(_id) } as ChallengeRecord);
 }
 
 export const ChallengeRepository: ChallengeStore = {

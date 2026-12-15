@@ -4,6 +4,7 @@ import { fromZonedTime } from 'date-fns-tz';
 import { ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
 import { createChallengeServices } from './challenge.services';
 import { toMutable } from './challenge-record';
+import { withLegacyDefaults } from '../repositories/challenge.repository';
 import { FakeDiscord, FakeWallet, MemoryChallenges, MemoryProofs, pause } from '../testing/challenge-fakes';
 
 const paris = (local: string) => fromZonedTime(`${local}:00`, 'Europe/Paris');
@@ -779,4 +780,204 @@ test('deux reprises du même verrou périmé : la seconde, retardée, ne retire 
   hold.restore();
   assert.equal((await w.proof(proof.id)).status, 'validated');
   assert.equal((await w.state(challenge.id)).contributions.length, 1);
+});
+
+const FINAL = { firstTarget: 80, increment: 3, finalTarget: 85, rewardAmount: 25, recapTime: '21:00' };
+
+function recapsOf(w: ReturnType<typeof world>, challenge: ChallengeRecord) {
+  return w.env.discord.in(challenge.discord.threadId!).filter(m => m.view.blocks[0].includes('récap'));
+}
+
+test('cible finale : bornes refusées, aperçu du plafonnement et du récap final', async () => {
+  const w = world();
+  const below = await w.s.admin.create({ title: 'R', firstTarget: 80, finalTarget: 79 });
+  assert.equal(below.ok, false);
+  assert.match((below as { error: string }).error, /au moins égale à la première cible/);
+
+  const capped = w.s.admin.preview({ title: 'R', firstTarget: 80, increment: 3, finalTarget: 90 });
+  const views = (capped as { value: { plan: string; header: MessageView; finalRecap: MessageView | null } }).value;
+  assert.match(views.plan, /Cible finale : 90 km\/h, atteinte en 5 paliers · dernier pas plafonné à \+1 km\/h/);
+  assert.match(views.header.blocks.join('\n'), /Cible finale : 90 km\/h/);
+  assert.match(views.finalRecap!.blocks.join('\n'), /récap final[\s\S]*Cible finale \*\*90 km\/h\*\* atteinte[\s\S]*Série finale : \*\*5 paliers\*\*/);
+
+  const unlimited = w.s.admin.preview({ title: 'R', finalTarget: '' });
+  const open = (unlimited as { value: { plan: string; finalRecap: MessageView | null } }).value;
+  assert.match(open.plan, /Sans cible finale/);
+  assert.equal(open.finalRecap, null);
+});
+
+test('cible finale atteinte : plus aucun palier, récap final, prime finale versée une fois, défi clos', async () => {
+  const w = world();
+  const challenge = await w.published(FINAL);
+  for (const [user, day] of [['alice', '14'], ['bob', '15']]) {
+    await w.review((await w.post(challenge, user, `2026-12-${day}T12:00`))!, 'validate');
+    w.at(`2026-12-${day}T21:00`);
+    await w.s.daily.tick();
+  }
+  assert.equal((await w.state(challenge.id)).state.currentTarget, 85, 'dernier pas plafonné : 83 → 85');
+
+  const carol = (await w.post(challenge, 'carol', '2026-12-16T12:00'))!;
+  const dave = (await w.post(challenge, 'dave', '2026-12-16T13:00'))!;
+  const done = await w.review(carol, 'validate');
+  assert.equal(done.ok, true);
+  assert.match(done.message, /Palier \*\*85 km\/h\*\* validé ✅ — cible finale atteinte/);
+
+  const completed = await w.state(challenge.id);
+  assert.equal(completed.state.completedDay, '2026-12-16');
+  assert.equal(completed.state.recordTarget, 85);
+  assert.equal(completed.status, 'published', 'ouvert jusqu au récap final');
+  const closedDave = await w.proof(dave.id);
+  assert.equal(closedDave.status, 'superseded');
+  assert.equal(closedDave.reason, 'completed');
+  assert.match(w.env.discord.text(w.card(dave)), /relais est terminé/);
+  assert.match((await w.review(dave, 'validate')).message, /relais est terminé/);
+  const erin = (await w.post(challenge, 'erin', '2026-12-16T15:00'))!;
+  assert.equal(erin.status, 'superseded');
+  assert.equal(erin.reason, 'completed');
+
+  w.at('2026-12-16T21:00');
+  await Promise.all([w.s.daily.tick(), w.s.daily.tick()]);
+  w.restart();
+  await w.s.daily.tick();
+  for (const later of ['2026-12-17T21:00', '2026-12-19T21:00']) {
+    w.at(later);
+    await w.s.daily.tick();
+  }
+
+  const recaps = recapsOf(w, challenge);
+  assert.equal(recaps.length, 3, 'deux récaps quotidiens puis le récap final, plus rien ensuite');
+  const finalText = w.env.discord.text(recaps[2]);
+  assert.match(finalText, /récap final/);
+  assert.match(finalText, /Cible finale \*\*85 km\/h\*\* atteinte par <@carol>/);
+  assert.match(finalText, /Série finale : \*\*3 paliers\*\*/);
+  assert.match(finalText, /Record : \*\*85 km\/h\*\*/);
+  assert.doesNotMatch(finalText, /Prochaine cible/);
+  assert.match(finalText, /<@carol> — 1 palier · 25 💰/);
+  assert.deepEqual(w.env.wallet.credits.map(c => [c.userId, c.amount]), [['alice', 25], ['bob', 25], ['carol', 25]]);
+
+  const closed = await w.state(challenge.id);
+  assert.equal(closed.status, 'closed');
+  assert.equal(closed.recap.final, true);
+  assert.equal(closed.state.streak, 3, 'série et record conservés');
+  assert.equal(closed.discord.headerSyncedRevision, closed.revision);
+  const header = w.env.discord.text(w.env.discord.messages.get(closed.discord.headerMessageId!));
+  assert.match(header, /Relais terminé · cible finale atteinte/);
+  assert.match(header, /Cible finale atteinte : \*\*85 km\/h\*\*/);
+  assert.equal(await w.post(closed, 'zoe', '2026-12-20T10:00'), null, 'plus de dépôt après la fin');
+});
+
+test('cible finale validée après le récap du jour : le récap du lendemain est le final, sans remise à zéro', async () => {
+  const w = world();
+  const challenge = await w.published({ ...FINAL, finalTarget: 80 });
+  const alice = (await w.post(challenge, 'alice', '2026-12-14T20:00'))!;
+  w.at('2026-12-14T21:00');
+  await w.s.daily.tick();
+  w.at('2026-12-14T22:00');
+  await w.review(alice, 'validate');
+  assert.equal((await w.state(challenge.id)).state.completedDay, '2026-12-14', 'cible finale = première cible');
+
+  for (const local of ['2026-12-15T21:00', '2026-12-17T08:00', '2026-12-17T21:00']) {
+    w.at(local);
+    await w.s.daily.tick();
+  }
+  const recaps = recapsOf(w, challenge);
+  assert.equal(recaps.length, 2);
+  assert.doesNotMatch(w.env.discord.text(recaps[0]), /récap final/);
+  assert.match(w.env.discord.text(recaps[1]), /récap final/);
+  const closed = await w.state(challenge.id);
+  assert.equal(closed.status, 'closed');
+  assert.equal(closed.state.lastResetDay, null);
+  assert.equal(closed.state.streak, 1);
+  assert.deepEqual(w.env.wallet.credits.map(c => c.userId), ['alice']);
+});
+
+test('reprise du récap final : Discord en panne puis coupure avant l écriture, rejoué sans doublon ni double prime', async () => {
+  const w = world();
+  const challenge = await w.published({ ...FINAL, finalTarget: 80 });
+  await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate');
+
+  w.env.discord.down = true;
+  w.at('2026-12-14T21:00');
+  await w.s.daily.tick();
+  let state = await w.state(challenge.id);
+  assert.equal(state.status, 'published');
+  assert.equal(state.recap.status, 'failed');
+
+  w.env.discord.down = false;
+  w.env.challenges.crashOnReplace = next => next.status === 'closed';
+  w.at('2026-12-14T21:01');
+  await w.s.daily.tick();
+  state = await w.state(challenge.id);
+  assert.equal(state.status, 'published', 'coupure entre le message et l écriture');
+  assert.equal(state.recap.status, 'posting');
+
+  w.restart();
+  for (const local of ['2026-12-14T21:02', '2026-12-14T21:05', '2026-12-15T21:00']) {
+    w.at(local);
+    await w.s.daily.tick();
+  }
+  state = await w.state(challenge.id);
+  assert.equal(state.status, 'closed');
+  assert.equal(state.recap.final, true);
+  assert.equal(recapsOf(w, challenge).length, 1, 'le nonce Discord évite un second récap final');
+  assert.deepEqual(w.env.wallet.credits.map(c => [c.userId, c.amount]), [['alice', 25]]);
+});
+
+test('prime finale en échec : le défi se clôt, la prime est versée une seule fois ensuite', async () => {
+  const w = world();
+  const challenge = await w.published({ ...FINAL, finalTarget: 80 });
+  await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate');
+  w.env.wallet.failing.add('alice');
+  w.at('2026-12-14T21:00');
+  await w.s.daily.tick();
+  let state = await w.state(challenge.id);
+  assert.equal(state.status, 'closed');
+  assert.equal(state.contributions[0].reward.status, 'failed');
+
+  w.env.wallet.failing.delete('alice');
+  w.restart();
+  for (const local of ['2026-12-14T21:01', '2026-12-14T21:02', '2026-12-15T21:00']) {
+    w.at(local);
+    await w.s.daily.tick();
+  }
+  state = await w.state(challenge.id);
+  assert.equal(state.contributions[0].reward.status, 'paid');
+  assert.deepEqual(w.env.wallet.credits.map(c => [c.userId, c.amount]), [['alice', 25]]);
+  assert.equal(recapsOf(w, challenge).length, 1);
+});
+
+test('ancienne configuration sans cible finale : relais sans plafond, réglages modifiables sans faux conflit', async () => {
+  const w = world();
+  const challenge = await w.published({ firstTarget: 80, increment: 1 });
+  const row = w.env.challenges.rows.get(challenge.id)! as Partial<ChallengeRecord> & ChallengeRecord;
+  delete row.finalTarget;
+  delete (row.state as Partial<ChallengeRecord['state']>).completedDay;
+  delete (row.recap as Partial<ChallengeRecord['recap']>).final;
+
+  const normalized = withLegacyDefaults(structuredClone(row));
+  assert.equal(normalized.finalTarget, null);
+  assert.equal(normalized.state.completedDay, null);
+  assert.equal(normalized.recap.final, false);
+
+  for (const [user, day] of [['alice', '14'], ['bob', '15'], ['carol', '16']]) {
+    const res = await w.review((await w.post(challenge, user, `2026-12-${day}T12:00`))!, 'validate');
+    assert.equal(res.ok, true);
+    assert.doesNotMatch(res.message, /cible finale/);
+  }
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  const state = await w.state(challenge.id);
+  assert.equal(state.status, 'published');
+  assert.equal(state.state.currentTarget, 83);
+  assert.ok(!state.state.completedDay);
+  assert.match(w.env.discord.text(recapsOf(w, challenge)[0]), /Prochaine cible : \*\*83 km\/h\*\*/);
+  const header = w.env.discord.text(w.env.discord.messages.get(state.discord.headerMessageId!));
+  assert.match(header, /Sans cible finale/);
+
+  const kept = await w.s.admin.update(challenge.id, { title: 'Relais renommé', rewardAmount: 30 });
+  assert.equal(kept.ok, true, JSON.stringify(kept));
+  const emptied = await w.s.admin.update(challenge.id, { finalTarget: '' });
+  assert.equal(emptied.ok, true, 'champ vide = toujours sans plafond, pas un changement');
+  const capped = await w.s.admin.update(challenge.id, { finalTarget: 100 });
+  assert.equal(capped.ok, false);
 });

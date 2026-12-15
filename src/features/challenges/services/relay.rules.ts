@@ -33,8 +33,25 @@ export function addDays(day: string, days: number): string {
 }
 
 export function targetForStreak(settings: RelaySettings, streak: number): number {
-  return settings.firstTarget + streak * settings.increment;
+  const target = settings.firstTarget + streak * settings.increment;
+  const finalTarget = settings.finalTarget ?? null;
+  return finalTarget === null ? target : Math.min(target, finalTarget);
 }
+
+export interface FinalPlan {
+  tiers: number;
+  lastStep: number;
+}
+
+export function finalPlan(settings: RelaySettings): FinalPlan | null {
+  const finalTarget = settings.finalTarget ?? null;
+  if (finalTarget === null) return null;
+  const span = finalTarget - settings.firstTarget;
+  const steps = Math.ceil(span / settings.increment);
+  return { tiers: steps + 1, lastStep: steps === 0 ? 0 : span - (steps - 1) * settings.increment };
+}
+
+export const isCompleted = (state: RelayState): boolean => Boolean(state.completedDay);
 
 export function initialState(settings: RelaySettings): RelayState {
   return {
@@ -45,11 +62,12 @@ export function initialState(settings: RelaySettings): RelayState {
     recordDay: null,
     lastValidatedDay: null,
     lastResetDay: null,
+    completedDay: null,
   };
 }
 
 export type Closure =
-  | { status: 'superseded'; reason: 'day-done' | 'reset' }
+  | { status: 'superseded'; reason: 'completed' | 'day-done' | 'reset' }
   | { status: 'ineligible'; reason: 'cooldown'; eligibleFrom: string };
 
 export function closureFor(
@@ -58,6 +76,7 @@ export function closureFor(
   contributions: RelayContribution[],
   proof: { userId: string; day: string },
 ): Closure | null {
+  if (isCompleted(state)) return { status: 'superseded', reason: 'completed' };
   if (state.lastValidatedDay && proof.day <= state.lastValidatedDay) {
     return { status: 'superseded', reason: 'day-done' };
   }
@@ -111,7 +130,7 @@ export function resetDue(
   today: string,
   pendingDays: string[],
 ): boolean {
-  if (state.streak === 0 || !state.lastValidatedDay) return false;
+  if (isCompleted(state) || state.streak === 0 || !state.lastValidatedDay) return false;
   if (missedDaysSince(state.lastValidatedDay, today) < settings.resetAfterMissedDays) return false;
   const last = state.lastValidatedDay;
   return !pendingDays.some(day => day > last && day < today);
@@ -136,6 +155,8 @@ export function applyValidation(settings: RelaySettings, state: RelayState, proo
 
   const target = base.currentTarget;
   const streak = base.streak + 1;
+  const finalTarget = settings.finalTarget ?? null;
+  const completed = finalTarget !== null && target >= finalTarget;
   const beatsRecord = base.recordTarget === null || target > base.recordTarget;
 
   return {
@@ -149,12 +170,13 @@ export function applyValidation(settings: RelaySettings, state: RelayState, proo
       recordTarget: beatsRecord ? target : base.recordTarget,
       recordStreak: beatsRecord ? streak : base.recordStreak,
       recordDay: beatsRecord ? proofDay : base.recordDay,
+      completedDay: completed ? proofDay : null,
     },
   };
 }
 
 export function missedDays(state: RelayState, today: string): number {
-  if (!state.lastValidatedDay || state.streak === 0) return 0;
+  if (isCompleted(state) || !state.lastValidatedDay || state.streak === 0) return 0;
   return Math.max(0, missedDaysSince(state.lastValidatedDay, today));
 }
 

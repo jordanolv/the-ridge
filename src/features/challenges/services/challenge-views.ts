@@ -1,7 +1,7 @@
 import { rc } from '../../../shared/economy/currency';
 import { ChallengeConfig, ChallengeRecord, MessageView, ProofRecord, RelayState } from '../challenge.types';
 import { CHALLENGE_PROOF_PREFIX } from '../challenge.constants';
-import { MemberTotal, memberTotals, missedDays } from './relay.rules';
+import { MemberTotal, finalPlan, isCompleted, memberTotals, missedDays } from './relay.rules';
 
 const ACCENT = 0xf5a623;
 const ACCENT_DONE = 0x3fb47f;
@@ -25,6 +25,13 @@ function recordLine(config: ChallengeConfig, state: RelayState): string {
 }
 
 function statusLines(config: ChallengeConfig, state: RelayState, targetLabel = 'Cible'): string[] {
+  if (isCompleted(state)) {
+    return [
+      `🏁 Cible finale atteinte : **${measure(config, config.finalTarget ?? state.currentTarget)}** · ${formatDay(state.completedDay)}`,
+      `🔥 Série finale : **${plural(state.streak, 'palier')}**`,
+      recordLine(config, state),
+    ];
+  }
   return [
     `🎯 ${targetLabel} : **${measure(config, state.currentTarget)}**`,
     `🔥 Série : **${plural(state.streak, 'palier')}**`,
@@ -32,11 +39,21 @@ function statusLines(config: ChallengeConfig, state: RelayState, targetLabel = '
   ];
 }
 
+export function planSummary(config: ChallengeConfig): string {
+  const plan = finalPlan(config);
+  if (!plan) return '♾️ Sans cible finale : le relais monte sans fin.';
+  const capped = plan.lastStep > 0 && plan.lastStep < config.increment
+    ? ` · dernier pas plafonné à +${measure(config, plan.lastStep)} pour tomber pile sur la cible`
+    : '';
+  return `🏁 Cible finale : ${measure(config, config.finalTarget)}, atteinte en ${plural(plan.tiers, 'palier')}${capped}. Le relais se termine une fois ce palier validé.`;
+}
+
 function ruleLines(config: ChallengeConfig): string[] {
   const kinds = config.proofKinds.map(k => KIND_LABELS[k]).join(' ou ');
   const lines = [
     `📎 Dépose ta preuve (${kinds}) dans ce fil : elle compte pour le jour où tu la postes.`,
     `🗓️ Un palier par jour, +${measure(config, config.increment)} à chaque palier. Le suivant ouvre le lendemain.`,
+    planSummary(config),
     `⏳ Un palier validé le jour J : de nouveau éligible à J+${config.playerCooldownDays}.`,
     `💤 ${plural(config.resetAfterMissedDays, 'jour')} d'affilée sans palier : retour à ${measure(config, config.firstTarget)}, le record reste.`,
     `🕘 Récap chaque jour à ${config.recapTime}.`,
@@ -47,17 +64,19 @@ function ruleLines(config: ChallengeConfig): string[] {
 
 export function renderHeader(challenge: Pick<ChallengeRecord, 'title' | 'rules' | 'status' | 'state'> & ChallengeConfig): MessageView {
   const closed = challenge.status === 'closed';
-  const title = [`## 🏁 ${challenge.title}`, closed ? '-# Défi terminé' : '-# Relais quotidien'];
-  const blocks = [title.join('\n')];
+  const completed = isCompleted(challenge.state);
+  const subtitle = completed ? '-# Relais terminé · cible finale atteinte' : closed ? '-# Défi terminé' : '-# Relais quotidien';
+  const blocks = [[`## 🏁 ${challenge.title}`, subtitle].join('\n')];
   if (challenge.rules) blocks.push(challenge.rules);
   blocks.push(ruleLines(challenge).join('\n'));
   blocks.push(statusLines(challenge, challenge.state).join('\n'));
-  return { accent: closed ? ACCENT_MUTED : ACCENT, blocks, buttons: [] };
+  return { accent: completed ? ACCENT_DONE : closed ? ACCENT_MUTED : ACCENT, blocks, buttons: [] };
 }
 
 const REASONS: Record<string, string> = {
   'day-done': '⏭️ Le palier de ce jour est déjà validé : le suivant ouvre le lendemain.',
   reset: '💤 La série a été remise à zéro avant cette preuve.',
+  completed: '🏁 Le relais est terminé : la cible finale est déjà atteinte.',
   closed: '🔒 Le défi est terminé.',
   withdrawn: '🗑️ Message de preuve supprimé.',
 };
@@ -100,22 +119,25 @@ function contributionLines(totals: MemberTotal[]): string[] {
     `${MEDALS[i] ?? `**${i + 1}.**`} <@${t.userId}> — ${plural(t.tiers, 'palier')}${t.earned > 0 ? ` · ${t.earned} ${rc()}` : ''}`);
 }
 
-export function renderRecap(challenge: ChallengeRecord, today: string): MessageView {
+function recapDayLine(challenge: ChallengeRecord, today: string): string {
   const { state } = challenge;
+  const finalTier = isCompleted(state) ? challenge.contributions.find(c => c.day === state.completedDay) : undefined;
+  if (finalTier) {
+    return `🏆 Cible finale **${measure(challenge, finalTier.target)}** atteinte par <@${finalTier.userId}> : le relais est terminé, bravo à toutes et tous !`;
+  }
   const validatedToday = challenge.contributions.find(c => c.day === today);
-  const missed = missedDays(state, today);
+  if (validatedToday) return `✅ Palier du jour : **${measure(challenge, validatedToday.target)}** par <@${validatedToday.userId}>`;
+  const resetTonight = state.streak > 0 && missedDays(state, today) + 1 >= challenge.resetAfterMissedDays;
+  return `➖ Pas encore de palier validé aujourd'hui${resetTonight ? ' · ⚠️ sans palier d\'ici minuit, la série repart de zéro' : ''}`;
+}
 
-  const dayLine = validatedToday
-    ? `✅ Palier du jour : **${measure(challenge, validatedToday.target)}** par <@${validatedToday.userId}>`
-    : `➖ Pas encore de palier validé aujourd'hui${state.streak > 0 && missed + 1 >= challenge.resetAfterMissedDays
-      ? ' · ⚠️ sans palier d\'ici minuit, la série repart de zéro'
-      : ''}`;
-
+export function renderRecap(challenge: ChallengeRecord, today: string): MessageView {
+  const heading = isCompleted(challenge.state) ? 'récap final' : `récap du ${formatDay(today)}`;
   return {
-    accent: ACCENT,
+    accent: isCompleted(challenge.state) ? ACCENT_DONE : ACCENT,
     blocks: [
-      `## 🏁 ${challenge.title} — récap du ${formatDay(today)}`,
-      [dayLine, ...statusLines(challenge, state, 'Prochaine cible')].join('\n'),
+      `## 🏁 ${challenge.title} — ${heading}`,
+      [recapDayLine(challenge, today), ...statusLines(challenge, challenge.state, 'Prochaine cible')].join('\n'),
       ['### 🙌 Contributions', ...contributionLines(memberTotals(challenge.contributions))].join('\n'),
     ],
     buttons: [],

@@ -17,6 +17,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 
 export class MemoryChallenges implements ChallengeStore {
   rows = new Map<string, ChallengeRecord>();
+  crashOnReplace: ((next: ChallengeMutable) => boolean) | null = null;
   private seq = 0;
 
   async create(input: ChallengeMutable) {
@@ -46,6 +47,10 @@ export class MemoryChallenges implements ChallengeStore {
     await pause();
     const current = this.rows.get(id);
     if (!current || current.revision !== expectedRevision) return null;
+    if (this.crashOnReplace?.(next)) {
+      this.crashOnReplace = null;
+      throw new Error('processus coupé avant l écriture');
+    }
     const saved = { ...current, ...clone(toMutable(next)), revision: current.revision + 1 };
     this.rows.set(id, saved);
     return clone(saved);

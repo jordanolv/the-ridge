@@ -508,6 +508,7 @@
         <label class="muted">Intitulé *<input id="chTitle" maxlength="80" placeholder="Relais vitesse"></label>
         <label class="muted">Unité<input id="chUnit" maxlength="16"></label>
         <label class="muted">Première cible<input id="chFirst" type="number" min="0"></label>
+        <label class="muted" title="Le dernier pas est plafonné pour tomber pile sur cette cible ; le relais se termine une fois ce palier validé">Cible finale (vide = illimité)<input id="chFinal" type="number" min="0" placeholder="illimité"></label>
         <label class="muted">Incrément par palier<input id="chIncrement" type="number" min="1"></label>
         <label class="muted">Remise à zéro après (jours sans palier)<input id="chReset" type="number" min="1" max="30"></label>
         <label class="muted">Délai par joueur (validé à J → éligible à J+N)<input id="chCooldown" type="number" min="1" max="30"></label>
@@ -1400,13 +1401,18 @@ const CH_PROOF = {
   pending: '⏳ En attente', validating: '🔒 En validation', validated: '✅ Validée',
   refused: '❌ Refusée', superseded: '⏭️ Close', ineligible: '⏳ Pas encore éligible',
 };
-const CH_LOCKED = ['chUnit', 'chFirst', 'chIncrement', 'chReset', 'chCooldown'];
+const CH_LOCKED = ['chUnit', 'chFirst', 'chFinal', 'chIncrement', 'chReset', 'chCooldown'];
 
 function chBadge(status) {
   const [cls, label] = CH_STATUS[status] ?? ['pending', status];
   return `<span class="badge ${cls}">${label}</span>`;
 }
 function chMeasure(value, unit) { return value === null || value === undefined ? '—' : fmt(value) + (unit ? ' ' + unit : ''); }
+function chTargetSummary(c) {
+  if (c.state.completedDay) return `🏁 cible finale ${chMeasure(c.finalTarget, c.unit)} atteinte le ${chDay(c.state.completedDay)}`;
+  const final = c.finalTarget === null || c.finalTarget === undefined ? '♾️' : chMeasure(c.finalTarget, c.unit);
+  return `🎯 ${chMeasure(c.state.currentTarget, c.unit)} → 🏁 ${final}`;
+}
 function chDay(day) { return day ? new Date(day + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'; }
 function chDate(d) { return d ? new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'; }
 
@@ -1414,6 +1420,7 @@ function fillChallengeForm(c) {
   $('chTitle').value = c.title ?? '';
   $('chUnit').value = c.unit ?? '';
   $('chFirst').value = c.firstTarget;
+  $('chFinal').value = c.finalTarget ?? '';
   $('chIncrement').value = c.increment;
   $('chReset').value = c.resetAfterMissedDays;
   $('chCooldown').value = c.playerCooldownDays;
@@ -1429,7 +1436,7 @@ function fillChallengeForm(c) {
 function chFormValues() {
   return {
     title: $('chTitle').value, unit: $('chUnit').value, rules: $('chRules').value,
-    firstTarget: $('chFirst').value, increment: $('chIncrement').value,
+    firstTarget: $('chFirst').value, finalTarget: $('chFinal').value, increment: $('chIncrement').value,
     resetAfterMissedDays: $('chReset').value, playerCooldownDays: $('chCooldown').value,
     recapTime: $('chRecap').value, rewardAmount: $('chReward').value,
     proofKinds: [$('chKindVideo').checked && 'video', $('chKindImage').checked && 'image'].filter(Boolean),
@@ -1475,7 +1482,7 @@ async function loadChallenges() {
         <div class="row">
           <div>
             <strong>${esc(c.title)}</strong> ${chBadge(c.status)}
-            <div class="muted" style="margin-top:3px">🎯 ${chMeasure(c.state.currentTarget, c.unit)} · 🔥 série ${c.state.streak} · 🏆 record ${chMeasure(c.state.recordTarget, c.unit)} · 🙌 ${c.contributions} palier(s)${c.channel ? ' · ' + esc(c.channel) : ''}</div>
+            <div class="muted" style="margin-top:3px">${chTargetSummary(c)} · 🔥 série ${c.state.streak} · 🏆 record ${chMeasure(c.state.recordTarget, c.unit)} · 🙌 ${c.contributions} palier(s)${c.channel ? ' · ' + esc(c.channel) : ''}</div>
             ${c.lastError ? `<div class="muted" style="color:var(--red);margin-top:3px">⚠️ ${esc(c.lastError)}</div>` : ''}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -1494,9 +1501,11 @@ async function previewChallenge() {
   try {
     const p = await api('/api/admin/challenges/preview', { method: 'POST', body: JSON.stringify(chFormValues()) });
     $('chPreview').innerHTML = '<strong>👁️ Aperçu Discord</strong>'
+      + `<div class="muted" style="margin-top:6px">${chMarkdown(p.plan)}</div>`
       + chView(p.header, 'Entête du défi, dans #challenges')
       + chView(p.proofCard, 'Réponse du bot sous une preuve déposée dans le fil')
-      + chView(p.recap, 'Récap quotidien (exemple après un premier palier)');
+      + chView(p.recap, 'Récap quotidien (exemple après un premier palier)')
+      + (p.finalRecap ? chView(p.finalRecap, 'Récap final, une fois la cible finale validée — le défi se clôt ensuite') : '');
     $('chPreview').classList.remove('hidden');
   } catch (err) { toast(err.message); }
 }
@@ -1586,7 +1595,8 @@ async function loadChallengeDetail() {
         </div>
       </div>
       <div class="grid">
-        <div class="stat"><div class="v">${chMeasure(c.state.currentTarget, u)}</div><div class="l">Prochaine cible</div></div>
+        <div class="stat"><div class="v">${c.state.completedDay ? '🏁 ' + chMeasure(c.finalTarget, u) : chMeasure(c.state.currentTarget, u)}</div><div class="l">${c.state.completedDay ? 'Cible finale atteinte · ' + chDay(c.state.completedDay) : 'Prochaine cible'}</div></div>
+        <div class="stat"><div class="v">${c.finalTarget === null || c.finalTarget === undefined ? '♾️' : chMeasure(c.finalTarget, u)}</div><div class="l">Cible finale</div></div>
         <div class="stat"><div class="v">${fmt(c.state.streak)}</div><div class="l">Série en cours</div></div>
         <div class="stat"><div class="v">${chMeasure(c.state.recordTarget, u)}</div><div class="l">Record${c.state.recordDay ? ' · ' + chDay(c.state.recordDay) : ''}</div></div>
         <div class="stat"><div class="v">${fmt(c.contributions.length)}</div><div class="l">Paliers validés</div></div>

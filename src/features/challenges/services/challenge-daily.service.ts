@@ -3,7 +3,7 @@ import { PAYMENT_ABANDONED_MS, STALE_LOCK_MS } from '../challenge.constants';
 import { recapMinutes } from './challenge-config';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
 import { renderRecap } from './challenge-views';
-import { applyReset, parisDay, parisMinuteOfDay, resetDue } from './relay.rules';
+import { applyReset, isCompleted, parisDay, parisMinuteOfDay, resetDue } from './relay.rules';
 import { ChallengeReviewService } from './challenge-review.service';
 import { ChallengePublicationService } from './challenge-publication.service';
 
@@ -46,10 +46,7 @@ export class ChallengeDailyService {
     await this.resetIfDue(challenge.id, today);
 
     const current = await this.deps.challenges.get(challenge.id);
-    if (current && this.recapDue(current, today)) {
-      await this.payRewards(current.id);
-      await this.postRecap(current.id, today);
-    }
+    if (current && this.recapDue(current, today)) await this.postRecap(current.id, today);
 
     await this.review.syncCards(challenge.id);
     await this.publication.syncHeader(challenge.id);
@@ -158,10 +155,11 @@ export class ChallengeDailyService {
     await mutateChallenge(this.deps.challenges, id, current => {
       claimed = current.status === 'published' && this.recapDue(current, today);
       if (!claimed) return null;
-      return { ...toMutable(current), recap: { day: today, status: 'posting', claimedAt: this.deps.now(), messageId: null } };
+      return { ...toMutable(current), recap: { day: today, status: 'posting', claimedAt: this.deps.now(), messageId: null, final: false } };
     });
     if (!claimed) return;
 
+    await this.payRewards(id);
     const challenge = await this.deps.challenges.get(id);
     if (!challenge?.discord.threadId) return;
 
@@ -176,9 +174,19 @@ export class ChallengeDailyService {
       await this.deps.challenges.patchDiscord(id, { lastError: `Récap : ${errorText(error)}` });
     }
 
-    await mutateChallenge(this.deps.challenges, id, current =>
-      current.recap.day === today && current.recap.status === 'posting'
-        ? { ...toMutable(current), recap: { ...current.recap, status: messageId ? 'posted' : 'failed', messageId } }
-        : null);
+    const final = Boolean(messageId) && isCompleted(challenge.state);
+    let closedNow = false;
+    const saved = await mutateChallenge(this.deps.challenges, id, current => {
+      closedNow = false;
+      if (current.recap.day !== today || current.recap.status !== 'posting') return null;
+      const recap = { ...current.recap, status: messageId ? 'posted' as const : 'failed' as const, messageId, final };
+      if (!final || current.status !== 'published') return { ...toMutable(current), recap };
+      closedNow = true;
+      return { ...toMutable(current), recap, status: 'closed', closedAt: this.deps.now() };
+    });
+    if (closedNow && saved) {
+      await this.deps.log('info', 'Relais terminé',
+        `« ${saved.title} » : cible finale ${saved.finalTarget} ${saved.unit} atteinte le ${saved.state.completedDay}, récap final publié.`);
+    }
   }
 }

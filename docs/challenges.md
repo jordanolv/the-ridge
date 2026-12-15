@@ -19,6 +19,7 @@ validée par un admin.
 | Intitulé, règles | — | oui |
 | Unité | `km/h` | non |
 | Première cible | 80 | non |
+| Cible finale (vide = sans fin) | vide | non |
 | Incrément | +1 | non |
 | Remise à zéro après N jours consécutifs sans preuve valide | 2 | non |
 | Délai par joueur (J1 validé → éligible à J1 + N) | 3 (J4) | non |
@@ -46,13 +47,22 @@ publication : les changer en cours de route rendrait la série et le record inco
    série repart de la première cible. Le **record est conservé**. La remise à zéro
    attend que les preuves encore en attente sur ces jours soient examinées : une preuve
    validée en retard peut encore sauver la série.
-6. **Pas d'auto-validation.** Un admin ne valide pas sa propre preuve : un autre admin
+6. **Cible finale.** Facultative, au moins égale à la première cible. Le dernier pas est
+   **plafonné** pour tomber pile dessus (80 → 83 → 85 avec +3 et une cible finale de 85) :
+   la cible est toujours atteignable, sans palier qui la dépasse. Une fois ce palier validé,
+   le relais est **terminé** (`state.completedDay`) : plus aucun palier ne s'ouvre, toute
+   autre preuve est close (« relais terminé ») et il n'y a plus de remise à zéro. Le récap
+   suivant, à l'heure habituelle, verse la prime du palier final avec les autres et
+   s'affiche en récap final ; l'écriture qui le marque publié clôt aussi le défi
+   (`recap.final`, statut `closed`). Série, record et contributions restent tels quels.
+   Vide, ou défi créé avant ce réglage : pas de plafond, le relais monte sans fin.
+7. **Pas d'auto-validation.** Un admin ne valide pas sa propre preuve : un autre admin
    s'en charge (garde-fou économique : sinon un admin se verse la récompense seul).
-7. Seuls les admins (permission *Gérer le serveur*, comme les commandes admin) voient leurs
+8. Seuls les admins (permission *Gérer le serveur*, comme les commandes admin) voient leurs
    clics pris en compte ; le contrôle est fait côté serveur à chaque clic.
 
 **Série** = paliers validés depuis la dernière remise à zéro. **Cible** = première cible
-+ série × incrément. **Record** = plus haut palier jamais validé, avec sa date.
++ série × incrément, plafonnée à la cible finale. **Record** = plus haut palier jamais validé, avec sa date.
 
 ---
 
@@ -90,7 +100,12 @@ récompense ne touche pas les paliers déjà validés.
    la base ; un échec Discord laisse l'état intact et la synchro est retentée à chaque
    passage du cron (toutes les minutes).
 5. **Le récap est revendiqué pour le jour avant d'être posté** et envoyé avec un `nonce`
-   imposé : un redémarrage au mauvais moment ne le double pas.
+   imposé : un redémarrage au mauvais moment ne le double pas. Le récap final n'est marqué
+   publié, et le défi clos, que dans une seule écriture : une coupure entre les deux le fait
+   reposter avec le même `nonce`, jamais clore un défi sans récap final.
+6. **Les documents d'avant la cible finale** n'ont ni `finalTarget`, ni `state.completedDay`,
+   ni `recap.final`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
+   complète à la lecture (`withLegacyDefaults`). Absent = sans plafond.
 
 ---
 

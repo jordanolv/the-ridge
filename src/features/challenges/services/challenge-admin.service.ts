@@ -1,8 +1,8 @@
 import { ChallengeConfig, ChallengeDeps, ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
 import { DEFAULT_CONFIG, lockedChanges, parseConfig } from './challenge-config';
 import { mutateChallenge, newDraft, toMutable } from './challenge-record';
-import { renderHeader, renderProofCard, renderRecap } from './challenge-views';
-import { applyValidation, initialState, memberTotals, parisDay, reviewQueue } from './relay.rules';
+import { planSummary, renderHeader, renderProofCard, renderRecap } from './challenge-views';
+import { applyValidation, finalPlan, initialState, memberTotals, parisDay, reviewQueue } from './relay.rules';
 import { ChallengeReviewService } from './challenge-review.service';
 import { ChallengePublicationService } from './challenge-publication.service';
 import { ChallengeDailyService } from './challenge-daily.service';
@@ -15,6 +15,8 @@ export interface ChallengePreview {
   header: MessageView;
   proofCard: MessageView;
   recap: MessageView;
+  finalRecap: MessageView | null;
+  plan: string;
 }
 
 export class ChallengeAdminService {
@@ -84,19 +86,46 @@ export class ChallengeAdminService {
       attachments: [], status: 'pending', reason: null, eligibleFrom: null, target: null, reviewerId: null,
       reviewedAt: null, lockedAt: null, lockToken: null, cardMessageId: null, cardSynced: false,
     };
+    const contribution = (target: number) => ({
+      proofId: 'apercu', userId: 'membre', day: today, target, reviewerId: 'admin', validatedAt: now,
+      reward: { amount: parsed.config.rewardAmount, status: 'paid' as const, claimedAt: now, paidAt: now, error: null },
+    });
     const validated = applyValidation(parsed.config, sample.state, today);
-    const afterOneTier: ChallengeRecord = {
-      ...sample,
-      state: validated.state,
-      contributions: [{
-        proofId: 'apercu', userId: 'membre', day: today, target: validated.target, reviewerId: 'admin', validatedAt: now,
-        reward: { amount: parsed.config.rewardAmount, status: 'paid', claimedAt: now, paidAt: now, error: null },
-      }],
-    };
+    const afterOneTier: ChallengeRecord = { ...sample, state: validated.state, contributions: [contribution(validated.target)] };
     return {
       ok: true,
-      value: { header: renderHeader(sample), proofCard: renderProofCard(sample, proof), recap: renderRecap(afterOneTier, today) },
+      value: {
+        header: renderHeader(sample),
+        proofCard: renderProofCard(sample, proof),
+        recap: renderRecap(afterOneTier, today),
+        finalRecap: this.previewFinalRecap(sample, contribution, today),
+        plan: planSummary(parsed.config),
+      },
     };
+  }
+
+  private previewFinalRecap(
+    sample: ChallengeRecord,
+    contribution: (target: number) => ChallengeRecord['contributions'][number],
+    today: string,
+  ): MessageView | null {
+    const plan = finalPlan(sample);
+    if (!plan) return null;
+    const { finalTarget } = sample;
+    return renderRecap({
+      ...sample,
+      state: {
+        ...sample.state,
+        currentTarget: finalTarget,
+        streak: plan.tiers,
+        recordTarget: finalTarget,
+        recordStreak: plan.tiers,
+        recordDay: today,
+        lastValidatedDay: today,
+        completedDay: today,
+      },
+      contributions: [contribution(finalTarget)],
+    }, today);
   }
 
   async publish(id: string): Promise<AdminResult<ChallengeRecord>> {
