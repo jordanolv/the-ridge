@@ -12,6 +12,7 @@ export function withLegacyDefaults(record: ChallengeRecord): ChallengeRecord {
     finalTarget: record.finalTarget ?? null,
     state: { ...record.state, completedDay: record.state.completedDay ?? null },
     recap: { ...record.recap, final: record.recap.final ?? false },
+    discord: { ...record.discord, headerInvalidations: record.discord.headerInvalidations ?? 0 },
   };
 }
 
@@ -73,5 +74,23 @@ export const ChallengeRepository: ChallengeStore = {
     if (!isValidObjectId(id)) return;
     const set = Object.fromEntries(Object.entries(patch).map(([key, value]) => [`discord.${key}`, value]));
     await ChallengeModel.updateOne({ _id: id }, { $set: set });
+  },
+
+  async invalidateHeader(id) {
+    if (!isValidObjectId(id)) return;
+    await ChallengeModel.updateOne({ _id: id }, {
+      $set: { 'discord.headerSyncedRevision': -1 },
+      $inc: { 'discord.headerInvalidations': 1 },
+    });
+  },
+
+  async confirmHeader(id, revision, seenInvalidations) {
+    if (!isValidObjectId(id)) return false;
+    const seen = seenInvalidations === 0 ? { $in: [0, null] } : seenInvalidations;
+    const res = await ChallengeModel.updateOne(
+      { _id: id, 'discord.headerInvalidations': seen },
+      { $set: { 'discord.headerSyncedRevision': revision, 'discord.lastError': null } },
+    );
+    return res.matchedCount === 1;
   },
 };

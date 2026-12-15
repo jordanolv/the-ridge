@@ -85,12 +85,12 @@ export class ChallengePublicationService {
   async syncHeader(id: string): Promise<void> {
     const challenge = await this.deps.challenges.get(id);
     if (!challenge) return;
-    const { channelId, headerMessageId, headerSyncedRevision } = challenge.discord;
+    const { channelId, headerMessageId, headerSyncedRevision, headerInvalidations } = challenge.discord;
     if (!channelId || !headerMessageId || headerSyncedRevision === challenge.revision) return;
     if (challenge.status === 'closed' && !(await this.closingDone(id))) return;
     try {
       await this.deps.discord.editMessage(channelId, headerMessageId, renderHeader(challenge));
-      await this.deps.challenges.patchDiscord(id, { headerSyncedRevision: challenge.revision, lastError: null });
+      await this.deps.challenges.confirmHeader(id, challenge.revision, headerInvalidations ?? 0);
     } catch (error) {
       await this.deps.challenges.patchDiscord(id, { lastError: `Entête : ${errorText(error)}` });
     }

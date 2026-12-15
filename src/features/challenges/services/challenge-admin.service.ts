@@ -78,7 +78,7 @@ export class ChallengeAdminService {
       kind: 'daily-relay',
       revision: 0,
       status: 'published',
-      discord: { channelId: null, headerMessageId: null, threadId: null, headerSyncedRevision: 0, lastError: null },
+      discord: { channelId: null, headerMessageId: null, threadId: null, headerSyncedRevision: 0, headerInvalidations: 0, lastError: null },
       createdAt: now,
     };
     const proof: ProofRecord = {
@@ -182,7 +182,7 @@ export class ChallengeAdminService {
   async resync(id: string): Promise<AdminResult<ChallengeRecord>> {
     const challenge = await this.deps.challenges.get(id);
     if (!challenge) return fail(404, 'Défi introuvable');
-    await this.deps.challenges.patchDiscord(id, { headerSyncedRevision: -1 });
+    await this.deps.challenges.invalidateHeader(id);
     if (challenge.status === 'closed') {
       await this.daily.syncClosed(id);
     } else {

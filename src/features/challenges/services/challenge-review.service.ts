@@ -104,7 +104,7 @@ export class ChallengeReviewService {
    * l'entête à resynchroniser fait revenir le défi dans le suivi du cron, qui la clôt s'il le faut.
    */
   private async closeLateProof(challenge: ChallengeRecord, proof: ProofRecord): Promise<ProofRecord> {
-    await this.deps.challenges.patchDiscord(challenge.id, { headerSyncedRevision: -1 });
+    await this.deps.challenges.invalidateHeader(challenge.id);
     const closed = await this.deps.proofs.transition(proof.id, ['pending'], { status: 'superseded', reason: 'closed', cardSynced: false });
     await this.syncCard(proof.id);
     return closed ?? proof;
@@ -204,7 +204,7 @@ export class ChallengeReviewService {
 
     const contribution = saved?.contributions.find(c => c.proofId === proof.id);
     if (saved?.status === 'closed') {
-      await this.deps.challenges.patchDiscord(saved.id, { headerSyncedRevision: -1 });
+      await this.deps.challenges.invalidateHeader(saved.id);
       await this.deps.proofs.transition(proof.id, ['validating'], { status: 'superseded', reason: 'closed', lockedAt: null, lockToken: null, cardSynced: false }, lockToken);
       await this.syncCard(proof.id);
       return { ok: false, message: 'Ce défi est terminé : preuve close.' };
@@ -319,7 +319,7 @@ export class ChallengeReviewService {
     if (!proof || !challenge) return;
     if (JSON.stringify(renderProofCard(challenge, proof)) !== JSON.stringify(shown)) {
       await this.deps.proofs.patchCard(proofId, { cardSynced: false });
-      if (challenge.status === 'closed') await this.deps.challenges.patchDiscord(challenge.id, { headerSyncedRevision: -1 });
+      if (challenge.status === 'closed') await this.deps.challenges.invalidateHeader(challenge.id);
       return;
     }
     if (!proof.cardSynced) await this.deps.proofs.transition(proofId, [proof.status], { cardSynced: true });

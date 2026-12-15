@@ -98,13 +98,15 @@ récompense ne touche pas les paliers déjà validés.
    versement.
 4. **Discord est un affichage.** Entête, cartes de preuve et récap se recalculent depuis
    la base ; un échec Discord laisse l'état intact et la synchro est retentée à chaque
-   passage du cron (toutes les minutes).
+   passage du cron (toutes les minutes). L'entête n'est marqué à jour que si aucune invalidation
+   (`headerInvalidations`, incrémenté par chaque carte refaite) n'est passée pendant son
+   édition : une édition de carte obsolète ne peut pas faire sortir un défi clos du suivi.
 5. **Le récap est revendiqué pour le jour avant d'être posté** et envoyé avec un `nonce`
    imposé : un redémarrage au mauvais moment ne le double pas. Le récap final n'est marqué
    publié, et le défi clos, que dans une seule écriture : une coupure entre les deux le fait
    reposter avec le même `nonce`, jamais clore un défi sans récap final.
 6. **Les documents d'avant la cible finale** n'ont ni `finalTarget`, ni `state.completedDay`,
-   ni `recap.final`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
+   ni `recap.final`, ni `discord.headerInvalidations`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
    complète à la lecture (`withLegacyDefaults`). Absent = sans plafond.
 
 ---

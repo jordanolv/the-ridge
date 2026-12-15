@@ -25,7 +25,7 @@ export class MemoryChallenges implements ChallengeStore {
     const id = `c${++this.seq}`;
     const record: ChallengeRecord = {
       ...clone(toMutable(input)), id, kind: 'daily-relay', revision: 0, createdAt: new Date(),
-      discord: { channelId: null, headerMessageId: null, threadId: null, headerSyncedRevision: 0, lastError: null },
+      discord: { channelId: null, headerMessageId: null, threadId: null, headerSyncedRevision: 0, headerInvalidations: 0, lastError: null },
     };
     this.rows.set(id, record);
     return clone(record);
@@ -65,6 +65,18 @@ export class MemoryChallenges implements ChallengeStore {
     await pause();
     const r = this.rows.get(id);
     if (r) r.discord = { ...r.discord, ...clone(patch) };
+  }
+  async invalidateHeader(id: string) {
+    await pause();
+    const r = this.rows.get(id);
+    if (r) r.discord = { ...r.discord, headerSyncedRevision: -1, headerInvalidations: (r.discord.headerInvalidations ?? 0) + 1 };
+  }
+  async confirmHeader(id: string, revision: number, seenInvalidations: number) {
+    await pause();
+    const r = this.rows.get(id);
+    if (!r || (r.discord.headerInvalidations ?? 0) !== seenInvalidations) return false;
+    r.discord = { ...r.discord, headerSyncedRevision: revision, lastError: null };
+    return true;
   }
 }
 
@@ -127,6 +139,7 @@ export class FakeDiscord implements ChallengeDiscordGateway {
   nonces = new Map<string, string>();
   down = false;
   holdNextEdit: Promise<void> | null = null;
+  holdEditOf = new Map<string, Promise<void>>();
   private seq = 1000;
 
   constructor(existing: Record<string, string> = {}) {
@@ -156,6 +169,9 @@ export class FakeDiscord implements ChallengeDiscordGateway {
     const hold = this.holdNextEdit;
     this.holdNextEdit = null;
     if (hold) await hold;
+    const held = this.holdEditOf.get(messageId);
+    this.holdEditOf.delete(messageId);
+    if (held) await held;
     const m = this.messages.get(messageId);
     if (!m) throw new Error('Unknown Message');
     m.view = view; m.edits++;

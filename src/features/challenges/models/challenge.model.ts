@@ -35,6 +35,7 @@ class ChallengeDiscordDoc {
   @prop({ type: String, default: null }) headerMessageId!: string | null;
   @prop({ type: String, default: null }) threadId!: string | null;
   @prop({ default: 0 }) headerSyncedRevision!: number;
+  @prop({ default: 0 }) headerInvalidations!: number;
   @prop({ type: String, default: null }) lastError!: string | null;
 }
 

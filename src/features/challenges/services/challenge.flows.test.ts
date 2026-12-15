@@ -953,11 +953,13 @@ test('ancienne configuration sans cible finale : relais sans plafond, réglages 
   delete row.finalTarget;
   delete (row.state as Partial<ChallengeRecord['state']>).completedDay;
   delete (row.recap as Partial<ChallengeRecord['recap']>).final;
+  delete (row.discord as Partial<ChallengeRecord['discord']>).headerInvalidations;
 
   const normalized = withLegacyDefaults(structuredClone(row));
   assert.equal(normalized.finalTarget, null);
   assert.equal(normalized.state.completedDay, null);
   assert.equal(normalized.recap.final, false);
+  assert.equal(normalized.discord.headerInvalidations, 0);
 
   for (const [user, day] of [['alice', '14'], ['bob', '15'], ['carol', '16']]) {
     const res = await w.review((await w.post(challenge, user, `2026-12-${day}T12:00`))!, 'validate');
@@ -1006,4 +1008,36 @@ test('récap ordinaire coupé avant l écriture puis palier final validé : la r
   assert.equal(closed.status, 'closed');
   assert.equal(closed.recap.messageId, recaps[1].id);
   assert.deepEqual(w.env.wallet.credits.map(c => c.userId), ['alice']);
+});
+
+test('édition obsolète arrivée pendant l entête de clôture : l invalidation survit à la confirmation de l entête', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const cardId = w.env.proofs.rows.get(proof.id)!.cardMessageId!;
+
+  let releaseCard!: () => void;
+  w.env.discord.holdEditOf.set(cardId, new Promise(resolve => { releaseCard = resolve; }));
+  await w.env.proofs.patchCard(proof.id, { cardSynced: false });
+  const staleSync = w.s.review.syncCards(challenge.id);
+  for (let i = 0; i < 10; i++) await pause();
+
+  let releaseHeader!: () => void;
+  w.env.discord.holdEditOf.set(challenge.discord.headerMessageId!, new Promise(resolve => { releaseHeader = resolve; }));
+  const closing = w.s.admin.close(challenge.id);
+  for (let i = 0; i < 50 && w.env.discord.holdEditOf.has(challenge.discord.headerMessageId!); i++) await pause();
+  assert.equal(w.env.discord.holdEditOf.has(challenge.discord.headerMessageId!), false, 'entête de clôture en vol');
+
+  releaseCard();
+  await staleSync;
+  assert.match(w.env.discord.text(w.card(proof)), /En attente/);
+  releaseHeader();
+  await closing;
+  assert.equal((await w.env.challenges.listTracked()).length, 1, 'toujours suivi malgré la confirmation de l entête');
+
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'superseded');
+  assert.match(w.env.discord.text(w.card(proof)), /Le défi est terminé/);
+  assert.equal((await w.env.challenges.listTracked()).length, 0);
 });

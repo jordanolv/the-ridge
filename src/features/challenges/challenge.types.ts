@@ -59,6 +59,7 @@ export interface ChallengeDiscordLinks {
   headerMessageId: string | null;
   threadId: string | null;
   headerSyncedRevision: number;
+  headerInvalidations: number;
   lastError: string | null;
 }
 
@@ -132,6 +133,10 @@ export interface ChallengeStore {
   removeDraft(id: string): Promise<boolean>;
   /** Hors révision : les ids Discord ne décident d'aucune règle. */
   patchDiscord(id: string, patch: Partial<ChallengeDiscordLinks>): Promise<void>;
+  /** Entête à refaire ; incrémente `headerInvalidations` pour qu'une confirmation déjà en vol ne l'efface pas. */
+  invalidateHeader(id: string): Promise<void>;
+  /** Marque l'entête à jour seulement si aucune invalidation n'est passée depuis `seenInvalidations`. */
+  confirmHeader(id: string, revision: number, seenInvalidations: number): Promise<boolean>;
 }
 
 export interface ProofStore {
