@@ -371,6 +371,10 @@ avant d'y toucher.
   l'écriture qui valide le palier, versés au récap suivant. Tout versement passe par
   `challenge-payouts.ts` (primes de palier comme paliers de récompense).
 - `ChallengeCron` passe chaque minute : reprises, remise à zéro, primes, récap, synchro Discord.
+- Fil réservé aux preuves (option par défi, activée par défaut, modifiable après publication) :
+  `events/challenge-messages.ts` passe chaque message de fil à `ChallengeThreadGuardService`
+  avant le dépôt de preuve. Le bot a besoin de *Gérer les messages* sur `#challenges` ; sans
+  elle, rien n'est supprimé et le dashboard le signale.
 
 ## Système de patchnotes
 

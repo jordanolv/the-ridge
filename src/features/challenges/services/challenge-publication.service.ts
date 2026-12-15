@@ -2,13 +2,17 @@ import { ChallengeDeps, ChallengeRecord } from '../challenge.types';
 import { PUBLISH_LEASE_MS } from '../challenge.constants';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
 import { renderHeader } from './challenge-views';
+import { ChallengeThreadGuardService } from './challenge-thread-guard.service';
 
 export type PublishResult = { ok: boolean; message: string; challenge: ChallengeRecord | null };
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class ChallengePublicationService {
-  constructor(private readonly deps: ChallengeDeps) {}
+  constructor(
+    private readonly deps: ChallengeDeps,
+    private readonly threadGuard: ChallengeThreadGuardService,
+  ) {}
 
   async publish(id: string): Promise<PublishResult> {
     const now = this.deps.now();
@@ -69,6 +73,7 @@ export class ChallengePublicationService {
     await this.deps.challenges.patchDiscord(challenge.id, { lastError: null });
     await this.syncHeader(challenge.id);
     await this.deps.log('info', 'Défi publié', `« ${challenge.title} » publié dans <#${links.channelId}>, fil <#${links.threadId}>.`);
+    if (published) await this.threadGuard.warnIfUnenforceable(published);
     return { ok: true, message: 'Défi publié.', challenge: published };
   }
 

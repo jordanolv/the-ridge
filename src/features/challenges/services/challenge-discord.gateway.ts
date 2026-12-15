@@ -4,19 +4,30 @@ import {
   ButtonStyle,
   ChannelType,
   ContainerBuilder,
+  DiscordAPIError,
   MessageFlags,
   OverwriteType,
   PermissionFlagsBits,
+  RESTJSONErrorCodes,
   SeparatorBuilder,
   TextDisplayBuilder,
   ThreadAutoArchiveDuration,
 } from 'discord.js';
 import { BotClient } from '../../../bot/client';
-import { ChallengeDiscordGateway, MessageView } from '../challenge.types';
+import { ChallengeDiscordGateway, MessageRemoval, MessageView } from '../challenge.types';
 import { CHALLENGES_CHANNEL_NAME } from '../challenge.constants';
 
-const isChallengesName = (name: string) =>
-  name.toLowerCase().replace(/^.*[┃|]/, '').replace(/[^a-z]/g, '') === CHALLENGES_CHANNEL_NAME;
+const plainName = (name: string) =>
+  name.toLowerCase().normalize('NFD').replace(/^.*[┃|]/, '').replace(/[^a-z]/g, '');
+const isChallengesName = (name: string) => plainName(name) === CHALLENGES_CHANNEL_NAME;
+const DISCUSSION_CHANNEL_NAME = 'general';
+const MODERATION = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ManageMessages];
+const GONE_CODES = new Set<number>([RESTJSONErrorCodes.UnknownMessage, RESTJSONErrorCodes.UnknownChannel]);
+const FORBIDDEN_CODES = new Set<number>([RESTJSONErrorCodes.MissingPermissions, RESTJSONErrorCodes.MissingAccess]);
+
+function discordCode(error: unknown): number | null {
+  return error instanceof DiscordAPIError ? Number(error.code) : null;
+}
 
 function toComponents(view: MessageView): ContainerBuilder[] {
   const container = new ContainerBuilder().setAccentColor(view.accent);
@@ -41,10 +52,16 @@ function requireGuild() {
   return guild;
 }
 
-async function sendableChannel(channelId: string) {
+async function guildTextChannel(channelId: string) {
   const guild = requireGuild();
   const channel = await guild.client.channels.fetch(channelId).catch(() => null);
-  if (!channel || channel.isDMBased() || channel.guildId !== guild.id || !channel.isTextBased() || !('send' in channel)) throw new Error(`Salon ${channelId} introuvable`);
+  if (!channel || channel.isDMBased() || channel.guildId !== guild.id || !channel.isTextBased()) return null;
+  return channel;
+}
+
+async function sendableChannel(channelId: string) {
+  const channel = await guildTextChannel(channelId);
+  if (!channel || !('send' in channel)) throw new Error(`Salon ${channelId} introuvable`);
   if (channel.isThread() && channel.archived) await channel.setArchived(false).catch(() => {});
   return channel;
 }
@@ -105,5 +122,46 @@ export const ChallengeDiscord: ChallengeDiscordGateway = {
     if (message.thread) return message.thread.id;
     const thread = await message.startThread({ name: name.slice(0, 100), autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek });
     return thread.id;
+  },
+
+  async canManageMessages(channelId) {
+    try {
+      const guild = requireGuild();
+      const me = guild.members.me ?? await guild.members.fetchMe();
+      if (!channelId) return me.permissions.has(MODERATION);
+      const channel = await guildTextChannel(channelId);
+      if (!channel) return null;
+      return channel.permissionsFor(me)?.has(MODERATION) ?? false;
+    } catch {
+      return null;
+    }
+  },
+
+  async deleteMessage(channelId, messageId): Promise<MessageRemoval> {
+    const channel = await guildTextChannel(channelId);
+    if (!channel) return 'gone';
+    const me = channel.guild.members.me ?? await channel.guild.members.fetchMe();
+    if (!channel.permissionsFor(me)?.has(MODERATION)) return 'forbidden';
+    try {
+      await channel.messages.delete(messageId);
+      return 'deleted';
+    } catch (error) {
+      const code = discordCode(error);
+      if (code !== null && GONE_CODES.has(code)) return 'gone';
+      if (code !== null && FORBIDDEN_CODES.has(code)) return 'forbidden';
+      throw error;
+    }
+  },
+
+  async postNotice(channelId, text, ttlMs) {
+    const channel = await sendableChannel(channelId);
+    const notice = await channel.send({ content: text, allowedMentions: { parse: [] } });
+    setTimeout(() => { notice.delete().catch(() => {}); }, ttlMs).unref();
+  },
+
+  async discussionChannelId() {
+    const guild = requireGuild();
+    const channel = guild.channels.cache.find(c => c.type === ChannelType.GuildText && plainName(c.name) === DISCUSSION_CHANNEL_NAME);
+    return channel?.id ?? null;
   },
 };
