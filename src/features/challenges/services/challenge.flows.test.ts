@@ -545,3 +545,24 @@ test('fin du défi interrompue avant de clore les preuves : le cron termine le t
   assert.match(w.env.discord.text(w.env.discord.messages.get((await w.state(challenge.id)).discord.headerMessageId!)), /Défi terminé/);
   assert.equal((await w.env.challenges.listTracked()).length, 0);
 });
+
+test('preuve déposée pendant la fin du défi : close aussitôt, jamais laissée en attente', async () => {
+  const w = world();
+  const challenge = await w.published();
+  let release!: () => void;
+  w.env.proofs.insertGate = new Promise(resolve => { release = resolve; });
+  const submitting = w.post(challenge, 'alice', '2026-12-14T12:00');
+  for (let i = 0; i < 10; i++) await pause();
+
+  assert.equal((await w.s.admin.close(challenge.id)).ok, true);
+  assert.equal((await w.env.challenges.listTracked()).length, 0);
+  w.env.proofs.insertGate = null;
+  release();
+  const proof = (await submitting)!;
+
+  assert.equal(proof.status, 'superseded');
+  assert.match(w.env.discord.text(w.card(proof)), /Le défi est terminé/);
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  assert.equal((await w.env.challenges.listTracked()).length, 0, 'de nouveau à jour après un passage');
+});

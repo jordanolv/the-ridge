@@ -66,10 +66,12 @@ export class MemoryChallenges implements ChallengeStore {
 export class MemoryProofs implements ProofStore {
   rows = new Map<string, ProofRecord>();
   failTransitionTo: ProofStatus | null = null;
+  insertGate: Promise<void> | null = null;
   private seq = 0;
 
   async insert(proof: NewProof) {
     await pause();
+    if (this.insertGate) await this.insertGate;
     const existing = [...this.rows.values()].find(p => p.messageId === proof.messageId);
     if (existing) return { proof: clone(existing), created: false };
     const record = { ...clone(proof), id: `p${++this.seq}` };

@@ -82,8 +82,23 @@ export class ChallengeReviewService {
       cardMessageId: null,
       cardSynced: false,
     });
-    if (created) await this.syncCard(proof.id);
+    if (!created) return proof;
+
+    const latest = await this.deps.challenges.get(challenge.id);
+    if (latest && latest.status !== 'published') return this.closeLateProof(latest, proof);
+    await this.syncCard(proof.id);
     return proof;
+  }
+
+  /**
+   * Preuve insérée pendant la fin du défi : la clôture a pu passer sans la voir. Remettre
+   * l'entête à resynchroniser fait revenir le défi dans le suivi du cron, qui la clôt s'il le faut.
+   */
+  private async closeLateProof(challenge: ChallengeRecord, proof: ProofRecord): Promise<ProofRecord> {
+    await this.deps.challenges.patchDiscord(challenge.id, { headerSyncedRevision: -1 });
+    const closed = await this.deps.proofs.transition(proof.id, ['pending'], { status: 'superseded', reason: 'closed', cardSynced: false });
+    await this.syncCard(proof.id);
+    return closed ?? proof;
   }
 
   async review({ proofId, action, actor }: ReviewRequest): Promise<ReviewResult> {
