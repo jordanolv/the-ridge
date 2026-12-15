@@ -355,6 +355,20 @@ Chaque bouton embarque le `lastMsgId` dans son customId (`mountain:home:ACTION:L
 - Hébergées sur Cloudinary dans `the-ridge/mountains/{slug}`
 - Script d'upload : `scripts/upload-mountains.mjs`
 
+## Challenges (`src/features/challenges/`)
+
+Défis communautaires publiés dans `#challenges`, un fil par défi ; V1 = relais quotidien.
+**Règles, récompense et invariants dans [`docs/challenges.md`](docs/challenges.md)** — à lire
+avant d'y toucher.
+
+- Tout se crée et se suit dans l'onglet *Challenges* du dashboard
+  (`src/web/routes/challenges.route.ts`) ; la revue des preuves se fait dans le fil
+  (boutons `challenge:proof:validate|refuse:<id>`, permission *Gérer le serveur* vérifiée au clic).
+- Les services reçoivent leurs dépendances (`ChallengeDeps` : dépôts, passerelle Discord,
+  portefeuille, horloge) ; `challenge.runtime.ts` branche les vraies, `testing/` les doubles
+  en mémoire des tests de bout en bout.
+- `ChallengeCron` passe chaque minute : reprises, remise à zéro, primes, récap, synchro Discord.
+
 ## Système de patchnotes
 
 - Données dans `src/features/admin/data/patchnotes.json` — tableau d'objets, le dernier est envoyé par `/patchnote`

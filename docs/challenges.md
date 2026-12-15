@@ -1,0 +1,108 @@
+# challenges.md — Les Challenges (V1 : relais quotidien)
+
+Un challenge est un défi communautaire publié dans `#challenges`, un fil par défi. La V1
+n'a qu'un modèle : le **relais quotidien**. Le TCG et le défi ponctuel sont hors V1.
+
+**Avant de toucher aux règles du relais, à sa récompense ou à son état, lire ce
+fichier.** Les invariants ci-dessous cassent en silence.
+
+---
+
+## 1. Le relais quotidien
+
+Les joueurs font monter une cible palier par palier (ex. 80 km/h, puis 81, 82…). Chaque
+palier se valide par une preuve (vidéo ou capture) déposée dans le fil du défi et
+validée par un admin.
+
+| Réglage | Défaut | Modifiable une fois publié |
+|---|---|---|
+| Intitulé, règles | — | oui |
+| Unité | `km/h` | non |
+| Première cible | 80 | non |
+| Incrément | +1 | non |
+| Remise à zéro après N jours consécutifs sans preuve valide | 2 | non |
+| Délai par joueur (J1 validé → éligible à J1 + N) | 3 (J4) | non |
+| Types de preuve | vidéo + capture | oui |
+| Heure du récap (Paris) | 21:00 | oui |
+| Récompense par palier validé | 25 💰 (0–50) | oui, pour les paliers validés ensuite |
+
+Les réglages qui décident de l'état (cibles, remise à zéro, délai) sont figés à la
+publication : les changer en cours de route rendrait la série et le record incohérents.
+
+### Les règles, dans l'ordre où le code les applique
+
+1. **Une preuve compte à sa date de dépôt**, en Europe/Paris (horodatage du message
+   Discord, pas l'heure de la revue). Une preuve postée à 23:59 et validée le lendemain
+   valide le palier de la veille.
+2. **Un seul palier par jour.** Une fois le palier d'un jour validé, les autres preuves
+   de ce jour sont closes (« palier du jour déjà validé ») ; le palier suivant ouvre le
+   lendemain.
+3. **File d'attente dans l'ordre de publication.** Seule la plus ancienne preuve éligible
+   en attente peut être validée ou refusée. Pour passer à la suivante, il faut refuser la
+   première.
+4. **Délai par joueur.** Un joueur validé le jour J ne peut plus contribuer avant
+   J + délai (J4 par défaut). Ses preuves trop tôt sont closes (« pas encore éligible »).
+5. **Remise à zéro.** Après N jours consécutifs entièrement écoulés sans palier validé, la
+   série repart de la première cible. Le **record est conservé**. La remise à zéro
+   attend que les preuves encore en attente sur ces jours soient examinées : une preuve
+   validée en retard peut encore sauver la série.
+6. **Pas d'auto-validation.** Un admin ne valide pas sa propre preuve : un autre admin
+   s'en charge (garde-fou économique : sinon un admin se verse la récompense seul).
+7. Seuls les admins (permission *Gérer le serveur*, comme les commandes admin) voient leurs
+   clics pris en compte ; le contrôle est fait côté serveur à chaque clic.
+
+**Série** = paliers validés depuis la dernière remise à zéro. **Cible** = première cible
++ série × incrément. **Record** = plus haut palier jamais validé, avec sa date.
+
+---
+
+## 2. Récompense
+
+Chaque contribution validée rapporte la récompense du défi **une seule fois**, versée au
+récap quotidien (`flow: mint`, via `UserService.updateUserMoney`). C'est une prime au sens
+d'[`economy.md`](economy.md) §6 : 25 par défaut, plafonnée à 50 côté serveur. Un seul
+palier par jour et par défi : au plus 7 primes par semaine et par relais, réparties entre
+joueurs différents par le délai.
+
+Le montant est figé sur la contribution au moment de la validation : changer la
+récompense ne touche pas les paliers déjà validés.
+
+---
+
+## 3. Invariants — ce qui casse en silence
+
+1. **Le document du challenge est la source de vérité.** Série, record et contributions
+   vivent dans un seul document, modifié uniquement par écriture conditionnelle sur
+   `revision` : deux validations simultanées ne peuvent pas produire deux paliers.
+2. **Une preuve est verrouillée (`validating`) avant validation.** Un double clic ne
+   passe qu'une fois. Au redémarrage, une preuve restée `validating` est finalisée si sa
+   contribution existe, sinon remise en attente.
+3. **Le versement est revendiqué avant d'être fait** (`pending` → `paying` → `paid`). Un
+   échec repasse en `failed` et sera retenté au récap suivant. Un `paying` qui survit à un
+   crash n'est **jamais** retenté automatiquement : le dashboard le signale et l'admin
+   tranche (déjà versé / à reverser). Mieux vaut un versement à vérifier qu'un double
+   versement.
+4. **Discord est un affichage.** Entête, cartes de preuve et récap se recalculent depuis
+   la base ; un échec Discord laisse l'état intact et la synchro est retentée à chaque
+   passage du cron (toutes les minutes).
+5. **Le récap est revendiqué pour le jour avant d'être posté** et envoyé avec un `nonce`
+   imposé : un redémarrage au mauvais moment ne le double pas.
+
+---
+
+## 4. Découpage du code
+
+| Fichier | Rôle |
+|---|---|
+| `services/relay.rules.ts` | Règles pures : jour Paris, file, éligibilité, validation, remise à zéro |
+| `services/challenge-config.ts` | Validation des réglages saisis au dashboard, réglages figés |
+| `services/challenge-review.service.ts` | Dépôt de preuve, revue, reprise des preuves verrouillées, cartes |
+| `services/challenge-publication.service.ts` | Publication rejouable (bail de 60 s), entête |
+| `services/challenge-daily.service.ts` | Passage du cron : remise à zéro, primes, récap |
+| `services/challenge-admin.service.ts` | Création, aperçu, suivi, fin du défi, primes à trancher |
+| `services/challenge-views.ts` | Contenu des messages (entête, carte de preuve, récap) |
+| `services/challenge-discord.gateway.ts` | Seul fichier qui parle à Discord |
+| `testing/challenge-fakes.ts` | Doubles en mémoire pour les tests de bout en bout |
+
+Hors V1 : le TCG et le défi ponctuel. Une preuve dont le message est supprimé reste
+examinable : l'admin voit le lien mort dans le dashboard et la refuse.

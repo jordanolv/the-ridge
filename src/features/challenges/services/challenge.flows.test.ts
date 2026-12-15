@@ -1,0 +1,510 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fromZonedTime } from 'date-fns-tz';
+import { ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
+import { createChallengeServices } from './challenge.services';
+import { toMutable } from './challenge-record';
+import { FakeDiscord, FakeWallet, MemoryChallenges, MemoryProofs, pause } from '../testing/challenge-fakes';
+
+const paris = (local: string) => fromZonedTime(`${local}:00`, 'Europe/Paris');
+const ADMIN = { id: 'admin', isAdmin: true };
+const ADMIN_2 = { id: 'admin2', isAdmin: true };
+
+function world(existingChannels: Record<string, string> = {}) {
+  const env = {
+    challenges: new MemoryChallenges(),
+    proofs: new MemoryProofs(),
+    discord: new FakeDiscord(existingChannels),
+    wallet: new FakeWallet(),
+    logs: [] as string[],
+    clock: paris('2026-12-14T10:00'),
+    snowflake: 1300000000000000000n,
+  };
+  const boot = () => createChallengeServices({
+    challenges: env.challenges,
+    proofs: env.proofs,
+    discord: env.discord,
+    wallet: env.wallet,
+    log: async (level, title, message) => { env.logs.push(`${level} ${title} ${message}`); },
+    now: () => env.clock,
+  });
+  let services = boot();
+
+  return {
+    env,
+    get s() { return services; },
+    restart() { services = boot(); },
+    at(local: string) { env.clock = paris(local); },
+    async create(input: Record<string, unknown> = {}) {
+      const res = await services.admin.create({ title: 'Relais vitesse', rules: 'Radar ou compteur visible.', ...input });
+      assert.equal(res.ok, true);
+      return (res as { value: ChallengeRecord }).value;
+    },
+    async published(input: Record<string, unknown> = {}) {
+      const draft = await this.create(input);
+      const res = await services.admin.publish(draft.id);
+      assert.equal(res.ok, true, JSON.stringify(res));
+      return (await env.challenges.get(draft.id))!;
+    },
+    async post(challenge: ChallengeRecord, userId: string, local: string, file = { name: 'run.mp4', contentType: 'video/mp4' }) {
+      env.clock = paris(local);
+      env.snowflake += 1n;
+      return services.review.submit({
+        threadId: challenge.discord.threadId!,
+        messageId: String(env.snowflake),
+        authorId: userId,
+        postedAt: env.clock,
+        attachments: [{ url: `https://cdn/${file.name}`, ...file }],
+      });
+    },
+    review(proof: ProofRecord, action: 'validate' | 'refuse', actor = ADMIN) {
+      return services.review.review({ proofId: proof.id, action, actor });
+    },
+    async state(id: string) { return (await env.challenges.get(id))!; },
+    async proof(id: string) { return (await env.proofs.get(id))!; },
+    card(proof: ProofRecord) {
+      const p = env.proofs.rows.get(proof.id)!;
+      return env.discord.messages.get(p.cardMessageId!);
+    },
+  };
+}
+
+test('création, aperçu et publication : #challenges créé, un fil, publication rejouable sans doublon', async () => {
+  const w = world();
+  const preview = w.s.admin.preview({ title: 'Relais vitesse', rules: 'Radar visible.' });
+  assert.equal(preview.ok, true);
+  const views = (preview as { value: { header: MessageView; recap: MessageView; proofCard: MessageView } }).value;
+  assert.match(views.header.blocks.join('\n'), /Cible : \*\*80 km\/h\*\*/);
+  assert.match(views.recap.blocks.join('\n'), /Prochaine cible : \*\*81 km\/h\*\*/);
+  assert.deepEqual(views.proofCard.buttons.map(b => b.label), ['Valider', 'Refuser']);
+  assert.equal(w.env.discord.messages.size, 0, 'l aperçu ne publie rien');
+
+  const draft = await w.create();
+  const [a, b] = await Promise.all([w.s.admin.publish(draft.id), w.s.admin.publish(draft.id)]);
+  assert.equal([a, b].filter(r => r.ok).length, 1, 'un seul des deux clics publie');
+  const again = await w.s.admin.publish(draft.id);
+  assert.equal(again.ok, true);
+
+  const challenge = await w.state(draft.id);
+  assert.equal(challenge.status, 'published');
+  assert.equal(w.env.discord.channels.get(challenge.discord.channelId!), 'challenges');
+  assert.equal(w.env.discord.in(challenge.discord.channelId!).length, 1, 'un seul message d entête');
+  assert.ok(challenge.discord.threadId);
+  const header = w.env.discord.messages.get(challenge.discord.headerMessageId!);
+  assert.match(w.env.discord.text(header), /Série : \*\*0 palier\*\*/);
+  assert.match(w.env.discord.text(header), /Record : aucun palier/);
+});
+
+test('un salon #challenges existant est réutilisé', async () => {
+  const w = world({ chan42: '🏆┃challenges', chan43: 'général' });
+  const challenge = await w.published();
+  assert.equal(challenge.discord.channelId, 'chan42');
+  assert.equal([...w.env.discord.channels.values()].filter(n => n.endsWith('challenges')).length, 1);
+});
+
+test('publication interrompue par Discord : brouillon + erreur, puis reprise sans doubler l entête', async () => {
+  const w = world();
+  const draft = await w.create();
+  w.env.discord.down = true;
+  const failed = await w.s.admin.publish(draft.id);
+  assert.equal(failed.ok, false);
+  let challenge = await w.state(draft.id);
+  assert.equal(challenge.status, 'draft');
+  assert.match(challenge.discord.lastError!, /indisponible/);
+
+  w.env.discord.down = false;
+  const ok = await w.s.admin.publish(draft.id);
+  assert.equal(ok.ok, true);
+  challenge = await w.state(draft.id);
+  assert.equal(challenge.status, 'published');
+  assert.equal(challenge.discord.lastError, null);
+  assert.equal(w.env.discord.in(challenge.discord.channelId!).length, 1);
+});
+
+test('publication coincée par un redémarrage : le cron la reprend une fois le bail expiré', async () => {
+  const w = world();
+  const draft = await w.create();
+  const leased = await w.env.challenges.replace(draft.id, draft.revision, {
+    ...toMutable(draft), status: 'publishing', publishLeaseUntil: new Date(w.env.clock.getTime() + 60_000),
+  });
+  assert.ok(leased);
+  w.restart();
+  await w.s.daily.tick();
+  assert.equal((await w.state(draft.id)).status, 'publishing', 'bail encore valable');
+  w.at('2026-12-14T10:02');
+  await w.s.daily.tick();
+  assert.equal((await w.state(draft.id)).status, 'published');
+});
+
+test('dépôts : vidéo et capture acceptées, le reste ignoré, un message rejoué ne crée qu une preuve', async () => {
+  const w = world();
+  const challenge = await w.published({ proofKinds: ['video'] });
+  const proof = await w.post(challenge, 'alice', '2026-12-14T12:00');
+  assert.equal(proof?.status, 'pending');
+  assert.equal(await w.post(challenge, 'bob', '2026-12-14T12:01', { name: 'shot.png', contentType: 'image/png' }), null);
+  assert.equal(await w.post(challenge, 'bob', '2026-12-14T12:02', { name: 'notes.pdf', contentType: 'application/pdf' }), null);
+
+  const replay = await w.s.review.submit({
+    threadId: challenge.discord.threadId!, messageId: proof!.messageId, authorId: 'alice',
+    postedAt: proof!.postedAt, attachments: [{ url: 'x', name: 'run.mp4', contentType: 'video/mp4' }],
+  });
+  assert.equal(replay?.id, proof!.id);
+  assert.equal(w.env.proofs.rows.size, 1);
+
+  const card = w.card(proof!);
+  assert.equal(card?.replyTo, proof!.messageId);
+  assert.match(w.env.discord.text(card), /palier visé : \*\*80 km\/h\*\*/);
+  assert.deepEqual(card?.view.buttons.map(b => b.id), [`challenge:proof:validate:${proof!.id}`, `challenge:proof:refuse:${proof!.id}`]);
+});
+
+test('permissions : seuls les admins examinent, et jamais leur propre preuve', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'admin', '2026-12-14T12:00'))!;
+
+  const member = await w.review(proof, 'validate', { id: 'bob', isAdmin: false });
+  assert.deepEqual(member, { ok: false, message: 'Seuls les admins peuvent valider ou refuser une preuve.' });
+  const self = await w.review(proof, 'validate', ADMIN);
+  assert.equal(self.ok, false);
+  assert.match(self.message, /propre preuve/);
+  assert.equal((await w.proof(proof.id)).status, 'pending');
+
+  const other = await w.review(proof, 'validate', ADMIN_2);
+  assert.equal(other.ok, true);
+});
+
+test('file d attente : la première preuve doit être refusée avant la suivante, puis le jour se ferme', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const first = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const second = (await w.post(challenge, 'bob', '2026-12-14T12:05'))!;
+  const third = (await w.post(challenge, 'carl', '2026-12-14T12:10'))!;
+
+  const skip = await w.review(second, 'validate');
+  assert.equal(skip.ok, false);
+  assert.match(skip.message, /Examine d'abord la preuve de <@alice>/);
+
+  assert.equal((await w.review(first, 'refuse')).ok, true);
+  const validated = await w.review(second, 'validate');
+  assert.equal(validated.ok, true);
+  assert.match(validated.message, /80 km\/h/);
+
+  assert.equal((await w.proof(first.id)).status, 'refused');
+  assert.equal((await w.proof(second.id)).status, 'validated');
+  assert.equal((await w.proof(third.id)).status, 'superseded');
+  assert.match(w.env.discord.text(w.card(third)), /déjà validé/);
+  assert.deepEqual(w.card(third)?.view.buttons, []);
+
+  const late = (await w.post(challenge, 'dan', '2026-12-14T18:00'))!;
+  assert.equal(late.status, 'superseded', 'le palier suivant n ouvre que le lendemain');
+  const tomorrow = (await w.post(challenge, 'dan', '2026-12-15T08:00'))!;
+  assert.equal(tomorrow.status, 'pending');
+  assert.match(w.env.discord.text(w.card(tomorrow)), /palier visé : \*\*81 km\/h\*\*/);
+});
+
+test('double clic et deux admins simultanés : un seul palier, une seule contribution', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const results = await Promise.all([
+    w.review(proof, 'validate', ADMIN),
+    w.review(proof, 'validate', ADMIN),
+    w.review(proof, 'validate', ADMIN_2),
+    w.review(proof, 'refuse', ADMIN_2),
+  ]);
+  assert.equal(results.filter(r => r.ok).length, 1, JSON.stringify(results));
+  const state = await w.state(challenge.id);
+  assert.equal(state.contributions.length, 1);
+  assert.equal(state.state.streak, 1);
+});
+
+test('arrivées simultanées : toutes enregistrées, examinées dans l ordre de publication', async () => {
+  const w = world();
+  const challenge = await w.published();
+  w.at('2026-12-14T12:00');
+  const at = w.env.clock;
+  const [x, y, z] = await Promise.all(['3', '1', '2'].map(suffix => w.s.review.submit({
+    threadId: challenge.discord.threadId!, messageId: `130000000000000000${suffix}`, authorId: `user${suffix}`,
+    postedAt: at, attachments: [{ url: 'u', name: 'a.mov', contentType: 'video/quicktime' }],
+  })));
+  assert.ok(x && y && z);
+  const details = await w.s.admin.details(challenge.id);
+  assert.deepEqual(details!.queue.map(p => p.userId), ['user1', 'user2', 'user3']);
+});
+
+test('preuve comptée à sa date de dépôt en heure de Paris et délai J1 → J4 par joueur', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const lastMinute = (await w.post(challenge, 'alice', '2026-12-14T23:59'))!;
+  w.at('2026-12-15T09:00');
+  assert.equal((await w.review(lastMinute, 'validate')).ok, true);
+  let state = await w.state(challenge.id);
+  assert.equal(state.state.lastValidatedDay, '2026-12-14');
+
+  const sameMorning = (await w.post(challenge, 'bob', '2026-12-15T09:30'))!;
+  assert.equal((await w.review(sameMorning, 'validate')).ok, true);
+  state = await w.state(challenge.id);
+  assert.deepEqual([state.state.streak, state.state.currentTarget], [2, 82]);
+
+  const tooSoon = (await w.post(challenge, 'alice', '2026-12-16T10:00'))!;
+  assert.equal(tooSoon.status, 'ineligible');
+  assert.equal(tooSoon.eligibleFrom, '2026-12-17');
+  assert.match(w.env.discord.text(w.card(tooSoon)), /de nouveau à partir du jeudi 17 décembre/);
+  const onTime = (await w.post(challenge, 'alice', '2026-12-17T10:00'))!;
+  assert.equal(onTime.status, 'pending');
+});
+
+test('une preuve en attente rendue inéligible par une validation antérieure est close à la revue', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const monday = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const tuesday = (await w.post(challenge, 'alice', '2026-12-15T12:00'))!;
+  assert.equal(tuesday.status, 'pending');
+  assert.equal((await w.review(monday, 'validate')).ok, true);
+  assert.equal((await w.proof(tuesday.id)).status, 'ineligible');
+  const res = await w.review(tuesday, 'validate');
+  assert.equal(res.ok, false);
+  assert.match(res.message, /pas encore éligible/);
+});
+
+test('remise à zéro après deux jours sans palier : cible initiale, record conservé, entête à jour', async () => {
+  const w = world();
+  const challenge = await w.published();
+  for (const [user, day] of [['a', '14'], ['b', '15'], ['c', '16']]) {
+    const proof = (await w.post(challenge, user, `2026-12-${day}T12:00`))!;
+    assert.equal((await w.review(proof, 'validate')).ok, true);
+  }
+  w.at('2026-12-18T23:59');
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).state.streak, 3, 'le 17 seul est manqué');
+
+  w.at('2026-12-19T00:01');
+  await w.s.daily.tick();
+  const state = await w.state(challenge.id);
+  assert.deepEqual(
+    { streak: state.state.streak, target: state.state.currentTarget, record: state.state.recordTarget, recordStreak: state.state.recordStreak },
+    { streak: 0, target: 80, record: 82, recordStreak: 3 },
+  );
+  const header = w.env.discord.text(w.env.discord.messages.get(state.discord.headerMessageId!));
+  assert.match(header, /Cible : \*\*80 km\/h\*\*/);
+  assert.match(header, /Record : \*\*82 km\/h\*\* · série de 3/);
+  assert.ok(w.env.logs.some(l => l.includes('Série remise à zéro')));
+});
+
+test('une preuve en attente sur un jour manqué retient la remise à zéro et peut sauver la série', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const first = (await w.post(challenge, 'a', '2026-12-14T12:00'))!;
+  await w.review(first, 'validate');
+  const pending = (await w.post(challenge, 'b', '2026-12-16T22:00'))!;
+
+  w.at('2026-12-17T00:05');
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).state.streak, 1, 'rien n est remis à zéro tant que la preuve attend');
+
+  assert.equal((await w.review(pending, 'validate')).ok, true);
+  const state = await w.state(challenge.id);
+  assert.deepEqual([state.state.streak, state.state.currentTarget], [2, 82]);
+});
+
+test('récap quotidien : une fois par jour à l heure dite, primes versées une seule fois, même après redémarrage', async () => {
+  const w = world();
+  const challenge = await w.published({ recapTime: '21:00', rewardAmount: 25 });
+  const alice = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  await w.review(alice, 'validate');
+  const thread = challenge.discord.threadId!;
+  const recaps = () => w.env.discord.in(thread).filter(m => m.view.blocks[0].includes('récap'));
+
+  w.at('2026-12-14T20:59');
+  await w.s.daily.tick();
+  assert.equal(recaps().length, 0);
+  assert.equal(w.env.wallet.total('alice'), 0, 'la prime part avec le récap');
+
+  w.at('2026-12-14T21:00');
+  await Promise.all([w.s.daily.tick(), w.s.daily.tick()]);
+  w.restart();
+  await w.s.daily.tick();
+  w.at('2026-12-14T23:00');
+  await w.s.daily.tick();
+
+  assert.equal(recaps().length, 1);
+  assert.deepEqual(w.env.wallet.credits.map(c => [c.userId, c.amount]), [['alice', 25]]);
+  assert.match(w.env.wallet.credits[0].reason, /palier 80 km\/h/);
+  const text = w.env.discord.text(recaps()[0]);
+  assert.match(text, /Palier du jour : \*\*80 km\/h\*\* par <@alice>/);
+  assert.match(text, /Prochaine cible : \*\*81 km\/h\*\*/);
+  assert.match(text, /Série : \*\*1 palier\*\*/);
+  assert.match(text, /Record : \*\*80 km\/h\*\*/);
+  assert.match(text, /<@alice> — 1 palier · 25 💰/);
+
+  const bob = (await w.post(challenge, 'bob', '2026-12-15T10:00'))!;
+  await w.review(bob, 'validate');
+  w.at('2026-12-15T21:00');
+  await w.s.daily.tick();
+  assert.equal(recaps().length, 2);
+  assert.deepEqual(w.env.wallet.credits.map(c => c.userId), ['alice', 'bob']);
+  assert.match(w.env.discord.text(recaps()[1]), /<@alice> — 1 palier[\s\S]*<@bob> — 1 palier/);
+});
+
+test('pas de récap le jour d une publication faite après l heure du récap', async () => {
+  const w = world();
+  w.at('2026-12-14T22:00');
+  const challenge = await w.published({ recapTime: '21:00' });
+  await w.s.daily.tick();
+  assert.equal(w.env.discord.in(challenge.discord.threadId!).length, 0);
+});
+
+test('Discord en panne : l état reste juste, cartes et récap sont rattrapés au passage suivant', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+
+  w.env.discord.down = true;
+  const res = await w.review(proof, 'validate');
+  assert.equal(res.ok, true, 'la validation ne dépend pas de Discord');
+  assert.equal((await w.proof(proof.id)).status, 'validated');
+  assert.equal((await w.proof(proof.id)).cardSynced, false);
+
+  w.at('2026-12-14T21:00');
+  await w.s.daily.tick();
+  let state = await w.state(challenge.id);
+  assert.equal(state.recap.status, 'failed');
+  assert.equal(w.env.wallet.total('alice'), 25, 'la prime ne dépend pas de Discord');
+
+  w.env.discord.down = false;
+  w.at('2026-12-14T21:01');
+  await w.s.daily.tick();
+  state = await w.state(challenge.id);
+  assert.equal(state.recap.status, 'posted');
+  assert.equal((await w.proof(proof.id)).cardSynced, true);
+  assert.match(w.env.discord.text(w.card(proof)), /validé par <@admin>/);
+  assert.match(w.env.discord.text(w.env.discord.messages.get(state.discord.headerMessageId!)), /Série : \*\*1 palier\*\*/);
+  assert.equal(w.env.wallet.total('alice'), 25);
+});
+
+test('versement en échec : retenté au récap suivant, payé une seule fois', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  await w.review(proof, 'validate');
+
+  w.env.wallet.failing.add('alice');
+  w.at('2026-12-14T21:00');
+  await w.s.daily.tick();
+  let state = await w.state(challenge.id);
+  assert.equal(state.contributions[0].reward.status, 'failed');
+  assert.equal(state.recap.status, 'posted', 'le récap part quand même');
+  const details = await w.s.admin.details(challenge.id);
+  assert.equal(details!.rewardsFailed.length, 1);
+
+  w.env.wallet.failing.clear();
+  w.at('2026-12-14T22:00');
+  await w.s.daily.tick();
+  assert.equal(w.env.wallet.total('alice'), 0, 'pas de nouveau récap le même jour');
+  w.at('2026-12-15T21:00');
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  state = await w.state(challenge.id);
+  assert.equal(state.contributions[0].reward.status, 'paid');
+  assert.equal(w.env.wallet.total('alice'), 25);
+});
+
+test('crash pendant un versement : jamais retenté seul, l admin tranche depuis le dashboard', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  await w.review(proof, 'validate');
+
+  let release!: () => void;
+  w.env.wallet.hang = new Promise(resolve => { release = resolve; });
+  w.at('2026-12-14T21:00');
+  void w.s.daily.tick();
+  for (let i = 0; i < 50 && (await w.state(challenge.id)).contributions[0].reward.status !== 'paying'; i++) await pause();
+  assert.equal((await w.state(challenge.id)).contributions[0].reward.status, 'paying');
+
+  w.restart();
+  w.env.wallet.hang = null;
+  w.at('2026-12-15T21:00');
+  await w.s.daily.tick();
+  assert.equal(w.env.wallet.credits.length, 0, 'une prime revendiquée n est pas reversée automatiquement');
+  const details = await w.s.admin.details(challenge.id);
+  assert.equal(details!.rewardsToCheck.length, 1);
+
+  const retry = await w.s.admin.resolveReward(challenge.id, proof.id, false);
+  assert.equal(retry.ok, true);
+  assert.equal((await w.s.admin.resolveReward(challenge.id, proof.id, true)).ok, false, 'plus en attente de vérification');
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  assert.equal(w.env.wallet.total('alice'), 25);
+  release();
+});
+
+test('crash entre le palier enregistré et la preuve : le cron finalise sans doubler le palier', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const other = (await w.post(challenge, 'bob', '2026-12-14T12:30'))!;
+  w.env.proofs.failTransitionTo = 'validated';
+  await assert.rejects(w.review(proof, 'validate'));
+  assert.equal((await w.proof(proof.id)).status, 'validating');
+  assert.equal((await w.state(challenge.id)).contributions.length, 1);
+
+  w.restart();
+  w.at('2026-12-14T12:45');
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'validated');
+  assert.equal((await w.proof(other.id)).status, 'superseded');
+  assert.equal((await w.state(challenge.id)).contributions.length, 1);
+  assert.match(w.env.discord.text(w.card(proof)), /validé/);
+});
+
+test('verrou abandonné sans palier enregistré : la preuve revient en attente après deux minutes', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  await w.env.proofs.transition(proof.id, ['pending'], { status: 'validating', lockedAt: w.env.clock, reviewerId: 'admin' });
+
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'validating');
+  w.at('2026-12-14T12:03');
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'pending');
+  assert.equal((await w.review(proof, 'validate', ADMIN_2)).ok, true);
+});
+
+test('modification après publication : réglages d état figés, prime changée pour les paliers suivants seulement', async () => {
+  const w = world();
+  const challenge = await w.published({ rewardAmount: 25 });
+  const locked = await w.s.admin.update(challenge.id, { firstTarget: 100 });
+  assert.equal(locked.ok, false);
+  const first = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  await w.review(first, 'validate');
+
+  const updated = await w.s.admin.update(challenge.id, { rewardAmount: 40, title: 'Relais vitesse — saison 2' });
+  assert.equal(updated.ok, true);
+  const second = (await w.post(challenge, 'bob', '2026-12-15T12:00'))!;
+  await w.review(second, 'validate');
+  const state = await w.state(challenge.id);
+  assert.deepEqual(state.contributions.map(c => c.reward.amount), [25, 40]);
+  await w.s.daily.tick();
+  assert.match(w.env.discord.text(w.env.discord.messages.get(state.discord.headerMessageId!)), /saison 2/);
+  assert.equal((await w.s.admin.update(challenge.id, { rewardAmount: 500 })).ok, false, 'prime plafonnée à 50');
+});
+
+test('fin du défi : preuves en attente closes, plus de revue, primes dues versées', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const first = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  await w.review(first, 'validate');
+  const pending = (await w.post(challenge, 'bob', '2026-12-15T12:00'))!;
+
+  const closed = await w.s.admin.close(challenge.id);
+  assert.equal(closed.ok, true);
+  assert.equal((await w.proof(pending.id)).status, 'superseded');
+  assert.equal((await w.review(pending, 'validate')).ok, false);
+  assert.equal(await w.post(challenge, 'carl', '2026-12-15T13:00'), null, 'plus de dépôt');
+  assert.equal(w.env.wallet.total('alice'), 25);
+  const header = w.env.discord.text(w.env.discord.messages.get((await w.state(challenge.id)).discord.headerMessageId!));
+  assert.match(header, /Défi terminé/);
+  assert.equal((await w.s.admin.remove(challenge.id)).ok, false, 'un défi publié ne se supprime pas');
+});

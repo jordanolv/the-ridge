@@ -1,0 +1,179 @@
+import { PARIS_TZ, toParisDayYMD } from '../../../shared/time/day-split';
+import type {
+  ProofStatus,
+  RelayContribution,
+  RelaySettings,
+  RelayState,
+} from '../challenge.types';
+
+const DAY_MS = 86_400_000;
+
+export const parisDay = (date: Date): string => toParisDayYMD(date);
+
+const parisClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: PARIS_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+export function parisMinuteOfDay(date: Date): number {
+  const [h, m] = parisClock.format(date).split(':').map(Number);
+  return h * 60 + m;
+}
+
+function dayIndex(day: string): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / DAY_MS;
+}
+
+export function dayDiff(later: string, earlier: string): number {
+  return dayIndex(later) - dayIndex(earlier);
+}
+
+export function addDays(day: string, days: number): string {
+  return new Date((dayIndex(day) + days) * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function targetForStreak(settings: RelaySettings, streak: number): number {
+  return settings.firstTarget + streak * settings.increment;
+}
+
+export function initialState(settings: RelaySettings): RelayState {
+  return {
+    currentTarget: settings.firstTarget,
+    streak: 0,
+    recordTarget: null,
+    recordStreak: 0,
+    recordDay: null,
+    lastValidatedDay: null,
+    lastResetDay: null,
+  };
+}
+
+export type Closure =
+  | { status: 'superseded'; reason: 'day-done' | 'reset' }
+  | { status: 'ineligible'; reason: 'cooldown'; eligibleFrom: string };
+
+export function closureFor(
+  settings: RelaySettings,
+  state: RelayState,
+  contributions: RelayContribution[],
+  proof: { userId: string; day: string },
+): Closure | null {
+  if (state.lastValidatedDay && proof.day <= state.lastValidatedDay) {
+    return { status: 'superseded', reason: 'day-done' };
+  }
+  if (state.lastResetDay && proof.day < state.lastResetDay) {
+    return { status: 'superseded', reason: 'reset' };
+  }
+  const lastPlayerDay = contributions
+    .filter(c => c.userId === proof.userId)
+    .reduce<string | null>((last, c) => (!last || c.day > last ? c.day : last), null);
+  if (lastPlayerDay && dayDiff(proof.day, lastPlayerDay) < settings.playerCooldownDays) {
+    return { status: 'ineligible', reason: 'cooldown', eligibleFrom: addDays(lastPlayerDay, settings.playerCooldownDays) };
+  }
+  return null;
+}
+
+interface Ordered {
+  postedAt: Date;
+  messageId: string;
+}
+
+/** Ordre de publication Discord : l'horodatage, puis le snowflake pour départager. */
+export function publicationOrder(a: Ordered, b: Ordered): number {
+  const byTime = a.postedAt.getTime() - b.postedAt.getTime();
+  if (byTime !== 0) return byTime;
+  const x = BigInt(a.messageId);
+  const y = BigInt(b.messageId);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+export function reviewQueue<T extends Ordered & { status: ProofStatus }>(proofs: T[]): T[] {
+  return proofs
+    .filter(p => p.status === 'pending' || p.status === 'validating')
+    .sort(publicationOrder);
+}
+
+function missedDaysSince(lastValidatedDay: string, day: string): number {
+  return dayDiff(day, lastValidatedDay) - 1;
+}
+
+function resetState(settings: RelaySettings, state: RelayState, day: string): RelayState {
+  return { ...state, streak: 0, currentTarget: settings.firstTarget, lastResetDay: day };
+}
+
+/**
+ * La série repart de zéro quand N jours entiers se sont écoulés sans palier validé,
+ * mais seulement une fois ces jours examinés : une preuve en attente peut encore la sauver.
+ */
+export function resetDue(
+  settings: RelaySettings,
+  state: RelayState,
+  today: string,
+  pendingDays: string[],
+): boolean {
+  if (state.streak === 0 || !state.lastValidatedDay) return false;
+  if (missedDaysSince(state.lastValidatedDay, today) < settings.resetAfterMissedDays) return false;
+  const last = state.lastValidatedDay;
+  return !pendingDays.some(day => day > last && day < today);
+}
+
+export function applyReset(settings: RelaySettings, state: RelayState, today: string): RelayState {
+  return resetState(settings, state, today);
+}
+
+export interface ValidationOutcome {
+  state: RelayState;
+  target: number;
+  resetBefore: boolean;
+}
+
+/** Valide le palier ouvert pour le jour de la preuve. L'éligibilité est vérifiée avant. */
+export function applyValidation(settings: RelaySettings, state: RelayState, proofDay: string): ValidationOutcome {
+  const resetBefore = state.streak > 0
+    && state.lastValidatedDay !== null
+    && missedDaysSince(state.lastValidatedDay, proofDay) >= settings.resetAfterMissedDays;
+  const base = resetBefore ? resetState(settings, state, proofDay) : state;
+
+  const target = base.currentTarget;
+  const streak = base.streak + 1;
+  const beatsRecord = base.recordTarget === null || target > base.recordTarget;
+
+  return {
+    target,
+    resetBefore,
+    state: {
+      ...base,
+      streak,
+      currentTarget: targetForStreak(settings, streak),
+      lastValidatedDay: proofDay,
+      recordTarget: beatsRecord ? target : base.recordTarget,
+      recordStreak: beatsRecord ? streak : base.recordStreak,
+      recordDay: beatsRecord ? proofDay : base.recordDay,
+    },
+  };
+}
+
+export function missedDays(state: RelayState, today: string): number {
+  if (!state.lastValidatedDay || state.streak === 0) return 0;
+  return Math.max(0, missedDaysSince(state.lastValidatedDay, today));
+}
+
+export interface MemberTotal {
+  userId: string;
+  tiers: number;
+  earned: number;
+}
+
+export function memberTotals(contributions: RelayContribution[]): MemberTotal[] {
+  const totals = new Map<string, MemberTotal & { first: string }>();
+  for (const c of contributions) {
+    const entry = totals.get(c.userId) ?? { userId: c.userId, tiers: 0, earned: 0, first: c.day };
+    entry.tiers += 1;
+    if (c.reward.status === 'paid') entry.earned += c.reward.amount;
+    if (c.day < entry.first) entry.first = c.day;
+    totals.set(c.userId, entry);
+  }
+  return [...totals.values()]
+    .sort((a, b) => b.tiers - a.tiers || a.first.localeCompare(b.first))
+    .map(({ userId, tiers, earned }) => ({ userId, tiers, earned }));
+}

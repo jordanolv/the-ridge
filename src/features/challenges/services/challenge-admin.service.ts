@@ -1,0 +1,184 @@
+import { ChallengeConfig, ChallengeDeps, ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
+import { STALE_LOCK_MS } from '../challenge.constants';
+import { DEFAULT_CONFIG, lockedChanges, parseConfig } from './challenge-config';
+import { mutateChallenge, newDraft, toMutable } from './challenge-record';
+import { renderHeader, renderProofCard, renderRecap } from './challenge-views';
+import { applyValidation, initialState, memberTotals, parisDay, reviewQueue } from './relay.rules';
+import { ChallengeReviewService } from './challenge-review.service';
+import { ChallengePublicationService } from './challenge-publication.service';
+import { ChallengeDailyService } from './challenge-daily.service';
+
+export type AdminResult<T> = { ok: true; value: T } | { ok: false; status: number; error: string };
+
+const fail = (status: number, error: string): AdminResult<never> => ({ ok: false, status, error });
+
+export interface ChallengePreview {
+  header: MessageView;
+  proofCard: MessageView;
+  recap: MessageView;
+}
+
+export class ChallengeAdminService {
+  constructor(
+    private readonly deps: ChallengeDeps,
+    private readonly review: ChallengeReviewService,
+    private readonly publication: ChallengePublicationService,
+    private readonly daily: ChallengeDailyService,
+  ) {}
+
+  defaults(): ChallengeConfig {
+    return DEFAULT_CONFIG;
+  }
+
+  async list(): Promise<ChallengeRecord[]> {
+    return this.deps.challenges.list();
+  }
+
+  async create(input: Record<string, unknown>): Promise<AdminResult<ChallengeRecord>> {
+    const parsed = parseConfig(input);
+    if (parsed.ok === false) return fail(400, parsed.errors.join(' · '));
+    const created = await this.deps.challenges.create(newDraft(parsed.config));
+    await this.deps.log('info', 'Défi créé', `Brouillon « ${created.title} » créé depuis le dashboard.`);
+    return { ok: true, value: created };
+  }
+
+  async update(id: string, input: Record<string, unknown>): Promise<AdminResult<ChallengeRecord>> {
+    const current = await this.deps.challenges.get(id);
+    if (!current) return fail(404, 'Défi introuvable');
+    if (current.status === 'closed') return fail(409, 'Défi terminé : plus modifiable');
+    const parsed = parseConfig(input, current);
+    if (parsed.ok === false) return fail(400, parsed.errors.join(' · '));
+    const locked = lockedChanges(current.status, current, parsed.config);
+    if (locked.length) return fail(409, `Réglages figés depuis la publication : ${locked.join(', ')}`);
+
+    let conflict = false;
+    const saved = await mutateChallenge(this.deps.challenges, id, latest => {
+      conflict = lockedChanges(latest.status, latest, parsed.config).length > 0 || latest.status === 'closed';
+      if (conflict) return null;
+      const reset = latest.status === 'draft' ? { state: initialState(parsed.config) } : {};
+      return { ...toMutable(latest), ...parsed.config, ...reset };
+    });
+    if (!saved || conflict) return fail(409, 'Le défi a changé entre-temps, recharge la page');
+    if (saved.status === 'published') {
+      await this.review.markPendingCardsStale(id);
+      await this.publication.syncHeader(id);
+    }
+    return { ok: true, value: saved };
+  }
+
+  preview(input: Record<string, unknown>): AdminResult<ChallengePreview> {
+    const parsed = parseConfig(input);
+    if (parsed.ok === false) return fail(400, parsed.errors.join(' · '));
+    const now = this.deps.now();
+    const today = parisDay(now);
+    const sample: ChallengeRecord = {
+      ...newDraft(parsed.config),
+      id: 'apercu',
+      kind: 'daily-relay',
+      revision: 0,
+      status: 'published',
+      discord: { channelId: null, headerMessageId: null, threadId: null, headerSyncedRevision: 0, lastError: null },
+      createdAt: now,
+    };
+    const proof: ProofRecord = {
+      id: 'apercu', challengeId: 'apercu', threadId: '0', messageId: '0', userId: 'membre', postedAt: now, day: today,
+      attachments: [], status: 'pending', reason: null, eligibleFrom: null, target: null, reviewerId: null,
+      reviewedAt: null, lockedAt: null, cardMessageId: null, cardSynced: false,
+    };
+    const validated = applyValidation(parsed.config, sample.state, today);
+    const afterOneTier: ChallengeRecord = {
+      ...sample,
+      state: validated.state,
+      contributions: [{
+        proofId: 'apercu', userId: 'membre', day: today, target: validated.target, reviewerId: 'admin', validatedAt: now,
+        reward: { amount: parsed.config.rewardAmount, status: 'paid', claimedAt: now, paidAt: now, error: null },
+      }],
+    };
+    return {
+      ok: true,
+      value: { header: renderHeader(sample), proofCard: renderProofCard(sample, proof), recap: renderRecap(afterOneTier, today) },
+    };
+  }
+
+  async publish(id: string): Promise<AdminResult<ChallengeRecord>> {
+    const result = await this.publication.publish(id);
+    if (!result.challenge) return fail(404, result.message);
+    if (!result.ok) return fail(409, result.message);
+    return { ok: true, value: result.challenge };
+  }
+
+  async close(id: string): Promise<AdminResult<ChallengeRecord>> {
+    let wrongStatus = false;
+    const saved = await mutateChallenge(this.deps.challenges, id, current => {
+      wrongStatus = current.status !== 'published';
+      return wrongStatus ? null : { ...toMutable(current), status: 'closed', closedAt: this.deps.now() };
+    });
+    if (!saved) return fail(404, 'Défi introuvable');
+    if (wrongStatus && saved.status !== 'closed') return fail(409, 'Seul un défi publié peut être terminé');
+    await this.review.reconcile(saved);
+    await this.review.closeAllPending(id);
+    await this.daily.payRewards(id);
+    await this.review.syncCards(id);
+    await this.publication.syncHeader(id);
+    return { ok: true, value: (await this.deps.challenges.get(id)) ?? saved };
+  }
+
+  async remove(id: string): Promise<AdminResult<true>> {
+    const current = await this.deps.challenges.get(id);
+    if (!current) return fail(404, 'Défi introuvable');
+    const removed = current.status === 'draft' && !current.discord.headerMessageId
+      && await this.deps.challenges.removeDraft(id);
+    if (!removed) return fail(409, 'Seul un brouillon jamais publié peut être supprimé');
+    return { ok: true, value: true };
+  }
+
+  async resolveReward(id: string, proofId: string, paid: boolean): Promise<AdminResult<ChallengeRecord>> {
+    let found = false;
+    const saved = await mutateChallenge(this.deps.challenges, id, current => {
+      const contribution = current.contributions.find(c => c.proofId === proofId);
+      found = contribution?.reward.status === 'paying';
+      if (!found) return null;
+      return {
+        ...toMutable(current),
+        contributions: current.contributions.map(c => c.proofId !== proofId ? c : {
+          ...c,
+          reward: paid
+            ? { ...c.reward, status: 'paid' as const, paidAt: this.deps.now(), error: null }
+            : { ...c.reward, status: 'failed' as const, error: 'À reverser (décision admin)' },
+        }),
+      };
+    });
+    if (!saved) return fail(404, 'Défi introuvable');
+    if (!found) return fail(409, 'Cette prime n\'est pas en attente de vérification');
+    await this.deps.log('warning', 'Prime de challenge tranchée',
+      `Prime de la preuve ${proofId} marquée ${paid ? 'versée' : 'à reverser au prochain récap'} depuis le dashboard.`);
+    return { ok: true, value: saved };
+  }
+
+  async resync(id: string): Promise<AdminResult<ChallengeRecord>> {
+    const challenge = await this.deps.challenges.get(id);
+    if (!challenge) return fail(404, 'Défi introuvable');
+    await this.deps.challenges.patchDiscord(id, { headerSyncedRevision: -1 });
+    await this.review.syncCards(id);
+    await this.publication.syncHeader(id);
+    return { ok: true, value: (await this.deps.challenges.get(id)) ?? challenge };
+  }
+
+  async details(id: string) {
+    const challenge = await this.deps.challenges.get(id);
+    if (!challenge) return null;
+    const proofs = await this.deps.proofs.listByChallenge(id);
+    const now = this.deps.now().getTime();
+    const queue = reviewQueue(proofs);
+    return {
+      challenge,
+      queue,
+      recentProofs: [...proofs].sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime()).slice(0, 50),
+      members: memberTotals(challenge.contributions),
+      rewardsToCheck: challenge.contributions.filter(c => c.reward.status === 'paying'
+        && (!c.reward.claimedAt || now - c.reward.claimedAt.getTime() > STALE_LOCK_MS)),
+      rewardsFailed: challenge.contributions.filter(c => c.reward.status === 'failed'),
+      unsyncedCards: proofs.filter(p => !p.cardSynced).length,
+    };
+  }
+}

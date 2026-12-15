@@ -1,0 +1,169 @@
+export type ProofKind = 'video' | 'image';
+export const PROOF_KINDS: ProofKind[] = ['video', 'image'];
+
+export type ChallengeStatus = 'draft' | 'publishing' | 'published' | 'closed';
+
+export type ProofStatus = 'pending' | 'validating' | 'validated' | 'refused' | 'superseded' | 'ineligible';
+
+export type RewardStatus = 'none' | 'pending' | 'paying' | 'paid' | 'failed';
+
+export interface RelaySettings {
+  firstTarget: number;
+  increment: number;
+  resetAfterMissedDays: number;
+  playerCooldownDays: number;
+}
+
+export interface RelayState {
+  currentTarget: number;
+  streak: number;
+  recordTarget: number | null;
+  recordStreak: number;
+  recordDay: string | null;
+  lastValidatedDay: string | null;
+  lastResetDay: string | null;
+}
+
+export interface RelayReward {
+  amount: number;
+  status: RewardStatus;
+  claimedAt: Date | null;
+  paidAt: Date | null;
+  error: string | null;
+}
+
+export interface RelayContribution {
+  proofId: string;
+  userId: string;
+  day: string;
+  target: number;
+  reviewerId: string;
+  validatedAt: Date;
+  reward: RelayReward;
+}
+
+export interface ChallengeConfig extends RelaySettings {
+  title: string;
+  rules: string;
+  unit: string;
+  proofKinds: ProofKind[];
+  recapTime: string;
+  rewardAmount: number;
+}
+
+export interface ChallengeDiscordLinks {
+  channelId: string | null;
+  headerMessageId: string | null;
+  threadId: string | null;
+  headerSyncedRevision: number;
+  lastError: string | null;
+}
+
+export type RecapStatus = 'posting' | 'posted' | 'failed';
+
+export interface ChallengeRecap {
+  day: string | null;
+  status: RecapStatus | null;
+  claimedAt: Date | null;
+  messageId: string | null;
+}
+
+export interface ChallengeMutable extends ChallengeConfig {
+  status: ChallengeStatus;
+  state: RelayState;
+  contributions: RelayContribution[];
+  recap: ChallengeRecap;
+  publishLeaseUntil: Date | null;
+  publishedAt: Date | null;
+  closedAt: Date | null;
+}
+
+export interface ChallengeRecord extends ChallengeMutable {
+  id: string;
+  kind: 'daily-relay';
+  revision: number;
+  discord: ChallengeDiscordLinks;
+  createdAt: Date;
+}
+
+export interface ProofAttachment {
+  url: string;
+  name: string;
+  kind: ProofKind;
+}
+
+export interface ProofRecord {
+  id: string;
+  challengeId: string;
+  threadId: string;
+  messageId: string;
+  userId: string;
+  postedAt: Date;
+  day: string;
+  attachments: ProofAttachment[];
+  status: ProofStatus;
+  reason: string | null;
+  eligibleFrom: string | null;
+  target: number | null;
+  reviewerId: string | null;
+  reviewedAt: Date | null;
+  lockedAt: Date | null;
+  cardMessageId: string | null;
+  cardSynced: boolean;
+}
+
+export type NewProof = Omit<ProofRecord, 'id'>;
+
+export interface ChallengeStore {
+  create(input: ChallengeMutable): Promise<ChallengeRecord>;
+  get(id: string): Promise<ChallengeRecord | null>;
+  findByThread(threadId: string): Promise<ChallengeRecord | null>;
+  list(): Promise<ChallengeRecord[]>;
+  /** Défis que le cron doit suivre : en cours de publication, publiés, ou avec une prime à verser. */
+  listTracked(): Promise<ChallengeRecord[]>;
+  /** Écriture conditionnelle : `null` si `revision` a bougé entre-temps. */
+  replace(id: string, expectedRevision: number, next: ChallengeMutable): Promise<ChallengeRecord | null>;
+  removeDraft(id: string): Promise<boolean>;
+  /** Hors révision : les ids Discord ne décident d'aucune règle. */
+  patchDiscord(id: string, patch: Partial<ChallengeDiscordLinks>): Promise<void>;
+}
+
+export interface ProofStore {
+  /** Idempotent sur `messageId` : un message rejoué rend la preuve existante. */
+  insert(proof: NewProof): Promise<{ proof: ProofRecord; created: boolean }>;
+  get(id: string): Promise<ProofRecord | null>;
+  listByChallenge(challengeId: string, statuses?: ProofStatus[]): Promise<ProofRecord[]>;
+  listUnsyncedCards(challengeId: string): Promise<ProofRecord[]>;
+  /** Changement de statut conditionnel : `null` si la preuve n'est plus dans un des statuts `from`. */
+  transition(id: string, from: ProofStatus[], patch: Partial<ProofRecord>): Promise<ProofRecord | null>;
+  patchCard(id: string, patch: Pick<Partial<ProofRecord>, 'cardMessageId' | 'cardSynced'>): Promise<void>;
+}
+
+export interface MessageView {
+  accent: number;
+  blocks: string[];
+  buttons: { id: string; label: string; style: 'success' | 'danger' }[];
+}
+
+export interface ChallengeDiscordGateway {
+  ensureChannel(preferredId: string | null): Promise<string>;
+  postMessage(channelId: string, view: MessageView, nonce: string, replyTo?: string): Promise<string>;
+  editMessage(channelId: string, messageId: string, view: MessageView): Promise<void>;
+  /** Rend le fil existant si le message en a déjà un. */
+  startThread(channelId: string, messageId: string, name: string): Promise<string>;
+}
+
+export interface ChallengeWallet {
+  credit(userId: string, amount: number, reason: string): Promise<void>;
+}
+
+export type ChallengeLogger = (level: 'info' | 'warning' | 'error', title: string, message: string) => Promise<void>;
+
+export interface ChallengeDeps {
+  challenges: ChallengeStore;
+  proofs: ProofStore;
+  discord: ChallengeDiscordGateway;
+  wallet: ChallengeWallet;
+  log: ChallengeLogger;
+  now: () => Date;
+}
