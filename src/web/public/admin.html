@@ -124,6 +124,11 @@
   .amount.neg { color: var(--red); }
   #login { max-width: 360px; margin: 15vh auto 0; }
   .hidden { display: none; }
+  .dpreview { background: #2b2d31; border-radius: 8px; padding: 12px 14px; margin-top: 8px; border-left: 4px solid var(--amber); font-size: 14px; line-height: 1.45; }
+  .dpreview hr { border: 0; border-top: 1px solid #3f4147; margin: 10px 0; }
+  .dpreview .h { font-size: 17px; font-weight: 700; }
+  .dpreview .sm { color: var(--muted); font-size: 12px; }
+  .dpreview .btns { display: flex; gap: 8px; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -487,6 +492,48 @@
     </div>
   </section>
 
+  <section id="tab-challenges" class="hidden">
+    <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
+    <div class="card">
+      <strong>🏁 Challenges</strong>
+      <p class="muted" style="margin-top:4px">Relais quotidien : un fil par défi dans #challenges (réutilisé, ou créé s'il n'existe pas). Les preuves se valident dans le fil, par les admins, dans l'ordre de dépôt.</p>
+      <div id="chList" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong id="chFormTitle">➕ Nouveau relais quotidien</strong>
+        <button class="ghost mini hidden" id="chCancelEdit" onclick="resetChallengeForm()">Annuler la modification</button>
+      </div>
+      <div class="grid2">
+        <label class="muted">Intitulé *<input id="chTitle" maxlength="80" placeholder="Relais vitesse"></label>
+        <label class="muted">Unité<input id="chUnit" maxlength="16"></label>
+        <label class="muted">Première cible<input id="chFirst" type="number" min="0"></label>
+        <label class="muted" title="Le dernier pas est plafonné pour tomber pile sur cette cible ; le relais se termine une fois ce palier validé">Cible finale (vide = illimité)<input id="chFinal" type="number" min="0" placeholder="illimité"></label>
+        <label class="muted">Incrément par palier<input id="chIncrement" type="number" min="1"></label>
+        <label class="muted">Remise à zéro après (jours sans palier)<input id="chReset" type="number" min="1" max="30"></label>
+        <label class="muted">Délai par joueur (validé à J → éligible à J+N)<input id="chCooldown" type="number" min="1" max="30"></label>
+        <label class="muted">Heure du récap (Paris)<input id="chRecap" type="time"></label>
+        <label class="muted" title="Prime hors salaire : 25 conseillé, 50 au maximum (economy.md §6)">💰 Récompense par palier (0–50)<input id="chReward" type="number" min="0" max="50"></label>
+        <label class="muted" title="En plus des membres qui ont Gérer le serveur ; modifiable après publication">🛡️ Rôle validateur Challenges<select id="chValidatorRole"></select></label>
+      </div>
+      <label class="muted" style="display:inline-flex;gap:6px;margin-top:10px" title="Utile quand un seul admin peut valider. Figé à la publication.">
+        <input type="checkbox" id="chSelfValidate" style="width:auto"> Autoriser l'autovalidation (l'auteur d'une preuve peut la valider lui-même)
+      </label>
+      <div class="muted" style="margin-top:10px">Preuves acceptées
+        <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindVideo" style="width:auto"> vidéo</label>
+        <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindImage" style="width:auto"> capture</label>
+      </div>
+      <label class="muted" style="margin-top:10px">Règles<textarea id="chRules" rows="4" maxlength="1500" placeholder="Ce qui compte comme preuve valide…"></textarea></label>
+      <p id="chLockedNote" class="muted hidden" style="margin-top:8px">🔒 Défi publié : unité, cibles, remise à zéro, délai et autovalidation sont figés.</p>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button class="ghost" onclick="previewChallenge()">👁️ Prévisualiser</button>
+        <button class="success" id="chSaveBtn" onclick="saveChallenge()">Enregistrer le brouillon</button>
+      </div>
+      <div id="chPreview" class="hidden" style="margin-top:14px"></div>
+    </div>
+    <div id="chDetail" class="hidden"></div>
+  </section>
+
   <!-- ═══════════ Logs ═══════════ -->
   <section id="tab-logs" class="hidden">
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
@@ -646,6 +693,7 @@ const FEATURES = [
   { key: 'payroll', name: 'Paie hebdo', ico: '💰', tab: 'payroll', kind: 'payroll' },
   { key: 'personality-test', name: 'Test perso', ico: '🧬', tab: 'ptest', kind: null },
   { key: 'daily-games', name: 'Jeux du jour', ico: '🎮', tab: 'games', kind: null },
+  { key: 'challenges', name: 'Challenges', ico: '🏁', tab: 'challenges', kind: null },
   { key: 'general', name: 'Général', ico: '⚙️', tab: 'general', kind: null },
 ];
 
@@ -1348,6 +1396,251 @@ async function loadEconomy() {
     eco.byDay.map((d) => `<tr><td>${d.date}</td><td class="amount pos">+${fmt(d.mint)}</td><td class="amount neg">${fmt(d.burn)}</td><td>${fmt(d.mint + d.burn)}</td><td class="muted">${fmt(d.transfer)}</td></tr>`).join('');
 }
 
+let chDefaults = null;
+let chEditId = null;
+let chFormReady = false;
+let chDetailId = null;
+const CH_STATUS = { draft: ['pending', 'Brouillon'], publishing: ['pending', 'Publication…'], published: ['on', 'Publié'], closed: ['off', 'Terminé'] };
+const CH_PROOF = {
+  pending: '⏳ En attente', validating: '🔒 En validation', validated: '✅ Validée',
+  refused: '❌ Refusée', superseded: '⏭️ Close', ineligible: '⏳ Pas encore éligible',
+};
+const CH_LOCKED = ['chUnit', 'chFirst', 'chFinal', 'chIncrement', 'chReset', 'chCooldown', 'chSelfValidate'];
+let chRoles = [];
+
+function chBadge(status) {
+  const [cls, label] = CH_STATUS[status] ?? ['pending', status];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+function chMeasure(value, unit) { return value === null || value === undefined ? '—' : fmt(value) + (unit ? ' ' + unit : ''); }
+function chTargetSummary(c) {
+  if (c.state.completedDay) return `🏁 cible finale ${chMeasure(c.finalTarget, c.unit)} atteinte le ${chDay(c.state.completedDay)}`;
+  const final = c.finalTarget === null || c.finalTarget === undefined ? '♾️' : chMeasure(c.finalTarget, c.unit);
+  return `🎯 ${chMeasure(c.state.currentTarget, c.unit)} → 🏁 ${final}`;
+}
+function chDay(day) { return day ? new Date(day + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'; }
+function chDate(d) { return d ? new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'; }
+
+function fillChallengeForm(c) {
+  $('chTitle').value = c.title ?? '';
+  $('chUnit').value = c.unit ?? '';
+  $('chFirst').value = c.firstTarget;
+  $('chFinal').value = c.finalTarget ?? '';
+  $('chIncrement').value = c.increment;
+  $('chReset').value = c.resetAfterMissedDays;
+  $('chCooldown').value = c.playerCooldownDays;
+  $('chRecap').value = c.recapTime;
+  $('chReward').value = c.rewardAmount;
+  $('chRules').value = c.rules ?? '';
+  $('chKindVideo').checked = (c.proofKinds ?? []).includes('video');
+  $('chKindImage').checked = (c.proofKinds ?? []).includes('image');
+  $('chSelfValidate').checked = !!c.allowSelfValidation;
+  fillSelect($('chValidatorRole'), chRoles, c.validatorRoleId ?? '', '@');
+  const locked = c.status && c.status !== 'draft';
+  CH_LOCKED.forEach((id) => { $(id).disabled = !!locked; });
+  $('chLockedNote').classList.toggle('hidden', !locked);
+}
+function chFormValues() {
+  return {
+    title: $('chTitle').value, unit: $('chUnit').value, rules: $('chRules').value,
+    firstTarget: $('chFirst').value, finalTarget: $('chFinal').value, increment: $('chIncrement').value,
+    resetAfterMissedDays: $('chReset').value, playerCooldownDays: $('chCooldown').value,
+    recapTime: $('chRecap').value, rewardAmount: $('chReward').value,
+    allowSelfValidation: $('chSelfValidate').checked, validatorRoleId: $('chValidatorRole').value,
+    proofKinds: [$('chKindVideo').checked && 'video', $('chKindImage').checked && 'image'].filter(Boolean),
+  };
+}
+function resetChallengeForm() {
+  chEditId = null;
+  fillChallengeForm(chDefaults);
+  $('chFormTitle').textContent = '➕ Nouveau relais quotidien';
+  $('chSaveBtn').textContent = 'Enregistrer le brouillon';
+  $('chCancelEdit').classList.add('hidden');
+  $('chPreview').classList.add('hidden');
+}
+
+function chMarkdown(text) {
+  return esc(text).split('\n').map((line) => {
+    let html = line
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/&lt;@!?(\w+)&gt;/g, '<span style="color:#c9cdfb">@$1</span>')
+      .replace(/&lt;#(\w+)&gt;/g, '<span style="color:#c9cdfb">#$1</span>')
+      .replace(/&lt;@&amp;(\d+)&gt;/g, (_, id) => `<span style="color:#c9cdfb">@${esc(chRoles.find((r) => r.id === id)?.name ?? 'rôle')}</span>`);
+    if (html.startsWith('## ') || html.startsWith('### ')) return `<div class="h">${html.replace(/^#+ /, '')}</div>`;
+    if (html.startsWith('-# ')) return `<div class="sm">${html.slice(3)}</div>`;
+    return html === '' ? '<br>' : `<div>${html}</div>`;
+  }).join('');
+}
+function chView(view, label) {
+  const color = '#' + Number(view.accent).toString(16).padStart(6, '0');
+  const buttons = view.buttons.length
+    ? `<div class="btns">${view.buttons.map((b) => `<button class="mini ${b.style}" disabled>${esc(b.label)}</button>`).join('')}</div>`
+    : '';
+  return `<div class="muted" style="margin-top:12px">${label}</div>
+    <div class="dpreview" style="border-left-color:${color}">${view.blocks.map(chMarkdown).join('<hr>')}${buttons}</div>`;
+}
+
+async function loadChallenges() {
+  const [data, meta] = await Promise.all([api('/api/admin/challenges'), getMeta().catch(() => ({ roles: [] }))]);
+  chRoles = meta.roles ?? [];
+  chDefaults = data.defaults;
+  if (!chFormReady) { resetChallengeForm(); chFormReady = true; }
+  $('chList').innerHTML = data.challenges.length === 0
+    ? '<p class="muted" style="margin-top:8px">Aucun défi pour l\'instant.</p>'
+    : data.challenges.map((c) => `
+      <div class="item">
+        <div class="row">
+          <div>
+            <strong>${esc(c.title)}</strong> ${chBadge(c.status)}
+            <div class="muted" style="margin-top:3px">${chTargetSummary(c)} · 🔥 série ${c.state.streak} · 🏆 record ${chMeasure(c.state.recordTarget, c.unit)} · 🙌 ${c.contributions} palier(s)${c.channel ? ' · ' + esc(c.channel) : ''}</div>
+            ${c.lastError ? `<div class="muted" style="color:var(--red);margin-top:3px">⚠️ ${esc(c.lastError)}</div>` : ''}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="mini" onclick="openChallenge('${c.id}')">📊 Suivi</button>
+            ${c.status !== 'closed' ? `<button class="mini ghost" onclick="editChallenge('${c.id}')">✏️ Modifier</button>` : ''}
+            ${c.status === 'draft' || c.status === 'publishing' ? `<button class="mini success" onclick="publishChallenge('${c.id}')">🚀 Publier</button>` : ''}
+            ${c.status === 'published' ? `<button class="mini danger" onclick="closeChallenge('${c.id}')">🏁 Terminer</button>` : ''}
+            ${c.status === 'draft' ? `<button class="mini danger" onclick="deleteChallenge('${c.id}')">🗑️</button>` : ''}
+          </div>
+        </div>
+      </div>`).join('');
+  if (chDetailId) await loadChallengeDetail();
+}
+
+async function previewChallenge() {
+  try {
+    const p = await api('/api/admin/challenges/preview', { method: 'POST', body: JSON.stringify(chFormValues()) });
+    $('chPreview').innerHTML = '<strong>👁️ Aperçu Discord</strong>'
+      + `<div class="muted" style="margin-top:6px">${chMarkdown(p.plan)}</div>`
+      + chView(p.header, 'Entête du défi, dans #challenges')
+      + chView(p.proofCard, 'Réponse du bot sous une preuve déposée dans le fil')
+      + chView(p.recap, 'Récap quotidien (exemple après un premier palier)')
+      + (p.finalRecap ? chView(p.finalRecap, 'Récap final, une fois la cible finale validée — le défi se clôt ensuite') : '');
+    $('chPreview').classList.remove('hidden');
+  } catch (err) { toast(err.message); }
+}
+
+async function saveChallenge() {
+  try {
+    const body = JSON.stringify(chFormValues());
+    if (chEditId) await api('/api/admin/challenges/' + chEditId, { method: 'PUT', body });
+    else await api('/api/admin/challenges', { method: 'POST', body });
+    toast(chEditId ? 'Défi mis à jour ✅' : 'Brouillon enregistré ✅');
+    resetChallengeForm();
+    await loadChallenges();
+  } catch (err) { toast(err.message); }
+}
+
+async function editChallenge(id) {
+  try {
+    const d = await api('/api/admin/challenges/' + id);
+    chEditId = id;
+    fillChallengeForm(d.challenge);
+    $('chFormTitle').textContent = '✏️ Modifier « ' + d.challenge.title + ' »';
+    $('chSaveBtn').textContent = 'Enregistrer';
+    $('chCancelEdit').classList.remove('hidden');
+    $('chFormTitle').scrollIntoView({ behavior: 'smooth' });
+  } catch (err) { toast(err.message); }
+}
+
+async function chAction(path, okMsg, confirmMsg) {
+  if (confirmMsg && !confirm(confirmMsg)) return;
+  try {
+    await api(path, { method: 'POST' });
+    toast(okMsg);
+    await loadChallenges();
+  } catch (err) { toast(err.message); await loadChallenges().catch(() => {}); }
+}
+function publishChallenge(id) {
+  chDetailId = id;
+  return chAction(`/api/admin/challenges/${id}/publish`, 'Défi publié 🚀', 'Publier ce défi dans #challenges ? Un fil sera ouvert.');
+}
+function closeChallenge(id) {
+  return chAction(`/api/admin/challenges/${id}/close`, 'Défi terminé 🏁', 'Terminer ce défi ? Les preuves en attente seront closes et plus aucun dépôt ne sera compté.');
+}
+function resyncChallenge(id) { return chAction(`/api/admin/challenges/${id}/resync`, 'Discord resynchronisé 🔄'); }
+async function deleteChallenge(id) {
+  if (!confirm('Supprimer ce brouillon ?')) return;
+  try {
+    await api('/api/admin/challenges/' + id, { method: 'DELETE' });
+    if (chDetailId === id) chDetailId = null;
+    toast('Brouillon supprimé');
+    await loadChallenges();
+  } catch (err) { toast(err.message); }
+}
+async function resolveChallengeReward(id, proofId, paid) {
+  const msg = paid
+    ? 'Confirmer que cette prime a bien été versée (vérifie le solde du joueur) ? Elle ne sera pas reversée.'
+    : 'Confirmer que cette prime n\'a PAS été versée ? Elle sera versée au prochain récap.';
+  if (!confirm(msg)) return;
+  try {
+    await api(`/api/admin/challenges/${id}/rewards/${proofId}/resolve`, { method: 'POST', body: JSON.stringify({ paid }) });
+    toast('Prime tranchée ✅');
+    await loadChallengeDetail();
+  } catch (err) { toast(err.message); }
+}
+
+async function openChallenge(id) {
+  chDetailId = id;
+  try { await loadChallengeDetail(); $('chDetail').scrollIntoView({ behavior: 'smooth' }); }
+  catch (err) { toast(err.message); }
+}
+
+async function loadChallengeDetail() {
+  let d;
+  try { d = await api('/api/admin/challenges/' + chDetailId); }
+  catch (err) { chDetailId = null; $('chDetail').classList.add('hidden'); throw err; }
+  const c = d.challenge;
+  const u = c.unit;
+  const proofRow = (p, i) => `<tr><td>${i + 1}</td><td>${esc(p.userName)}</td><td>${chDate(p.postedAt)}</td><td>${chDay(p.day)}</td><td><a href="${p.link}" target="_blank" style="color:var(--accent)">Voir ↗</a></td></tr>`;
+  const reward = (r) => `${fmt(r.reward.amount)} 💰 · palier ${chMeasure(r.target, u)} (${chDay(r.day)})`;
+  $('chDetail').innerHTML = `
+    <div class="card">
+      <div class="row">
+        <div><strong>📊 ${esc(c.title)}</strong> ${chBadge(c.status)}</div>
+        <div style="display:flex;gap:6px">
+          ${d.threadLink ? `<a href="${d.threadLink}" target="_blank"><button class="mini ghost">Ouvrir le fil ↗</button></a>` : ''}
+          ${c.status !== 'draft' ? `<button class="mini ghost" onclick="resyncChallenge('${c.id}')">🔄 Resynchroniser Discord</button>` : ''}
+          <button class="mini ghost" onclick="chDetailId=null;$('chDetail').classList.add('hidden')">Fermer</button>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="stat"><div class="v">${c.state.completedDay ? '🏁 ' + chMeasure(c.finalTarget, u) : chMeasure(c.state.currentTarget, u)}</div><div class="l">${c.state.completedDay ? 'Cible finale atteinte · ' + chDay(c.state.completedDay) : 'Prochaine cible'}</div></div>
+        <div class="stat"><div class="v">${c.finalTarget === null || c.finalTarget === undefined ? '♾️' : chMeasure(c.finalTarget, u)}</div><div class="l">Cible finale</div></div>
+        <div class="stat"><div class="v">${fmt(c.state.streak)}</div><div class="l">Série en cours</div></div>
+        <div class="stat"><div class="v">${chMeasure(c.state.recordTarget, u)}</div><div class="l">Record${c.state.recordDay ? ' · ' + chDay(c.state.recordDay) : ''}</div></div>
+        <div class="stat"><div class="v">${fmt(c.contributions.length)}</div><div class="l">Paliers validés</div></div>
+        <div class="stat"><div class="v">${esc(c.recapTime)}</div><div class="l">Récap ${c.recap.day ? '· dernier ' + chDay(c.recap.day) + (c.recap.status === 'failed' ? ' ⚠️' : '') : ''}</div></div>
+        <div class="stat"><div class="v">${fmt(d.queue.length)}</div><div class="l">Preuves en attente</div></div>
+      </div>
+      <div class="muted" style="margin-top:12px">Validation : admins${c.validatorRoleId ? ' + @' + esc(chRoles.find((r) => r.id === c.validatorRoleId)?.name ?? c.validatorRoleId) : ''}${c.allowSelfValidation ? ' · autovalidation permise' : ''}</div>
+      <div class="muted" style="margin-top:4px">Salon : ${esc(c.channel ?? '—')} · Dernier palier : ${chDay(c.state.lastValidatedDay)} · Cartes à resynchroniser : ${d.unsyncedCards}</div>
+      ${c.discord.lastError ? `<div class="muted" style="color:var(--red);margin-top:6px">⚠️ Discord : ${esc(c.discord.lastError)}</div>` : ''}
+    </div>
+    ${d.rewardsToCheck.length ? `<div class="card" style="border-color:var(--amber)">
+      <strong>⚠️ Primes à vérifier</strong>
+      <p class="muted" style="margin-top:4px">Un versement a été interrompu (redémarrage pendant le paiement). Vérifie le solde ou les logs Économie, puis tranche : il n'est jamais retenté seul.</p>
+      ${d.rewardsToCheck.map((r) => `<div class="item row"><div>${esc(r.name)} — ${reward(r)}</div><div style="display:flex;gap:6px">
+        <button class="mini success" onclick="resolveChallengeReward('${c.id}','${r.proofId}',true)">Déjà versée</button>
+        <button class="mini" onclick="resolveChallengeReward('${c.id}','${r.proofId}',false)">À reverser</button></div></div>`).join('')}
+    </div>` : ''}
+    ${d.rewardsFailed.length ? `<div class="card"><strong>🔁 Primes en échec</strong><p class="muted" style="margin-top:4px">Retentées automatiquement au prochain récap.</p>
+      ${d.rewardsFailed.map((r) => `<div class="item">${esc(r.name)} — ${reward(r)} <span class="muted">${esc(r.reward.error ?? '')}</span></div>`).join('')}</div>` : ''}
+    <div class="card">
+      <strong>⏳ File d'attente</strong> <span class="muted">— à examiner dans cet ordre, dans le fil Discord</span>
+      ${d.queue.length ? `<table><tr><th>#</th><th>Joueur</th><th>Déposée</th><th>Compte pour</th><th></th></tr>${d.queue.map(proofRow).join('')}</table>` : '<p class="muted" style="margin-top:8px">Aucune preuve en attente.</p>'}
+    </div>
+    <div class="card">
+      <strong>🙌 Contributions par membre</strong>
+      ${d.members.length ? `<table><tr><th>#</th><th>Membre</th><th>Paliers</th><th>Primes versées</th></tr>${d.members.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.name)}</td><td>${fmt(m.tiers)}</td><td>${fmt(m.earned)} 💰</td></tr>`).join('')}</table>` : '<p class="muted" style="margin-top:8px">Aucun palier validé.</p>'}
+    </div>
+    <div class="card">
+      <strong>📎 Dernières preuves</strong>
+      ${d.recentProofs.length ? `<table><tr><th>Joueur</th><th>Déposée</th><th>Statut</th><th>Par</th><th></th></tr>${d.recentProofs.map((p) => `<tr><td>${esc(p.userName)}</td><td>${chDate(p.postedAt)}</td><td>${CH_PROOF[p.status] ?? p.status}${p.target !== null ? ' · ' + chMeasure(p.target, u) : ''}${p.eligibleFrom ? ' · dès ' + chDay(p.eligibleFrom) : ''}</td><td class="muted">${esc(p.reviewerName ?? '')}</td><td><a href="${p.link}" target="_blank" style="color:var(--accent)">↗</a></td></tr>`).join('')}</table>` : '<p class="muted" style="margin-top:8px">Aucune preuve déposée.</p>'}
+    </div>`;
+  $('chDetail').classList.remove('hidden');
+}
+
 const TAB_LOADERS = {
   overview: loadHome,
   quiz: loadQuiz,
@@ -1365,6 +1658,7 @@ const TAB_LOADERS = {
   ptest: loadPtest,
   voice: loadVoice,
   general: loadGeneral,
+  challenges: loadChallenges,
   logs: () => Promise.all([loadEconomy(), loadLogs()]),
 };
 
@@ -1395,7 +1689,7 @@ async function show() {
 
 if (token) show();
 setInterval(() => {
-  if (token && !$('app').classList.contains('hidden') && ['overview', 'quiz', 'logs'].includes(currentTab)) {
+  if (token && !$('app').classList.contains('hidden') && ['overview', 'quiz', 'logs', 'challenges'].includes(currentTab)) {
     (TAB_LOADERS[currentTab] ?? (() => Promise.resolve()))().catch(() => {});
   }
 }, 30000);
