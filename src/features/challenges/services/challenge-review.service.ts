@@ -1,6 +1,7 @@
 import {
   ChallengeDeps,
   ChallengeRecord,
+  MessageView,
   ProofAttachment,
   ProofKind,
   ProofRecord,
@@ -252,6 +253,21 @@ export class ChallengeReviewService {
     for (const proof of proofs) await this.syncCard(proof.id);
   }
 
+  /**
+   * Deux éditions Discord peuvent aboutir dans le désordre : la carte n'est marquée à jour que si
+   * ce qu'on vient d'afficher correspond encore à l'état, sinon le prochain passage la refait.
+   */
+  private async confirmCard(proofId: string, shown: MessageView): Promise<void> {
+    const proof = await this.deps.proofs.get(proofId);
+    const challenge = proof && await this.deps.challenges.get(proof.challengeId);
+    if (!proof || !challenge) return;
+    if (JSON.stringify(renderProofCard(challenge, proof)) !== JSON.stringify(shown)) {
+      await this.deps.proofs.patchCard(proofId, { cardSynced: false });
+      return;
+    }
+    if (!proof.cardSynced) await this.deps.proofs.transition(proofId, [proof.status], { cardSynced: true });
+  }
+
   private async syncCard(proofId: string): Promise<void> {
     const proof = await this.deps.proofs.get(proofId);
     if (!proof || proof.cardSynced) return;
@@ -267,10 +283,7 @@ export class ChallengeReviewService {
         cardMessageId = await this.deps.discord.postMessage(proof.threadId, view, discordNonce(`card:${proof.id}`), proof.messageId);
         await this.deps.proofs.patchCard(proof.id, { cardMessageId });
       }
-      const unchanged = await this.deps.proofs.get(proof.id);
-      if (unchanged && unchanged.status === proof.status && unchanged.cardSynced === false) {
-        await this.deps.proofs.transition(proof.id, [proof.status], { cardSynced: true });
-      }
+      await this.confirmCard(proof.id, view);
     } catch (error) {
       await this.deps.log('warning', 'Carte de preuve non synchronisée',
         `Preuve ${proof.id} : ${error instanceof Error ? error.message : String(error)} — nouvel essai au prochain passage.`);

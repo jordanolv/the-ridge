@@ -566,3 +566,41 @@ test('preuve déposée pendant la fin du défi : close aussitôt, jamais laissé
   await w.s.daily.tick();
   assert.equal((await w.env.challenges.listTracked()).length, 0, 'de nouveau à jour après un passage');
 });
+
+test('édition de carte obsolète arrivée en dernier : la carte est refaite au passage suivant', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+
+  let release!: () => void;
+  w.env.discord.holdNextEdit = new Promise(resolve => { release = resolve; });
+  await w.env.proofs.patchCard(proof.id, { cardSynced: false });
+  const staleSync = w.s.review.syncCards(challenge.id);
+  for (let i = 0; i < 10; i++) await pause();
+
+  assert.equal((await w.review(proof, 'validate')).ok, true);
+  assert.match(w.env.discord.text(w.card(proof)), /validé/);
+  release();
+  await staleSync;
+  assert.match(w.env.discord.text(w.card(proof)), /En attente/, 'l édition obsolète a écrasé la carte');
+  assert.equal((await w.proof(proof.id)).cardSynced, false);
+
+  await w.s.daily.tick();
+  assert.match(w.env.discord.text(w.card(proof)), /validé par <@admin>/);
+  assert.equal((await w.proof(proof.id)).cardSynced, true);
+});
+
+test('resynchroniser un défi clos reprend la clôture des preuves interrompue', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  w.env.proofs.failTransitionTo = 'superseded';
+  await assert.rejects(w.s.admin.close(challenge.id));
+
+  w.env.proofs.failTransitionTo = 'superseded';
+  await w.s.admin.resync(challenge.id).catch(() => {});
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'superseded');
+  assert.equal((await w.env.challenges.listTracked()).length, 0);
+});

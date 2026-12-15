@@ -155,8 +155,12 @@ export class ChallengeAdminService {
     const challenge = await this.deps.challenges.get(id);
     if (!challenge) return fail(404, 'Défi introuvable');
     await this.deps.challenges.patchDiscord(id, { headerSyncedRevision: -1 });
-    await this.review.syncCards(id);
-    await this.publication.syncHeader(id);
+    if (challenge.status === 'closed') {
+      await this.daily.syncClosed(id);
+    } else {
+      await this.review.syncCards(id);
+      await this.publication.syncHeader(id);
+    }
     return { ok: true, value: (await this.deps.challenges.get(id)) ?? challenge };
   }
 

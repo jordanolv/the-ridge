@@ -114,6 +114,7 @@ export class FakeDiscord implements ChallengeDiscordGateway {
   threads = new Map<string, string>();
   nonces = new Map<string, string>();
   down = false;
+  holdNextEdit: Promise<void> | null = null;
   private seq = 1000;
 
   constructor(existing: Record<string, string> = {}) {
@@ -140,6 +141,9 @@ export class FakeDiscord implements ChallengeDiscordGateway {
   }
   async editMessage(_channelId: string, messageId: string, view: MessageView) {
     await pause(); this.check();
+    const hold = this.holdNextEdit;
+    this.holdNextEdit = null;
+    if (hold) await hold;
     const m = this.messages.get(messageId);
     if (!m) throw new Error('Unknown Message');
     m.view = view; m.edits++;
