@@ -1,6 +1,12 @@
 import { prop, getModelForClass, index, DocumentType } from '@typegoose/typegoose';
 import type { ChallengeStatus, ProofKind, RecapStatus, RewardStatus } from '../challenge.types';
 
+class ResetUndoDoc {
+  @prop({ required: true }) streak!: number;
+  @prop({ required: true }) currentTarget!: number;
+  @prop({ type: String, default: null }) lastResetDay!: string | null;
+}
+
 class RelayStateDoc {
   @prop({ required: true }) currentTarget!: number;
   @prop({ default: 0 }) streak!: number;
@@ -11,12 +17,6 @@ class RelayStateDoc {
   @prop({ type: String, default: null }) lastResetDay!: string | null;
   @prop({ type: String, default: null }) completedDay!: string | null;
   @prop({ _id: false, type: () => ResetUndoDoc, default: null }) resetUndo!: ResetUndoDoc | null;
-}
-
-class ResetUndoDoc {
-  @prop({ required: true }) streak!: number;
-  @prop({ required: true }) currentTarget!: number;
-  @prop({ type: String, default: null }) lastResetDay!: string | null;
 }
 
 class RelayRewardDoc {
