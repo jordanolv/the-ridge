@@ -651,3 +651,45 @@ test('édition obsolète arrivée après la fin du défi : le défi revient dans
   assert.match(w.env.discord.text(w.card(proof)), /Le défi est terminé/);
   assert.equal((await w.env.challenges.listTracked()).length, 0);
 });
+
+test('cron engagé avant la fin du défi : son entête ne fait pas sortir un défi aux preuves encore ouvertes', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  await w.env.proofs.transition(proof.id, ['pending'], { status: 'validating', lockedAt: w.env.clock, reviewerId: 'admin' });
+
+  assert.equal((await w.s.admin.close(challenge.id)).ok, true);
+  await w.s.publication.syncHeader(challenge.id);
+  assert.equal((await w.env.challenges.listTracked()).length, 1, 'toujours suivi tant que la preuve est verrouillée');
+
+  w.at('2026-12-14T12:03');
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'superseded');
+  assert.equal((await w.env.challenges.listTracked()).length, 0);
+});
+
+test('validation qui découvre la fin du défi : preuve close et défi re-suivi', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const original = w.env.challenges.replace.bind(w.env.challenges);
+  let closedOnce = false;
+  w.env.challenges.replace = async (id, revision, next) => {
+    if (!closedOnce && next.contributions.length > 0) {
+      closedOnce = true;
+      const current = (await w.env.challenges.get(id))!;
+      await original(id, current.revision, { ...toMutable(current), status: 'closed', closedAt: w.env.clock });
+      await w.s.daily.syncClosed(id);
+    }
+    return original(id, revision, next);
+  };
+
+  const res = await w.review(proof, 'validate');
+  w.env.challenges.replace = original;
+  assert.equal(res.ok, false);
+  assert.equal((await w.proof(proof.id)).status, 'superseded');
+  assert.equal((await w.state(challenge.id)).contributions.length, 0);
+  await w.s.daily.tick();
+  assert.match(w.env.discord.text(w.card(proof)), /Le défi est terminé/);
+  assert.equal((await w.env.challenges.listTracked()).length, 0);
+});

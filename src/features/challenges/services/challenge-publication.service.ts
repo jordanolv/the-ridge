@@ -72,11 +72,22 @@ export class ChallengePublicationService {
     return { ok: true, message: 'Défi publié.', challenge: published };
   }
 
+  /**
+   * Pour un défi clos, l'entête à jour fait sortir le défi du suivi du cron : il ne l'est qu'une
+   * fois toutes les preuves closes et toutes les cartes resynchronisées, quel que soit l'appelant.
+   */
+  private async closingDone(id: string): Promise<boolean> {
+    const open = await this.deps.proofs.listByChallenge(id, ['pending', 'validating']);
+    if (open.length) return false;
+    return (await this.deps.proofs.listUnsyncedCards(id)).length === 0;
+  }
+
   async syncHeader(id: string): Promise<void> {
     const challenge = await this.deps.challenges.get(id);
     if (!challenge) return;
     const { channelId, headerMessageId, headerSyncedRevision } = challenge.discord;
     if (!channelId || !headerMessageId || headerSyncedRevision === challenge.revision) return;
+    if (challenge.status === 'closed' && !(await this.closingDone(id))) return;
     try {
       await this.deps.discord.editMessage(channelId, headerMessageId, renderHeader(challenge));
       await this.deps.challenges.patchDiscord(id, { headerSyncedRevision: challenge.revision, lastError: null });

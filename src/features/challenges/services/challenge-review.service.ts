@@ -178,6 +178,13 @@ export class ChallengeReviewService {
     }
 
     const contribution = saved?.contributions.find(c => c.proofId === proof.id);
+    if (saved?.status === 'closed') {
+      await this.deps.challenges.patchDiscord(saved.id, { headerSyncedRevision: -1 });
+      await this.deps.proofs.transition(proof.id, ['validating'], { status: 'superseded', reason: 'closed', lockedAt: null, cardSynced: false });
+      await this.syncCard(proof.id);
+      return { ok: false, message: 'Ce défi est terminé : preuve close.' };
+    }
+
     if (!saved || !contribution) {
       const closure = rejection as Closure | null;
       await this.deps.proofs.transition(proof.id, ['validating'], closure

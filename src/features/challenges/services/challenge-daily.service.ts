@@ -55,10 +55,6 @@ export class ChallengeDailyService {
     await this.publication.syncHeader(challenge.id);
   }
 
-  /**
-   * Rejouée par le cron tant que l'entête n'est pas à jour : il n'est marqué à jour qu'une fois
-   * toutes les preuves closes et toutes les cartes resynchronisées, il sert de témoin au suivi.
-   */
   async syncClosed(id: string): Promise<void> {
     const challenge = await this.deps.challenges.get(id);
     if (!challenge || challenge.status !== 'closed') return;
@@ -66,9 +62,7 @@ export class ChallengeDailyService {
     await this.review.closeAllPending(id);
     await this.payRewards(id);
     await this.review.syncCards(id);
-    const open = await this.deps.proofs.listByChallenge(id, ['pending', 'validating']);
-    const unsynced = await this.deps.proofs.listUnsyncedCards(id);
-    if (open.length === 0 && unsynced.length === 0) await this.publication.syncHeader(id);
+    await this.publication.syncHeader(id);
   }
 
   private async resetIfDue(id: string, today: string): Promise<void> {
