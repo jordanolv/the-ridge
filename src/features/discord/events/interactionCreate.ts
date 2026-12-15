@@ -53,6 +53,7 @@ import { PersonalityTestService, PTEST_BUTTON_PREFIX } from '../../personality-t
 import { COLOR_MODAL_ID, handleShopButton, handleShopColorModal, handleShopSelect, SHOP_PREFIX } from '../../shop/events/shop-interactions';
 import { handleMeButton, ME_BUTTON_PREFIX } from '../../user/events/me-interactions';
 import { handlePackButton, PACK_BUTTON_PREFIX } from '../../peak-hunters/services/pack.service';
+import { handlePayslipButton, PAYSLIP_BUTTON_ID } from '../../payroll/events/payslip-button';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 const PROFILE_MODAL_ID = 'profile-config-modal';
 
@@ -150,6 +151,8 @@ export default {
           await PersonalityTestService.handleButton(client, interaction);
         } else if (interaction.customId.startsWith(GIVE_EXPEDITION_BUTTON_PREFIX)) {
           await giveExpeditionCommand.handleButton(interaction, client);
+        } else if (interaction.customId === PAYSLIP_BUTTON_ID) {
+          await handlePayslipButton(interaction);
         }
       }
 

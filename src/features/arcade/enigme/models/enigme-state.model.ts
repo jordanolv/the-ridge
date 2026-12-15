@@ -2,11 +2,21 @@ import { prop, getModelForClass, DocumentType } from '@typegoose/typegoose';
 
 export type EnigmeType = 'suite' | 'anagramme' | 'calcul' | 'devinette' | 'charade' | 'emoji';
 
+export interface RiddleSource {
+  book: string;
+  author: string;
+  year: number;
+  item: string;
+  url: string;
+  attributedTo?: string;
+}
+
 export interface Riddle {
   type: EnigmeType;
   question: string;
   answers: string[];
   hint: string;
+  source?: RiddleSource;
 }
 
 export interface Solver {

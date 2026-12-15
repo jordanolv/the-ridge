@@ -1,5 +1,6 @@
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonInteraction,
   ButtonStyle,
@@ -11,6 +12,7 @@ import {
   TextDisplayBuilder,
   TextInputBuilder,
   TextInputStyle,
+  Guild,
   ThreadChannel,
 } from 'discord.js';
 import { BotClient } from '../../../../bot/client';
@@ -27,8 +29,20 @@ import { ArcadeScheduleService } from '../../schedule/services/arcade-schedule.s
 import { GameResultRepository } from '../../results/repositories/game-result.repository';
 import { EnigmeRepository } from '../repositories/enigme.repository';
 import type { IEnigmeStateDoc, Riddle, Solver } from '../models/enigme-state.model';
-import { EnigmeBankService, ENIGME_TYPE_LABELS, riddleKey } from './enigme-bank.service';
+import { EnigmeBankService, ENIGME_TYPE_LABELS, riddleKey, sourceCredit } from './enigme-bank.service';
 import { podiumSolvers, rankSolvers } from './enigme-ranking';
+import {
+  buildChronosFile,
+  chronoLine,
+  CHRONOS_FILE_NAME,
+  COMPONENTS_V2_TEXT_LIMIT,
+  fitLines,
+  formatDuration,
+  hasChrono,
+  MESSAGE_CONTENT_LIMIT,
+  overflowLine,
+  paginateLines,
+} from './enigme-recap';
 import {
   ENIGME_ACCENT_COLOR,
   ENIGME_BUTTON_ID,
@@ -47,16 +61,8 @@ import { rc } from '../../../../shared/economy/currency';
 
 const LOG_FEATURE = '🧩 Énigme';
 const MEDALS = ['🥇', '🥈', '🥉'];
-
-function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `${h} h ${String(m).padStart(2, '0')} min`;
-  if (m > 0) return `${m} min ${String(s).padStart(2, '0')} s`;
-  return `${s} s`;
-}
+const OTHER_CHRONOS_TITLE = '**⏱️ Les autres chronos**';
+const MORE_CHRONOS_TITLE = '**⏱️ Suite des chronos**';
 
 export class EnigmeService {
   private static async isEnabled(): Promise<boolean> {
@@ -86,7 +92,7 @@ export class EnigmeService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         [
-          `Tout se joue en secret. **${ENIGME_MAX_ATTEMPTS}** essais par personne, et un indice si tu le demandes.`,
+          `Tout se joue en secret, chronos compris : ils sont tous dévoilés à la révélation. **${ENIGME_MAX_ATTEMPTS}** essais par personne, et un indice si tu le demandes.`,
           `Le podium récompense les **trois meilleurs chronos sans indice**, pas les plus matinaux · révélation <t:${unix}:t> (<t:${unix}:R>)`,
           '',
           ...this.buildRewardLines(),
@@ -121,9 +127,8 @@ export class EnigmeService {
     );
   }
 
-  private static buildRiddleView(state: IEnigmeStateDoc, revealedAt: Date, usedHint: boolean): ContainerBuilder {
+  private static buildRiddleView(state: IEnigmeStateDoc, usedHint: boolean): ContainerBuilder {
     const riddle = state.riddle!;
-    const unix = Math.floor(revealedAt.getTime() / 1000);
     const container = new ContainerBuilder()
       .setAccentColor(ENIGME_ACCENT_COLOR)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# 🧩 ÉNIGME\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`))
@@ -140,8 +145,8 @@ export class EnigmeService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         usedHint
-          ? `⏱️ Chrono lancé <t:${unix}:R> · 💡 indice pris, tu joues pour les fragments.`
-          : `⏱️ Chrono lancé <t:${unix}:R> · l'indice te sort du podium, à toi de voir.`,
+          ? `⏱️ Ton chrono tourne, dévoilé à la révélation · 💡 indice pris, tu joues pour les fragments.`
+          : `⏱️ Ton chrono tourne, dévoilé à la révélation · l'indice te sort du podium, à toi de voir.`,
       ));
   }
 
@@ -154,31 +159,65 @@ export class EnigmeService {
     return rankSolvers(state.solvers ?? [], state.startedAt);
   }
 
-  private static buildResultContainer(state: IEnigmeStateDoc): ContainerBuilder {
+  private static buildResultContainer(state: IEnigmeStateDoc, hiddenPublished = true): { container: ContainerBuilder; hiddenChronos: string[] } {
     const riddle = state.riddle!;
-    const ranked = this.rankSolvers(state);
     const winners = this.podiumSolvers(state);
     const winnerIds = new Set(winners.map((s) => s.userId));
     const podium = winners.map((s, i) => `${MEDALS[i]} <@${s.userId}> · ${formatDuration(s.durationMs)}`);
-    const others = ranked.filter((s) => !winnerIds.has(s.userId));
+    const others = this.rankSolvers(state).filter((s) => !winnerIds.has(s.userId) && hasChrono(s));
     const triedCount = Object.keys(state.attempts ?? {}).length;
 
-    return new ContainerBuilder()
+    const header = `# 🧩 ÉNIGME — TERMINÉE\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`;
+    const results = [
+      `✅ La réponse était : **${riddle.answers[0]}**`,
+      '',
+      ...(podium.length > 0 ? podium : ['💨 Personne n\'a trouvé sans indice cette fois !']),
+    ].join('\n');
+    const footer = [
+      `👥 ${triedCount} participant${triedCount > 1 ? 's' : ''}`,
+      "-# L'indice fait sortir du podium, mais garde les fragments.",
+      ...(riddle.source ? [sourceCredit(riddle.source)] : []),
+    ].join('\n');
+
+    const container = new ContainerBuilder()
       .setAccentColor(ENIGME_FINISHED_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# 🧩 ÉNIGME — TERMINÉE\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(header))
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(riddle.question))
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [
-          `✅ La réponse était : **${riddle.answers[0]}**`,
-          '',
-          ...(podium.length > 0 ? podium : ['💨 Personne n\'a trouvé sans indice cette fois !']),
-          ...(others.length > 0 ? [`🧠 et **${others.length}** autre${others.length > 1 ? 's' : ''} ont trouvé (dont ${others.filter((s) => s.usedHint).length} avec l'indice 💡)`] : []),
-          `👥 ${triedCount} participant${triedCount > 1 ? 's' : ''}`,
-          "-# L'indice fait sortir du podium, mais garde les fragments.",
-        ].join('\n'),
-      ));
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(results));
+
+    let hiddenChronos: string[] = [];
+    if (others.length > 0) {
+      const usedText = [header, riddle.question, results, footer, `${OTHER_CHRONOS_TITLE}\n`].join('').length;
+      const chronos = fitLines(others.map(chronoLine), COMPONENTS_V2_TEXT_LIMIT - usedText);
+      hiddenChronos = chronos.hidden;
+      const overflow = hiddenChronos.length > 0 ? [overflowLine(hiddenChronos.length, hiddenPublished)] : [];
+      container.addTextDisplayComponents(new TextDisplayBuilder().setContent([OTHER_CHRONOS_TITLE, ...chronos.shown, ...overflow].join('\n')));
+    }
+
+    container
+      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(footer));
+    return { container, hiddenChronos };
+  }
+
+  private static async sendChronoPages(thread: ThreadChannel, lines: string[]): Promise<boolean> {
+    for (const page of paginateLines([MORE_CHRONOS_TITLE, ...lines], MESSAGE_CONTENT_LIMIT)) {
+      const sent = await thread.send({ content: page, allowedMentions: { parse: [] } }).then(() => true, () => false);
+      if (!sent) return false;
+    }
+    return true;
+  }
+
+  private static async buildChronosAttachment(guild: Guild, state: IEnigmeStateDoc): Promise<AttachmentBuilder> {
+    const ranked = this.rankSolvers(state);
+    const ids = ranked.map((s) => s.userId);
+    await guild.members.fetch({ user: ids }).catch(() => null);
+    const nameOf = (userId: string) => guild.members.cache.get(userId)?.displayName ?? guild.client.users.cache.get(userId)?.username ?? userId;
+    const title = `Énigme du ${state.startedAt?.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) ?? ''} · réponse : ${state.riddle!.answers[0]}`;
+    const text = buildChronosFile(title, ranked, this.podiumSolvers(state).map((s) => s.userId), nameOf);
+    return new AttachmentBuilder(Buffer.from(text, 'utf8'), { name: CHRONOS_FILE_NAME });
   }
 
   static async planDay(client: BotClient): Promise<void> {
@@ -281,11 +320,11 @@ export class EnigmeService {
     }
 
     const userId = interaction.user.id;
-    const revealedAt = await EnigmeRepository.revealFor(userId);
+    await EnigmeRepository.revealFor(userId);
     const usedHint = Boolean(state.hintedAt?.[userId]);
     const solved = (state.solvers ?? []).some((s) => s.userId === userId);
     const exhausted = (state.attempts?.[userId] ?? 0) >= ENIGME_MAX_ATTEMPTS;
-    const view = this.buildRiddleView(state, revealedAt, usedHint);
+    const view = this.buildRiddleView(state, usedHint);
 
     await interaction.reply({
       components: solved || exhausted ? [view] : [view, this.buildPlayRow(usedHint)],
@@ -302,9 +341,8 @@ export class EnigmeService {
 
     const userId = interaction.user.id;
     await EnigmeRepository.takeHint(userId);
-    const revealedAt = state.revealedAt?.[userId] ?? state.startedAt ?? new Date();
     await interaction.update({
-      components: [this.buildRiddleView(state, new Date(revealedAt), true), this.buildPlayRow(true)],
+      components: [this.buildRiddleView(state, true), this.buildPlayRow(true)],
       flags: MessageFlags.IsComponentsV2,
     });
   }
@@ -385,19 +423,18 @@ export class EnigmeService {
     const durationMs = now.getTime() - new Date(startedFrom).getTime();
     const usedHint = Boolean(state.hintedAt?.[userId]);
     await EnigmeRepository.addSolver(userId, now, durationMs, usedHint);
-    const elapsed = formatDuration(durationMs);
     await interaction.editReply({
       content: usedHint
-        ? `✅ **Trouvé en ${elapsed}**, mais avec l'indice 💡 — hors podium. Tu repars avec **${ENIGME_SOLVER_FRAGMENTS}** fragments à ${ENIGME_REVEAL_HOUR}h.`
-        : `✅ **Trouvé en ${elapsed} sans indice 🧠 !** Le podium se joue au chrono, verdict à la révélation de ${ENIGME_REVEAL_HOUR}h.`,
+        ? `✅ **Trouvé**, mais avec l'indice 💡 — hors podium. Ton chrono est enregistré et tu repars avec **${ENIGME_SOLVER_FRAGMENTS}** fragments à ${ENIGME_REVEAL_HOUR}h.`
+        : `✅ **Trouvé sans indice 🧠 !** Ton chrono est enregistré : tous les chronos et le podium sont dévoilés à la révélation de ${ENIGME_REVEAL_HOUR}h.`,
     });
 
     const guild = await interaction.client.guilds.fetch(getGuildId()).catch(() => null);
     const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
     if (thread?.isThread()) {
       await thread.send(usedHint
-        ? `💡 <@${userId}> a trouvé en **${elapsed}**, avec l'indice.`
-        : `🧠 <@${userId}> a trouvé en **${elapsed}**, sans indice !`,
+        ? `💡 <@${userId}> a trouvé, avec l'indice.`
+        : `🧠 <@${userId}> a trouvé, sans indice !`,
       ).catch(() => {});
     }
   }
@@ -431,19 +468,25 @@ export class EnigmeService {
     if (winners[0]) await UserService.recordArcadeWin(winners[0].userId, 'enigme');
     await ArcadeStatsService.incrementTotalGames('enigme');
 
-    if (thread?.isThread()) {
+    if (guild && thread?.isThread()) {
+      const { hiddenChronos } = this.buildResultContainer(state);
+      const others = solvers.length - winners.length;
+      const revelation = [
+        `🧩 **RÉVÉLATION !** La réponse était **${state.riddle.answers[0]}**.`,
+        ...(podiumLines.length > 0 ? podiumLines : ['💨 Personne n\'a trouvé cette fois… à la prochaine !']),
+        ...(others > 0 ? [`🧠 ${others} autre${others > 1 ? 's' : ''} ont trouvé et repartent avec **${ENIGME_SOLVER_FRAGMENTS}** fragments.`] : []),
+      ];
+      const sentWithFile = hiddenChronos.length > 0 && await thread.send({
+        content: [...revelation, '📎 Le classement complet des chronos est dans le fichier joint.'].join('\n'),
+        files: [await this.buildChronosAttachment(guild, state)],
+      }).then(() => true, () => false);
+      if (!sentWithFile) await thread.send({ content: revelation.join('\n') }).catch(() => {});
+      const hiddenPublished = hiddenChronos.length === 0 || sentWithFile || await this.sendChronoPages(thread, hiddenChronos);
+
       if (state.activeMessageId) {
         const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
-        await mainMessage?.edit({ components: [this.buildResultContainer(state)], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
+        await mainMessage?.edit({ components: [this.buildResultContainer(state, hiddenPublished).container], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
       }
-      const others = solvers.length - winners.length;
-      await thread.send({
-        content: [
-          `🧩 **RÉVÉLATION !** La réponse était **${state.riddle.answers[0]}**.`,
-          ...(podiumLines.length > 0 ? podiumLines : ['💨 Personne n\'a trouvé cette fois… à la prochaine !']),
-          ...(others > 0 ? [`🧠 ${others} autre${others > 1 ? 's' : ''} ont trouvé et repartent avec **${ENIGME_SOLVER_FRAGMENTS}** fragments.`] : []),
-        ].join('\n'),
-      }).catch(() => {});
       await thread.setLocked(true).catch(() => {});
     }
 

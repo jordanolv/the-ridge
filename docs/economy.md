@@ -212,6 +212,11 @@ Valeurs appliquées : bingo / avalanche / juste-prix **40**, énigme **40 / 25 /
 raids **20 / 50 / 100** selon la rareté (événement collectif sur plusieurs jours),
 daily **0–10**.
 
+Challenges (relais quotidien) : **25** par palier validé par défaut, réglable de 0 à
+**50** au maximum (plafond vérifié côté serveur). Un seul palier par jour et par relais :
+au plus 7 primes par semaine et par relais. Paliers de récompense collectifs : 5 au plus
+par défi, 1 à **100** chacun, **250** au total par membre et par défi. Voir [`challenges.md`](challenges.md).
+
 Au-delà, elles recréent l'émission incontrôlée que le salaire vient d'éliminer.
 
 Les valeurs précédentes (750 par victoire) étaient hors échelle d'un facteur ~20.
