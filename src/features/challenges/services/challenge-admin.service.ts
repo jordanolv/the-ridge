@@ -4,7 +4,7 @@ import { mutateChallenge, newDraft, toMutable } from './challenge-record';
 import { findPayout, listPayouts, withPayoutReward } from './challenge-payouts';
 import { awardMilestones } from './milestone.rules';
 import { planSummary, renderHeader, renderProofCard, renderRecap } from './challenge-views';
-import { applyValidation, finalPlan, initialState, memberTotals, parisDay, reviewQueue } from './relay.rules';
+import { addDays, applyValidation, finalPlan, initialState, memberTotals, parisDay, reviewQueue } from './relay.rules';
 import { ChallengeReviewService } from './challenge-review.service';
 import { ChallengePublicationService } from './challenge-publication.service';
 import { ChallengeDailyService } from './challenge-daily.service';
@@ -116,6 +116,9 @@ export class ChallengeAdminService {
     const plan = finalPlan(sample);
     if (!plan) return null;
     const { finalTarget } = sample;
+    const reaching = contribution(finalTarget);
+    const announcedBefore = awardMilestones(sample.milestones, [], [reaching], reaching)
+      .map(a => ({ ...a, recapDay: addDays(today, -1) }));
     return renderRecap({
       ...sample,
       state: {
@@ -128,7 +131,8 @@ export class ChallengeAdminService {
         lastValidatedDay: today,
         completedDay: today,
       },
-      contributions: [contribution(finalTarget)],
+      contributions: [reaching],
+      milestoneAwards: announcedBefore,
     }, today);
   }
 

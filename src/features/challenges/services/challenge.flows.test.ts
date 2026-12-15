@@ -1321,6 +1321,10 @@ test('paliers de récompense figés après publication, plafonnés côté serveu
   assert.match(views.header.blocks.join('\n'), /🎁 Paliers de récompense/);
   assert.match(views.recap.blocks.join('\n'), /Encore à atteindre : \*\*82 km\/h\*\* → 50 .* · \*\*84 km\/h\*\* → 100/);
   assert.match(views.milestoneRecap!.blocks.join('\n'), /🎉 \*\*82 km\/h\*\* atteint/);
+  const capped = w.s.admin.preview({ title: 'R', finalTarget: 90, milestones: MILESTONES });
+  const finalRecap = (capped as { value: { finalRecap: MessageView } }).value.finalRecap.blocks.join('\n');
+  assert.match(finalRecap, /Tous les paliers de récompense sont atteints/);
+  assert.doesNotMatch(finalRecap, /🎉/, 'déjà annoncés aux récaps précédents');
   const plain = w.s.admin.preview({ title: 'R' });
   assert.equal((plain as { value: { milestoneRecap: MessageView | null } }).value.milestoneRecap, null);
 
