@@ -72,6 +72,8 @@ export class Challenge {
   @prop({ type: () => [String], default: [] }) proofKinds!: ProofKind[];
   @prop({ required: true }) recapTime!: string;
   @prop({ required: true }) rewardAmount!: number;
+  @prop({ default: false }) allowSelfValidation!: boolean;
+  @prop({ type: String, default: null }) validatorRoleId!: string | null;
 
   @prop({ _id: false, required: true, type: () => RelayStateDoc }) state!: RelayStateDoc;
   @prop({ _id: false, type: () => [RelayContributionDoc], default: [] }) contributions!: RelayContributionDoc[];

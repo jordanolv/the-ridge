@@ -363,7 +363,7 @@ avant d'y toucher.
 
 - Tout se crée et se suit dans l'onglet *Challenges* du dashboard
   (`src/web/routes/challenges.route.ts`) ; la revue des preuves se fait dans le fil
-  (boutons `challenge:proof:validate|refuse:<id>`, permission *Gérer le serveur* vérifiée au clic).
+  (boutons `challenge:proof:validate|refuse:<id>`, *Gérer le serveur* ou rôle validateur du défi, vérifiés au clic).
 - Les services reçoivent leurs dépendances (`ChallengeDeps` : dépôts, passerelle Discord,
   portefeuille, horloge) ; `challenge.runtime.ts` branche les vraies, `testing/` les doubles
   en mémoire des tests de bout en bout.

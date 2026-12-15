@@ -4,7 +4,7 @@ import { initialState } from './relay.rules';
 
 const MUTABLE_KEYS: (keyof ChallengeMutable)[] = [
   'title', 'rules', 'unit', 'firstTarget', 'finalTarget', 'increment', 'resetAfterMissedDays', 'playerCooldownDays',
-  'proofKinds', 'recapTime', 'rewardAmount',
+  'proofKinds', 'recapTime', 'rewardAmount', 'allowSelfValidation', 'validatorRoleId',
   'status', 'state', 'contributions', 'recap', 'voidedLocks', 'publishLeaseUntil', 'publishedAt', 'closedAt',
 ];
 

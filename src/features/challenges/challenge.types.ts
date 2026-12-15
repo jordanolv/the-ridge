@@ -60,6 +60,9 @@ export interface ChallengeConfig extends RelaySettings {
   proofKinds: ProofKind[];
   recapTime: string;
   rewardAmount: number;
+  allowSelfValidation: boolean;
+  /** En plus de *Gérer le serveur* : ce rôle peut examiner les preuves des autres. */
+  validatorRoleId: string | null;
 }
 
 export interface ChallengeDiscordLinks {

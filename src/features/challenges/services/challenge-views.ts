@@ -48,6 +48,12 @@ export function planSummary(config: ChallengeConfig): string {
   return `🏁 Cible finale : ${measure(config, config.finalTarget)}, atteinte en ${plural(plan.tiers, 'palier')}${capped}. Le relais se termine une fois ce palier validé.`;
 }
 
+function reviewersLine(config: ChallengeConfig): string {
+  const role = config.validatorRoleId ? ` et <@&${config.validatorRoleId}>` : '';
+  const self = config.allowSelfValidation ? ' · autovalidation permise' : ' · jamais leur propre preuve';
+  return `🛡️ Preuves examinées par les admins${role}${self}.`;
+}
+
 function ruleLines(config: ChallengeConfig): string[] {
   const kinds = config.proofKinds.map(k => KIND_LABELS[k]).join(' ou ');
   const lines = [
@@ -59,6 +65,7 @@ function ruleLines(config: ChallengeConfig): string[] {
     `🕘 Récap chaque jour à ${config.recapTime}.`,
   ];
   if (config.rewardAmount > 0) lines.push(`${rc()} **${config.rewardAmount}** par palier validé.`);
+  lines.push(reviewersLine(config));
   return lines;
 }
 

@@ -3,19 +3,25 @@ import { CHALLENGE_PROOF_PREFIX } from '../challenge.constants';
 import { challengeServices } from '../services/challenge.runtime';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 
+function memberRoleIds(interaction: ButtonInteraction<'cached' | 'raw'>): string[] {
+  const roles = interaction.member.roles;
+  return Array.isArray(roles) ? roles : [...roles.cache.keys()];
+}
+
 async function handleProofButton(interaction: ButtonInteraction): Promise<void> {
   const [action, proofId] = interaction.customId.slice(CHALLENGE_PROOF_PREFIX.length + 1).split(':');
   if ((action !== 'validate' && action !== 'refuse') || !proofId) return;
 
-  const isAdmin = interaction.inGuild() && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild);
-  if (!isAdmin) {
-    await interaction.reply({ content: 'Seuls les admins peuvent valider ou refuser une preuve.', flags: MessageFlags.Ephemeral });
-    return;
-  }
+  if (!interaction.inGuild()) return;
+  const actor = {
+    id: interaction.user.id,
+    isAdmin: interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild),
+    roleIds: memberRoleIds(interaction),
+  };
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   try {
-    const result = await challengeServices().review.review({ proofId, action, actor: { id: interaction.user.id, isAdmin } });
+    const result = await challengeServices().review.review({ proofId, action, actor });
     await interaction.editReply(result.message);
   } catch (error) {
     console.error('[Challenges] Revue de preuve échouée :', error);

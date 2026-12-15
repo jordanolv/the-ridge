@@ -514,13 +514,17 @@
         <label class="muted">Délai par joueur (validé à J → éligible à J+N)<input id="chCooldown" type="number" min="1" max="30"></label>
         <label class="muted">Heure du récap (Paris)<input id="chRecap" type="time"></label>
         <label class="muted" title="Prime hors salaire : 25 conseillé, 50 au maximum (economy.md §6)">💰 Récompense par palier (0–50)<input id="chReward" type="number" min="0" max="50"></label>
+        <label class="muted" title="En plus des membres qui ont Gérer le serveur ; modifiable après publication">🛡️ Rôle validateur Challenges<select id="chValidatorRole"></select></label>
       </div>
+      <label class="muted" style="display:inline-flex;gap:6px;margin-top:10px" title="Utile quand un seul admin peut valider. Figé à la publication.">
+        <input type="checkbox" id="chSelfValidate" style="width:auto"> Autoriser l'autovalidation (l'auteur d'une preuve peut la valider lui-même)
+      </label>
       <div class="muted" style="margin-top:10px">Preuves acceptées
         <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindVideo" style="width:auto"> vidéo</label>
         <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindImage" style="width:auto"> capture</label>
       </div>
       <label class="muted" style="margin-top:10px">Règles<textarea id="chRules" rows="4" maxlength="1500" placeholder="Ce qui compte comme preuve valide…"></textarea></label>
-      <p id="chLockedNote" class="muted hidden" style="margin-top:8px">🔒 Défi publié : unité, cibles, remise à zéro et délai sont figés.</p>
+      <p id="chLockedNote" class="muted hidden" style="margin-top:8px">🔒 Défi publié : unité, cibles, remise à zéro, délai et autovalidation sont figés.</p>
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
         <button class="ghost" onclick="previewChallenge()">👁️ Prévisualiser</button>
         <button class="success" id="chSaveBtn" onclick="saveChallenge()">Enregistrer le brouillon</button>
@@ -1401,7 +1405,8 @@ const CH_PROOF = {
   pending: '⏳ En attente', validating: '🔒 En validation', validated: '✅ Validée',
   refused: '❌ Refusée', superseded: '⏭️ Close', ineligible: '⏳ Pas encore éligible',
 };
-const CH_LOCKED = ['chUnit', 'chFirst', 'chFinal', 'chIncrement', 'chReset', 'chCooldown'];
+const CH_LOCKED = ['chUnit', 'chFirst', 'chFinal', 'chIncrement', 'chReset', 'chCooldown', 'chSelfValidate'];
+let chRoles = [];
 
 function chBadge(status) {
   const [cls, label] = CH_STATUS[status] ?? ['pending', status];
@@ -1429,6 +1434,8 @@ function fillChallengeForm(c) {
   $('chRules').value = c.rules ?? '';
   $('chKindVideo').checked = (c.proofKinds ?? []).includes('video');
   $('chKindImage').checked = (c.proofKinds ?? []).includes('image');
+  $('chSelfValidate').checked = !!c.allowSelfValidation;
+  fillSelect($('chValidatorRole'), chRoles, c.validatorRoleId ?? '', '@');
   const locked = c.status && c.status !== 'draft';
   CH_LOCKED.forEach((id) => { $(id).disabled = !!locked; });
   $('chLockedNote').classList.toggle('hidden', !locked);
@@ -1439,6 +1446,7 @@ function chFormValues() {
     firstTarget: $('chFirst').value, finalTarget: $('chFinal').value, increment: $('chIncrement').value,
     resetAfterMissedDays: $('chReset').value, playerCooldownDays: $('chCooldown').value,
     recapTime: $('chRecap').value, rewardAmount: $('chReward').value,
+    allowSelfValidation: $('chSelfValidate').checked, validatorRoleId: $('chValidatorRole').value,
     proofKinds: [$('chKindVideo').checked && 'video', $('chKindImage').checked && 'image'].filter(Boolean),
   };
 }
@@ -1456,7 +1464,8 @@ function chMarkdown(text) {
     let html = line
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/&lt;@!?(\w+)&gt;/g, '<span style="color:#c9cdfb">@$1</span>')
-      .replace(/&lt;#(\w+)&gt;/g, '<span style="color:#c9cdfb">#$1</span>');
+      .replace(/&lt;#(\w+)&gt;/g, '<span style="color:#c9cdfb">#$1</span>')
+      .replace(/&lt;@&amp;(\d+)&gt;/g, (_, id) => `<span style="color:#c9cdfb">@${esc(chRoles.find((r) => r.id === id)?.name ?? 'rôle')}</span>`);
     if (html.startsWith('## ') || html.startsWith('### ')) return `<div class="h">${html.replace(/^#+ /, '')}</div>`;
     if (html.startsWith('-# ')) return `<div class="sm">${html.slice(3)}</div>`;
     return html === '' ? '<br>' : `<div>${html}</div>`;
@@ -1472,7 +1481,8 @@ function chView(view, label) {
 }
 
 async function loadChallenges() {
-  const data = await api('/api/admin/challenges');
+  const [data, meta] = await Promise.all([api('/api/admin/challenges'), getMeta().catch(() => ({ roles: [] }))]);
+  chRoles = meta.roles ?? [];
   chDefaults = data.defaults;
   if (!chFormReady) { resetChallengeForm(); chFormReady = true; }
   $('chList').innerHTML = data.challenges.length === 0
@@ -1603,7 +1613,8 @@ async function loadChallengeDetail() {
         <div class="stat"><div class="v">${esc(c.recapTime)}</div><div class="l">Récap ${c.recap.day ? '· dernier ' + chDay(c.recap.day) + (c.recap.status === 'failed' ? ' ⚠️' : '') : ''}</div></div>
         <div class="stat"><div class="v">${fmt(d.queue.length)}</div><div class="l">Preuves en attente</div></div>
       </div>
-      <div class="muted" style="margin-top:12px">Salon : ${esc(c.channel ?? '—')} · Dernier palier : ${chDay(c.state.lastValidatedDay)} · Cartes à resynchroniser : ${d.unsyncedCards}</div>
+      <div class="muted" style="margin-top:12px">Validation : admins${c.validatorRoleId ? ' + @' + esc(chRoles.find((r) => r.id === c.validatorRoleId)?.name ?? c.validatorRoleId) : ''}${c.allowSelfValidation ? ' · autovalidation permise' : ''}</div>
+      <div class="muted" style="margin-top:4px">Salon : ${esc(c.channel ?? '—')} · Dernier palier : ${chDay(c.state.lastValidatedDay)} · Cartes à resynchroniser : ${d.unsyncedCards}</div>
       ${c.discord.lastError ? `<div class="muted" style="color:var(--red);margin-top:6px">⚠️ Discord : ${esc(c.discord.lastError)}</div>` : ''}
     </div>
     ${d.rewardsToCheck.length ? `<div class="card" style="border-color:var(--amber)">

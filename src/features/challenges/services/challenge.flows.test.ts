@@ -8,8 +8,10 @@ import { withLegacyDefaults } from '../repositories/challenge.repository';
 import { FakeDiscord, FakeWallet, MemoryChallenges, MemoryProofs, pause } from '../testing/challenge-fakes';
 
 const paris = (local: string) => fromZonedTime(`${local}:00`, 'Europe/Paris');
-const ADMIN = { id: 'admin', isAdmin: true };
-const ADMIN_2 = { id: 'admin2', isAdmin: true };
+const ADMIN = { id: 'admin', isAdmin: true, roleIds: [] as string[] };
+const ADMIN_2 = { id: 'admin2', isAdmin: true, roleIds: [] as string[] };
+const VALIDATOR_ROLE = '123456789012345678';
+const member = (id: string, roleIds: string[] = []) => ({ id, isAdmin: false, roleIds });
 
 function world(existingChannels: Record<string, string> = {}) {
   const env = {
@@ -163,8 +165,8 @@ test('permissions : seuls les admins examinent, et jamais leur propre preuve', a
   const challenge = await w.published();
   const proof = (await w.post(challenge, 'admin', '2026-12-14T12:00'))!;
 
-  const member = await w.review(proof, 'validate', { id: 'bob', isAdmin: false });
-  assert.deepEqual(member, { ok: false, message: 'Seuls les admins peuvent valider ou refuser une preuve.' });
+  const bob = await w.review(proof, 'validate', member('bob', [VALIDATOR_ROLE]));
+  assert.deepEqual(bob, { ok: false, message: 'Seuls les admins et le rôle validateur de ce défi peuvent valider ou refuser une preuve.' });
   const self = await w.review(proof, 'validate', ADMIN);
   assert.equal(self.ok, false);
   assert.match(self.message, /propre preuve/);
@@ -1100,4 +1102,72 @@ test('preuve en retard enregistrée mais coupure avant l annulation : le cron an
   await w.s.daily.tick();
   const state = await w.state(challenge.id);
   assert.deepEqual([state.state.streak, state.state.currentTarget, state.state.lastResetDay, state.state.recordTarget], [0, 80, '2026-12-17', 80]);
+});
+
+test('rôle validateur : examine les preuves des autres, jamais la sienne sans autovalidation', async () => {
+  const w = world();
+  const challenge = await w.published({ validatorRoleId: VALIDATOR_ROLE });
+  const header = w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!));
+  assert.match(header, new RegExp(`admins et <@&${VALIDATOR_ROLE}>`));
+
+  const alice = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  assert.match((await w.review(alice, 'validate', member('bob'))).message, /rôle validateur/, 'sans le rôle');
+  assert.match((await w.review(alice, 'validate', member('bob', ['999999999999999999']))).message, /rôle validateur/, 'un autre rôle');
+  const refused = await w.review(alice, 'refuse', member('vic', [VALIDATOR_ROLE]));
+  assert.equal(refused.ok, true);
+  assert.equal((await w.proof(alice.id)).reviewerId, 'vic');
+
+  const own = (await w.post(challenge, 'vic', '2026-12-14T13:00'))!;
+  const self = await w.review(own, 'validate', member('vic', [VALIDATOR_ROLE]));
+  assert.equal(self.ok, false);
+  assert.match(self.message, /propre preuve/);
+  const byOther = await w.review(own, 'validate', member('val', [VALIDATOR_ROLE]));
+  assert.equal(byOther.ok, true);
+  assert.equal((await w.state(challenge.id)).contributions[0].reviewerId, 'val');
+});
+
+test('autovalidation autorisée : l auteur valide sa propre preuve, une seule prime', async () => {
+  const w = world();
+  const challenge = await w.published({ allowSelfValidation: true, validatorRoleId: VALIDATOR_ROLE, rewardAmount: 25 });
+  const header = w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!));
+  assert.match(header, /autovalidation permise/);
+
+  const own = (await w.post(challenge, 'admin', '2026-12-14T12:00'))!;
+  const [a, b] = await Promise.all([w.review(own, 'validate', ADMIN), w.review(own, 'validate', ADMIN)]);
+  assert.equal([a, b].filter(r => r.ok).length, 1);
+  const vic = (await w.post(challenge, 'vic', '2026-12-15T12:00'))!;
+  assert.equal((await w.review(vic, 'validate', member('vic', [VALIDATOR_ROLE]))).ok, true, 'validateur seul aussi');
+  assert.match((await w.review((await w.post(challenge, 'zoe', '2026-12-16T12:00'))!, 'validate', member('zoe'))).message,
+    /rôle validateur/, 'l autovalidation ne donne aucun droit sans le rôle');
+
+  w.at('2026-12-16T21:00');
+  await w.s.daily.tick();
+  assert.deepEqual(w.env.wallet.credits.map(c => [c.userId, c.amount]), [['admin', 25], ['vic', 25]]);
+});
+
+test('réglages de validation : autovalidation figée après publication, rôle validateur modifiable', async () => {
+  const w = world();
+  assert.equal((await w.s.admin.create({ title: 'R', validatorRoleId: 'pas-un-role' })).ok, false);
+  const challenge = await w.published();
+  assert.equal(challenge.allowSelfValidation, false);
+  assert.equal(challenge.validatorRoleId, null);
+
+  const locked = await w.s.admin.update(challenge.id, { allowSelfValidation: true });
+  assert.equal(locked.ok, false);
+  assert.match((locked as { error: string }).error, /allowSelfValidation/);
+
+  const alice = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  assert.equal((await w.review(alice, 'validate', member('vic', [VALIDATOR_ROLE]))).ok, false);
+  const withRole = await w.s.admin.update(challenge.id, { validatorRoleId: VALIDATOR_ROLE });
+  assert.equal(withRole.ok, true, JSON.stringify(withRole));
+  assert.equal((await w.review(alice, 'validate', member('vic', [VALIDATOR_ROLE]))).ok, true);
+  assert.equal((await w.s.admin.update(challenge.id, { validatorRoleId: '' })).ok, true);
+  assert.equal((await w.state(challenge.id)).validatorRoleId, null);
+
+  const row = w.env.challenges.rows.get(challenge.id)! as Partial<ChallengeRecord> & ChallengeRecord;
+  delete row.allowSelfValidation;
+  delete row.validatorRoleId;
+  const normalized = withLegacyDefaults(structuredClone(row));
+  assert.deepEqual([normalized.allowSelfValidation, normalized.validatorRoleId], [false, null]);
+  assert.equal((await w.s.admin.update(challenge.id, { title: 'Renommé' })).ok, true, 'ancien défi : pas de faux conflit');
 });

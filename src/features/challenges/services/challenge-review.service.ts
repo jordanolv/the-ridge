@@ -21,10 +21,20 @@ export interface IncomingMessage {
   attachments: { url: string; name: string; contentType: string | null }[];
 }
 
+export interface ReviewActor {
+  id: string;
+  isAdmin: boolean;
+  roleIds: string[];
+}
+
 export interface ReviewRequest {
   proofId: string;
   action: 'validate' | 'refuse';
-  actor: { id: string; isAdmin: boolean };
+  actor: ReviewActor;
+}
+
+export function canReview(challenge: Pick<ChallengeRecord, 'validatorRoleId'>, actor: ReviewActor): boolean {
+  return actor.isAdmin || (!!challenge.validatorRoleId && actor.roleIds.includes(challenge.validatorRoleId));
 }
 
 export type ReviewResult = { ok: boolean; message: string };
@@ -112,15 +122,16 @@ export class ChallengeReviewService {
   }
 
   async review({ proofId, action, actor }: ReviewRequest): Promise<ReviewResult> {
-    if (!actor.isAdmin) return { ok: false, message: 'Seuls les admins peuvent valider ou refuser une preuve.' };
-
     const proof = await this.deps.proofs.get(proofId);
     if (!proof) return { ok: false, message: 'Preuve introuvable.' };
     const challenge = await this.deps.challenges.get(proof.challengeId);
+    if (challenge && !canReview(challenge, actor)) {
+      return { ok: false, message: 'Seuls les admins et le rôle validateur de ce défi peuvent valider ou refuser une preuve.' };
+    }
     if (!challenge || challenge.status !== 'published') return { ok: false, message: 'Ce défi n\'est plus en cours.' };
     if (proof.status !== 'pending') return { ok: false, message: closureOrHandled(proof) };
-    if (action === 'validate' && proof.userId === actor.id) {
-      return { ok: false, message: 'Tu ne peux pas valider ta propre preuve : un autre admin s\'en charge.' };
+    if (action === 'validate' && proof.userId === actor.id && !challenge.allowSelfValidation) {
+      return { ok: false, message: 'Tu ne peux pas valider ta propre preuve : un autre validateur s\'en charge.' };
     }
 
     await this.settlePending(challenge);

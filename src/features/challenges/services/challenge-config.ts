@@ -14,11 +14,13 @@ export const DEFAULT_CONFIG: ChallengeConfig = {
   proofKinds: ['video', 'image'],
   recapTime: '21:00',
   rewardAmount: 25,
+  allowSelfValidation: false,
+  validatorRoleId: null,
 };
 
 /** Figés à la publication : les changer réécrirait la série et le record. */
 export const LOCKED_AFTER_PUBLISH: (keyof ChallengeConfig)[] = [
-  'unit', 'firstTarget', 'finalTarget', 'increment', 'resetAfterMissedDays', 'playerCooldownDays',
+  'unit', 'firstTarget', 'finalTarget', 'increment', 'resetAfterMissedDays', 'playerCooldownDays', 'allowSelfValidation',
 ];
 
 const MAX_TARGET = 1_000_000;
@@ -37,6 +39,16 @@ function optionalInteger(raw: unknown, fallback: number | null | undefined): num
   if (raw === null || String(raw).trim() === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : NaN;
+}
+
+function flag(raw: unknown, fallback: boolean | undefined): boolean {
+  if (raw === undefined) return fallback ?? false;
+  return raw === true || raw === 'true' || raw === 'on';
+}
+
+function roleId(raw: unknown, fallback: string | null | undefined): string | null {
+  if (raw === undefined) return fallback ?? null;
+  return raw === null || String(raw).trim() === '' ? null : String(raw).trim();
 }
 
 function inRange(errors: string[], label: string, value: number, min: number, max: number): void {
@@ -64,6 +76,8 @@ export function parseConfig(input: Record<string, unknown>, base: ChallengeConfi
       : base.proofKinds,
     recapTime: text('recapTime', 5),
     rewardAmount: integer(input.rewardAmount, base.rewardAmount),
+    allowSelfValidation: flag(input.allowSelfValidation, base.allowSelfValidation),
+    validatorRoleId: roleId(input.validatorRoleId, base.validatorRoleId),
   };
 
   if (!config.title) errors.push('Intitulé requis');
@@ -78,13 +92,15 @@ export function parseConfig(input: Record<string, unknown>, base: ChallengeConfi
   inRange(errors, 'Récompense', config.rewardAmount, 0, MAX_REWARD);
   if (config.proofKinds.length === 0) errors.push('Au moins un type de preuve');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(config.recapTime)) errors.push('Heure du récap au format HH:MM');
+  if (config.validatorRoleId !== null && !/^\d{17,20}$/.test(config.validatorRoleId)) errors.push('Rôle validateur invalide');
 
   return errors.length ? { ok: false, errors } : { ok: true, config };
 }
 
 export function lockedChanges(status: ChallengeStatus, current: ChallengeConfig, next: ChallengeConfig): string[] {
   if (status === 'draft') return [];
-  return LOCKED_AFTER_PUBLISH.filter(key => (current[key] ?? null) !== (next[key] ?? null));
+  const value = (config: ChallengeConfig, key: keyof ChallengeConfig) => config[key] ?? DEFAULT_CONFIG[key];
+  return LOCKED_AFTER_PUBLISH.filter(key => value(current, key) !== value(next, key));
 }
 
 export function recapMinutes(recapTime: string): number {

@@ -26,6 +26,8 @@ validée par un admin.
 | Types de preuve | vidéo + capture | oui |
 | Heure du récap (Paris) | 21:00 | oui |
 | Récompense par palier validé | 25 💰 (0–50) | oui, pour les paliers validés ensuite |
+| Autoriser l'autovalidation | non | non |
+| Rôle validateur (en plus de *Gérer le serveur*) | aucun | oui |
 
 Les réglages qui décident de l'état (cibles, remise à zéro, délai) sont figés à la
 publication : les changer en cours de route rendrait la série et le record incohérents.
@@ -59,10 +61,13 @@ publication : les changer en cours de route rendrait la série et le record inco
    s'affiche en récap final ; l'écriture qui le marque publié clôt aussi le défi
    (`recap.final`, statut `closed`). Série, record et contributions restent tels quels.
    Vide, ou défi créé avant ce réglage : pas de plafond, le relais monte sans fin.
-7. **Pas d'auto-validation.** Un admin ne valide pas sa propre preuve : un autre admin
-   s'en charge (garde-fou économique : sinon un admin se verse la récompense seul).
-8. Seuls les admins (permission *Gérer le serveur*, comme les commandes admin) voient leurs
-   clics pris en compte ; le contrôle est fait côté serveur à chaque clic.
+7. **Qui examine.** Les admins (permission *Gérer le serveur*, comme les commandes admin)
+   et, si le défi en a un, les membres du **rôle validateur** choisi au dashboard. Le
+   contrôle est fait côté serveur à chaque clic, rôle compris.
+8. **Pas d'auto-validation par défaut.** Personne ne valide sa propre preuve : un autre
+   validateur s'en charge (garde-fou économique : sinon on se verse la prime seul). L'option
+   « autoriser l'autovalidation » lève ce garde-fou pour un défi donné (un seul admin
+   disponible) ; refuser sa propre preuve reste toujours possible.
 
 **Série** = paliers validés depuis la dernière remise à zéro. **Cible** = première cible
 + série × incrément, plafonnée à la cible finale. **Record** = plus haut palier jamais validé, avec sa date.
@@ -109,7 +114,7 @@ récompense ne touche pas les paliers déjà validés.
    publié, et le défi clos, que dans une seule écriture : une coupure entre les deux le fait
    reposter avec le même `nonce`, jamais clore un défi sans récap final.
 6. **Les documents d'avant la cible finale** n'ont ni `finalTarget`, ni `state.completedDay`,
-   ni `state.resetUndo`, ni `recap.final`, ni `discord.headerInvalidations`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
+   ni `allowSelfValidation`, ni `validatorRoleId`, ni `state.resetUndo`, ni `recap.final`, ni `discord.headerInvalidations`, et `lean()` n'applique pas les défauts du modèle : le dépôt les
    complète à la lecture (`withLegacyDefaults`). Absent = sans plafond.
 
 ---
