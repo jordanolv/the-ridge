@@ -1171,3 +1171,24 @@ test('réglages de validation : autovalidation figée après publication, rôle 
   assert.deepEqual([normalized.allowSelfValidation, normalized.validatorRoleId], [false, null]);
   assert.equal((await w.s.admin.update(challenge.id, { title: 'Renommé' })).ok, true, 'ancien défi : pas de faux conflit');
 });
+
+test('preuve en retard d un joueur encore en délai : close, la remise à zéro n est pas annulée', async () => {
+  const w = world();
+  const challenge = await w.published();
+  await w.review((await w.post(challenge, 'alice', '2026-12-14T12:00'))!, 'validate');
+  w.at('2026-12-17T00:01');
+  await w.s.daily.tick();
+
+  const { proof: late } = await w.env.proofs.insert({
+    challengeId: challenge.id, threadId: challenge.discord.threadId!, messageId: '1299999999999999998', userId: 'alice',
+    postedAt: paris('2026-12-16T23:59'), day: '2026-12-16', attachments: [], status: 'pending', reason: null,
+    eligibleFrom: null, target: null, reviewerId: null, reviewedAt: null, lockedAt: null, lockToken: null,
+    cardMessageId: null, cardSynced: false,
+  });
+  w.at('2026-12-17T00:02');
+  await w.s.daily.tick();
+  assert.equal((await w.proof(late.id)).status, 'ineligible', 'alice validée le 14 : éligible le 17 seulement');
+  const state = await w.state(challenge.id);
+  assert.deepEqual([state.state.streak, state.state.lastResetDay], [0, '2026-12-17']);
+  assert.ok(!w.env.logs.some(l => l.includes('Remise à zéro annulée')));
+});
