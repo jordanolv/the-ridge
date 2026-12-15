@@ -22,27 +22,39 @@ export function chronoLine(solver: Solver): string {
 }
 
 export const CHRONOS_FILE_NAME = 'chronos-enigme.txt';
+export const MESSAGE_CONTENT_LIMIT = 2000;
 
-export function overflowLine(hidden: number): string {
-  return `-# … et ${hidden} autre${hidden > 1 ? 's' : ''} : tous les chronos sont dans le fichier joint à la révélation`;
+export function overflowLine(hidden: number, published = true): string {
+  const count = `-# … et ${hidden} autre${hidden > 1 ? 's' : ''}`;
+  return published ? `${count} : tous les chronos sont publiés à la révélation, juste en dessous` : count;
 }
 
 export interface FittedLines {
-  lines: string[];
-  hidden: number;
+  shown: string[];
+  hidden: string[];
 }
 
+/** La place réservée est celle de la note la plus longue, pour que `hidden` ne dépende pas de la note finalement affichée. */
 export function fitLines(lines: string[], budget: number): FittedLines {
   const length = (selection: string[]) => selection.join('\n').length;
-  if (length(lines) <= budget) return { lines, hidden: 0 };
+  if (length(lines) <= budget) return { shown: lines, hidden: [] };
 
   const kept: string[] = [];
   for (const line of lines) {
     if (length([...kept, line, overflowLine(lines.length - kept.length - 1)]) > budget) break;
     kept.push(line);
   }
-  const hidden = lines.length - kept.length;
-  return { lines: [...kept, overflowLine(hidden)], hidden };
+  return { shown: kept, hidden: lines.slice(kept.length) };
+}
+
+export function paginateLines(lines: string[], limit: number): string[] {
+  const pages: string[] = [];
+  for (const line of lines) {
+    const last = pages.at(-1);
+    if (last !== undefined && last.length + 1 + line.length <= limit) pages[pages.length - 1] = `${last}\n${line}`;
+    else pages.push(line);
+  }
+  return pages;
 }
 
 const MEDALS = ['🥇', '🥈', '🥉'];

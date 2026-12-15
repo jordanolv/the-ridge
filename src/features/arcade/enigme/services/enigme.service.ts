@@ -31,7 +31,18 @@ import { EnigmeRepository } from '../repositories/enigme.repository';
 import type { IEnigmeStateDoc, Riddle, Solver } from '../models/enigme-state.model';
 import { EnigmeBankService, ENIGME_TYPE_LABELS, riddleKey, sourceCredit } from './enigme-bank.service';
 import { podiumSolvers, rankSolvers } from './enigme-ranking';
-import { buildChronosFile, chronoLine, CHRONOS_FILE_NAME, COMPONENTS_V2_TEXT_LIMIT, fitLines, formatDuration, hasChrono } from './enigme-recap';
+import {
+  buildChronosFile,
+  chronoLine,
+  CHRONOS_FILE_NAME,
+  COMPONENTS_V2_TEXT_LIMIT,
+  fitLines,
+  formatDuration,
+  hasChrono,
+  MESSAGE_CONTENT_LIMIT,
+  overflowLine,
+  paginateLines,
+} from './enigme-recap';
 import {
   ENIGME_ACCENT_COLOR,
   ENIGME_BUTTON_ID,
@@ -51,6 +62,7 @@ import { rc } from '../../../../shared/economy/currency';
 const LOG_FEATURE = '🧩 Énigme';
 const MEDALS = ['🥇', '🥈', '🥉'];
 const OTHER_CHRONOS_TITLE = '**⏱️ Les autres chronos**';
+const MORE_CHRONOS_TITLE = '**⏱️ Suite des chronos**';
 
 export class EnigmeService {
   private static async isEnabled(): Promise<boolean> {
@@ -147,7 +159,7 @@ export class EnigmeService {
     return rankSolvers(state.solvers ?? [], state.startedAt);
   }
 
-  private static buildResultContainer(state: IEnigmeStateDoc): { container: ContainerBuilder; hiddenChronos: number } {
+  private static buildResultContainer(state: IEnigmeStateDoc, hiddenPublished = true): { container: ContainerBuilder; hiddenChronos: string[] } {
     const riddle = state.riddle!;
     const winners = this.podiumSolvers(state);
     const winnerIds = new Set(winners.map((s) => s.userId));
@@ -175,18 +187,27 @@ export class EnigmeService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(results));
 
-    let hiddenChronos = 0;
+    let hiddenChronos: string[] = [];
     if (others.length > 0) {
       const usedText = [header, riddle.question, results, footer, `${OTHER_CHRONOS_TITLE}\n`].join('').length;
       const chronos = fitLines(others.map(chronoLine), COMPONENTS_V2_TEXT_LIMIT - usedText);
       hiddenChronos = chronos.hidden;
-      container.addTextDisplayComponents(new TextDisplayBuilder().setContent([OTHER_CHRONOS_TITLE, ...chronos.lines].join('\n')));
+      const overflow = hiddenChronos.length > 0 ? [overflowLine(hiddenChronos.length, hiddenPublished)] : [];
+      container.addTextDisplayComponents(new TextDisplayBuilder().setContent([OTHER_CHRONOS_TITLE, ...chronos.shown, ...overflow].join('\n')));
     }
 
     container
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(footer));
     return { container, hiddenChronos };
+  }
+
+  private static async sendChronoPages(thread: ThreadChannel, lines: string[]): Promise<boolean> {
+    for (const page of paginateLines([MORE_CHRONOS_TITLE, ...lines], MESSAGE_CONTENT_LIMIT)) {
+      const sent = await thread.send({ content: page, allowedMentions: { parse: [] } }).then(() => true, () => false);
+      if (!sent) return false;
+    }
+    return true;
   }
 
   private static async buildChronosAttachment(guild: Guild, state: IEnigmeStateDoc): Promise<AttachmentBuilder> {
@@ -448,25 +469,24 @@ export class EnigmeService {
     await ArcadeStatsService.incrementTotalGames('enigme');
 
     if (guild && thread?.isThread()) {
-      const recap = this.buildResultContainer(state);
-      if (state.activeMessageId) {
-        const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
-        await mainMessage?.edit({ components: [recap.container], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
-      }
-      const chronosFile = recap.hiddenChronos > 0 ? await this.buildChronosAttachment(guild, state) : null;
+      const { hiddenChronos } = this.buildResultContainer(state);
       const others = solvers.length - winners.length;
       const revelation = [
         `🧩 **RÉVÉLATION !** La réponse était **${state.riddle.answers[0]}**.`,
         ...(podiumLines.length > 0 ? podiumLines : ['💨 Personne n\'a trouvé cette fois… à la prochaine !']),
         ...(others > 0 ? [`🧠 ${others} autre${others > 1 ? 's' : ''} ont trouvé et repartent avec **${ENIGME_SOLVER_FRAGMENTS}** fragments.`] : []),
       ];
-      const sentWithFile = chronosFile
-        ? await thread.send({
-          content: [...revelation, '📎 Le classement complet des chronos est dans le fichier joint.'].join('\n'),
-          files: [chronosFile],
-        }).then(() => true, () => false)
-        : false;
+      const sentWithFile = hiddenChronos.length > 0 && await thread.send({
+        content: [...revelation, '📎 Le classement complet des chronos est dans le fichier joint.'].join('\n'),
+        files: [await this.buildChronosAttachment(guild, state)],
+      }).then(() => true, () => false);
       if (!sentWithFile) await thread.send({ content: revelation.join('\n') }).catch(() => {});
+      const hiddenPublished = hiddenChronos.length === 0 || sentWithFile || await this.sendChronoPages(thread, hiddenChronos);
+
+      if (state.activeMessageId) {
+        const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
+        await mainMessage?.edit({ components: [this.buildResultContainer(state, hiddenPublished).container], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
+      }
       await thread.setLocked(true).catch(() => {});
     }
 
