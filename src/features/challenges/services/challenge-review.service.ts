@@ -11,6 +11,7 @@ import { randomUUID } from 'crypto';
 import { STALE_LOCK_MS } from '../challenge.constants';
 import { Closure, applyValidation, closureFor, isCompleted, parisDay, reviewQueue, revertibleReset, undoReset } from './relay.rules';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
+import { awardMilestones } from './milestone.rules';
 import { renderProofCard } from './challenge-views';
 
 export interface IncomingMessage {
@@ -203,7 +204,14 @@ export class ChallengeReviewService {
             error: null,
           },
         };
-        return { ...toMutable(current), state: outcome.state, contributions: [...current.contributions, contribution] };
+        const contributions = [...current.contributions, contribution];
+        const reached = awardMilestones(current.milestones, current.milestoneAwards, contributions, contribution);
+        return {
+          ...toMutable(current),
+          state: outcome.state,
+          contributions,
+          milestoneAwards: [...current.milestoneAwards, ...reached],
+        };
       });
     } catch (error) {
       await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null, lockToken: null }, lockToken);
@@ -234,12 +242,18 @@ export class ChallengeReviewService {
     await this.finalize(saved, contribution);
     await this.deps.log('info', 'Palier validé',
       `<@${reviewerId}> a validé le palier ${contribution.target} ${saved.unit} de <@${proof.userId}> (${proof.day}).`);
+    const reached = saved.milestoneAwards.filter(a => a.proofId === proof.id);
+    for (const award of reached) {
+      await this.deps.log('info', 'Palier de récompense atteint',
+        `« ${saved.title} » : ${award.target} ${saved.unit} atteint, ${award.payouts.length} membre(s) récompensé(s) au prochain récap.`);
+    }
+    const bonus = reached.map(a => ` — 🎁 palier de récompense ${a.target} ${saved.unit} atteint`).join('');
     if (isCompleted(saved.state)) {
       await this.deps.log('info', 'Cible finale atteinte',
         `« ${saved.title} » : ${contribution.target} ${saved.unit} validé, le relais se termine au prochain récap.`);
-      return { ok: true, message: `Palier **${contribution.target} ${saved.unit}** validé ✅ — cible finale atteinte, le relais est terminé 🏁` };
+      return { ok: true, message: `Palier **${contribution.target} ${saved.unit}** validé ✅${bonus} — cible finale atteinte, le relais est terminé 🏁` };
     }
-    return { ok: true, message: `Palier **${contribution.target} ${saved.unit}** validé ✅` };
+    return { ok: true, message: `Palier **${contribution.target} ${saved.unit}** validé ✅${bonus}` };
   }
 
   private async finalize(challenge: ChallengeRecord, contribution: RelayContribution): Promise<void> {

@@ -37,6 +37,29 @@ class RelayContributionDoc {
   @prop({ _id: false, required: true, type: () => RelayRewardDoc }) reward!: RelayRewardDoc;
 }
 
+class MilestoneRewardDoc {
+  @prop({ required: true }) money!: number;
+}
+
+class RelayMilestoneDoc {
+  @prop({ required: true }) target!: number;
+  @prop({ _id: false, required: true, type: () => MilestoneRewardDoc }) reward!: MilestoneRewardDoc;
+}
+
+class MilestonePayoutDoc {
+  @prop({ required: true }) userId!: string;
+  @prop({ _id: false, required: true, type: () => RelayRewardDoc }) reward!: RelayRewardDoc;
+}
+
+class MilestoneAwardDoc {
+  @prop({ required: true }) target!: number;
+  @prop({ required: true }) day!: string;
+  @prop({ required: true }) proofId!: string;
+  @prop({ required: true }) reachedAt!: Date;
+  @prop({ type: String, default: null }) recapDay!: string | null;
+  @prop({ _id: false, type: () => [MilestonePayoutDoc], default: [] }) payouts!: MilestonePayoutDoc[];
+}
+
 class ChallengeDiscordDoc {
   @prop({ type: String, default: null }) channelId!: string | null;
   @prop({ type: String, default: null }) headerMessageId!: string | null;
@@ -74,9 +97,11 @@ export class Challenge {
   @prop({ required: true }) rewardAmount!: number;
   @prop({ default: false }) allowSelfValidation!: boolean;
   @prop({ type: String, default: null }) validatorRoleId!: string | null;
+  @prop({ _id: false, type: () => [RelayMilestoneDoc], default: [] }) milestones!: RelayMilestoneDoc[];
 
   @prop({ _id: false, required: true, type: () => RelayStateDoc }) state!: RelayStateDoc;
   @prop({ _id: false, type: () => [RelayContributionDoc], default: [] }) contributions!: RelayContributionDoc[];
+  @prop({ _id: false, type: () => [MilestoneAwardDoc], default: [] }) milestoneAwards!: MilestoneAwardDoc[];
   @prop({ _id: false, type: () => ChallengeRecapDoc, default: () => ({}) }) recap!: ChallengeRecapDoc;
   @prop({ _id: false, type: () => ChallengeDiscordDoc, default: () => ({}) }) discord!: ChallengeDiscordDoc;
   @prop({ type: () => [String], default: [] }) voidedLocks!: string[];

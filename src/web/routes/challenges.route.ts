@@ -99,8 +99,8 @@ export default function challengesRoute(client: BotClient, services: () => Chall
     send(res, await admin().resync(param(req, 'id')));
   });
 
-  router.post('/api/admin/challenges/:id/rewards/:proofId/resolve', requireAdmin, async (req: Request, res: Response): Promise<void> => {
-    send(res, await admin().resolveReward(param(req, 'id'), param(req, 'proofId'), req.body?.paid === true));
+  router.post('/api/admin/challenges/:id/rewards/:payoutId/resolve', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+    send(res, await admin().resolveReward(param(req, 'id'), param(req, 'payoutId'), req.body?.paid === true));
   });
 
   return router;

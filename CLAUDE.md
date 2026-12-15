@@ -367,6 +367,9 @@ avant d'y toucher.
 - Les services reçoivent leurs dépendances (`ChallengeDeps` : dépôts, passerelle Discord,
   portefeuille, horloge) ; `challenge.runtime.ts` branche les vraies, `testing/` les doubles
   en mémoire des tests de bout en bout.
+- Paliers de récompense collectifs (`milestones`, figés à la publication) : attribués dans
+  l'écriture qui valide le palier, versés au récap suivant. Tout versement passe par
+  `challenge-payouts.ts` (primes de palier comme paliers de récompense).
 - `ChallengeCron` passe chaque minute : reprises, remise à zéro, primes, récap, synchro Discord.
 
 ## Système de patchnotes

@@ -4,6 +4,8 @@ import { recapMinutes } from './challenge-config';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
 import { renderRecap } from './challenge-views';
 import { applyReset, isCompleted, parisDay, parisMinuteOfDay, resetDue } from './relay.rules';
+import { assignRecapDay } from './milestone.rules';
+import { findPayout, listPayouts, payoutReason, withPayoutReward } from './challenge-payouts';
 import { ChallengeReviewService } from './challenge-review.service';
 import { ChallengePublicationService } from './challenge-publication.service';
 
@@ -97,38 +99,34 @@ export class ChallengeDailyService {
   async payRewards(id: string): Promise<void> {
     const challenge = await this.deps.challenges.get(id);
     if (!challenge) return;
-    const due = challenge.contributions.filter(c => RETRYABLE.includes(c.reward.status));
+    const due = listPayouts(challenge).filter(p => RETRYABLE.includes(p.reward.status));
 
-    for (const contribution of due) {
+    for (const payout of due) {
       let claimed = false;
       await mutateChallenge(this.deps.challenges, id, current => {
         claimed = false;
-        const target = current.contributions.find(c => c.proofId === contribution.proofId);
+        const target = findPayout(current, payout.id);
         if (!target || !RETRYABLE.includes(target.reward.status)) return null;
         claimed = true;
-        return this.withReward(current, contribution.proofId, { status: 'paying', claimedAt: this.deps.now(), error: null });
+        return withPayoutReward(current, payout.id, { status: 'paying', claimedAt: this.deps.now(), error: null });
       });
       if (!claimed) continue;
 
       let outcome: Partial<RelayReward>;
-      this.paying.add(contribution.proofId);
+      this.paying.add(payout.id);
       try {
-        await this.deps.wallet.credit(
-          contribution.userId,
-          contribution.reward.amount,
-          `Challenge « ${challenge.title} » — palier ${contribution.target} ${challenge.unit}`,
-        );
+        await this.deps.wallet.credit(payout.userId, payout.reward.amount, payoutReason(challenge, payout));
         outcome = { status: 'paid', paidAt: this.deps.now() };
       } catch (error) {
         outcome = { status: 'failed', error: errorText(error) };
         await this.deps.log('warning', 'Prime de challenge non versée',
-          `<@${contribution.userId}> : ${errorText(error)} — nouvel essai au prochain récap.`);
+          `<@${payout.userId}> : ${errorText(error)} — nouvel essai au prochain récap.`);
       } finally {
-        this.paying.delete(contribution.proofId);
+        this.paying.delete(payout.id);
       }
       await mutateChallenge(this.deps.challenges, id, current =>
-        current.contributions.find(c => c.proofId === contribution.proofId)?.reward.status === 'paying'
-          ? this.withReward(current, contribution.proofId, outcome)
+        findPayout(current, payout.id)?.reward.status === 'paying'
+          ? withPayoutReward(current, payout.id, outcome)
           : null);
     }
   }
@@ -137,17 +135,9 @@ export class ChallengeDailyService {
    * Un versement `paying` n'est abandonné que s'il ne tourne plus dans ce processus et qu'il est
    * assez ancien pour qu'aucun autre processus (redéploiement) ne puisse encore l'achever.
    */
-  isPaymentAbandoned(reward: RelayReward, proofId: string): boolean {
-    if (reward.status !== 'paying' || this.paying.has(proofId)) return false;
+  isPaymentAbandoned(reward: RelayReward, payoutId: string): boolean {
+    if (reward.status !== 'paying' || this.paying.has(payoutId)) return false;
     return !reward.claimedAt || this.deps.now().getTime() - reward.claimedAt.getTime() > PAYMENT_ABANDONED_MS;
-  }
-
-  private withReward(current: ChallengeRecord, proofId: string, patch: Partial<RelayReward>) {
-    return {
-      ...toMutable(current),
-      contributions: current.contributions.map(c =>
-        c.proofId === proofId ? { ...c, reward: { ...c.reward, ...patch } } : c),
-    };
   }
 
   private async postRecap(id: string, today: string): Promise<void> {
@@ -155,7 +145,11 @@ export class ChallengeDailyService {
     await mutateChallenge(this.deps.challenges, id, current => {
       claimed = current.status === 'published' && this.recapDue(current, today);
       if (!claimed) return null;
-      return { ...toMutable(current), recap: { day: today, status: 'posting', claimedAt: this.deps.now(), messageId: null, final: false } };
+      return {
+        ...toMutable(current),
+        recap: { day: today, status: 'posting', claimedAt: this.deps.now(), messageId: null, final: false },
+        milestoneAwards: assignRecapDay(current.milestoneAwards, today),
+      };
     });
     if (!claimed) return;
 

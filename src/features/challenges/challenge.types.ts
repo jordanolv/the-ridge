@@ -53,6 +53,32 @@ export interface RelayContribution {
   reward: RelayReward;
 }
 
+/** Seule la monnaie pour l'instant ; d'autres récompenses (boosters…) viendront s'ajouter ici. */
+export interface MilestoneReward {
+  money: number;
+}
+
+/** Palier de récompense collectif : la première fois que la cible est atteinte, chaque contributeur est récompensé. */
+export interface RelayMilestone {
+  target: number;
+  reward: MilestoneReward;
+}
+
+export interface MilestonePayout {
+  userId: string;
+  reward: RelayReward;
+}
+
+export interface MilestoneAward {
+  target: number;
+  day: string;
+  proofId: string;
+  reachedAt: Date;
+  /** Jour du récap qui l'annonce, fixé quand ce récap est revendiqué. */
+  recapDay: string | null;
+  payouts: MilestonePayout[];
+}
+
 export interface ChallengeConfig extends RelaySettings {
   title: string;
   rules: string;
@@ -63,6 +89,7 @@ export interface ChallengeConfig extends RelaySettings {
   allowSelfValidation: boolean;
   /** En plus de *Gérer le serveur* : ce rôle peut examiner les preuves des autres. */
   validatorRoleId: string | null;
+  milestones: RelayMilestone[];
 }
 
 export interface ChallengeDiscordLinks {
@@ -88,6 +115,7 @@ export interface ChallengeMutable extends ChallengeConfig {
   status: ChallengeStatus;
   state: RelayState;
   contributions: RelayContribution[];
+  milestoneAwards: MilestoneAward[];
   recap: ChallengeRecap;
   voidedLocks: string[];
   publishLeaseUntil: Date | null;
