@@ -82,7 +82,7 @@ export class ChallengeAdminService {
     const proof: ProofRecord = {
       id: 'apercu', challengeId: 'apercu', threadId: '0', messageId: '0', userId: 'membre', postedAt: now, day: today,
       attachments: [], status: 'pending', reason: null, eligibleFrom: null, target: null, reviewerId: null,
-      reviewedAt: null, lockedAt: null, cardMessageId: null, cardSynced: false,
+      reviewedAt: null, lockedAt: null, lockToken: null, cardMessageId: null, cardSynced: false,
     };
     const validated = applyValidation(parsed.config, sample.state, today);
     const afterOneTier: ChallengeRecord = {

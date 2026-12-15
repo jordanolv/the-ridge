@@ -73,6 +73,7 @@ export interface ChallengeMutable extends ChallengeConfig {
   state: RelayState;
   contributions: RelayContribution[];
   recap: ChallengeRecap;
+  voidedLocks: string[];
   publishLeaseUntil: Date | null;
   publishedAt: Date | null;
   closedAt: Date | null;
@@ -108,6 +109,7 @@ export interface ProofRecord {
   reviewerId: string | null;
   reviewedAt: Date | null;
   lockedAt: Date | null;
+  lockToken: string | null;
   cardMessageId: string | null;
   cardSynced: boolean;
 }

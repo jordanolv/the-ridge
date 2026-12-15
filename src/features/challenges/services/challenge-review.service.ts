@@ -7,6 +7,7 @@ import {
   ProofRecord,
   RelayContribution,
 } from '../challenge.types';
+import { randomUUID } from 'crypto';
 import { STALE_LOCK_MS } from '../challenge.constants';
 import { Closure, applyValidation, closureFor, parisDay, reviewQueue } from './relay.rules';
 import { discordNonce, mutateChallenge, toMutable } from './challenge-record';
@@ -51,6 +52,8 @@ function alreadyHandled(proof: ProofRecord): string {
 }
 
 export class ChallengeReviewService {
+  private readonly activeLocks = new Set<string>();
+
   constructor(private readonly deps: ChallengeDeps) {}
 
   async submit(message: IncomingMessage): Promise<ProofRecord | null> {
@@ -80,6 +83,7 @@ export class ChallengeReviewService {
       reviewerId: null,
       reviewedAt: null,
       lockedAt: null,
+      lockToken: null,
       cardMessageId: null,
       cardSynced: false,
     });
@@ -140,16 +144,29 @@ export class ChallengeReviewService {
   }
 
   private async validate(proof: ProofRecord, reviewerId: string): Promise<ReviewResult> {
+    const lockToken = randomUUID();
     const locked = await this.deps.proofs.transition(proof.id, ['pending'], {
-      status: 'validating', reviewerId, lockedAt: this.deps.now(),
+      status: 'validating', reviewerId, lockedAt: this.deps.now(), lockToken,
     });
     if (!locked) return { ok: false, message: 'Cette preuve vient d\'être traitée par un autre admin.' };
 
+    this.activeLocks.add(lockToken);
+    try {
+      return await this.validateLocked(proof, reviewerId, lockToken);
+    } finally {
+      this.activeLocks.delete(lockToken);
+    }
+  }
+
+  private async validateLocked(proof: ProofRecord, reviewerId: string, lockToken: string): Promise<ReviewResult> {
+    let voided = false;
     let rejection: Closure | null = null;
     let saved: ChallengeRecord | null;
     try {
       saved = await mutateChallenge(this.deps.challenges, proof.challengeId, current => {
         rejection = null;
+        voided = current.voidedLocks.includes(lockToken);
+        if (voided) return null;
         if (current.status !== 'published') return null;
         if (current.contributions.some(c => c.proofId === proof.id)) return null;
         rejection = closureFor(current, current.state, current.contributions, proof);
@@ -175,6 +192,10 @@ export class ChallengeReviewService {
     } catch (error) {
       await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null });
       throw error;
+    }
+
+    if (voided) {
+      return { ok: false, message: 'Validation abandonnée car trop longue : la preuve a été remise en attente, réessaie.' };
     }
 
     const contribution = saved?.contributions.find(c => c.proofId === proof.id);
@@ -218,14 +239,33 @@ export class ChallengeReviewService {
   async reconcile(challenge: ChallengeRecord): Promise<void> {
     const locked = await this.deps.proofs.listByChallenge(challenge.id, ['validating']);
     for (const proof of locked) {
+      if (proof.lockToken && this.activeLocks.has(proof.lockToken)) continue;
       const contribution = challenge.contributions.find(c => c.proofId === proof.id);
       if (contribution) {
         await this.finalize(challenge, contribution);
         continue;
       }
       const stale = !proof.lockedAt || this.deps.now().getTime() - proof.lockedAt.getTime() > STALE_LOCK_MS;
-      if (stale) await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null });
+      if (stale) await this.releaseStaleLock(challenge.id, proof);
     }
+  }
+
+  /**
+   * Le jeton du verrou est annulé dans le document du challenge avant de rendre la preuve :
+   * une validation encore en vol dans un autre processus verra son jeton annulé et n'écrira rien.
+   */
+  private async releaseStaleLock(challengeId: string, proof: ProofRecord): Promise<void> {
+    let validated: RelayContribution | undefined;
+    const saved = await mutateChallenge(this.deps.challenges, challengeId, current => {
+      validated = current.contributions.find(c => c.proofId === proof.id);
+      if (validated || !proof.lockToken || current.voidedLocks.includes(proof.lockToken)) return null;
+      return { ...toMutable(current), voidedLocks: [...current.voidedLocks, proof.lockToken] };
+    });
+    if (saved && validated) {
+      await this.finalize(saved, validated);
+      return;
+    }
+    await this.deps.proofs.transition(proof.id, ['validating'], { status: 'pending', reviewerId: null, lockedAt: null, lockToken: null });
   }
 
   async settlePending(challenge: ChallengeRecord): Promise<void> {

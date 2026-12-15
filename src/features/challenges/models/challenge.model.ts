@@ -66,6 +66,7 @@ export class Challenge {
   @prop({ _id: false, type: () => [RelayContributionDoc], default: [] }) contributions!: RelayContributionDoc[];
   @prop({ _id: false, type: () => ChallengeRecapDoc, default: () => ({}) }) recap!: ChallengeRecapDoc;
   @prop({ _id: false, type: () => ChallengeDiscordDoc, default: () => ({}) }) discord!: ChallengeDiscordDoc;
+  @prop({ type: () => [String], default: [] }) voidedLocks!: string[];
 
   @prop({ type: Date, default: null }) publishLeaseUntil!: Date | null;
   @prop({ type: Date, default: null }) publishedAt!: Date | null;

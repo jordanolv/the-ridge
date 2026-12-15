@@ -5,7 +5,7 @@ import { initialState } from './relay.rules';
 const MUTABLE_KEYS: (keyof ChallengeMutable)[] = [
   'title', 'rules', 'unit', 'firstTarget', 'increment', 'resetAfterMissedDays', 'playerCooldownDays',
   'proofKinds', 'recapTime', 'rewardAmount',
-  'status', 'state', 'contributions', 'recap', 'publishLeaseUntil', 'publishedAt', 'closedAt',
+  'status', 'state', 'contributions', 'recap', 'voidedLocks', 'publishLeaseUntil', 'publishedAt', 'closedAt',
 ];
 
 export function toMutable(record: ChallengeMutable): ChallengeMutable {
@@ -21,6 +21,7 @@ export function newDraft(config: ChallengeConfig): ChallengeMutable {
     state: initialState(config),
     contributions: [],
     recap: { day: null, status: null, claimedAt: null, messageId: null },
+    voidedLocks: [],
     publishLeaseUntil: null,
     publishedAt: null,
     closedAt: null,

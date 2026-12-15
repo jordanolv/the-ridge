@@ -693,3 +693,60 @@ test('validation qui découvre la fin du défi : preuve close et défi re-suivi'
   assert.match(w.env.discord.text(w.card(proof)), /Le défi est terminé/);
   assert.equal((await w.env.challenges.listTracked()).length, 0);
 });
+
+function holdValidationWrite(w: ReturnType<typeof world>) {
+  const original = w.env.challenges.replace.bind(w.env.challenges);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let held = false;
+  w.env.challenges.replace = async (id, revision, next) => {
+    if (!held && next.contributions.length > 0) { held = true; await gate; }
+    return original(id, revision, next);
+  };
+  return { release, restore: () => { w.env.challenges.replace = original; } };
+}
+
+test('validation lente dans ce processus : son verrou n est pas repris, elle aboutit seule', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const hold = holdValidationWrite(w);
+  const validating = w.review(proof, 'validate');
+  for (let i = 0; i < 20; i++) await pause();
+
+  w.at('2026-12-14T12:03');
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'validating', 'verrou encore actif');
+  assert.equal((await w.review(proof, 'refuse', ADMIN_2)).ok, false);
+
+  hold.release();
+  assert.equal((await validating).ok, true);
+  hold.restore();
+  assert.equal((await w.proof(proof.id)).status, 'validated');
+  assert.equal((await w.state(challenge.id)).contributions.length, 1);
+});
+
+test('validation lente d un autre processus : verrou repris, son écriture tardive est annulée', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const hold = holdValidationWrite(w);
+  const oldProcess = w.review(proof, 'validate');
+  for (let i = 0; i < 20; i++) await pause();
+
+  w.restart();
+  w.at('2026-12-14T12:03');
+  await w.s.daily.tick();
+  assert.equal((await w.proof(proof.id)).status, 'pending');
+  assert.equal((await w.review(proof, 'refuse', ADMIN_2)).ok, true);
+
+  hold.release();
+  const late = await oldProcess;
+  hold.restore();
+  assert.equal(late.ok, false);
+  assert.equal((await w.proof(proof.id)).status, 'refused');
+  const state = await w.state(challenge.id);
+  assert.deepEqual([state.contributions.length, state.state.streak], [0, 0]);
+  await w.s.admin.close(challenge.id);
+  assert.equal(w.env.wallet.credits.length, 0);
+});

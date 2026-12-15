@@ -75,8 +75,10 @@ récompense ne touche pas les paliers déjà validés.
    vivent dans un seul document, modifié uniquement par écriture conditionnelle sur
    `revision` : deux validations simultanées ne peuvent pas produire deux paliers.
 2. **Une preuve est verrouillée (`validating`) avant validation.** Un double clic ne
-   passe qu'une fois. Au redémarrage, une preuve restée `validating` est finalisée si sa
-   contribution existe, sinon remise en attente.
+   passe qu'une fois. Une preuve restée `validating` est finalisée si sa contribution
+   existe ; sinon, une fois le verrou vieux de 2 minutes et plus actif dans le processus, son
+   jeton est annulé dans le document du challenge (`voidedLocks`) avant de la remettre en
+   attente : une validation encore en vol ailleurs ne peut plus enregistrer son palier.
 3. **Le versement est revendiqué avant d'être fait** (`pending` → `paying` → `paid`). Un
    échec repasse en `failed` et sera retenté au récap suivant. Un `paying` qui survit à un
    crash n'est **jamais** retenté automatiquement : le dashboard le signale et l'admin

@@ -24,6 +24,7 @@ export class ChallengeProof {
   @prop({ type: String, default: null }) reviewerId!: string | null;
   @prop({ type: Date, default: null }) reviewedAt!: Date | null;
   @prop({ type: Date, default: null }) lockedAt!: Date | null;
+  @prop({ type: String, default: null }) lockToken!: string | null;
   @prop({ type: String, default: null }) cardMessageId!: string | null;
   @prop({ default: false }) cardSynced!: boolean;
 }
