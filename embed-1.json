@@ -1,0 +1,60 @@
+{
+  "embeds": [
+    {
+      "color": 5623036,
+      "title": "Boutique du jour (2026-12-16)",
+      "fields": [
+        {
+          "name": "Fourchette de prix",
+          "value": "300 - 2 000 crédits",
+          "inline": true
+        },
+        {
+          "name": "Objets à la une : expiration",
+          "value": "<t:1797710400:f>",
+          "inline": true
+        },
+        {
+          "name": "Objets du jour : expiration",
+          "value": "<t:1797537600:f>",
+          "inline": true
+        }
+      ],
+      "thumbnail": {
+        "url": "attachment://the-ridge.png"
+      },
+      "image": {
+        "url": "attachment://boutique-rl-1-1.png"
+      },
+      "footer": {
+        "text": "The Ridge · Boutique Rocket League"
+      },
+      "timestamp": "2026-12-16T20:00:00.000Z"
+    }
+  ],
+  "components": [
+    {
+      "type": 1,
+      "components": [
+        {
+          "type": 2,
+          "custom_id": "rl:shop:0123456789abcdef01234567:0",
+          "label": "Boutique du jour",
+          "style": 1,
+          "disabled": true
+        },
+        {
+          "type": 2,
+          "custom_id": "rl:shop:0123456789abcdef01234567:1",
+          "label": "SUPERSONIC CUSTOMS",
+          "style": 2,
+          "disabled": false
+        }
+      ]
+    }
+  ],
+  "attachments": [
+    "boutique-rl-1-1.png",
+    "the-ridge.png"
+  ]
+}
