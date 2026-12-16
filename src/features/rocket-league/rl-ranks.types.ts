@@ -90,17 +90,27 @@ export interface WeeklyPodium {
   categories: PodiumCategoryResult[];
 }
 
-export interface StoredPodium extends WeeklyPodium {
+export interface AccountSnapshot {
+  accountId: string;
+  snapshot: PlayerSnapshot;
+}
+
+export interface FrozenPodium extends WeeklyPodium {
+  snapshots: AccountSnapshot[];
+}
+
+export interface StoredPodium extends FrozenPodium {
+  baselinesSaved: boolean;
   postedAt: number | null;
   postAttempts: number;
-  test?: boolean;
 }
 
 export interface RlPodiumStore {
   find(week: string): Promise<StoredPodium | null>;
-  create(podium: WeeklyPodium): Promise<boolean>;
-  markPosted(week: string, nowS: number): Promise<void>;
-  countPostAttempt(week: string): Promise<void>;
+  create(podium: FrozenPodium): Promise<boolean>;
+  markBaselinesSaved(week: string): Promise<void>;
+  claimPost(week: string, nowS: number): Promise<boolean>;
+  releasePost(week: string): Promise<void>;
 }
 
 export interface RlRewardStore {

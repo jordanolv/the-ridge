@@ -1,24 +1,28 @@
-import RlLinkModel, { IRlLink } from '../models/rl-link.model';
+import RlLinkModel, { IRlLink, RlSnapshotDoc } from '../models/rl-link.model';
 import { LinkOutcome, PlayerSnapshot, RlLink, RlLinkStore } from '../rl-ranks.types';
 
 const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
-function toLink(doc: IRlLink): RlLink {
-  const baseline = doc.baseline?.takenAt
-    ? {
-      takenAt: seconds(doc.baseline.takenAt),
-      wins: doc.baseline.wins ?? null,
-      mvps: doc.baseline.mvps ?? null,
-      ranks: (doc.baseline.ranks ?? []).map((r) => ({
-        playlist: r.playlist, tier: r.tier, division: r.division, mmr: r.mmr, matches: r.matches ?? 0, winStreak: r.winStreak ?? 0,
-      })),
-    }
-    : null;
-  return { discordId: doc.discordId, accountId: doc.accountId, epicName: doc.epicName, linkedAt: seconds(doc.linkedAt), baseline };
+export function toSnapshot(doc: RlSnapshotDoc | null | undefined): PlayerSnapshot | null {
+  if (!doc?.takenAt) return null;
+  return {
+    takenAt: seconds(doc.takenAt),
+    wins: doc.wins ?? null,
+    mvps: doc.mvps ?? null,
+    ranks: (doc.ranks ?? []).map((r) => ({
+      playlist: r.playlist, tier: r.tier, division: r.division, mmr: r.mmr, matches: r.matches ?? 0, winStreak: r.winStreak ?? 0,
+    })),
+  };
 }
 
-const toBaselineDoc = (snapshot: PlayerSnapshot) => ({ ...snapshot, takenAt: new Date(snapshot.takenAt * 1000) });
+export const toSnapshotDoc = (snapshot: PlayerSnapshot) => ({ ...snapshot, takenAt: new Date(snapshot.takenAt * 1000) });
+
+function toLink(doc: IRlLink): RlLink {
+  return {
+    discordId: doc.discordId, accountId: doc.accountId, epicName: doc.epicName, linkedAt: seconds(doc.linkedAt), baseline: toSnapshot(doc.baseline),
+  };
+}
 
 export const RlLinkRepository: RlLinkStore = {
   async findByDiscordId(discordId) {
@@ -55,6 +59,6 @@ export const RlLinkRepository: RlLinkStore = {
   },
 
   async saveBaseline(discordId, snapshot) {
-    await RlLinkModel.updateOne({ discordId }, { $set: { baseline: toBaselineDoc(snapshot) } });
+    await RlLinkModel.updateOne({ discordId }, { $set: { baseline: toSnapshotDoc(snapshot) } });
   },
 };

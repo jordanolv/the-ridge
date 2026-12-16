@@ -1,5 +1,6 @@
 import { prop, getModelForClass, index, DocumentType } from '@typegoose/typegoose';
 import type { PodiumCategory } from '../rl-ranks.types';
+import { RlSnapshotDoc } from './rl-link.model';
 
 class RlPodiumEntryDoc {
   @prop({ required: true }) discordId!: string;
@@ -15,6 +16,11 @@ class RlPodiumCategoryDoc {
   @prop({ type: () => [RlPodiumEntryDoc], _id: false, default: [] }) entries!: RlPodiumEntryDoc[];
 }
 
+class RlAccountSnapshotDoc {
+  @prop({ required: true }) accountId!: string;
+  @prop({ required: true, type: () => RlSnapshotDoc, _id: false }) snapshot!: RlSnapshotDoc;
+}
+
 @index({ week: 1 }, { unique: true })
 export class RlPodiumDoc {
   @prop({ required: true }) week!: string;
@@ -22,6 +28,8 @@ export class RlPodiumDoc {
   @prop({ required: true }) toS!: number;
   @prop({ default: 0 }) participants!: number;
   @prop({ type: () => [RlPodiumCategoryDoc], _id: false, default: [] }) categories!: RlPodiumCategoryDoc[];
+  @prop({ type: () => [RlAccountSnapshotDoc], _id: false, default: [] }) snapshots!: RlAccountSnapshotDoc[];
+  @prop({ default: false }) baselinesSaved!: boolean;
   @prop({ type: Date, default: null }) postedAt!: Date | null;
   @prop({ default: 0 }) postAttempts!: number;
 }

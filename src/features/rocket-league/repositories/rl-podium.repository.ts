@@ -1,6 +1,7 @@
 import RlPodiumModel, { IRlPodium } from '../models/rl-podium.model';
 import RlPodiumRewardModel from '../models/rl-podium-reward.model';
 import { RlPodiumStore, RlRewardStore, StoredPodium } from '../rl-ranks.types';
+import { toSnapshot, toSnapshotDoc } from './rl-link.repository';
 
 const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
@@ -16,6 +17,11 @@ function toPodium(doc: IRlPodium): StoredPodium {
         discordId: e.discordId, epicName: e.epicName, value: e.value, detail: e.detail ?? null, reward: e.reward, alreadyRewarded: e.alreadyRewarded,
       })),
     })),
+    snapshots: (doc.snapshots ?? []).flatMap((s) => {
+      const snapshot = toSnapshot(s.snapshot);
+      return snapshot ? [{ accountId: s.accountId, snapshot }] : [];
+    }),
+    baselinesSaved: Boolean(doc.baselinesSaved),
     postedAt: doc.postedAt ? Math.floor(doc.postedAt.getTime() / 1000) : null,
     postAttempts: doc.postAttempts ?? 0,
   };
@@ -34,7 +40,13 @@ export const RlPodiumRepository: RlPodiumStore & { latest(): Promise<StoredPodiu
 
   async create(podium) {
     try {
-      await RlPodiumModel.create({ ...podium, postedAt: null, postAttempts: 0 });
+      await RlPodiumModel.create({
+        ...podium,
+        snapshots: podium.snapshots.map((s) => ({ accountId: s.accountId, snapshot: toSnapshotDoc(s.snapshot) })),
+        baselinesSaved: false,
+        postedAt: null,
+        postAttempts: 0,
+      });
       return true;
     } catch (error) {
       if (isDuplicateKey(error)) return false;
@@ -42,12 +54,17 @@ export const RlPodiumRepository: RlPodiumStore & { latest(): Promise<StoredPodiu
     }
   },
 
-  async markPosted(week, nowS) {
-    await RlPodiumModel.updateOne({ week }, { $set: { postedAt: new Date(nowS * 1000) } });
+  async markBaselinesSaved(week) {
+    await RlPodiumModel.updateOne({ week }, { $set: { baselinesSaved: true } });
   },
 
-  async countPostAttempt(week) {
-    await RlPodiumModel.updateOne({ week }, { $inc: { postAttempts: 1 } });
+  async claimPost(week, nowS) {
+    const claimed = await RlPodiumModel.findOneAndUpdate({ week, postedAt: null }, { $set: { postedAt: new Date(nowS * 1000) } });
+    return claimed !== null;
+  },
+
+  async releasePost(week) {
+    await RlPodiumModel.updateOne({ week }, { $set: { postedAt: null }, $inc: { postAttempts: 1 } });
   },
 };
 

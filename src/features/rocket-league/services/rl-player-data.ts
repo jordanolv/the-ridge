@@ -67,31 +67,36 @@ export class RlPlayerData {
     return result;
   }
 
-  async totalsFor(accountId: string, options: { fresh?: boolean } = {}): Promise<PlayerTotals> {
+  async totalsFor(accountId: string, options: { fresh?: boolean; strict?: boolean } = {}): Promise<PlayerTotals> {
     const cached = this.totals.get(accountId);
     if (!options.fresh && cached && this.nowS() - cached.at < STATS_CACHE_S) return cached.value;
-    const [wins, mvps] = [await this.stat(accountId, 'Wins'), await this.stat(accountId, 'MVPs')];
+    const strict = Boolean(options.strict);
+    const [wins, mvps] = [await this.stat(accountId, 'Wins', strict), await this.stat(accountId, 'MVPs', strict)];
     const value = { wins, mvps };
     if (wins !== null || mvps !== null) this.totals.set(accountId, { at: this.nowS(), value });
     return value;
   }
 
-  private async stat(accountId: string, stat: PrimeStat): Promise<number | null> {
+  private async stat(accountId: string, stat: PrimeStat, strict: boolean): Promise<number | null> {
+    let value: number | null;
     try {
-      return await this.spaced(() => this.deps.prime.getStatValue(epicPlayerId(accountId), stat));
+      value = await this.spaced(() => this.deps.prime.getStatValue(epicPlayerId(accountId), stat));
     } catch (error) {
+      if (strict) throw error;
       this.deps.onStatError?.(accountId, stat, error);
       return null;
     }
+    if (strict && value === null) throw new Error(`${stat} illisible pour ${accountId}`);
+    return value;
   }
 
-  async snapshots(accountIds: string[]): Promise<Map<string, PlayerSnapshot>> {
+  async snapshots(accountIds: string[], options: { strict?: boolean } = {}): Promise<Map<string, PlayerSnapshot>> {
     const ranks = await this.ranksFor(accountIds, { fresh: true });
     const snapshots = new Map<string, PlayerSnapshot>();
     for (const id of accountIds) {
       const playerRanks = ranks.get(id);
       if (!playerRanks) continue;
-      const totals = await this.totalsFor(id, { fresh: true });
+      const totals = await this.totalsFor(id, { fresh: true, strict: options.strict });
       snapshots.set(id, { takenAt: this.nowS(), ranks: playerRanks, ...totals });
     }
     return snapshots;

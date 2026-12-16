@@ -1,4 +1,5 @@
 import {
+  FrozenPodium,
   LinkOutcome,
   MemberProfile,
   PlayerSnapshot,
@@ -20,7 +21,6 @@ import {
   RlRewardStore,
   RoleSyncScope,
   StoredPodium,
-  WeeklyPodium,
 } from '../rl-ranks.types';
 import { RlLogger } from '../rocket-league.types';
 import { RlRankServices, createRlRankServices } from '../services/rl-ranks.services';
@@ -138,20 +138,29 @@ export class FakePodiums implements RlPodiumStore {
     return podium ? structuredClone(podium) : null;
   }
 
-  async create(podium: WeeklyPodium) {
+  async create(podium: FrozenPodium) {
     if (this.podiums.has(podium.week)) return false;
-    this.podiums.set(podium.week, { ...structuredClone(podium), postedAt: null, postAttempts: 0 });
+    this.podiums.set(podium.week, { ...structuredClone(podium), baselinesSaved: false, postedAt: null, postAttempts: 0 });
     return true;
   }
 
-  async markPosted(week: string, nowS: number) {
+  async markBaselinesSaved(week: string) {
     const podium = this.podiums.get(week);
-    if (podium) podium.postedAt = nowS;
+    if (podium) podium.baselinesSaved = true;
   }
 
-  async countPostAttempt(week: string) {
+  async claimPost(week: string, nowS: number) {
     const podium = this.podiums.get(week);
-    if (podium) podium.postAttempts++;
+    if (!podium || podium.postedAt !== null) return false;
+    podium.postedAt = nowS;
+    return true;
+  }
+
+  async releasePost(week: string) {
+    const podium = this.podiums.get(week);
+    if (!podium) return;
+    podium.postedAt = null;
+    podium.postAttempts++;
   }
 }
 
@@ -223,15 +232,15 @@ export interface RankHarness {
   failMintFor: Set<string>;
 }
 
-export function rankHarness(options: { token?: string | null; now?: Date } = {}): RankHarness {
-  const prime = new FakePrimePlayers();
-  const links = new FakeLinks();
-  const config = new FakeRankConfig();
-  const podiums = new FakePodiums();
-  const rewards = new FakeRewards();
+export function rankHarness(options: { token?: string | null; now?: Date; shared?: RankHarness } = {}): RankHarness {
+  const prime = options.shared?.prime ?? new FakePrimePlayers();
+  const links = options.shared?.links ?? new FakeLinks();
+  const config = options.shared?.config ?? new FakeRankConfig();
+  const podiums = options.shared?.podiums ?? new FakePodiums();
+  const rewards = options.shared?.rewards ?? new FakeRewards();
   const roles = new FakeRoles();
-  const discord = new FakeRankDiscord();
-  const minted: RankHarness['minted'] = [];
+  const discord = options.shared?.discord ?? new FakeRankDiscord();
+  const minted: RankHarness['minted'] = options.shared?.minted ?? [];
   const logs: RankHarness['logs'] = [];
   const clock = { now: options.now ?? MONDAY_10H_PARIS };
   const failMintFor = new Set<string>();

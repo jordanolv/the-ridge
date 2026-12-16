@@ -1,7 +1,7 @@
 import { prop, getModelForClass, index, DocumentType } from '@typegoose/typegoose';
 import type { RankedPlaylist } from '../rl-ranks.types';
 
-class RlPlaylistRankDoc {
+export class RlPlaylistRankDoc {
   @prop({ required: true, type: String }) playlist!: RankedPlaylist;
   @prop({ required: true }) tier!: number;
   @prop({ required: true }) division!: number;
@@ -10,7 +10,7 @@ class RlPlaylistRankDoc {
   @prop({ default: 0 }) winStreak!: number;
 }
 
-class RlSnapshotDoc {
+export class RlSnapshotDoc {
   @prop({ required: true, type: Date }) takenAt!: Date;
   @prop({ type: Number, default: null }) wins!: number | null;
   @prop({ type: Number, default: null }) mvps!: number | null;

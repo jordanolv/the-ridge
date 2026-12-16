@@ -1,8 +1,9 @@
 import { parisWeekKey } from '../../../shared/time/week-key';
-import { DAY_S, PODIUM_MAX_POST_ATTEMPTS, RL_RANKS_TIME } from '../rocket-league.constants';
+import { DAY_S, HOUR_S, PODIUM_MAX_POST_ATTEMPTS, RL_RANKS_TIME } from '../rocket-league.constants';
 import { RlLogger } from '../rocket-league.types';
 import {
-  PlayerSnapshot,
+  AccountSnapshot,
+  FrozenPodium,
   RlLinkStore,
   RlPodiumStore,
   RlRankConfigStore,
@@ -33,10 +34,12 @@ export interface RlPodiumDeps {
   now: () => Date;
 }
 
-export type PodiumTickOutcome = 'disabled' | 'not-due' | 'posted' | 'empty' | 'already-done' | 'post-failed' | 'gave-up' | 'failed';
+export type PodiumTickOutcome = 'disabled' | 'not-due' | 'posted' | 'empty' | 'already-done' | 'post-failed' | 'gave-up' | 'failed' | 'waiting';
 export type PodiumTestOutcome = { outcome: 'posted'; participants: number } | { outcome: 'disabled' | 'no-channel' } | { outcome: 'failed'; error: string };
 
 const MONDAY = 1;
+const RETRY_BASE_S = 10 * 60;
+const RETRY_MAX_S = 2 * HOUR_S;
 const parisWeekday = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', weekday: 'short' });
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -51,6 +54,9 @@ export function podiumMemberIds(podium: WeeklyPodium): string[] {
 }
 
 export class RlPodiumService {
+  private failures = 0;
+  private retryAtS = 0;
+
   constructor(private readonly deps: RlPodiumDeps) {}
 
   private nowS(): number {
@@ -61,13 +67,13 @@ export class RlPodiumService {
     return describePrimeError(error, this.deps.token);
   }
 
-  private async compute(week: string): Promise<{ podium: WeeklyPodium; snapshots: Map<string, PlayerSnapshot> }> {
+  private async compute(week: string): Promise<FrozenPodium> {
     const players = this.deps.players;
     if (!players) throw new Error('Prime indisponible');
     const settings = await this.deps.config.getRankSettings();
     const links = await this.deps.links.findAll();
     const nowS = this.nowS();
-    const snapshots = await players.snapshots(links.map((l) => l.accountId));
+    const snapshots = await players.snapshots(links.map((l) => l.accountId), { strict: true });
     const deltas = links.flatMap((link) => {
       const current = snapshots.get(link.accountId);
       return current && baselineUsable(link.baseline, nowS) ? [weeklyDelta(link, link.baseline, current)] : [];
@@ -77,15 +83,37 @@ export class RlPodiumService {
       settings.podiumRewards,
       await this.deps.rewards.rewardedIn(week),
     );
-    return { podium: { week, fromS: nowS - 7 * DAY_S, toS: nowS, participants: deltas.length, categories }, snapshots };
+    return {
+      week, fromS: nowS - 7 * DAY_S, toS: nowS, participants: deltas.length, categories,
+      snapshots: [...snapshots].map(([accountId, snapshot]) => ({ accountId, snapshot })),
+    };
   }
 
-  private async saveBaselines(snapshots: Map<string, PlayerSnapshot>): Promise<void> {
-    const links = await this.deps.links.findAll();
-    for (const link of links) {
-      const snapshot = snapshots.get(link.accountId);
+  private async saveBaselines(snapshots: AccountSnapshot[]): Promise<void> {
+    const byAccount = new Map(snapshots.map((s) => [s.accountId, s.snapshot]));
+    for (const link of await this.deps.links.findAll()) {
+      const snapshot = byAccount.get(link.accountId);
       if (snapshot) await this.deps.links.saveBaseline(link.discordId, snapshot);
     }
+  }
+
+  private async freeze(week: string): Promise<StoredPodium | 'failed' | 'waiting'> {
+    const nowS = this.nowS();
+    if (nowS < this.retryAtS) return 'waiting';
+    let frozen: FrozenPodium;
+    try {
+      frozen = await this.compute(week);
+    } catch (error) {
+      const delayS = Math.min(RETRY_MAX_S, RETRY_BASE_S * 2 ** this.failures);
+      this.failures++;
+      this.retryAtS = nowS + delayS;
+      this.deps.log('error', 'Podium RL reporté', `Relevé Prime incomplet, nouvel essai dans ${Math.round(delayS / 60)} minutes : ${this.describe(error)}`);
+      return 'failed';
+    }
+    this.failures = 0;
+    this.retryAtS = 0;
+    await this.deps.podiums.create(frozen);
+    return (await this.deps.podiums.find(week)) ?? 'failed';
   }
 
   private async pay(podium: StoredPodium): Promise<void> {
@@ -119,35 +147,27 @@ export class RlPodiumService {
     if (!podiumDue(now)) return 'not-due';
     const week = parisWeekKey(now);
 
-    let stored = await this.deps.podiums.find(week);
-    if (!stored) {
-      let computed;
-      try {
-        computed = await this.compute(week);
-      } catch (error) {
-        this.deps.log('error', 'Podium RL reporté', `Relevé Prime impossible, nouvel essai dans 10 minutes : ${this.describe(error)}`);
-        return 'failed';
-      }
-      if (await this.deps.podiums.create(computed.podium)) await this.saveBaselines(computed.snapshots);
-      stored = await this.deps.podiums.find(week);
-      if (!stored) return 'failed';
+    const stored = (await this.deps.podiums.find(week)) ?? await this.freeze(week);
+    if (typeof stored === 'string') return stored;
+    if (!stored.baselinesSaved) {
+      await this.saveBaselines(stored.snapshots);
+      await this.deps.podiums.markBaselinesSaved(week);
     }
     if (stored.postedAt !== null) return 'already-done';
     if (stored.postAttempts >= PODIUM_MAX_POST_ATTEMPTS) return 'gave-up';
 
     await this.pay(stored);
+    if (!(await this.deps.podiums.claimPost(week, this.nowS()))) return 'already-done';
     if (isEmpty(stored)) {
-      await this.deps.podiums.markPosted(week, this.nowS());
       this.deps.log('info', 'Podium RL vide', `Semaine ${week} : aucun membre lié n'a joué, rien n'est publié.`);
       return 'empty';
     }
     try {
       await this.post(settings.podiumChannelId, stored, false);
-      await this.deps.podiums.markPosted(week, this.nowS());
       this.deps.log('info', 'Podium RL publié', `Semaine ${week}, ${stored.participants} participant(s).`);
       return 'posted';
     } catch (error) {
-      await this.deps.podiums.countPostAttempt(week);
+      await this.deps.podiums.releasePost(week);
       this.deps.log('error', 'Podium RL non publié', `Semaine ${week} : ${error instanceof Error ? error.message : String(error)}`);
       return 'post-failed';
     }
@@ -158,7 +178,7 @@ export class RlPodiumService {
     const settings = await this.deps.config.getRankSettings();
     if (!settings.podiumChannelId) return { outcome: 'no-channel' };
     try {
-      const { podium } = await this.compute(`test-${parisWeekKey(this.deps.now())}`);
+      const podium = await this.compute(`test-${parisWeekKey(this.deps.now())}`);
       await this.post(settings.podiumChannelId, podium, true);
       return { outcome: 'posted', participants: podium.participants };
     } catch (error) {

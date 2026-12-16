@@ -64,7 +64,7 @@ test('après six échecs de publication, le podium de la semaine est abandonné'
   assert.equal(await h.services.podium.tick(), 'gave-up');
 });
 
-test('Prime en panne : rien n est stocké ni payé, le jeton n apparaît pas dans le journal', async () => {
+test('Prime en panne : rien n est figé ni payé, nouvel essai espacé, sans le jeton dans le journal', async () => {
   const h = weekWithThreePlayers();
   h.prime.failWith = new PrimeError('Skills/GetPlayersSkills', 403, 'AccessExpired secret-token');
   assert.equal(await h.services.podium.tick(), 'failed');
@@ -72,7 +72,41 @@ test('Prime en panne : rien n est stocké ni payé, le jeton n apparaît pas dan
   assert.equal(h.minted.length, 0);
   assert.ok(h.logs.every((l) => !l.message.includes('secret-token')));
   h.prime.failWith = null;
+  assert.equal(await h.services.podium.tick(), 'waiting');
+  h.clock.now = new Date(MONDAY_10H_PARIS.getTime() + 10 * 60_000);
   assert.equal(await h.services.podium.tick(), 'posted');
+});
+
+test('une statistique en échec empêche de figer un podium partiel et garde les anciens relevés', async () => {
+  const h = weekWithThreePlayers();
+  h.prime.stats.set('acc-b', { Wins: 60 });
+  assert.equal(await h.services.podium.tick(), 'failed');
+  assert.equal(h.podiums.podiums.size, 0);
+  assert.equal(h.minted.length, 0);
+  assert.ok(h.links.links.every((l) => l.baseline?.takenAt === WEEK_AGO));
+});
+
+test('des relevés pas encore renouvelés (redémarrage) le sont au passage suivant', async () => {
+  const h = weekWithThreePlayers();
+  h.discord.failPost = new Error('Missing Access');
+  await h.services.podium.tick();
+  const frozen = h.podiums.podiums.get('2026-W51');
+  assert.ok(frozen);
+  frozen.baselinesSaved = false;
+  for (const link of h.links.links) link.baseline = baseline(WEEK_AGO, 1, 1, 1);
+  h.discord.failPost = null;
+  assert.equal(await h.services.podium.tick(), 'posted');
+  assert.ok(h.links.links.every((l) => l.baseline?.takenAt === NOW_S));
+  assert.equal(h.podiums.podiums.get('2026-W51')?.baselinesSaved, true);
+});
+
+test('deux instances du bot ne publient le podium qu une fois et ne paient qu une fois', async () => {
+  const first = weekWithThreePlayers();
+  const second = rankHarness({ shared: first });
+  const outcomes = await Promise.all([first.services.podium.tick(), second.services.podium.tick()]);
+  assert.deepEqual(outcomes.sort(), ['already-done', 'posted']);
+  assert.equal(first.discord.posts.length, 1);
+  assert.deepEqual(first.minted.map((m) => m.discordId).sort(), ['a', 'b', 'c']);
 });
 
 test('un versement refusé libère la réservation et part au journal', async () => {

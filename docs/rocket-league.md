@@ -304,7 +304,8 @@ des liens* requis). Le cron passe toutes les 10 minutes ; le lundi à partir de 
      historique, les défaites sont inconnues. Le MVP n'est attribué qu'au meilleur de l'équipe
      gagnante, donc le taux ne dépend pas du volume ;
 4. le résultat est figé dans `rocket_league_podiums` (index unique sur la semaine ISO,
-   `2026-W51`) **avant** tout versement, et les relevés sont renouvelés ;
+   `2026-W51`) **avant** tout versement, avec les relevés de la semaine ; ils remplacent ensuite
+   ceux des liens (`baselinesSaved`), étape reprise au passage suivant si le bot s'arrête entre les deux ;
 5. récompenses, puis publication : un embed et une image de podium (avatars, valeurs, gains).
 
 Récompenses (RC, `mint` via `shared/economy/wallet.ts` → `UserService.updateUserMoney` →
@@ -319,10 +320,15 @@ Ne paie jamais deux fois :
 - chaque versement réserve d'abord `(semaine, membre)` dans `rocket_league_podium_rewards`
   (index unique) ; un redémarrage ou une deuxième instance ne repaie pas ;
 - un versement refusé (compte joueur inconnu) libère la réservation et part au journal ;
-- si Discord refuse la publication, le podium déjà figé est republié au passage suivant (10 min),
-  sans rappeler Prime ni repayer ; au bout de 6 échecs, il est abandonné (journal) ;
-- si Prime ne répond pas, rien n'est figé ni payé, et le relevé est retenté 10 minutes plus tard ;
-  les erreurs passent par `describePrimeError` (jamais le jeton) ;
+- la publication est réservée par une écriture atomique (`postedAt`) **avant** l'envoi : deux
+  instances ne publient pas deux fois. Si Discord refuse, la réservation est levée et le podium
+  déjà figé est republié au passage suivant (10 min), sans rappeler Prime ni repayer ; au bout de
+  6 échecs, il est abandonné (journal). Si le bot tombe entre la réservation et l'envoi, le
+  podium est perdu plutôt que doublé ;
+- si Prime ne répond pas, ou qu'**une seule** statistique (victoires, MVP) manque, rien n'est
+  figé ni payé et les anciens relevés restent : un podium partiel récompenserait les mauvais
+  membres. Nouvel essai 10 min plus tard, puis 20, 40, 80, et toutes les 2 h au plus (en mémoire).
+  Les erreurs passent par `describePrimeError` (jamais le jeton) ;
 - une semaine où personne n'a joué ne publie rien.
 
 Le bouton « Tester le podium » du dashboard poste un podium `[TEST]` calculé sur les données
