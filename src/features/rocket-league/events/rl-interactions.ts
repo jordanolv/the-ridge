@@ -18,7 +18,11 @@ async function handleTournamentButton(interaction: ButtonInteraction): Promise<v
     await interaction.reply({ content: CLOSED_REASONS[result.reason], flags: MessageFlags.Ephemeral });
     return;
   }
-  await interaction.update({ components: tournamentComponents(result.tournament), allowedMentions: { parse: [] } });
+  await interaction.update({
+    components: tournamentComponents(result.tournament),
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+  });
 }
 
 export default {
