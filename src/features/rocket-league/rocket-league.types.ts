@@ -200,7 +200,6 @@ export interface ShopView {
   snapshot: ShopSnapshot;
   sectionIndex: number;
   images: Buffer[] | null;
-  nowS: number;
 }
 
 export interface RlDiscordGateway {

@@ -3,8 +3,8 @@ import { RlPermission } from '../services/rl-channel.rules';
 
 export const GUILD_ID = 'guild1';
 
-export const TEXT_PERMISSIONS: RlPermission[] = ['ViewChannel', 'SendMessages', 'AttachFiles'];
-export const THREAD_PERMISSIONS: RlPermission[] = ['ViewChannel', 'SendMessagesInThreads', 'AttachFiles'];
+export const TEXT_PERMISSIONS: RlPermission[] = ['ViewChannel', 'SendMessages', 'AttachFiles', 'EmbedLinks'];
+export const THREAD_PERMISSIONS: RlPermission[] = ['ViewChannel', 'SendMessagesInThreads', 'AttachFiles', 'EmbedLinks'];
 
 const THREAD_TYPES = new Set([ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread]);
 

@@ -40,9 +40,11 @@ test('un post verrouillé exige « Gérer les fils »', () => {
   assert.equal(postingProblem(facts('thread', ['ViewChannel', 'SendMessagesInThreads', 'ManageThreads'], true), 'reminders'), null);
 });
 
-test('la boutique exige « Joindre des fichiers » pour son image', () => {
+test('la boutique exige « Joindre des fichiers » et « Intégrer des liens » pour son embed et son image', () => {
   assert.equal(postingProblem(facts('text', ['ViewChannel', 'SendMessages']), 'reminders'), null);
-  assert.match(postingProblem(facts('text', ['ViewChannel', 'SendMessages']), 'shop') ?? '', /Joindre des fichiers/);
+  assert.match(postingProblem(facts('text', ['ViewChannel', 'SendMessages']), 'shop') ?? '', /Joindre des fichiers.*Intégrer des liens/);
+  assert.match(postingProblem(facts('text', ['ViewChannel', 'SendMessages', 'AttachFiles']), 'shop') ?? '', /la permission « Intégrer des liens »/);
+  assert.equal(postingProblem(facts('text', ['ViewChannel', 'SendMessages', 'AttachFiles', 'EmbedLinks']), 'shop'), null);
 });
 
 test('un forum est refusé avec une erreur explicite qui renvoie vers ses posts', () => {
