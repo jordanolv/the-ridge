@@ -6,6 +6,7 @@ import {
   PrimeShop,
   PrimeShopCatalogue,
 } from '../rocket-league.types';
+import { PrimePlayerSkills, PrimePlayersApi, PrimeResolvedUser, PrimeStat } from '../rl-ranks.types';
 import { PRIME_BASE_URL, PRIME_TIMEOUT_MS } from '../rocket-league.constants';
 
 export class PrimeError extends Error {
@@ -29,7 +30,9 @@ export function describePrimeError(error: unknown, token: string | null): string
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
-export class PrimeHttpClient implements PrimeApi {
+export const epicPlayerId = (accountId: string) => `Epic|${accountId}|0`;
+
+export class PrimeHttpClient implements PrimeApi, PrimePlayersApi {
   constructor(private readonly token: string, private readonly fetchImpl: FetchLike = fetch) {}
 
   private async send(route: string, body: object): Promise<Response> {
@@ -81,5 +84,27 @@ export class PrimeHttpClient implements PrimeApi {
     const response = await this.send('Products/GetProductThumbnail', { ProductID: productId, ...(paintId ? { PaintID: paintId } : {}) });
     if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return null;
     return Buffer.from(await response.arrayBuffer());
+  }
+
+  async resolveUser(name: string): Promise<PrimeResolvedUser | null> {
+    try {
+      const result = await this.query<PrimeResolvedUser>('Resolver/ResolveUser', { User: name });
+      return typeof result.AccountID === 'string' && result.AccountID ? result : null;
+    } catch (error) {
+      if (error instanceof PrimeError && error.type === 'InvalidPlayer') return null;
+      throw error;
+    }
+  }
+
+  async getPlayersSkills(playerIds: string[]): Promise<PrimePlayerSkills[]> {
+    const result = await this.query<{ Players?: PrimePlayerSkills[] }>('Skills/GetPlayersSkills', { PlayerIDs: playerIds });
+    return Array.isArray(result.Players) ? result.Players : [];
+  }
+
+  async getStatValue(playerId: string, stat: PrimeStat): Promise<number | null> {
+    const result = await this.query<{ Value?: number | string; bHasValue?: boolean }>('Stats/GetStatLeaderboardValueForUser', { PlayerID: playerId, Stat: stat });
+    if (result.bHasValue === false) return 0;
+    const value = Number(result.Value);
+    return Number.isFinite(value) ? value : null;
   }
 }

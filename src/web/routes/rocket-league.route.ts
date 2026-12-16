@@ -1,6 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../auth';
-import { rlServices } from '../../features/rocket-league/services/rl.runtime';
+import { rlRankServices, rlServices } from '../../features/rocket-league/services/rl.runtime';
+import { RlLinkRepository } from '../../features/rocket-league/repositories/rl-link.repository';
+import { RlPodiumRepository } from '../../features/rocket-league/repositories/rl-podium.repository';
+import { RANK_GROUPS } from '../../features/rocket-league/services/rank.rules';
 import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
 import { RlTournamentRepository } from '../../features/rocket-league/repositories/rl-tournament.repository';
 import { DEFAULT_MODES, SCHEDULE_SYNC_TIMES, TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants';
@@ -22,6 +25,11 @@ const TEST_OUTCOMES: Record<string, string> = {
   'no-channel': 'Aucun salon des annonces configuré',
 };
 
+const PODIUM_TEST_OUTCOMES: Record<string, string> = {
+  disabled: 'PRIME_API_TOKEN absent',
+  'no-channel': 'Aucun salon du podium configuré',
+};
+
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export default function rocketLeagueRoute(channels: RlChannelDirectory = rlChannels): Router {
@@ -36,18 +44,38 @@ export default function rocketLeagueRoute(channels: RlChannelDirectory = rlChann
 
   router.get('/api/admin/rocket-league', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
     const nowS = Math.floor(Date.now() / 1000);
-    const [config, upcoming, seenModes] = await Promise.all([
+    const [config, upcoming, seenModes, links, lastPodium] = await Promise.all([
       RlConfigRepository.getOrCreate(),
       RlTournamentRepository.findUpcoming(nowS, UPCOMING_SHOWN),
       RlTournamentRepository.knownModes(),
+      RlLinkRepository.findAll(),
+      RlPodiumRepository.latest(),
     ]);
-    const [reminders, shop] = await Promise.all([
+    const [reminders, shop, podium] = await Promise.all([
       channelReport(config.channelId ?? null, 'reminders'),
       channelReport(config.shopChannelId ?? null, 'shop'),
+      channelReport(config.podiumChannelId ?? null, 'podium'),
     ]);
     res.json({
       tokenConfigured: rlServices().enabled,
-      channels: { reminders, shop },
+      channels: { reminders, shop, podium },
+      ranks: {
+        linked: links.length,
+        groups: RANK_GROUPS.map((g) => ({ id: g.id, label: g.label, color: g.color })),
+        roles: {
+          syncedAt: config.rankRolesSyncedAt?.toISOString() ?? null,
+          changed: config.rankRolesChanged ?? 0,
+          problem: config.rankRolesProblem ?? null,
+        },
+        lastPodium: lastPodium
+          ? {
+            week: lastPodium.week,
+            participants: lastPodium.participants,
+            postedAt: lastPodium.postedAt ? new Date(lastPodium.postedAt * 1000).toISOString() : null,
+            postAttempts: lastPodium.postAttempts,
+          }
+          : null,
+      },
       lastSync: config.lastScheduleFetchAt
         ? {
           at: config.lastScheduleFetchAt.toISOString(),
@@ -105,6 +133,19 @@ export default function rocketLeagueRoute(channels: RlChannelDirectory = rlChann
     } catch (error) {
       res.status(502).json({ error: `Annonce de test impossible : ${error instanceof Error ? error.message : String(error)}` });
     }
+  });
+
+  router.post('/api/admin/rocket-league/podium/test', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+    const result = await rlRankServices().podium.postTest();
+    if (result.outcome === 'posted') res.json({ ok: true, participants: result.participants });
+    else if (result.outcome === 'failed') res.status(502).json({ error: `Podium de test impossible : ${result.error}` });
+    else res.status(400).json({ error: PODIUM_TEST_OUTCOMES[result.outcome] });
+  });
+
+  router.post('/api/admin/rocket-league/ranks/sync-roles', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+    if (!rlRankServices().enabled) { res.status(400).json({ error: 'PRIME_API_TOKEN absent' }); return; }
+    const status = await rlRankServices().ranks.syncRoles();
+    res.json({ ok: true, changed: status.changed, problem: status.problem });
   });
 
   return router;

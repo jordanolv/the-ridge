@@ -217,6 +217,11 @@ Challenges (relais quotidien) : **25** par palier validé par défaut, réglable
 au plus 7 primes par semaine et par relais. Paliers de récompense collectifs : 5 au plus
 par défi, 1 à **100** chacun, **250** au total par membre et par défi. Voir [`challenges.md`](challenges.md).
 
+Podium Rocket League du lundi : **30 / 20 / 10** pour la montée de MMR et le taux de MVP,
+**15 / 10 / 5** pour les plus actifs (victoires), réglables de 0 à **50** au maximum (plafond
+vérifié côté serveur). **Une seule récompense par membre et par semaine**, la plus haute : au
+plus 150 RC émis par semaine pour tout le serveur. Voir [`rocket-league.md`](rocket-league.md).
+
 Au-delà, elles recréent l'émission incontrôlée que le salaire vient d'éliminer.
 
 Les valeurs précédentes (750 par victoire) étaient hors échelle d'un facteur ~20.

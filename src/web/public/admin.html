@@ -645,6 +645,33 @@
       <p class="muted" style="margin-top:8px">La boutique du jeu tourne à 20 h UTC : 21 h à Paris l'hiver, 22 h l'été.</p>
     </div>
     <div class="card">
+      <div class="row">
+        <strong>🏆 Ranks, podium du lundi et rôles</strong>
+        <button onclick="saveRl()">Enregistrer</button>
+      </div>
+      <p class="muted" id="rlRanksSummary" style="margin-top:8px"></p>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlPodiumEnabled" style="width:auto"> Publier le podium chaque lundi à 10 h (plus actifs, plus grosse montée de MMR, meilleur taux de MVP)</label>
+      <div class="grid2" style="margin-top:12px">
+        <label class="muted">Salon du podium (salon ou forum)<select id="rlPodiumChannel" class="cfg" data-create="text" onchange="rlShowPosts('rlPodiumChannel')"></select></label>
+        <label class="muted">Victoires minimum pour le taux de MVP<input id="rlPodiumMinWins" class="small" type="number" min="1" max="50"></label>
+        <label class="muted" id="rlPodiumChannelPostWrap" style="display:none">Post du forum<select id="rlPodiumChannelPost" class="cfg" onchange="rlPostChanged('rlPodiumChannel')"></select></label>
+      </div>
+      <div id="rlPodiumChannelWarn"></div>
+      <div class="muted" style="margin-top:12px">Récompenses en RC (1ᵉʳ / 2ᵉ / 3ᵉ, de 0 à 50) : une seule par membre et par semaine, la plus haute.</div>
+      <table id="rlPodiumRewards" style="margin-top:6px"></table>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="ghost" onclick="testRlPodium()">Tester le podium</button>
+      </div>
+      <p class="muted" id="rlPodiumStatus" style="margin-top:8px"></p>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:16px"><input type="checkbox" id="rlRankRolesEnabled" style="width:auto"> Rôles de rank (meilleur rank des trois modes, mis à jour chaque jour à 10 h et à la liaison)</label>
+      <div class="grid2" id="rlRankRoles" style="margin-top:12px"></div>
+      <div id="rlRankRolesWarn"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="ghost" onclick="syncRlRankRoles()">Synchroniser les rôles</button>
+      </div>
+      <p class="muted" id="rlRankRolesStatus" style="margin-top:8px"></p>
+    </div>
+    <div class="card">
       <strong>📅 Prochains tournois</strong>
       <table id="rlUpcoming" style="margin-top:12px"></table>
     </div>
@@ -1351,6 +1378,8 @@ async function loadRl() {
     fillRlTarget('rlShopChannel', meta, c.shopChannelId, rl.channels.shop),
   ]);
   $('rlShopTime').value = c.shopPostTime;
+  await fillRlTarget('rlPodiumChannel', meta, c.podiumChannelId, rl.channels.podium);
+  fillRlRanks(c, rl, meta);
   const modes = [...new Set([...rl.knownModes, ...c.modes])];
   $('rlModes').innerHTML = modes.map((m) => rlCheckbox('rl-mode', m, m, c.modes.includes(m))).join('');
   $('rlTeamSizes').innerHTML = rl.teamSizes.map((n) => rlCheckbox('rl-size', n, `${n}v${n}`, c.teamSizes.includes(n))).join('');
@@ -1368,6 +1397,51 @@ async function loadRl() {
         <td>${t.participants}${t.secondChanceParticipants === null ? '' : ` · 2nde chance : ${t.secondChanceParticipants}`}</td>
         <td>${t.announced ? 'annoncé' : '—'}</td>
       </tr>`).join('');
+}
+const RL_PODIUM_CATEGORIES = [['wins', 'Les plus actifs (victoires)'], ['mmr', 'Plus grosse montée de MMR'], ['mvp', 'Meilleur taux de MVP']];
+function fillRlRanks(c, rl, meta) {
+  const r = rl.ranks;
+  $('rlRanksSummary').textContent = `${r.linked} membre(s) lié(s) avec /rl lier. Les commandes /rl rank et /rl classement marchent sans réglage.`;
+  $('rlPodiumEnabled').checked = c.podiumEnabled;
+  $('rlPodiumMinWins').value = c.podiumMinWins;
+  $('rlPodiumRewards').innerHTML = '<tr><th>Catégorie</th><th>1ᵉʳ</th><th>2ᵉ</th><th>3ᵉ</th></tr>' + RL_PODIUM_CATEGORIES.map(([id, label]) => `<tr><td>${label}</td>`
+    + [0, 1, 2].map((i) => `<td><input class="small rl-reward" data-cat="${id}" data-place="${i}" type="number" min="0" max="50" value="${c.podiumRewards[id][i]}"></td>`).join('') + '</tr>').join('');
+  const p = r.lastPodium;
+  $('rlPodiumStatus').textContent = !p ? 'Aucun podium publié pour l\'instant.'
+    : p.postedAt ? `Dernier podium : ${p.week}, ${p.participants} joueur(s), publié le ${new Date(p.postedAt).toLocaleString('fr-FR')}.`
+    : `Podium ${p.week} calculé mais pas encore publié (${p.postAttempts} essai(s)) : voir le journal.`;
+  $('rlRankRolesEnabled').checked = c.rankRolesEnabled;
+  $('rlRankRoles').innerHTML = r.groups.map((g) => `<label class="muted"><span style="color:${g.color}">●</span> ${esc(g.label)}<select id="rlRankRole-${g.id}" class="cfg"></select></label>`).join('');
+  for (const g of r.groups) fillSelect($('rlRankRole-' + g.id), meta.roles, c.rankRoles.find((b) => b.group === g.id)?.roleId ?? null, '@');
+  $('rlRankRolesWarn').innerHTML = r.roles.problem ? `<div class="muted" style="color:var(--red);margin-top:8px">⚠️ ${esc(r.roles.problem)}</div>` : '';
+  $('rlRankRolesStatus').textContent = r.roles.syncedAt
+    ? `Dernière synchro : ${new Date(r.roles.syncedAt).toLocaleString('fr-FR')}, ${r.roles.changed} membre(s) modifié(s). Rien n'est créé : seuls les rôles choisis ici sont attribués.`
+    : 'Jamais synchronisés. Rien n\'est créé : seuls les rôles choisis ici sont attribués.';
+}
+function rlRankPayload() {
+  const rewards = { wins: [0, 0, 0], mmr: [0, 0, 0], mvp: [0, 0, 0] };
+  document.querySelectorAll('.rl-reward').forEach((el) => { rewards[el.dataset.cat][Number(el.dataset.place)] = Number(el.value || 0); });
+  const groups = [...document.querySelectorAll('[id^="rlRankRole-"]')];
+  return {
+    podiumEnabled: $('rlPodiumEnabled').checked,
+    podiumChannelId: rlTargetValue('rlPodiumChannel'),
+    podiumMinWins: Number($('rlPodiumMinWins').value || 1),
+    podiumRewards: rewards,
+    rankRolesEnabled: $('rlRankRolesEnabled').checked,
+    rankRoles: groups.filter((el) => el.value && el.value !== '__create__').map((el) => ({ group: el.id.replace('rlRankRole-', ''), roleId: el.value })),
+  };
+}
+async function testRlPodium() {
+  if (!confirm('Poster un podium de test dans le salon du podium ? Calculé sur les données actuelles, sans récompense ni relevé enregistré. Interroge Prime pour chaque membre lié.')) return;
+  try { const r = await api('/api/admin/rocket-league/podium/test', { method: 'POST' }); toast(`Podium de test posté (${r.participants} joueur(s) suivis) 🧪`); }
+  catch (err) { toast(err.message); }
+}
+async function syncRlRankRoles() {
+  try {
+    const r = await api('/api/admin/rocket-league/ranks/sync-roles', { method: 'POST' });
+    toast(r.problem ? `⚠️ ${r.problem}` : `Rôles synchronisés : ${r.changed} membre(s) modifié(s) ✅`);
+    await loadRl();
+  } catch (err) { toast(err.message); }
 }
 const RL_NEW_POST = '__new_post__';
 const rlIsForum = (meta, id) => (meta.forums ?? []).some((f) => f.id === id);
@@ -1446,6 +1520,7 @@ async function saveRl() {
         shopEnabled: $('rlShopEnabled').checked,
         shopChannelId: rlTargetValue('rlShopChannel'),
         shopPostTime: $('rlShopTime').value,
+        ...rlRankPayload(),
       }),
     });
     toast('Rocket League enregistré ✅');

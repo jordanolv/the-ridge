@@ -34,3 +34,17 @@ export const SHOP_RETRY_DELAY_S = 15 * 60;
 
 export const DEFAULT_MODES = ['Soccar', 'Hoops', 'Snow Day', 'Rumble', 'Dropshot', 'Heatseeker', 'Pentathlon'];
 export const TEAM_SIZES = [1, 2, 3, 4];
+
+export const RL_RANKS_TIME = '10:00';
+export const RL_RANKS_TICK_CRON = '15 */10 * * * *';
+export const SKILLS_CACHE_S = 10 * 60;
+export const STATS_CACHE_S = 30 * 60;
+export const SKILLS_PER_REQUEST = 100;
+export const PRIME_CALL_SPACING_MS = 400;
+export const BASELINE_MAX_AGE_S = 8 * DAY_S;
+export const PODIUM_SIZE = 3;
+export const PODIUM_MAX_POST_ATTEMPTS = 6;
+export const LEADERBOARD_SIZE = 5;
+export const DEFAULT_PODIUM_MIN_WINS = 5;
+export const PODIUM_REWARD_MAX = 50;
+export const DEFAULT_PODIUM_REWARDS = { wins: [15, 10, 5], mmr: [30, 20, 10], mvp: [30, 20, 10] };

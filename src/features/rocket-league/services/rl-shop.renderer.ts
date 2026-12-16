@@ -1,54 +1,19 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { Renderer, type Node } from '@takumi-rs/core';
+import { type Node } from '@takumi-rs/core';
 import { ShopRenderer, ShopSnapshot } from '../rocket-league.types';
 import { SHOP_ITEMS_PER_IMAGE, SHOP_MAX_IMAGES } from '../rocket-league.constants';
-import { FONT_FAMILY, SHOP_IMAGE_WIDTH, shopPageHeight, shopPageNode } from './rl-shop.card';
+import { BACKGROUND_SRC, ridgeBackground, ridgeRenderer } from './rl-card.kit';
+import { SHOP_IMAGE_WIDTH, shopPageHeight, shopPageNode } from './rl-shop.card';
 import { ShopImageSource } from './rl-shop.images';
 import { shopLogo } from './rl-shop.logo';
 import { chunk } from './shop.rules';
 
-const FONTS = [
-  { weight: 400, file: 'Roboto-Regular.ttf' },
-  { weight: 700, file: 'Roboto-Bold.ttf' },
-  { weight: 900, file: 'Roboto-Black.ttf' },
-] as const;
-
-const BACKGROUND_SRC = 'ridge:background';
-
-const asset = (...parts: string[]) => path.join(process.cwd(), 'assets', ...parts);
-
-async function createRenderer(): Promise<Renderer> {
-  const renderer = new Renderer();
-  for (const font of FONTS) {
-    await renderer.registerFont({ name: FONT_FAMILY, weight: font.weight, data: await readFile(asset('fonts', font.file)) });
-  }
-  return renderer;
-}
-
 export class TakumiShopRenderer implements ShopRenderer {
-  private renderer: Promise<Renderer> | null = null;
-  private background: Promise<Buffer | null> | null = null;
-
   constructor(private readonly images: ShopImageSource) {}
-
-  private instance(): Promise<Renderer> {
-    if (!this.renderer) {
-      this.renderer = createRenderer();
-      this.renderer.catch(() => (this.renderer = null));
-    }
-    return this.renderer;
-  }
-
-  private brandBackground(): Promise<Buffer | null> {
-    this.background ??= readFile(asset('cards', 'classique.svg')).catch(() => null);
-    return this.background;
-  }
 
   async render(snapshot: ShopSnapshot, sectionIndex: number, nowS: number): Promise<Buffer[]> {
     const section = snapshot.sections[sectionIndex];
     if (!section || section.lines.length === 0) throw new Error(`Section ${sectionIndex} vide`);
-    const [renderer, logo, background] = await Promise.all([this.instance(), shopLogo(), this.brandBackground()]);
+    const [renderer, logo, background] = await Promise.all([ridgeRenderer(), shopLogo(), ridgeBackground()]);
     const images = background ? [{ src: BACKGROUND_SRC, data: background }] : [];
     const pages = chunk(section.lines, SHOP_ITEMS_PER_IMAGE).slice(0, SHOP_MAX_IMAGES);
 

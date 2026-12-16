@@ -1,0 +1,72 @@
+import RlPodiumModel, { IRlPodium } from '../models/rl-podium.model';
+import RlPodiumRewardModel from '../models/rl-podium-reward.model';
+import { RlPodiumStore, RlRewardStore, StoredPodium } from '../rl-ranks.types';
+
+const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
+
+function toPodium(doc: IRlPodium): StoredPodium {
+  return {
+    week: doc.week,
+    fromS: doc.fromS,
+    toS: doc.toS,
+    participants: doc.participants,
+    categories: doc.categories.map((c) => ({
+      category: c.category,
+      entries: c.entries.map((e) => ({
+        discordId: e.discordId, epicName: e.epicName, value: e.value, detail: e.detail ?? null, reward: e.reward, alreadyRewarded: e.alreadyRewarded,
+      })),
+    })),
+    postedAt: doc.postedAt ? Math.floor(doc.postedAt.getTime() / 1000) : null,
+    postAttempts: doc.postAttempts ?? 0,
+  };
+}
+
+export const RlPodiumRepository: RlPodiumStore & { latest(): Promise<StoredPodium | null> } = {
+  async find(week) {
+    const doc = await RlPodiumModel.findOne({ week });
+    return doc ? toPodium(doc) : null;
+  },
+
+  async latest() {
+    const doc = await RlPodiumModel.findOne().sort({ toS: -1 });
+    return doc ? toPodium(doc) : null;
+  },
+
+  async create(podium) {
+    try {
+      await RlPodiumModel.create({ ...podium, postedAt: null, postAttempts: 0 });
+      return true;
+    } catch (error) {
+      if (isDuplicateKey(error)) return false;
+      throw error;
+    }
+  },
+
+  async markPosted(week, nowS) {
+    await RlPodiumModel.updateOne({ week }, { $set: { postedAt: new Date(nowS * 1000) } });
+  },
+
+  async countPostAttempt(week) {
+    await RlPodiumModel.updateOne({ week }, { $inc: { postAttempts: 1 } });
+  },
+};
+
+export const RlRewardRepository: RlRewardStore = {
+  async rewardedIn(week) {
+    return (await RlPodiumRewardModel.find({ week }, { discordId: 1 })).map((r) => r.discordId);
+  },
+
+  async claim(week, discordId, category, amount) {
+    try {
+      await RlPodiumRewardModel.create({ week, discordId, category, amount, at: new Date() });
+      return true;
+    } catch (error) {
+      if (isDuplicateKey(error)) return false;
+      throw error;
+    }
+  },
+
+  async release(week, discordId) {
+    await RlPodiumRewardModel.deleteOne({ week, discordId });
+  },
+};
