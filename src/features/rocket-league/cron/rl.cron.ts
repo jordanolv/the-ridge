@@ -28,7 +28,7 @@ export class RocketLeagueCron {
   constructor() {
     this.jobs = [
       new CronJob(EVERY_TEN_MINUTES, guarded('Synchro du planning', () => rlServices().schedule.syncIfDue()), null, false, TZ),
-      new CronJob(EVERY_MINUTE, guarded('Rappels', () => rlServices().reminders.tick()), null, false, TZ),
+      new CronJob(EVERY_MINUTE, guarded('Annonces', () => rlServices().tournaments.tick()), null, false, TZ),
       new CronJob(EVERY_MINUTE, guarded('Boutique', () => rlServices().shop.tick()), null, false, TZ),
     ];
   }
@@ -37,13 +37,13 @@ export class RocketLeagueCron {
     const chalk = require('chalk');
     if (!rlServices().enabled) {
       console.warn(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • désactivé : PRIME_API_TOKEN absent'));
-      LogService.warning('PRIME_API_TOKEN absent : rappels de tournois et boutique Rocket League désactivés.', {
+      LogService.warning('PRIME_API_TOKEN absent : annonces de tournois et boutique Rocket League désactivées.', {
         feature: LOG_FEATURE, title: 'Rocket League désactivé',
       }).catch(() => {});
       return;
     }
     this.jobs.forEach((job) => job.start());
-    console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • planning EU toutes les 6 h, rappels à T−30 min, boutique quotidienne'));
+    console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • planning EU toutes les 6 h, annonces à T−30 min, boutique quotidienne'));
   }
 
   public stop(): void {

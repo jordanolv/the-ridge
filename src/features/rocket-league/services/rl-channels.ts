@@ -22,7 +22,7 @@ const THREAD_NAME_MAX = 100;
 type RlChannelSettings = Pick<RlSettings, 'channelId' | 'shopChannelId'>;
 
 const CHANNEL_FIELDS: { key: keyof RlChannelSettings; use: RlChannelUse; label: string }[] = [
-  { key: 'channelId', use: 'reminders', label: 'Salon des rappels' },
+  { key: 'channelId', use: 'reminders', label: 'Salon des annonces' },
   { key: 'shopChannelId', use: 'shop', label: 'Salon de la boutique' },
 ];
 

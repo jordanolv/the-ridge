@@ -9,7 +9,7 @@ import {
   ShopRenderer,
 } from '../rocket-league.types';
 import { PrimeHttpClient } from './prime.client';
-import { RlReminderService } from './rl-reminder.service';
+import { RlTournamentService } from './rl-tournament.service';
 import { RlScheduleService } from './rl-schedule.service';
 import { ShopImages } from './rl-shop.images';
 import { TakumiShopRenderer } from './rl-shop.renderer';
@@ -32,7 +32,7 @@ export interface RlServiceDeps {
 export interface RlServices {
   enabled: boolean;
   schedule: RlScheduleService;
-  reminders: RlReminderService;
+  tournaments: RlTournamentService;
   shop: RlShopService;
   tests: RlTournamentTestService;
 }
@@ -43,7 +43,7 @@ export function createRlServices(deps: RlServiceDeps): RlServices {
   return {
     enabled: prime !== null,
     schedule: new RlScheduleService({ ...shared, prime, token: deps.token, tournaments: deps.tournaments }),
-    reminders: new RlReminderService({
+    tournaments: new RlTournamentService({
       ...shared,
       enabled: prime !== null,
       tournaments: deps.tournaments,

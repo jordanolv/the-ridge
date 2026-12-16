@@ -6,7 +6,7 @@ import {
   SeparatorBuilder,
   TextDisplayBuilder,
 } from 'discord.js';
-import { StoredTournament, TournamentReminder } from '../rocket-league.types';
+import { StoredTournament } from '../rocket-league.types';
 import { RL_TOURNAMENT_BUTTON_PREFIX, TEST_TOURNAMENT_ID_PREFIX } from '../rocket-league.constants';
 
 const ACCENT = 0x1f8bff;
@@ -17,13 +17,10 @@ export const joinButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:join
 export const secondChanceButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:second:${id}`;
 export const leaveButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:leave:${id}`;
 
-export const MESSAGE_CONTENT_LIMIT = 2000;
-const ALLOWED_MENTIONS_LIMIT = 100;
 /** Deux listes de cette taille tiennent sous les 4 000 caractères de texte d'un message Components V2. */
 const ANNOUNCED_MENTIONS_PER_LIST = 50;
 
-const userMention = (id: string) => `<@${id}>`;
-const mentions = (userIds: string[]) => userIds.map(userMention).join(' ');
+const mentions = (userIds: string[]) => userIds.map((id) => `<@${id}>`).join(' ');
 
 function registeredLine(emoji: string, label: string, userIds: string[]): string {
   if (userIds.length === 0) return `${emoji} ${label} : personne pour l'instant.`;
@@ -48,8 +45,10 @@ export function scheduleLines(tournament: StoredTournament): string[] {
   ];
   if (tournament.secondChanceTime) lines.push(`🔁 Seconde chance : <t:${tournament.secondChanceTime}:t> (<t:${tournament.secondChanceTime}:R>)`);
   lines.push('🌍 Europe · PC');
+  if (tournament.announcementRoleId) lines.push(`📣 <@&${tournament.announcementRoleId}>`);
   if (tournament.test) {
     lines.push('🧪 **Message de test** envoyé depuis le dashboard : sans effet sur le vrai tournoi ni sur ses inscrits.');
+    if (tournament.announcementRoleId) lines.push('🧪 Le rôle est affiché mais pas notifié.');
     if (tournament.fictiveSecondChance) lines.push('🧪 Seconde chance **fictive**, ajoutée pour tester son bouton.');
   }
   if (tournament.estimated) lines.push('⚠️ Horaire **estimé** d\'après la grille de la semaine dernière : le planning officiel était indisponible.');
@@ -79,52 +78,4 @@ function tournamentButtons(tournament: StoredTournament): ButtonBuilder[] {
       : null,
     new ButtonBuilder().setCustomId(leaveButtonId(target)).setLabel('Me désinscrire').setStyle(ButtonStyle.Secondary),
   ].filter((button): button is ButtonBuilder => button !== null);
-}
-
-export interface ReminderMessage {
-  content: string;
-  userIds: string[];
-  roleIds: string[];
-}
-
-function reminderHeader(tournament: StoredTournament, reminder: TournamentReminder): string {
-  const estimated = tournament.estimated ? ' (horaire estimé)' : '';
-  const secondChance = tournament.secondChanceTime;
-  const text = reminder.entry === 'secondChance' && secondChance !== null
-    ? `🔁 **${tournament.title}** : la seconde chance commence <t:${secondChance}:R>, à <t:${secondChance}:t>${estimated} !`
-    : `⏰ **${tournament.title}** commence <t:${tournament.startTime}:R>, à <t:${tournament.startTime}:t>${estimated} !`
-      + (secondChance !== null ? `\n🔁 Seconde chance à <t:${secondChance}:t>.` : '');
-  return [text, ...testNotes(tournament, reminder)].join('\n');
-}
-
-export function reminderMessages(tournament: StoredTournament, reminder: TournamentReminder): ReminderMessage[] {
-  const first: ReminderMessage = { content: reminderHeader(tournament, reminder), userIds: [], roleIds: [] };
-  if (reminder.roleId) {
-    first.content += `\n<@&${reminder.roleId}>`;
-    if (!tournament.test) first.roleIds.push(reminder.roleId);
-  }
-  const messages = [first];
-  let pingsInCurrent = Boolean(reminder.roleId);
-  for (const userId of reminder.userIds) {
-    const mention = userMention(userId);
-    const current = messages[messages.length - 1];
-    const separator = pingsInCurrent ? ' ' : '\n';
-    if (current.content.length + separator.length + mention.length <= MESSAGE_CONTENT_LIMIT && current.userIds.length < ALLOWED_MENTIONS_LIMIT) {
-      current.content += separator + mention;
-      current.userIds.push(userId);
-    } else {
-      messages.push({ content: mention, userIds: [userId], roleIds: [] });
-    }
-    pingsInCurrent = true;
-  }
-  return messages;
-}
-
-function testNotes(tournament: StoredTournament, reminder: TournamentReminder): string[] {
-  if (!tournament.test) return [];
-  const notes = ['🧪 Rappel de test envoyé depuis le dashboard : le rôle est affiché mais pas notifié.'];
-  if (reminder.entry === 'secondChance' && reminder.userIds.length === 0) {
-    notes.push('🧪 Personne d\'inscrit à la seule seconde chance : en vrai, ce rappel ne partirait pas.');
-  }
-  return notes;
 }

@@ -86,17 +86,10 @@ export interface StoredTournament extends TournamentSlot {
   secondChanceParticipants: string[];
   announcementChannelId: string | null;
   announcementMessageId: string | null;
+  announcementRoleId: string | null;
   announcedAt: number | null;
-  remindedAt: number | null;
-  secondChanceRemindedAt: number | null;
   test?: boolean;
   fictiveSecondChance?: boolean;
-}
-
-export interface TournamentReminder {
-  entry: TournamentEntry;
-  roleId: string | null;
-  userIds: string[];
 }
 
 export interface TournamentFilters {
@@ -133,8 +126,7 @@ export interface RlConfigStore {
 export type RlRegistrationStore = Pick<RlTournamentStore, 'findById' | 'addParticipant' | 'removeParticipant'>;
 
 export interface RlTestTournamentStore extends RlRegistrationStore {
-  replace(slot: TournamentSlot, fictiveSecondChance: boolean): Promise<StoredTournament>;
-  latest(): Promise<StoredTournament | null>;
+  replace(slot: TournamentSlot, options: { fictiveSecondChance: boolean; roleId: string | null }): Promise<StoredTournament>;
   saveAnnouncement(id: string, channelId: string, messageId: string): Promise<void>;
 }
 
@@ -145,11 +137,9 @@ export interface RlTournamentStore {
   observedCoverageEnd(): Promise<number | null>;
   deleteUnconfirmedEstimates(fromS: number, toS: number, keepKeys: string[]): Promise<void>;
   findById(id: string): Promise<StoredTournament | null>;
-  claimAnnouncement(id: string, nowS: number): Promise<boolean>;
+  claimAnnouncement(id: string, nowS: number, roleId: string | null): Promise<boolean>;
   saveAnnouncement(id: string, channelId: string, messageId: string): Promise<void>;
   releaseAnnouncement(id: string): Promise<void>;
-  claimReminder(id: string, entry: TournamentEntry, nowS: number): Promise<boolean>;
-  releaseReminder(id: string, entry: TournamentEntry): Promise<void>;
   addParticipant(id: string, entry: TournamentEntry, userId: string): Promise<StoredTournament | null>;
   removeParticipant(id: string, userId: string): Promise<StoredTournament | null>;
 }
@@ -205,7 +195,6 @@ export interface ShopView {
 
 export interface RlDiscordGateway {
   postTournament(channelId: string, tournament: StoredTournament): Promise<string>;
-  postReminder(channelId: string, tournament: StoredTournament, reminder: TournamentReminder): Promise<void>;
   postShop(channelId: string, view: ShopView): Promise<void>;
 }
 

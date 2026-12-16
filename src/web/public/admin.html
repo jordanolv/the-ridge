@@ -601,16 +601,16 @@
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
     <div class="card" id="rlTokenWarning" style="display:none">
       <span class="badge off">PRIME_API_TOKEN absent</span>
-      <p class="muted" style="margin-top:8px">Sans jeton Prime dans l'environnement du bot, le planning n'est pas récupéré et aucun rappel ni boutique n'est publié.</p>
+      <p class="muted" style="margin-top:8px">Sans jeton Prime dans l'environnement du bot, le planning n'est pas récupéré et aucune annonce ni boutique n'est publiée.</p>
     </div>
     <div class="card">
       <div class="row">
         <strong>🚀 Tournois Rocket League (Europe · PC)</strong>
         <button onclick="saveRl()">Enregistrer</button>
       </div>
-      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlEnabled" style="width:auto"> Rappels activés (annonce 3 h avant, rappel 30 min avant)</label>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlEnabled" style="width:auto"> Annonces activées (une seule, 30 min avant le tournoi principal, avec le rôle et la seconde chance)</label>
       <div class="grid2" style="margin-top:12px">
-        <label class="muted">Salon des rappels (salon ou forum)<select id="rlChannel" class="cfg" data-create="text" onchange="rlShowPosts('rlChannel')"></select></label>
+        <label class="muted">Salon des annonces (salon ou forum)<select id="rlChannel" class="cfg" data-create="text" onchange="rlShowPosts('rlChannel')"></select></label>
         <label class="muted">Rôle à mentionner<select id="rlRole" class="cfg"></select></label>
         <label class="muted" id="rlChannelPostWrap" style="display:none">Post du forum<select id="rlChannelPost" class="cfg" onchange="rlPostChanged('rlChannel')"></select></label>
       </div>
@@ -626,10 +626,9 @@
         <strong>🧪 Tester les tournois</strong>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="ghost" onclick="testRlAnnounce()">Tester l'annonce</button>
-          <button class="ghost" onclick="testRlRemind()">Tester le rappel</button>
         </div>
       </div>
-      <p class="muted" style="margin-top:8px">Poste dans le salon des rappels une copie « [TEST] » du prochain tournoi (ou un tournoi factice), avec ses boutons, puis ses rappels à la demande. Inscriptions à part, rôle non notifié, aucun effet sur le vrai tournoi.</p>
+      <p class="muted" style="margin-top:8px">Poste dans le salon des annonces une copie « [TEST] » de l'annonce du prochain tournoi (ou d'un tournoi factice), avec le rôle et ses boutons. Inscriptions à part, rôle affiché mais non notifié, aucun effet sur le vrai tournoi.</p>
     </div>
     <div class="card">
       <div class="row">
@@ -1365,7 +1364,7 @@ async function loadRl() {
         <td>${new Date(t.startsAt).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</td>
         <td>${esc(t.title)} ${t.estimated ? '<span class="badge pending">estimé</span>' : ''}</td>
         <td>${t.participants}${t.secondChanceParticipants === null ? '' : ` · 2nde chance : ${t.secondChanceParticipants}`}</td>
-        <td>${t.reminded ? 'rappel envoyé' : t.announced ? 'annoncé' : '—'}</td>
+        <td>${t.announced ? 'annoncé' : '—'}</td>
       </tr>`).join('');
 }
 const RL_NEW_POST = '__new_post__';
@@ -1455,12 +1454,6 @@ async function testRlAnnounce() {
   try {
     const r = await api('/api/admin/rocket-league/test/announce', { method: 'POST' });
     toast(`${r.title} posté${r.basedOn ? '' : ' (tournoi factice)'}${r.fictiveSecondChance ? ', seconde chance fictive' : ''} 🧪`);
-  } catch (err) { toast(err.message); }
-}
-async function testRlRemind() {
-  try {
-    const r = await api('/api/admin/rocket-league/test/remind', { method: 'POST' });
-    toast(`${r.reminders} rappel(s) de test envoyé(s) 🧪`);
   } catch (err) { toast(err.message); }
 }
 async function publishRlShop() {

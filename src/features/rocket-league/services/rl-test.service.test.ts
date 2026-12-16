@@ -4,7 +4,7 @@ import { ContainerBuilder } from 'discord.js';
 import { StoredTournament, TournamentSlot } from '../rocket-league.types';
 import { rlHarness } from '../testing/rl-fakes';
 import { slotKey } from './schedule.rules';
-import { reminderMessages, tournamentComponents } from './rl-views';
+import { tournamentComponents } from './rl-views';
 
 const NOW = 1_797_400_000;
 const MIN = 60;
@@ -25,7 +25,7 @@ function render(tournament: StoredTournament) {
 }
 
 test('l annonce de test copie le prochain tournoi en [TEST] sans toucher au vrai', async () => {
-  const h = rlHarness({ nowS: NOW });
+  const h = rlHarness({ nowS: NOW, settings: { roleId: 'rl-role' } });
   await h.tournaments.upsertObserved([slot('2v2 Soccar', NOW + 2 * 60 * MIN, true)]);
   const [real] = h.tournaments.docs;
 
@@ -39,6 +39,8 @@ test('l annonce de test copie le prochain tournoi en [TEST] sans toucher au vrai
   const { text, buttons } = render(posted.tournament);
   assert.match(text, /\[TEST\] 2v2 Soccar/);
   assert.match(text, /Message de test/);
+  assert.match(text, /<@&rl-role>/);
+  assert.match(text, /rôle est affiché mais pas notifié/);
   assert.doesNotMatch(text, /fictive/);
   assert.deepEqual(buttons.map((button) => [button.label, button.custom_id]), [
     ['Je participe', `rl:tournament:join:test-${posted.tournament.id}`],
@@ -48,7 +50,8 @@ test('l annonce de test copie le prochain tournoi en [TEST] sans toucher au vrai
 
   assert.equal(h.tournaments.docs.length, 1);
   assert.equal(real.announcedAt, null);
-  assert.deepEqual(await h.services.reminders.tick(), { announced: 1, reminded: 0 });
+  h.clock.nowS = real.startTime - 30 * MIN;
+  assert.deepEqual(await h.services.tournaments.tick(), { announced: 1 });
   assert.equal(h.discord.posts[1].tournament.title, '2v2 Soccar');
 });
 
@@ -77,9 +80,9 @@ test('les inscriptions de test restent à part et une nouvelle annonce de test l
   await h.services.tests.announce();
   const testId = h.discord.posts[0].tournament.id;
 
-  const joined = await h.services.reminders.register(`test-${testId}`, 'alice', 'join');
+  const joined = await h.services.tournaments.register(`test-${testId}`, 'alice', 'join');
   assert.ok('tournament' in joined && joined.tournament.test);
-  await h.services.reminders.register(`test-${testId}`, 'bob', 'second');
+  await h.services.tournaments.register(`test-${testId}`, 'bob', 'second');
   assert.deepEqual(real.participants, []);
   assert.deepEqual(real.secondChanceParticipants, []);
   assert.deepEqual(h.testTournaments.docs[0].participants, ['alice']);
@@ -90,43 +93,8 @@ test('les inscriptions de test restent à part et une nouvelle annonce de test l
   assert.deepEqual([fresh[0].participants, fresh[0].secondChanceParticipants], [[], []]);
 });
 
-test('le rappel de test part tout de suite : principal puis seconde chance, sans notifier le rôle', async () => {
-  const h = rlHarness({ nowS: NOW, settings: { roleId: 'rl-role' } });
-  assert.deepEqual(await h.services.tests.remind(), { outcome: 'no-test' });
-
-  await h.tournaments.upsertObserved([slot('2v2 Soccar', NOW + 2 * 60 * MIN, true)]);
-  await h.services.tests.announce();
-  const target = `test-${h.discord.posts[0].tournament.id}`;
-  await h.services.reminders.register(target, 'alice', 'join');
-  await h.services.reminders.register(target, 'carol', 'join');
-  await h.services.reminders.register(target, 'carol', 'second');
-  await h.services.reminders.register(target, 'bob', 'second');
-
-  assert.deepEqual(await h.services.tests.remind(), { outcome: 'sent', reminders: 2 });
-  assert.deepEqual(h.discord.reminders.map((sent) => sent.reminder), [
-    { entry: 'main', roleId: 'rl-role', userIds: ['alice', 'carol'] },
-    { entry: 'secondChance', roleId: null, userIds: ['bob'] },
-  ]);
-  const [main, second] = h.discord.reminders.map((sent) => reminderMessages(sent.tournament, sent.reminder)[0].content);
-  assert.match(main, /\[TEST\] 2v2 Soccar/);
-  assert.match(main, /rôle est affiché mais pas notifié/);
-  assert.match(second, /la seconde chance commence/);
-  assert.ok(h.discord.reminders.every((sent) => sent.tournament.test));
-  assert.equal(h.tournaments.docs[0].remindedAt, null);
-});
-
-test('rappel de seconde chance de test sans inscrit : il part quand même et le signale', async () => {
-  const h = rlHarness({ nowS: NOW });
-  await h.services.tests.announce();
-  await h.services.tests.remind();
-  const second = h.discord.reminders[1];
-  assert.deepEqual(second.reminder.userIds, []);
-  assert.match(reminderMessages(second.tournament, second.reminder)[0].content, /en vrai, ce rappel ne partirait pas/);
-});
-
-test('sans salon des rappels, rien n est posté', async () => {
+test('sans salon des annonces, rien n est posté', async () => {
   const h = rlHarness({ nowS: NOW, settings: { channelId: null } });
   assert.deepEqual(await h.services.tests.announce(), { outcome: 'no-channel' });
-  assert.deepEqual(await h.services.tests.remind(), { outcome: 'no-channel' });
   assert.equal(h.discord.posts.length, 0);
 });

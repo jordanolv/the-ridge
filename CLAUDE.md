@@ -381,7 +381,7 @@ avant d'y toucher.
 
 ## Rocket League (`src/features/rocket-league/`)
 
-Rappels des tournois en jeu (Europe, PC) et boutique du jour, via l'API tierce Prime.
+Annonce des tournois en jeu (Europe, PC), un seul message à T-30, et boutique du jour, via l'API tierce Prime.
 **Quotas, repli, jeton et routes Prime dans [`docs/rocket-league.md`](docs/rocket-league.md).**
 
 - `PRIME_API_TOKEN` absent → feature désactivée (aucun cron), jamais d'erreur au démarrage.
@@ -391,7 +391,7 @@ Rappels des tournois en jeu (Europe, PC) et boutique du jour, via l'API tierce P
 - La boutique est une image Takumi aux couleurs des cartes `/me`, avec un bouton par vitrine
   (`rl:shop:<instantané>:<section>`, relu en BDD : ils survivent aux redémarrages) et un repli
   en embeds si le rendu échoue.
-- Rappels et boutique vont dans un salon texte ou dans un **post de forum** (on stocke l'id du
+- Annonces et boutique vont dans un salon texte ou dans un **post de forum** (on stocke l'id du
   fil). `RlChannelDirectory` (`rl-channels.ts`) vérifie les permissions, désarchive le post avant
   chaque envoi et chaque clic de bouton, refuse un id de forum ; le dashboard liste et crée les posts.
 

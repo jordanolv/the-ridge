@@ -18,8 +18,7 @@ const SHOP_OUTCOMES: Record<string, string> = {
 };
 
 const TEST_OUTCOMES: Record<string, string> = {
-  'no-channel': 'Aucun salon des rappels configuré',
-  'no-test': 'Aucune annonce de test : lance d\'abord « Tester l\'annonce »',
+  'no-channel': 'Aucun salon des annonces configuré',
 };
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -66,7 +65,6 @@ export default function rocketLeagueRoute(channels: RlChannelDirectory = rlChann
         participants: t.participants.length,
         secondChanceParticipants: t.secondChanceTime === null ? null : t.secondChanceParticipants.length,
         announced: t.announcedAt !== null,
-        reminded: t.remindedAt !== null,
       })),
       knownModes: [...new Set([...DEFAULT_MODES, ...seenModes])].sort((a, b) => a.localeCompare(b)),
       teamSizes: TEAM_SIZES,
@@ -103,16 +101,6 @@ export default function rocketLeagueRoute(channels: RlChannelDirectory = rlChann
       else res.status(400).json({ error: TEST_OUTCOMES[result.outcome] });
     } catch (error) {
       res.status(502).json({ error: `Annonce de test impossible : ${error instanceof Error ? error.message : String(error)}` });
-    }
-  });
-
-  router.post('/api/admin/rocket-league/test/remind', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
-    try {
-      const result = await rlServices().tests.remind();
-      if (result.outcome === 'sent') res.json({ ok: true, reminders: result.reminders });
-      else res.status(400).json({ error: TEST_OUTCOMES[result.outcome] });
-    } catch (error) {
-      res.status(502).json({ error: `Rappel de test impossible : ${error instanceof Error ? error.message : String(error)}` });
     }
   });
 

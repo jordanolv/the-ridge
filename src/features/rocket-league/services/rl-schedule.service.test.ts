@@ -126,13 +126,13 @@ test('sans PRIME_API_TOKEN, tout est désactivé proprement', async () => {
   h.tournaments.docs.push({
     id: 'x', key: 'k', startTime: NOW + 60, title: '2v2 Soccar', mode: 'Soccar', teamSize: 2, secondChanceTime: null,
     estimated: false, participants: ['u1'], secondChanceParticipants: [], announcementChannelId: null, announcementMessageId: null,
-    announcedAt: null, remindedAt: null, secondChanceRemindedAt: null,
+    announcementRoleId: null, announcedAt: null,
   });
 
   assert.equal(h.services.enabled, false);
   assert.equal(await h.services.schedule.syncIfDue(), 'no-token');
-  assert.deepEqual(await h.services.reminders.tick(), { announced: 0, reminded: 0 });
+  assert.deepEqual(await h.services.tournaments.tick(), { announced: 0 });
   assert.equal(await h.services.shop.publishNow(), 'no-token');
   assert.deepEqual(h.prime.calls, []);
-  assert.equal(h.discord.posts.length + h.discord.reminders.length + h.discord.shops.length, 0);
+  assert.equal(h.discord.posts.length + h.discord.shops.length, 0);
 });

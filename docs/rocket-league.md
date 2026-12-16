@@ -1,7 +1,7 @@
 # Rocket League : tournois en jeu et boutique
 
 Feature `src/features/rocket-league/`. Elle annonce les tournois automatiques du jeu
-(région Europe, PC), rappelle les inscrits 30 minutes avant le début et peut publier la
+(région Europe, PC) par un seul message, 30 minutes avant le début, et peut publier la
 boutique d'objets du jour. Les données viennent de **Prime** (`https://prime.rocketplanet.gg`),
 un relais tiers vers l'API du jeu. Sa référence pour les agents est
 [`AI.md`](https://prime.rocketplanet.gg/AI.md) ; le contrat de chaque route se lit sans jeton :
@@ -22,11 +22,9 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
 | Étape | Fréquence | Détail |
 |---|---|---|
 | Synchro | au plus 1 requête / 6 h | `QUERY /Tournaments/Search/GetSchedule` avec `{"Region":"EU"}` |
-| Annonce | dès 3 h avant le début | message Components V2, boutons « Je participe », « Seconde chance » (s'il y en a une), « Me désinscrire » |
-| Rappel | 30 min avant | réponse à l'annonce, mentionne le rôle configuré et les inscrits au tournoi principal |
-| Rappel seconde chance | 30 min avant la seconde chance | mentionne les inscrits à la seule seconde chance, sans le rôle |
+| Annonce | 30 min avant le tournoi principal | **un seul message** Components V2 : heure du principal et de la seconde chance, mention du rôle configuré, inscrits, boutons « Je participe », « Seconde chance » (s'il y en a une), « Me désinscrire » |
 
-- Le cron passe toutes les 10 minutes, mais la requête n'est faite que si la précédente date
+- Le cron de synchro passe toutes les 10 minutes, mais la requête n'est faite que si la précédente date
   de 6 h ou plus. La date est réservée dans `rocket_league_config.lastScheduleFetchAt` par une
   écriture atomique **avant** l'appel : un redémarrage, deux instances ou un échec ne
   provoquent pas de requête en plus.
@@ -49,29 +47,40 @@ participe » et « Seconde chance » ajoutent à l'une ou l'autre, on peut être
 « Me désinscrire » retire des deux. L'annonce montre l'heure de la seconde chance et les deux
 compteurs. Sans seconde chance dans les données Prime, ni bouton ni liste.
 
-Rappels : celui du principal part à T-30 avec le rôle et ses inscrits, et donne l'heure de la
-seconde chance. Celui de la seconde chance part 30 minutes avant **son** heure (soit T-15) et
-ne mentionne que les inscrits absents du principal : ceux inscrits aux deux ont été prévenus un
-quart d'heure plus tôt et sont en train de jouer le principal. S'il n'y a personne à prévenir,
-aucun message ne part. Chaque rappel a sa propre réservation (`remindedAt`,
-`secondChanceRemindedAt`).
+### Une seule annonce, à T-30
+
+- Le cron des annonces passe chaque minute et ne lit que la base : il n'appelle jamais Prime.
+  Un tournoi est annoncé dès qu'il commence dans 30 minutes ou moins (à T-30 pile pour un
+  tournoi à l'heure ronde), et tant qu'il n'a pas commencé : un tournoi découvert tard, ou un
+  bot qui redémarre à T-10, l'annonce encore. Après le début, plus rien.
+- Le message mentionne le rôle configuré (seule notification envoyée), donne l'heure de la
+  seconde chance et porte tous les boutons. Aucun rappel ne suit, ni pour le principal ni pour
+  la seconde chance.
+- Un clic sur un bouton **modifie l'annonce sur place** (compteurs et inscrits) ; une
+  modification ne renotifie personne. Le rôle mentionné est figé dans `announcementRoleId` à
+  l'annonce : changer le rôle au dashboard ne touche pas aux annonces déjà parties.
+- Pas de doublon : `announcedAt` est réservé par une écriture atomique **avant** l'envoi. Un
+  redémarrage, un deuxième passage ou une deuxième instance ne repostent pas. Si Discord refuse
+  l'envoi, la réservation est levée et l'annonce retentée la minute suivante ; si le bot tombe
+  entre la réservation et l'envoi, l'annonce est perdue plutôt que doublée.
+- Transition depuis l'ancien système (annonce à T-3 h puis rappels) : un tournoi dont
+  `announcedAt` est déjà rempli n'est ni réannoncé ni rappelé. Les champs `remindedAt` et
+  `secondChanceRemindedAt` des anciens documents ne sont plus lus ; ils disparaissent avec la
+  rétention de 21 jours.
 
 ### Tester depuis le dashboard
 
 Carte « Tester les tournois » de l'onglet Rocket League :
 
-- **Tester l'annonce** poste dans le salon des rappels une copie « [TEST] » du prochain
-  tournoi en base (celui qui passe les filtres, sinon le premier), à ses vraies heures. Sans
-  tournoi en base, un « [TEST] 2v2 Soccar » factice une heure plus tard. Sans seconde chance
-  réelle, la copie en reçoit une fictive (+15 min), signalée dans le message, pour tester le
-  bouton. Mêmes boutons que la vraie annonce.
-- **Tester le rappel** envoie aussitôt, en réponse à l'annonce de test, le rappel du principal
-  (rôle et inscrits) puis celui de la seconde chance (inscrits à la seule seconde chance ; s'il
-  n'y en a pas, il part quand même et précise qu'en vrai il ne partirait pas). Le rôle est
-  affiché mais **pas notifié** ; les testeurs inscrits, eux, sont mentionnés.
+- **Tester l'annonce** poste aussitôt dans le salon des annonces une copie « [TEST] » de
+  l'annonce du prochain tournoi en base (celui qui passe les filtres, sinon le premier), à ses
+  vraies heures. Sans tournoi en base, un « [TEST] 2v2 Soccar » factice une heure plus tard.
+  Sans seconde chance réelle, la copie en reçoit une fictive (+15 min), signalée dans le
+  message, pour tester le bouton. Même message et mêmes boutons que la vraie annonce ; le rôle
+  configuré est affiché mais **pas notifié**, et le message le précise.
 
 La copie vit dans sa propre collection, `rocket_league_test_tournaments`, que le cron ne lit
-jamais : le vrai tournoi n'est ni marqué annoncé ni rappelé, ses inscrits ne bougent pas, et
+jamais : le vrai tournoi n'est pas marqué annoncé, ses inscrits ne bougent pas, et
 son annonce automatique part normalement. Les boutons de test portent `test-<id>`
 (`rl:tournament:join:test-<id>`) et inscrivent dans cette collection. Chaque nouvelle annonce
 de test efface la précédente et ses inscriptions ; ses anciens boutons répondent alors
@@ -83,10 +92,24 @@ Une erreur réseau, un HTTP d'erreur, un `Error` dans le corps (même en HTTP 20
 illisible ou une grille vide déclenchent le repli : les créneaux **observés** (jamais ceux
 déjà estimés) sept jours plus tôt sont recopiés une semaine plus tard, sur les 24 h qui
 suivent, mais seulement après le dernier créneau réellement connu. Ils sont marqués
-**estimés** dans l'annonce, le rappel et le dashboard. Quand Prime répond à nouveau, la vraie
+**estimés** dans l'annonce et le dashboard. Quand Prime répond à nouveau, la vraie
 grille confirme les estimations justes et efface celles qui n'ont pas encore été annoncées.
 
 Le bot ne plante jamais sur une panne Prime : l'erreur part dans le journal, sans le jeton.
+
+### Cadence des appels Prime
+
+| Appel | Quand | Volume |
+|---|---|---|
+| `Tournaments/Search/GetSchedule` | au plus une fois par 6 h, échec compris | ≤ 4 / jour |
+| Boutique (`GetStandardShops`, `GetShopCatalogue`, `GetProducts` par 10, `GetPaints`, vignettes) | à l'heure réglée, nouvel essai 15 min après un échec, « Publier maintenant » | 1 publication / jour |
+
+- Les 6 h comptent depuis la dernière synchro réservée, pas depuis une heure fixe : les
+  synchros glissent au fil des redémarrages et tombent aussi la nuit.
+- Une réponse couvre environ 23 h : des synchros espacées de moins de 23 h suffisent, la grille
+  reste connue entre deux.
+- Les annonces, les boutons d'inscription et les tests du dashboard lisent la base, jamais
+  Prime.
 
 ### Route consolidée
 
@@ -166,7 +189,7 @@ Piste pour plus tard : `Products/SearchProducts` pour la recherche.
 
 ## Salon : texte ou post de forum
 
-Les rappels et la boutique partent chacun dans un salon texte (ou d'annonces) **ou dans un post
+Les annonces et la boutique partent chacune dans un salon texte (ou d'annonces) **ou dans un post
 de forum**. On stocke l'identifiant final : celui du salon, ou celui du fil du post
 (`channelId`, `shopChannelId`). Un salon texte déjà configuré continue de marcher tel quel.
 
@@ -191,17 +214,17 @@ de forum**. On stocke l'identifiant final : celui du salon, ou celui du fil du p
 
 Carte « Rocket League » de l'accueil (activation) et onglet dédié :
 
-- rappels activés, salon ou post de forum, rôle à mentionner ;
+- annonces activées, salon ou post de forum, rôle à mentionner dans l'annonce ;
 - filtres par mode et par taille d'équipe (rien de coché = tout) ;
-- tests : annonce et rappels « [TEST] » à la demande (voir plus haut) ;
+- test : annonce « [TEST] » à la demande (voir plus haut) ;
 - boutique : activation, salon ou post de forum, heure de publication, publication immédiate ;
 - alerte sous chaque salon si le bot ne peut pas y écrire ;
-- état de la dernière synchro et prochains tournois en base (estimés signalés).
+- état de la dernière synchro et prochains tournois en base (estimés et annoncés signalés).
 
 Réglages dans `GET/POST /api/admin/config` (`rocket-league`), état dans
 `GET /api/admin/rocket-league` (dont `channels.reminders|shop` : nom, type, forum parent,
 problème), posts d'un forum dans `GET|POST /api/admin/rocket-league/forums/:forumId/posts`, publication dans `POST /api/admin/rocket-league/shop/publish`,
-tests dans `POST /api/admin/rocket-league/test/announce` et `/test/remind`.
+test dans `POST /api/admin/rocket-league/test/announce`.
 
 ## Risques connus
 
