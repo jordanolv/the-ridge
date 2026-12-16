@@ -1,7 +1,7 @@
 import { APIEmbed, AttachmentBuilder, EmbedBuilder } from 'discord.js';
 import { ShopLine, ShopPost } from '../rocket-league.types';
 import { CREDITS_CURRENCY_ID } from '../rocket-league.constants';
-import { chunk, topLine } from './shop.rules';
+import { topLine } from './shop.rules';
 
 const HEADER_COLOR = 0xf2c94c;
 const MAX_FIELDS = 25;
@@ -71,6 +71,23 @@ const embedChars = (embed: APIEmbed) =>
   (embed.title?.length ?? 0) + (embed.description?.length ?? 0) + (embed.footer?.text.length ?? 0)
   + (embed.fields ?? []).reduce((sum, field) => sum + field.name.length + field.value.length, 0);
 
+type ShopField = ReturnType<typeof shopField>;
+
+function fieldPages(fields: ShopField[], maxChars: number): ShopField[][] {
+  const pages: ShopField[][] = [];
+  let chars = Infinity;
+  for (const field of fields) {
+    const size = field.name.length + field.value.length;
+    if (pages.length === 0 || pages[pages.length - 1].length >= MAX_FIELDS || chars + size > maxChars) {
+      pages.push([]);
+      chars = 0;
+    }
+    pages[pages.length - 1].push(field);
+    chars += size;
+  }
+  return pages;
+}
+
 export interface ShopMessage {
   embeds: EmbedBuilder[];
   files: AttachmentBuilder[];
@@ -89,11 +106,12 @@ export function shopMessages(post: ShopPost): ShopMessage[] {
     const color = (top?.rarity && RARITIES[top.rarity]?.color) || HEADER_COLOR;
     const image = post.thumbnails[index];
     const file = image ? new AttachmentBuilder(image, { name: `rl-shop-${index}.jpg` }) : null;
-    chunk(section.lines, MAX_FIELDS).forEach((lines, page) => {
+    const title = SECTION_TITLES[section.title] ?? `🏷️ ${section.title}`;
+    fieldPages(section.lines.map(shopField), MAX_CHARS - title.length).forEach((fields, page) => {
       const embed = new EmbedBuilder()
         .setColor(color)
-        .setTitle(SECTION_TITLES[section.title] ?? `🏷️ ${section.title}`)
-        .addFields(lines.map(shopField));
+        .setTitle(title)
+        .addFields(fields);
       if (file && page === 0) embed.setThumbnail(`attachment://${file.name}`);
       cards.push({ embed, file: page === 0 ? file : null });
     });

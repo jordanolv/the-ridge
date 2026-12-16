@@ -146,6 +146,13 @@ test('au-delà de 25 objets ou 10 embeds, la boutique se répartit sur plusieurs
   const messages = shopMessages({ day: '2026-12-16', endsAt: null, sections, thumbnails: [] });
   assert.ok(messages.every((message) => message.embeds.length <= 10));
   assert.equal(messages.flatMap((message) => message.embeds).length, 1 + 13);
+  const longNames = shopMessages({ day: '2026-12-16', endsAt: null, sections: [{ title: 'Daily', lines: Array.from({ length: 25 }, () => ({ ...line, name: 'x'.repeat(240) })) }], thumbnails: [] });
+  for (const message of longNames) {
+    const chars = message.embeds.reduce((sum, embed) => sum + (embed.data.title?.length ?? 0) + (embed.data.description?.length ?? 0)
+      + (embed.data.fields ?? []).reduce((n, field) => n + field.name.length + field.value.length, 0), 0);
+    assert.ok(chars <= 6000, `${chars} caractères`);
+  }
+  assert.equal(longNames.flatMap((message) => message.embeds.flatMap((embed) => embed.data.fields ?? [])).length, 25);
   assert.equal(shopField({ ...line, price: null }).value, 'Carrosserie · Rare\nPrix inconnu');
   assert.equal(formatShopDay('2026-07-01'), 'Mercredi 1 juillet 2026');
 });
