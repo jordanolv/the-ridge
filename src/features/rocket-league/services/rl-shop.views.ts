@@ -51,13 +51,13 @@ function earliestEnd(lines: ShopLine[]): number | null {
 }
 
 export function expirationFields(section: ShopSection): APIEmbedField[] {
-  const othersLabel = section.title === DAILY_SECTION_TITLE ? 'Objets du jour' : 'Objets de la vitrine';
+  const othersLabel = section.title === DAILY_SECTION_TITLE ? 'Expiration des objets du jour' : 'Expiration de la vitrine';
   const groups = [
-    { label: 'Objets à la une', end: earliestEnd(section.lines.filter((line) => line.featured)) },
+    { label: 'Expiration des objets à la une', end: earliestEnd(section.lines.filter((line) => line.featured)) },
     { label: othersLabel, end: earliestEnd(section.lines.filter((line) => !line.featured)) },
   ];
   return groups.filter((group) => group.end !== null)
-    .map((group) => ({ name: `${group.label} : expiration`, value: `<t:${group.end}:f>`, inline: true }));
+    .map((group) => ({ name: group.label, value: `<t:${group.end}:f>`, inline: true }));
 }
 
 function priceLabel(line: ShopLine): string {

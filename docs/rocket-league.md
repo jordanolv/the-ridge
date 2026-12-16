@@ -176,9 +176,11 @@ Un **embed** classique aux couleurs du serveur, puis les boutons de vitrine :
 - champ « Fourchette de prix » : prix mini et maxi en crédits des objets de la vitrine
   (« 300 - 2 000 crédits », un seul prix s'ils coûtent tous pareil ; les prix inconnus et les
   autres devises sont ignorés, et le champ disparaît s'il ne reste rien) ;
-- un champ d'expiration par groupe présent, en heure Discord `<t:…:f>` : « Objets à la une »
-  (objets vendus plus d'un jour), « Objets du jour » pour le reste de la boutique du jour,
-  « Objets de la vitrine » pour les autres vitrines. L'objet qui part le plus tôt fait foi ;
+- un champ d'expiration par groupe présent, en heure Discord `<t:…:f>` : « Expiration des objets
+  à la une » (objets vendus plus d'un jour), « Expiration des objets du jour » pour le reste de la
+  boutique du jour, « Expiration de la vitrine » pour les autres vitrines. L'objet qui part le plus
+  tôt fait foi. Le libellé commence par « Expiration » : sur téléphone, « Objets du jour : expiration »
+  se lisait comme un objet nommé « expiration » ;
 - l'image de la vitrine (`attachment://boutique-rl-<section>-<page>.png`), une page par embed
   si la vitrine en compte plusieurs ;
 - vignette : le logo The Ridge (`assets/profile-card/logo.png`, joint sous `the-ridge.png`) ;
