@@ -30,6 +30,7 @@ test('un relevé complet demande les victoires et les MVP de chacun, une stat en
   const source = data(prime, clock, []);
   const snapshots = await source.snapshots(['acc-a', 'acc-unknown']);
   assert.deepEqual([...snapshots.keys()], ['acc-a']);
+  await assert.rejects(source.snapshots(['acc-a', 'acc-unknown'], { strict: true }), /acc-unknown/);
   assert.equal(snapshots.get('acc-a')?.wins, 12);
   assert.equal(snapshots.get('acc-a')?.mvps, 3);
   prime.failWith = new Error('Prime HS');

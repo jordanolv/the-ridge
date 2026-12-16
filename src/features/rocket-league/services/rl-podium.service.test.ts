@@ -86,6 +86,14 @@ test('une statistique en échec empêche de figer un podium partiel et garde les
   assert.ok(h.links.links.every((l) => l.baseline?.takenAt === WEEK_AGO));
 });
 
+test('un membre lié absent de la réponse Skills empêche aussi de figer le podium', async () => {
+  const h = weekWithThreePlayers();
+  h.prime.skills.delete('acc-c');
+  assert.equal(await h.services.podium.tick(), 'failed');
+  assert.equal(h.podiums.podiums.size, 0);
+  assert.equal(h.minted.length, 0);
+});
+
 test('des relevés pas encore renouvelés (redémarrage) le sont au passage suivant', async () => {
   const h = weekWithThreePlayers();
   h.discord.failPost = new Error('Missing Access');

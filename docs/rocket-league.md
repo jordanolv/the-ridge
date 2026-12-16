@@ -312,7 +312,9 @@ Récompenses (RC, `mint` via `shared/economy/wallet.ts` → `UserService.updateU
 `LogService.economy`) : 30 / 20 / 10 pour la montée de MMR et le taux de MVP, 15 / 10 / 5 pour
 les plus actifs, réglables de 0 à 50. **Une seule récompense par membre et par semaine** : les
 places sont servies de la plus grosse prime à la plus petite, et un membre déjà servi garde sa
-place au podium (« Déjà récompensé ») sans toucher une deuxième prime. Le plus actif ne peut
+place au podium (« Déjà récompensé ») sans toucher une deuxième prime. Le total versé est plafonné
+à **150 RC par semaine** (`PODIUM_WEEKLY_BUDGET`) quelle que soit la grille : les plus grosses
+primes passent d'abord, la dernière est réduite au reste du budget. Le plus actif ne peut
 donc pas cumuler, et deux catégories sur trois ne dépendent pas du volume.
 
 Ne paie jamais deux fois :
@@ -325,7 +327,8 @@ Ne paie jamais deux fois :
   déjà figé est republié au passage suivant (10 min), sans rappeler Prime ni repayer ; au bout de
   6 échecs, il est abandonné (journal). Si le bot tombe entre la réservation et l'envoi, le
   podium est perdu plutôt que doublé ;
-- si Prime ne répond pas, ou qu'**une seule** statistique (victoires, MVP) manque, rien n'est
+- si Prime ne répond pas, qu'un membre lié manque dans la réponse Skills, ou qu'**une seule**
+  statistique (victoires, MVP) manque, rien n'est
   figé ni payé et les anciens relevés restent : un podium partiel récompenserait les mauvais
   membres. Nouvel essai 10 min plus tard, puis 20, 40, 80, et toutes les 2 h au plus (en mémoire).
   Les erreurs passent par `describePrimeError` (jamais le jeton) ;

@@ -1,4 +1,4 @@
-import { BASELINE_MAX_AGE_S, PODIUM_REWARD_MAX, PODIUM_SIZE } from '../rocket-league.constants';
+import { BASELINE_MAX_AGE_S, PODIUM_REWARD_MAX, PODIUM_SIZE, PODIUM_WEEKLY_BUDGET } from '../rocket-league.constants';
 import {
   PlayerSnapshot,
   PodiumCategory,
@@ -83,7 +83,9 @@ export function allocateRewards(
   categories: PodiumCategoryResult[],
   rewards: PodiumRewards,
   alreadyRewarded: Iterable<string> = [],
+  budget = PODIUM_WEEKLY_BUDGET,
 ): PodiumCategoryResult[] {
+  let remaining = budget;
   const rewarded = new Set(alreadyRewarded);
   const result = categories.map((c) => ({
     category: c.category,
@@ -99,8 +101,10 @@ export function allocateRewards(
       candidate.entry.alreadyRewarded = true;
       continue;
     }
+    if (remaining <= 0) break;
     rewarded.add(candidate.entry.discordId);
-    candidate.entry.reward = candidate.amount;
+    candidate.entry.reward = Math.min(candidate.amount, remaining);
+    remaining -= candidate.entry.reward;
   }
   return result;
 }

@@ -70,6 +70,16 @@ test('un membre déjà récompensé cette semaine ne l est pas une seconde fois'
   assert.ok(categories.every((c) => c.entries.every((e) => e.reward === 0)));
 });
 
+test('le total versé par semaine ne dépasse jamais 150 RC, même avec une grille à 50 partout', () => {
+  const generous: PodiumRewards = { wins: [50, 50, 50], mmr: [50, 50, 50], mvp: [50, 50, 50] };
+  const deltas = Array.from({ length: 9 }, (_, i) => delta(String(i), 50 - i, i < 3 ? 0 : 10 - i, i >= 3 && i < 6 ? 90 - i : null));
+  const payouts = podiumPayouts(allocateRewards(rankCategories(deltas, 1), generous));
+  assert.equal(payouts.reduce((sum, p) => sum + p.amount, 0), 150);
+  assert.equal(payouts.length, 3);
+  const partial = podiumPayouts(allocateRewards(rankCategories(deltas, 1), generous, [], 120));
+  assert.deepEqual(partial.map((p) => p.amount).sort((a, b) => b - a), [50, 50, 20]);
+});
+
 test('les montants sont des entiers bornés de 0 à 50', () => {
   assert.deepEqual(
     sanitizeRewards({ wins: [12.6, -3, 'x'], mmr: [500, 20], mvp: 'nope' }, REWARDS),

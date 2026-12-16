@@ -95,6 +95,7 @@ export class RlPlayerData {
     const snapshots = new Map<string, PlayerSnapshot>();
     for (const id of accountIds) {
       const playerRanks = ranks.get(id);
+      if (!playerRanks && options.strict) throw new Error(`Aucun rank renvoyé pour ${id}`);
       if (!playerRanks) continue;
       const totals = await this.totalsFor(id, { fresh: true, strict: options.strict });
       snapshots.set(id, { takenAt: this.nowS(), ranks: playerRanks, ...totals });

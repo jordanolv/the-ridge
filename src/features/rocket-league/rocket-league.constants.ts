@@ -47,4 +47,5 @@ export const PODIUM_MAX_POST_ATTEMPTS = 6;
 export const LEADERBOARD_SIZE = 5;
 export const DEFAULT_PODIUM_MIN_WINS = 5;
 export const PODIUM_REWARD_MAX = 50;
+export const PODIUM_WEEKLY_BUDGET = 150;
 export const DEFAULT_PODIUM_REWARDS = { wins: [15, 10, 5], mmr: [30, 20, 10], mvp: [30, 20, 10] };
