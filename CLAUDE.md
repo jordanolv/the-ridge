@@ -379,6 +379,19 @@ avant d'y toucher.
   avant le dépôt de preuve. Le bot a besoin de *Gérer les messages* sur `#challenges` ; sans
   elle, rien n'est supprimé et le dashboard le signale.
 
+## Rocket League (`src/features/rocket-league/`)
+
+Rappels des tournois en jeu (Europe, PC) et boutique du jour, via l'API tierce Prime.
+**Quotas, repli, jeton et routes Prime dans [`docs/rocket-league.md`](docs/rocket-league.md).**
+
+- `PRIME_API_TOKEN` absent → feature désactivée (aucun cron), jamais d'erreur au démarrage.
+- Pas plus d'une requête `GetSchedule` toutes les 6 h : la date est réservée en BDD avant l'appel.
+- Les services reçoivent leurs dépendances (`rl.services.ts`) ; `testing/rl-fakes.ts` fournit
+  les doubles en mémoire.
+- La boutique est une image Takumi aux couleurs des cartes `/me`, avec un bouton par vitrine
+  (`rl:shop:<instantané>:<section>`, relu en BDD : ils survivent aux redémarrages) et un repli
+  en embeds si le rendu échoue.
+
 ## Système de patchnotes
 
 - Données dans `src/features/admin/data/patchnotes.json` — tableau d'objets, le dernier est envoyé par `/patchnote`

@@ -35,6 +35,9 @@ import { AvalancheService } from '../../features/arcade/avalanche/services/avala
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
 import { WeeklyRecapService } from '../../shared/weekly-recap/weekly-recap.service';
 import { EnigmeService } from '../../features/arcade/enigme/services/enigme.service';
+import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
+import { TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants';
+import { parseShopTime } from '../../features/rocket-league/services/shop.rules';
 
 const ARCADE_GAMES = ['shifumi', 'puissance4', 'morpion', 'battle', 'bingo', 'justePrix', 'avalanche', 'enigme'] as const;
 
@@ -406,11 +409,12 @@ export default function adminRoute(client: BotClient): Router {
   });
 
   router.get('/api/admin/config', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
-    const [app, ph, ptest, quiz] = await Promise.all([
+    const [app, ph, ptest, quiz, rl] = await Promise.all([
       AppConfigService.getOrCreateConfig(),
       PeakHuntersConfigRepository.getOrCreate(),
       PersonalityTestConfigRepository.getOrCreate(),
       QuizConfigRepository.getOrCreate(),
+      RlConfigRepository.get(),
     ]);
     const f = (app.features ?? {}) as any;
     const generalChannels = (app.config.channels ?? {}) as Record<string, string>;
@@ -435,6 +439,16 @@ export default function adminRoute(client: BotClient): Router {
       'suggestion': { enabled: f.suggestion?.enabled ?? false, channelIds: f.suggestion?.channels ?? [] },
       'leveling': { enabled: f.leveling?.enabled ?? false, taux: f.leveling?.taux ?? 1, notifLevelUp: f.leveling?.notifLevelUp ?? true },
       'personality-test': { channelId: ptest.channelId ?? null },
+      'rocket-league': {
+        enabled: rl.enabled,
+        channelId: rl.channelId,
+        roleId: rl.roleId,
+        modes: rl.modes,
+        teamSizes: rl.teamSizes,
+        shopEnabled: rl.shopEnabled,
+        shopChannelId: rl.shopChannelId,
+        shopPostTime: rl.shopPostTime,
+      },
     });
   });
 
@@ -456,6 +470,24 @@ export default function adminRoute(client: BotClient): Router {
 
     if (feature === 'personality-test') {
       await PersonalityTestConfigRepository.update({ channelId: str(body.channelId) ?? '' });
+      res.json({ ok: true });
+      return;
+    }
+
+    if (feature === 'rocket-league') {
+      const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : []);
+      await RlConfigRepository.update({
+        ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
+        ...(typeof body.shopEnabled === 'boolean' ? { shopEnabled: body.shopEnabled } : {}),
+        ...('channelId' in body ? { channelId: str(body.channelId) } : {}),
+        ...('roleId' in body ? { roleId: str(body.roleId) } : {}),
+        ...('shopChannelId' in body ? { shopChannelId: str(body.shopChannelId) } : {}),
+        ...(typeof body.shopPostTime === 'string' && parseShopTime(body.shopPostTime) !== null ? { shopPostTime: body.shopPostTime.trim() } : {}),
+        ...('modes' in body ? { modes: [...new Set(strings(body.modes))].slice(0, 30) } : {}),
+        ...('teamSizes' in body
+          ? { teamSizes: Array.isArray(body.teamSizes) ? [...new Set<number>(body.teamSizes.map(Number))].filter((n) => TEAM_SIZES.includes(n)) : [] }
+          : {}),
+      });
       res.json({ ok: true });
       return;
     }
