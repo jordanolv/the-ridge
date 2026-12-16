@@ -1,0 +1,231 @@
+import {
+  PrimeApi,
+  PrimePaint,
+  PrimeProduct,
+  PrimeScheduledTournament,
+  PrimeShop,
+  PrimeShopCatalogue,
+  RlConfigStore,
+  RlDiscordGateway,
+  RlLogger,
+  RlSettings,
+  RlTournamentStore,
+  ScheduleSyncStatus,
+  ShopSection,
+  StoredTournament,
+  TournamentSlot,
+} from '../rocket-league.types';
+import { RlServices, createRlServices } from '../services/rl.services';
+
+export const DEFAULT_SETTINGS: RlSettings = {
+  enabled: true,
+  channelId: 'tournaments-channel',
+  roleId: null,
+  modes: [],
+  teamSizes: [],
+  shopEnabled: false,
+  shopChannelId: null,
+  lastShopSignature: null,
+};
+
+export class FakeConfig implements RlConfigStore {
+  settings: RlSettings;
+  lastFetchAt: number | null = null;
+  statuses: ScheduleSyncStatus[] = [];
+
+  constructor(settings: Partial<RlSettings> = {}) {
+    this.settings = { ...DEFAULT_SETTINGS, ...settings };
+  }
+
+  async get() { return { ...this.settings }; }
+
+  async claimScheduleFetch(nowS: number, intervalS: number) {
+    if (this.lastFetchAt !== null && this.lastFetchAt > nowS - intervalS) return false;
+    this.lastFetchAt = nowS;
+    return true;
+  }
+
+  async saveScheduleStatus(status: ScheduleSyncStatus) { this.statuses.push(status); }
+
+  async saveShopSignature(signature: string) { this.settings.lastShopSignature = signature; }
+}
+
+export class FakeTournaments implements RlTournamentStore {
+  docs: StoredTournament[] = [];
+  private nextId = 1;
+
+  private create(slot: TournamentSlot, estimated: boolean): StoredTournament {
+    return {
+      ...slot, id: String(this.nextId++), estimated, participants: [],
+      announcementChannelId: null, announcementMessageId: null, announcedAt: null, remindedAt: null,
+    };
+  }
+
+  byKey(key: string) { return this.docs.find((doc) => doc.key === key); }
+
+  async upsertObserved(slots: TournamentSlot[]) {
+    for (const slot of slots) {
+      const existing = this.byKey(slot.key);
+      if (existing) Object.assign(existing, slot, { estimated: false });
+      else this.docs.push(this.create(slot, false));
+    }
+  }
+
+  async insertEstimated(slots: TournamentSlot[]) {
+    let added = 0;
+    for (const slot of slots) {
+      if (this.byKey(slot.key)) continue;
+      this.docs.push(this.create(slot, true));
+      added++;
+    }
+    return added;
+  }
+
+  async findBetween(fromS: number, toS: number, filter: { estimated?: boolean } = {}) {
+    return this.docs
+      .filter((doc) => doc.startTime >= fromS && doc.startTime <= toS)
+      .filter((doc) => filter.estimated === undefined || doc.estimated === filter.estimated)
+      .sort((a, b) => a.startTime - b.startTime)
+      .map((doc) => ({ ...doc, participants: [...doc.participants] }));
+  }
+
+  async observedCoverageEnd() {
+    const observed = this.docs.filter((doc) => !doc.estimated).map((doc) => doc.startTime);
+    return observed.length ? Math.max(...observed) : null;
+  }
+
+  async deleteUnconfirmedEstimates(fromS: number, toS: number, keepKeys: string[]) {
+    this.docs = this.docs.filter((doc) => !(doc.estimated && doc.announcedAt === null && !keepKeys.includes(doc.key)
+      && doc.startTime >= fromS && doc.startTime <= toS));
+  }
+
+  private byId(id: string) { return this.docs.find((doc) => doc.id === id); }
+
+  async findById(id: string) {
+    const doc = this.byId(id);
+    return doc ? { ...doc, participants: [...doc.participants] } : null;
+  }
+
+  async claimAnnouncement(id: string, nowS: number) {
+    const doc = this.byId(id);
+    if (!doc || doc.announcedAt !== null) return false;
+    doc.announcedAt = nowS;
+    return true;
+  }
+
+  async saveAnnouncement(id: string, channelId: string, messageId: string) {
+    Object.assign(this.byId(id)!, { announcementChannelId: channelId, announcementMessageId: messageId });
+  }
+
+  async releaseAnnouncement(id: string) {
+    const doc = this.byId(id);
+    if (doc && !doc.announcementMessageId) doc.announcedAt = null;
+  }
+
+  async claimReminder(id: string, nowS: number) {
+    const doc = this.byId(id);
+    if (!doc || doc.remindedAt !== null) return false;
+    doc.remindedAt = nowS;
+    return true;
+  }
+
+  async releaseReminder(id: string) { this.byId(id)!.remindedAt = null; }
+
+  async addParticipant(id: string, userId: string) {
+    const doc = this.byId(id);
+    if (!doc) return null;
+    if (!doc.participants.includes(userId)) doc.participants.push(userId);
+    return this.findById(id);
+  }
+
+  async removeParticipant(id: string, userId: string) {
+    const doc = this.byId(id);
+    if (!doc) return null;
+    doc.participants = doc.participants.filter((participant) => participant !== userId);
+    return this.findById(id);
+  }
+}
+
+export class FakeDiscord implements RlDiscordGateway {
+  posts: { channelId: string; tournament: StoredTournament; messageId: string }[] = [];
+  reminders: { channelId: string; tournament: StoredTournament; roleId: string | null }[] = [];
+  shops: { channelId: string; sections: ShopSection[]; endsAt: number | null }[] = [];
+  failNextPost = false;
+
+  async postTournament(channelId: string, tournament: StoredTournament) {
+    if (this.failNextPost) {
+      this.failNextPost = false;
+      throw new Error('Discord indisponible');
+    }
+    const messageId = `msg-${this.posts.length + 1}`;
+    this.posts.push({ channelId, tournament, messageId });
+    return messageId;
+  }
+
+  async postReminder(channelId: string, tournament: StoredTournament, roleId: string | null) {
+    this.reminders.push({ channelId, tournament, roleId });
+  }
+
+  async postShop(channelId: string, sections: ShopSection[], endsAt: number | null) {
+    this.shops.push({ channelId, sections, endsAt });
+  }
+}
+
+export class FakePrime implements PrimeApi {
+  calls: string[] = [];
+  schedule: PrimeScheduledTournament[] | Error = [];
+  shops: PrimeShop[] = [];
+  catalogues: PrimeShopCatalogue[] = [];
+  products: PrimeProduct[] = [];
+  paints: PrimePaint[] = [];
+
+  async getSchedule(region: string) {
+    this.calls.push(`GetSchedule:${region}`);
+    if (this.schedule instanceof Error) throw this.schedule;
+    return this.schedule;
+  }
+
+  async getStandardShops() { this.calls.push('GetStandardShops'); return this.shops; }
+
+  async getShopCatalogue(ids: number[]) {
+    this.calls.push(`GetShopCatalogue:${ids.join(',')}`);
+    return this.catalogues.filter((catalogue) => ids.includes(catalogue.ShopID));
+  }
+
+  async getProducts(ids: number[]) {
+    this.calls.push(`GetProducts:${ids.length}`);
+    return this.products.filter((product) => ids.includes(product.ID));
+  }
+
+  async getPaints() { this.calls.push('GetPaints'); return this.paints; }
+}
+
+export interface RlHarness {
+  services: RlServices;
+  config: FakeConfig;
+  tournaments: FakeTournaments;
+  discord: FakeDiscord;
+  prime: FakePrime;
+  logs: { level: string; title: string; message: string }[];
+  clock: { nowS: number };
+}
+
+export function rlHarness(options: { token?: string | null; settings?: Partial<RlSettings>; nowS?: number } = {}): RlHarness {
+  const config = new FakeConfig(options.settings);
+  const tournaments = new FakeTournaments();
+  const discord = new FakeDiscord();
+  const prime = new FakePrime();
+  const logs: RlHarness['logs'] = [];
+  const clock = { nowS: options.nowS ?? 1_797_400_000 };
+  const log: RlLogger = (level, title, message) => { logs.push({ level, title, message }); };
+  const services = createRlServices({
+    token: options.token === undefined ? 'test-token' : options.token,
+    prime,
+    config,
+    tournaments,
+    discord,
+    log,
+    now: () => new Date(clock.nowS * 1000),
+  });
+  return { services, config, tournaments, discord, prime, logs, clock };
+}

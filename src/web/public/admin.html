@@ -597,6 +597,43 @@
     </div>
   </section>
 
+  <!-- ═══════════ Rocket League ═══════════ -->
+  <section id="tab-rl" class="hidden">
+    <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
+    <div class="card" id="rlTokenWarning" style="display:none">
+      <span class="badge off">PRIME_API_TOKEN absent</span>
+      <p class="muted" style="margin-top:8px">Sans jeton Prime dans l'environnement du bot, le planning n'est pas récupéré et aucun rappel ni boutique n'est publié.</p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>🚀 Tournois Rocket League (Europe · PC)</strong>
+        <button onclick="saveRl()">Enregistrer</button>
+      </div>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlEnabled" style="width:auto"> Rappels activés (annonce 3 h avant, rappel 30 min avant)</label>
+      <div class="grid2" style="margin-top:12px">
+        <label class="muted">Salon des rappels<select id="rlChannel" class="cfg" data-create="text"></select></label>
+        <label class="muted">Rôle à mentionner<select id="rlRole" class="cfg"></select></label>
+      </div>
+      <div class="muted" style="margin-top:12px">Modes suivis (aucun coché = tous)</div>
+      <div id="rlModes" style="margin-top:6px"></div>
+      <div class="muted" style="margin-top:12px">Tailles d'équipe (aucune cochée = toutes)</div>
+      <div id="rlTeamSizes" style="margin-top:6px"></div>
+      <p class="muted" id="rlSync" style="margin-top:12px"></p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>🛒 Boutique du jour</strong>
+        <button class="ghost" onclick="publishRlShop()">Publier maintenant</button>
+      </div>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlShopEnabled" style="width:auto"> Publier la boutique après chaque rotation</label>
+      <label class="muted" style="max-width:340px;margin-top:12px">Salon de la boutique<select id="rlShopChannel" class="cfg" data-create="text"></select></label>
+    </div>
+    <div class="card">
+      <strong>📅 Prochains tournois</strong>
+      <table id="rlUpcoming" style="margin-top:12px"></table>
+    </div>
+  </section>
+
   <!-- ═══════════ Général ═══════════ -->
   <section id="tab-general" class="hidden">
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
@@ -715,6 +752,7 @@ const FEATURES = [
   { key: 'personality-test', name: 'Test perso', ico: '🧬', tab: 'ptest', kind: null },
   { key: 'daily-games', name: 'Jeux du jour', ico: '🎮', tab: 'games', kind: null },
   { key: 'challenges', name: 'Challenges', ico: '🏁', tab: 'challenges', kind: null },
+  { key: 'rocket-league', name: 'Rocket League', ico: '🚀', tab: 'rl', kind: 'config' },
   { key: 'general', name: 'Général', ico: '⚙️', tab: 'general', kind: null },
 ];
 
@@ -1283,6 +1321,59 @@ async function saveGeneral() {
   } catch (err) { toast(err.message); }
 }
 
+// ── Rocket League ──
+const rlCheckbox = (cls, value, label, checked) =>
+  `<label class="muted" style="display:inline-flex;gap:6px;margin-right:14px;cursor:pointer"><input type="checkbox" class="${cls}" value="${esc(String(value))}" style="width:auto" ${checked ? 'checked' : ''}> ${esc(label)}</label>`;
+async function loadRl() {
+  const [cfg, rl, meta] = await Promise.all([api('/api/admin/config'), api('/api/admin/rocket-league'), getMeta()]);
+  const c = cfg['rocket-league'];
+  $('rlTokenWarning').style.display = rl.tokenConfigured ? 'none' : '';
+  $('rlEnabled').checked = c.enabled;
+  $('rlShopEnabled').checked = c.shopEnabled;
+  fillSelect($('rlChannel'), meta.channels, c.channelId, '#');
+  fillSelect($('rlRole'), meta.roles, c.roleId, '@');
+  fillSelect($('rlShopChannel'), meta.channels, c.shopChannelId, '#');
+  const modes = [...new Set([...rl.knownModes, ...c.modes])];
+  $('rlModes').innerHTML = modes.map((m) => rlCheckbox('rl-mode', m, m, c.modes.includes(m))).join('');
+  $('rlTeamSizes').innerHTML = rl.teamSizes.map((n) => rlCheckbox('rl-size', n, `${n}v${n}`, c.teamSizes.includes(n))).join('');
+  const s = rl.lastSync;
+  $('rlSync').textContent = !s ? 'Planning jamais récupéré.'
+    : s.outcome === 'synced' ? `Dernière synchro Prime : ${new Date(s.at).toLocaleString('fr-FR')} ✅`
+    : `Dernière synchro Prime : ${new Date(s.at).toLocaleString('fr-FR')} ⚠️ échec (${s.error ?? 'inconnu'}), ${s.estimatedAdded} créneau(x) estimé(s) d'après la semaine dernière.`;
+  $('rlUpcoming').innerHTML = rl.upcoming.length === 0
+    ? '<tr><td class="muted">Aucun tournoi à venir en base.</td></tr>'
+    : '<tr><th>Heure</th><th>Tournoi</th><th>Inscrits</th><th>État</th></tr>' + rl.upcoming.map((t) => `<tr>
+        <td>${new Date(t.startsAt).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+        <td>${esc(t.title)} ${t.estimated ? '<span class="badge pending">estimé</span>' : ''}</td>
+        <td>${t.participants}</td>
+        <td>${t.reminded ? 'rappel envoyé' : t.announced ? 'annoncé' : '—'}</td>
+      </tr>`).join('');
+}
+async function saveRl() {
+  const checked = (cls) => [...document.querySelectorAll('.' + cls)].filter((el) => el.checked).map((el) => el.value);
+  try {
+    await api('/api/admin/config/rocket-league', {
+      method: 'POST',
+      body: JSON.stringify({
+        enabled: $('rlEnabled').checked,
+        channelId: $('rlChannel').value || null,
+        roleId: $('rlRole').value || null,
+        modes: checked('rl-mode'),
+        teamSizes: checked('rl-size').map(Number),
+        shopEnabled: $('rlShopEnabled').checked,
+        shopChannelId: $('rlShopChannel').value || null,
+      }),
+    });
+    toast('Rocket League enregistré ✅');
+    await loadRl();
+  } catch (err) { toast(err.message); }
+}
+async function publishRlShop() {
+  if (!confirm('Publier la boutique du jour maintenant dans le salon configuré ?')) return;
+  try { await api('/api/admin/rocket-league/shop/publish', { method: 'POST' }); toast('Boutique publiée 🛒'); }
+  catch (err) { toast(err.message); }
+}
+
 // ── Pages simples (channel + options) via moteur générique ──
 const CONFIG_FEATURES = [
   { id: 'peak-hunters', title: '⚙️ Channels', fields: [
@@ -1813,6 +1904,7 @@ const TAB_LOADERS = {
   voice: loadVoice,
   general: loadGeneral,
   challenges: loadChallenges,
+  rl: loadRl,
   logs: () => Promise.all([loadEconomy(), loadLogs()]),
 };
 
