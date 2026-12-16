@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ButtonStyle, ContainerBuilder } from 'discord.js';
+import { ButtonStyle } from 'discord.js';
 import { StoredTournament, TournamentSlot } from '../rocket-league.types';
 import { slotKey } from './schedule.rules';
-import { tournamentComponents } from './rl-views';
+import { announcementText, tournamentComponents } from './rl-views';
 import { RlHarness, anotherInstance, rlHarness } from '../testing/rl-fakes';
 
 const NOW = 1_797_400_000;
@@ -22,13 +22,9 @@ function stored(overrides: Partial<StoredTournament> = {}): StoredTournament {
   };
 }
 
-function containerOf(tournament: StoredTournament) {
-  const [container] = tournamentComponents(tournament) as ContainerBuilder[];
-  return container.toJSON() as { components: { type: number; content?: string; components?: { custom_id: string; label: string; style: number }[] }[] };
-}
-
-const buttonsOf = (tournament: StoredTournament) => containerOf(tournament).components.flatMap((component) => component.components ?? []);
-const textOf = (tournament: StoredTournament) => containerOf(tournament).components.map((component) => component.content ?? '').join('\n');
+const buttonsOf = (tournament: StoredTournament) =>
+  tournamentComponents(tournament)[1].toJSON().components as { custom_id: string; label: string; style: number }[];
+const textOf = announcementText;
 
 const restarted = (h: RlHarness) => anotherInstance(h).tournaments;
 
@@ -49,9 +45,7 @@ test('une seule annonce, à T-30 du principal, avec le rôle, la seconde chance 
   assert.equal(post.channelId, 'tournaments-channel');
   assert.equal(post.tournament.announcementRoleId, 'rl-role');
   assert.equal(h.tournaments.docs[0].announcementMessageId, 'msg-1');
-  const text = textOf(post.tournament);
-  assert.match(text, /<@&rl-role>/);
-  assert.match(text, new RegExp(`🔁 Seconde chance : <t:${secondChanceTime}:t>`));
+  assert.equal(textOf(post.tournament), `<@&rl-role> · 2v2 Soccar · <t:${startTime}:t>\n0 inscrit · Seconde chance <t:${secondChanceTime}:t> (0 inscrit)`);
   assert.deepEqual(buttonsOf(post.tournament).map((button) => button.label), ['Je participe', 'Seconde chance', 'Me désinscrire']);
 
   await h.services.tournaments.register(id, 'alice', 'join');
@@ -72,8 +66,7 @@ test('les inscriptions modifient l annonce sur place sans perdre le rôle', asyn
   h.config.settings.roleId = 'autre-role';
   const result = await h.services.tournaments.register(id, 'alice', 'join');
   assert.ok('tournament' in result);
-  assert.match(textOf(result.tournament), /<@&rl-role>/);
-  assert.match(textOf(result.tournament), /✋ Tournoi principal \(1\) : <@alice>/);
+  assert.match(textOf(result.tournament), /^<@&rl-role> · 2v2 Soccar · <t:\d+:t>\n1 inscrit · Seconde chance <t:\d+:t> \(0 inscrit\)$/);
 });
 
 test('sans rôle configuré, l annonce ne mentionne aucun rôle', async () => {
@@ -123,6 +116,22 @@ test('transition : une annonce déjà publiée par l ancien système ne repart p
   assert.equal(h.discord.posts.length, 0);
 });
 
+test('passage de l heure de début puis de la seconde chance : plus aucun message', async () => {
+  const h = rlHarness({ nowS: NOW, settings: { roleId: 'rl-role' } });
+  await h.tournaments.upsertObserved([slot('2v2 Soccar', NOW + 30 * MIN)]);
+  const [{ id, startTime, secondChanceTime }] = h.tournaments.docs;
+  await h.services.tournaments.tick();
+  await h.services.tournaments.register(id, 'alice', 'join');
+
+  for (let nowS = startTime - 29 * MIN; nowS <= secondChanceTime! + 60 * MIN; nowS += MIN) {
+    h.clock.nowS = nowS;
+    assert.deepEqual(await h.services.tournaments.tick(), { announced: 0 });
+  }
+  assert.equal(h.discord.posts.length, 1);
+  assert.deepEqual(h.discord.shops, []);
+  assert.deepEqual(Object.keys(h.discord).filter((key) => key !== 'failNextPost').sort(), ['posts', 'shops']);
+});
+
 test('les filtres du dashboard écartent les autres modes et tailles', async () => {
   const h = rlHarness({ nowS: NOW, settings: { modes: ['Snow Day'], teamSizes: [3] } });
   await h.tournaments.upsertObserved([
@@ -154,7 +163,7 @@ test('une annonce ratée côté Discord est retentée au passage suivant', async
 });
 
 test('un créneau estimé le dit dans l annonce', () => {
-  assert.match(textOf(stored({ estimated: true })), /Horaire \*\*estimé\*\*/);
+  assert.match(textOf(stored({ estimated: true })), /· ⚠️ horaire estimé\n/);
 });
 
 test('on ne peut plus s inscrire une fois le tournoi commencé', async () => {
@@ -205,18 +214,15 @@ test('sans seconde chance, ni bouton ni inscription', async () => {
   assert.deepEqual(await h.services.tournaments.register(tournament.id, 'alice', 'second'), { ok: false, reason: 'no-second-chance' });
   assert.deepEqual(buttonsOf(tournament).map((button) => button.label), ['Je participe', 'Me désinscrire']);
   assert.doesNotMatch(textOf(tournament), /Seconde chance/);
-  assert.match(textOf(tournament), /Inscrits : personne/);
+  assert.equal(textOf(tournament), `🏆 1v1 Hoops · <t:${tournament.startTime}:t>\n0 inscrit`);
 });
 
-test('l annonce affiche l heure de la seconde chance, les deux compteurs et les trois boutons', () => {
+test('l annonce affiche l heure de la seconde chance, les deux compteurs et les trois boutons sur une rangée', () => {
   const tournament = stored({ participants: ['alice', 'carol'], secondChanceParticipants: ['bob'] });
   assert.deepEqual(buttonsOf(tournament).map((button) => [button.label, button.custom_id, button.style]), [
     ['Je participe', 'rl:tournament:join:1', ButtonStyle.Success],
     ['Seconde chance', 'rl:tournament:second:1', ButtonStyle.Primary],
     ['Me désinscrire', 'rl:tournament:leave:1', ButtonStyle.Secondary],
   ]);
-  const text = textOf(tournament);
-  assert.match(text, new RegExp(`🔁 Seconde chance : <t:${tournament.secondChanceTime}:t>`));
-  assert.match(text, /✋ Tournoi principal \(2\) : <@alice> <@carol>/);
-  assert.match(text, /🔁 Seconde chance \(1\) : <@bob>/);
+  assert.equal(textOf(tournament), `🏆 2v2 Soccar · <t:${tournament.startTime}:t>\n2 inscrits · Seconde chance <t:${tournament.secondChanceTime}:t> (1 inscrit)`);
 });

@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ContainerBuilder } from 'discord.js';
 import { StoredTournament, TournamentSlot } from '../rocket-league.types';
 import { rlHarness } from '../testing/rl-fakes';
 import { slotKey } from './schedule.rules';
-import { tournamentComponents } from './rl-views';
+import { announcementText, tournamentComponents } from './rl-views';
 
 const NOW = 1_797_400_000;
 const MIN = 60;
@@ -15,13 +14,8 @@ function slot(title: string, startTime: number, secondChance: boolean): Tourname
 }
 
 function render(tournament: StoredTournament) {
-  const json = (tournamentComponents(tournament)[0] as ContainerBuilder).toJSON() as {
-    components: { content?: string; components?: { custom_id: string; label: string }[] }[];
-  };
-  return {
-    text: json.components.map((component) => component.content ?? '').join('\n'),
-    buttons: json.components.flatMap((component) => component.components ?? []),
-  };
+  const [, row] = tournamentComponents(tournament);
+  return { text: announcementText(tournament), buttons: row.toJSON().components as { custom_id: string; label: string }[] };
 }
 
 test('l annonce de test copie le prochain tournoi en [TEST] sans toucher au vrai', async () => {
@@ -37,11 +31,7 @@ test('l annonce de test copie le prochain tournoi en [TEST] sans toucher au vrai
   assert.equal(posted.tournament.test, true);
   assert.deepEqual([posted.tournament.startTime, posted.tournament.secondChanceTime], [real.startTime, real.secondChanceTime]);
   const { text, buttons } = render(posted.tournament);
-  assert.match(text, /\[TEST\] 2v2 Soccar/);
-  assert.match(text, /Message de test/);
-  assert.match(text, /<@&rl-role>/);
-  assert.match(text, /rôle est affiché mais pas notifié/);
-  assert.doesNotMatch(text, /fictive/);
+  assert.equal(text, `<@&rl-role> · [TEST] 2v2 Soccar · <t:${real.startTime}:t>\n0 inscrit · Seconde chance <t:${real.secondChanceTime}:t> (0 inscrit) · 🧪 test, rôle non notifié`);
   assert.deepEqual(buttons.map((button) => [button.label, button.custom_id]), [
     ['Je participe', `rl:tournament:join:test-${posted.tournament.id}`],
     ['Seconde chance', `rl:tournament:second:test-${posted.tournament.id}`],
@@ -62,7 +52,7 @@ test('sans seconde chance réelle, la copie de test en ajoute une fictive', asyn
   assert.ok(result.outcome === 'posted' && result.fictiveSecondChance);
   const [{ tournament }] = h.discord.posts;
   assert.equal(tournament.secondChanceTime, tournament.startTime + 15 * MIN);
-  assert.match(render(tournament).text, /Seconde chance \*\*fictive\*\*/);
+  assert.match(render(tournament).text, /Seconde chance fictive <t:\d+:t> \(0 inscrit\)/);
   assert.equal(render(tournament).buttons.length, 3);
 });
 

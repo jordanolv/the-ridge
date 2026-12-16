@@ -22,7 +22,7 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
 | Étape | Fréquence | Détail |
 |---|---|---|
 | Synchro | 9 h 30, 15 h 30 et 21 h 30 (heure de Paris), une tentative chacune | `QUERY /Tournaments/Search/GetSchedule` avec `{"Region":"EU"}` |
-| Annonce | 30 min avant le tournoi principal | **un seul message** Components V2 : heure du principal et de la seconde chance, mention du rôle configuré, inscrits, boutons « Je participe », « Seconde chance » (s'il y en a une), « Me désinscrire » |
+| Annonce | 30 min avant le tournoi principal | **un seul message compact** : deux lignes de texte et une rangée de boutons (voir ci-dessous) |
 
 - Trois créneaux par jour, à **9 h 30, 15 h 30 et 21 h 30, heure de Paris** (heure d'été
   comprise, `SCHEDULE_SYNC_TIMES`). Le cron de synchro passe toutes les 10 minutes ; un créneau
@@ -54,7 +54,7 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
 Deux listes par tournoi : `participants` (principal) et `secondChanceParticipants`. « Je
 participe » et « Seconde chance » ajoutent à l'une ou l'autre, on peut être dans les deux ;
 « Me désinscrire » retire des deux. L'annonce montre l'heure de la seconde chance et les deux
-compteurs. Sans seconde chance dans les données Prime, ni bouton ni liste.
+compteurs. Sans seconde chance dans les données Prime, ni bouton ni compteur.
 
 ### Une seule annonce, à T-30
 
@@ -62,10 +62,26 @@ compteurs. Sans seconde chance dans les données Prime, ni bouton ni liste.
   Un tournoi est annoncé dès qu'il commence dans 30 minutes ou moins (à T-30 pile pour un
   tournoi à l'heure ronde), et tant qu'il n'a pas commencé : un tournoi découvert tard, ou un
   bot qui redémarre à T-10, l'annonce encore. Après le début, plus rien.
-- Le message mentionne le rôle configuré (seule notification envoyée), donne l'heure de la
-  seconde chance et porte tous les boutons. Aucun rappel ne suit, ni pour le principal ni pour
-  la seconde chance.
-- Un clic sur un bouton **modifie l'annonce sur place** (compteurs et inscrits) ; une
+- Format, sans titre, sans ligne vide et sans encadré (un texte Components V2 suivi d'une
+  rangée de boutons) :
+
+  ```
+  @Rocket League · 2v2 Soccar · 20:00
+  3 inscrits · Seconde chance 20:15 (1 inscrit)
+  [✅ Je participe] [🔁 Seconde chance] [Me désinscrire]
+  ```
+
+  Les heures sont des `<t:epoch:t>` : heure fixe, dans le fuseau de chacun, **jamais de compte
+  à rebours**. Sans seconde chance, la deuxième ligne se réduit au compteur (`1 inscrit`) et le
+  bouton disparaît. Sans rôle configuré, la ligne commence par 🏆. Un horaire estimé ajoute
+  `· ⚠️ horaire estimé` à la première ligne ; une annonce de test, `· 🧪 test, rôle non
+  notifié` (et `Seconde chance fictive` si besoin) à la deuxième. Les inscrits ne sont plus
+  listés : seuls les compteurs bougent, le message garde sa hauteur.
+- Le rôle configuré est mentionné une fois, à l'envoi : c'est la seule notification. Rien ne
+  suit : pas de rappel, pas de message ni de changement de l'annonce au début du tournoi, à la
+  seconde chance ou après. Les messages déjà publiés à l'ancien format prennent le nouveau au
+  prochain clic.
+- Un clic sur un bouton **modifie l'annonce sur place** (compteurs) ; une
   modification ne renotifie personne. Le rôle mentionné est figé dans `announcementRoleId` à
   l'annonce : changer le rôle au dashboard ne touche pas aux annonces déjà parties.
 - Pas de doublon : `announcedAt` est réservé par une écriture atomique **avant** l'envoi. Un
