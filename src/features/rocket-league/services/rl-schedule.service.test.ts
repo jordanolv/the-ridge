@@ -115,7 +115,7 @@ test('sans PRIME_API_TOKEN, tout est désactivé proprement', async () => {
   assert.equal(h.services.enabled, false);
   assert.equal(await h.services.schedule.syncIfDue(), 'no-token');
   assert.deepEqual(await h.services.reminders.tick(), { announced: 0, reminded: 0 });
-  assert.equal(await h.services.shop.publishIfChanged({ force: true }), 'no-token');
+  assert.equal(await h.services.shop.publishNow(), 'no-token');
   assert.deepEqual(h.prime.calls, []);
   assert.equal(h.discord.posts.length + h.discord.reminders.length + h.discord.shops.length, 0);
 });

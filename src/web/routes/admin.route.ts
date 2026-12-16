@@ -37,6 +37,7 @@ import { WeeklyRecapService } from '../../shared/weekly-recap/weekly-recap.servi
 import { EnigmeService } from '../../features/arcade/enigme/services/enigme.service';
 import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
 import { TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants';
+import { parseShopTime } from '../../features/rocket-league/services/shop.rules';
 
 const ARCADE_GAMES = ['shifumi', 'puissance4', 'morpion', 'battle', 'bingo', 'justePrix', 'avalanche', 'enigme'] as const;
 
@@ -446,6 +447,7 @@ export default function adminRoute(client: BotClient): Router {
         teamSizes: rl.teamSizes,
         shopEnabled: rl.shopEnabled,
         shopChannelId: rl.shopChannelId,
+        shopPostTime: rl.shopPostTime,
       },
     });
   });
@@ -480,6 +482,7 @@ export default function adminRoute(client: BotClient): Router {
         ...('channelId' in body ? { channelId: str(body.channelId) } : {}),
         ...('roleId' in body ? { roleId: str(body.roleId) } : {}),
         ...('shopChannelId' in body ? { shopChannelId: str(body.shopChannelId) } : {}),
+        ...(typeof body.shopPostTime === 'string' && parseShopTime(body.shopPostTime) !== null ? { shopPostTime: body.shopPostTime.trim() } : {}),
         ...('modes' in body ? { modes: [...new Set(strings(body.modes))].slice(0, 30) } : {}),
         ...('teamSizes' in body
           ? { teamSizes: Array.isArray(body.teamSizes) ? [...new Set<number>(body.teamSizes.map(Number))].filter((n) => TEAM_SIZES.includes(n)) : [] }

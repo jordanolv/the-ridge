@@ -48,3 +48,10 @@ test('PRIME_API_TOKEN absent ou vide : pas de jeton', () => {
   assert.equal(primeToken({ PRIME_API_TOKEN: '  ' }), null);
   assert.equal(primeToken({ PRIME_API_TOKEN: ' abc ' }), 'abc');
 });
+
+test('la vignette d un objet est une image JPEG brute, une erreur JSON donne null', async () => {
+  const jpeg = async () => new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
+  assert.deepEqual([...(await new PrimeHttpClient(TOKEN, jpeg).getProductThumbnail(23, 1))!], [0xff, 0xd8, 0xff]);
+  const missing = fakeFetch(404, { Error: { Type: 'PreviewUnavailable' } });
+  assert.equal(await new PrimeHttpClient(TOKEN, missing).getProductThumbnail(23, null), null);
+});

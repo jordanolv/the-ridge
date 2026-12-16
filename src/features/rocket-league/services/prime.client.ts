@@ -32,10 +32,9 @@ type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export class PrimeHttpClient implements PrimeApi {
   constructor(private readonly token: string, private readonly fetchImpl: FetchLike = fetch) {}
 
-  private async query<T>(route: string, body: object): Promise<T> {
-    let response: Response;
+  private async send(route: string, body: object): Promise<Response> {
     try {
-      response = await this.fetchImpl(`${PRIME_BASE_URL}/${route}`, {
+      return await this.fetchImpl(`${PRIME_BASE_URL}/${route}`, {
         method: 'QUERY',
         headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -45,7 +44,10 @@ export class PrimeHttpClient implements PrimeApi {
       const type = error instanceof Error && error.name === 'TimeoutError' ? 'TimedOut' : 'NetworkError';
       throw new PrimeError(route, null, type);
     }
+  }
 
+  private async query<T>(route: string, body: object): Promise<T> {
+    const response = await this.send(route, body);
     const payload = await response.json().catch(() => null) as { Result?: T; Error?: { Type?: string } } | null;
     if (payload?.Error) throw new PrimeError(route, response.status, payload.Error.Type || 'Error');
     if (!response.ok) throw new PrimeError(route, response.status, 'HttpError');
@@ -73,5 +75,11 @@ export class PrimeHttpClient implements PrimeApi {
 
   async getPaints(): Promise<PrimePaint[]> {
     return (await this.query<{ Paints?: PrimePaint[] }>('Databases/GetPaints', {})).Paints ?? [];
+  }
+
+  async getProductThumbnail(productId: number, paintId: number | null): Promise<Buffer | null> {
+    const response = await this.send('Products/GetProductThumbnail', { ProductID: productId, ...(paintId ? { PaintID: paintId } : {}) });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return null;
+    return Buffer.from(await response.arrayBuffer());
   }
 }

@@ -62,6 +62,7 @@ export interface PrimeApi {
   getShopCatalogue(shopIds: number[]): Promise<PrimeShopCatalogue[]>;
   getProducts(productIds: number[]): Promise<PrimeProduct[]>;
   getPaints(): Promise<PrimePaint[]>;
+  getProductThumbnail(productId: number, paintId: number | null): Promise<Buffer | null>;
 }
 
 export interface TournamentSlot {
@@ -94,7 +95,7 @@ export interface RlSettings extends TournamentFilters {
   roleId: string | null;
   shopEnabled: boolean;
   shopChannelId: string | null;
-  lastShopSignature: string | null;
+  shopPostTime: string;
 }
 
 export type ScheduleSyncOutcome = 'disabled' | 'no-token' | 'not-due' | 'synced' | 'fallback';
@@ -110,7 +111,8 @@ export interface RlConfigStore {
   get(): Promise<RlSettings>;
   claimScheduleFetch(nowS: number, intervalS: number): Promise<boolean>;
   saveScheduleStatus(status: ScheduleSyncStatus): Promise<void>;
-  saveShopSignature(signature: string): Promise<void>;
+  claimShopDay(day: string, nowS: number): Promise<boolean>;
+  releaseShopDay(retryAfterS: number): Promise<void>;
 }
 
 export interface RlTournamentStore {
@@ -131,20 +133,32 @@ export interface RlTournamentStore {
 
 export interface ShopLine {
   name: string;
-  detail: string | null;
+  slot: string | null;
+  rarity: string | null;
+  paint: string | null;
+  extraItems: number;
   price: number | null;
   currencyId: number | null;
+  productId: number | null;
+  paintId: number | null;
 }
 
 export interface ShopSection {
-  shopName: string;
+  title: string;
   lines: ShopLine[];
+}
+
+export interface ShopPost {
+  day: string;
+  endsAt: number | null;
+  sections: ShopSection[];
+  thumbnails: (Buffer | null)[];
 }
 
 export interface RlDiscordGateway {
   postTournament(channelId: string, tournament: StoredTournament): Promise<string>;
   postReminder(channelId: string, tournament: StoredTournament, roleId: string | null): Promise<void>;
-  postShop(channelId: string, sections: ShopSection[], endsAt: number | null): Promise<void>;
+  postShop(channelId: string, post: ShopPost): Promise<void>;
 }
 
 export type RlLogger = (level: 'info' | 'warning' | 'error', title: string, message: string) => void;

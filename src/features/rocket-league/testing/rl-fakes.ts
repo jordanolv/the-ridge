@@ -11,7 +11,7 @@ import {
   RlSettings,
   RlTournamentStore,
   ScheduleSyncStatus,
-  ShopSection,
+  ShopPost,
   StoredTournament,
   TournamentSlot,
 } from '../rocket-league.types';
@@ -25,12 +25,14 @@ export const DEFAULT_SETTINGS: RlSettings = {
   teamSizes: [],
   shopEnabled: false,
   shopChannelId: null,
-  lastShopSignature: null,
+  shopPostTime: '21:00',
 };
 
 export class FakeConfig implements RlConfigStore {
   settings: RlSettings;
   lastFetchAt: number | null = null;
+  lastShopPostDay: string | null = null;
+  shopRetryAfter: number | null = null;
   statuses: ScheduleSyncStatus[] = [];
 
   constructor(settings: Partial<RlSettings> = {}) {
@@ -47,7 +49,17 @@ export class FakeConfig implements RlConfigStore {
 
   async saveScheduleStatus(status: ScheduleSyncStatus) { this.statuses.push(status); }
 
-  async saveShopSignature(signature: string) { this.settings.lastShopSignature = signature; }
+  async claimShopDay(day: string, nowS: number) {
+    if (this.lastShopPostDay === day || (this.shopRetryAfter !== null && this.shopRetryAfter > nowS)) return false;
+    this.lastShopPostDay = day;
+    this.shopRetryAfter = null;
+    return true;
+  }
+
+  async releaseShopDay(retryAfterS: number) {
+    this.lastShopPostDay = null;
+    this.shopRetryAfter = retryAfterS;
+  }
 }
 
 export class FakeTournaments implements RlTournamentStore {
@@ -149,7 +161,7 @@ export class FakeTournaments implements RlTournamentStore {
 export class FakeDiscord implements RlDiscordGateway {
   posts: { channelId: string; tournament: StoredTournament; messageId: string }[] = [];
   reminders: { channelId: string; tournament: StoredTournament; roleId: string | null }[] = [];
-  shops: { channelId: string; sections: ShopSection[]; endsAt: number | null }[] = [];
+  shops: { channelId: string; post: ShopPost }[] = [];
   failNextPost = false;
 
   async postTournament(channelId: string, tournament: StoredTournament) {
@@ -166,8 +178,8 @@ export class FakeDiscord implements RlDiscordGateway {
     this.reminders.push({ channelId, tournament, roleId });
   }
 
-  async postShop(channelId: string, sections: ShopSection[], endsAt: number | null) {
-    this.shops.push({ channelId, sections, endsAt });
+  async postShop(channelId: string, post: ShopPost) {
+    this.shops.push({ channelId, post });
   }
 }
 
@@ -198,6 +210,11 @@ export class FakePrime implements PrimeApi {
   }
 
   async getPaints() { this.calls.push('GetPaints'); return this.paints; }
+
+  async getProductThumbnail(productId: number, paintId: number | null) {
+    this.calls.push(`GetProductThumbnail:${productId}:${paintId}`);
+    return Buffer.from(`jpeg-${productId}`);
+  }
 }
 
 export interface RlHarness {

@@ -1,6 +1,10 @@
 import { prop, getModelForClass, DocumentType } from '@typegoose/typegoose';
+import { DEFAULT_SHOP_POST_TIME } from '../rocket-league.constants';
+
+export const RL_CONFIG_KEY = 'rocket-league';
 
 export class RlConfig {
+  @prop({ required: true, unique: true, default: RL_CONFIG_KEY }) key!: string;
   @prop({ default: false }) enabled!: boolean;
   @prop({ type: String, default: null }) channelId!: string | null;
   @prop({ type: String, default: null }) roleId!: string | null;
@@ -8,7 +12,9 @@ export class RlConfig {
   @prop({ type: () => [Number], default: [] }) teamSizes!: number[];
   @prop({ default: false }) shopEnabled!: boolean;
   @prop({ type: String, default: null }) shopChannelId!: string | null;
-  @prop({ type: String, default: null }) lastShopSignature!: string | null;
+  @prop({ default: DEFAULT_SHOP_POST_TIME }) shopPostTime!: string;
+  @prop({ type: String, default: null }) lastShopPostDay!: string | null;
+  @prop({ type: Date, default: null }) shopRetryAfter!: Date | null;
   @prop({ type: Date, default: null }) lastScheduleFetchAt!: Date | null;
   @prop({ type: String, default: null }) lastScheduleOutcome!: 'synced' | 'fallback' | null;
   @prop({ type: String, default: null }) lastScheduleError!: string | null;

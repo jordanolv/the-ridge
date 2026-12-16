@@ -51,7 +51,7 @@ export default function rocketLeagueRoute(): Router {
   });
 
   router.post('/api/admin/rocket-league/shop/publish', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
-    const outcome = await rlServices().shop.publishIfChanged({ force: true });
+    const outcome = await rlServices().shop.publishNow();
     if (outcome === 'published') res.json({ ok: true });
     else res.status(outcome === 'failed' ? 502 : 400).json({ error: SHOP_OUTCOMES[outcome] ?? outcome });
   });

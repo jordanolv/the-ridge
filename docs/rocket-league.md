@@ -58,21 +58,42 @@ région : la feature reste sur `GetSchedule` EU.
 
 ## Boutique du jour
 
-Désactivée par défaut. Une fois activée avec un salon, le cron passe à 21 h 05 et 22 h 05
-(Paris), juste après la rotation quotidienne du jeu à 20 h UTC, et ne publie que si le
-contenu a changé (signature des `ShopItemID` en vente, stockée dans `lastShopSignature`).
+Désactivée par défaut. Une fois activée avec un salon, elle part **chaque jour à l'heure
+réglée au dashboard** (21:00 par défaut, heure de Paris, heure d'été comprise). Le cron passe
+chaque minute : dès l'heure atteinte, le jour (`AAAA-MM-JJ` à Paris) est réservé dans
+`rocket_league_config.lastShopPostDay` par une écriture atomique avant l'envoi. Un
+redémarrage, un deuxième passage ou une deuxième instance ne la reposte donc pas. Si le bot
+était éteint à l'heure prévue, elle part à son retour dans la journée. En cas d'échec (Prime
+en panne, boutique vide, Discord), la réservation est levée et un nouvel essai a lieu
+15 minutes plus tard (`shopRetryAfter`).
+
+La boutique du jeu tourne à **20 h UTC**, soit 21 h à Paris l'hiver et 22 h l'été : à 21 h
+en été, le message montre la boutique de la veille, qui expire une heure plus tard. Régler
+22:00 l'été si on veut la nouvelle rotation.
 
 1. `Shops/GetStandardShops` → boutiques de type `Featured` actives (« Featured Shop » et les
-   vitrines du moment) ;
+   vitrines du moment, comme « SUPERSONIC CUSTOMS ») ;
 2. `Shops/GetShopCatalogue` avec leurs `ShopIDs` → objets dont la période de vente est en cours ;
-3. `Products/GetProducts` (10 IDs par requête) pour les noms, `Databases/GetPaints` pour les
-   couleurs. Prix en crédits (devise `13`).
+3. `Products/GetProducts` (10 IDs par requête) pour nom, type et rareté, `Databases/GetPaints`
+   pour les couleurs, `Products/GetProductThumbnail` pour la vignette (JPEG 256 × 256) de
+   l'objet le plus rare de chaque section. Prix en crédits (devise `13`).
 
-Le bouton « Publier maintenant » du dashboard force une publication, même boutique désactivée.
+Format, à la demande de Jordan : des **embeds** plutôt que Components V2, pour les champs et
+les couleurs. Un embed d'en-tête (titre, date, prochaine rotation), puis un embed par section :
+**Featured** (objets vendus plus d'un jour), **Daily** (ceux de la rotation du jour), puis une
+section par vitrine. Chaque objet a son champ : pastille et nom, type, rareté, peinture, prix.
+La couleur de l'embed est celle de l'objet le plus rare, et le pied de page donne l'heure de la
+prochaine rotation. Au-delà de 25 objets par embed ou de 10 embeds par message, la boutique
+se répartit sur plusieurs embeds et messages.
 
-Pistes pour plus tard : `Products/GetProductThumbnail` renvoie la vignette JPEG d'un objet
-(256 × 256) et `Products/SearchProducts` la recherche ; les boutiques `Bundle` et `EsportsTeam`
-ne sont pas publiées.
+Prime ne connaît pas encore le nom de certains objets récents : ils s'affichent
+« Objet #id » avec leur rareté.
+
+Le bouton « Publier maintenant » du dashboard publie tout de suite, sans compter comme la
+publication du jour.
+
+Pistes pour plus tard : `Products/SearchProducts` pour la recherche ; les boutiques `Bundle`
+et `EsportsTeam` ne sont pas publiées.
 
 ## Dashboard
 
@@ -80,7 +101,7 @@ Carte « Rocket League » de l'accueil (activation) et onglet dédié :
 
 - rappels activés, salon, rôle à mentionner ;
 - filtres par mode et par taille d'équipe (rien de coché = tout) ;
-- boutique : activation, salon, publication forcée ;
+- boutique : activation, salon, heure de publication, publication immédiate ;
 - état de la dernière synchro et prochains tournois en base (estimés signalés).
 
 Réglages dans `GET/POST /api/admin/config` (`rocket-league`), état dans

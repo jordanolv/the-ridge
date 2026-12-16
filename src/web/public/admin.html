@@ -597,7 +597,6 @@
     </div>
   </section>
 
-  <!-- ═══════════ Rocket League ═══════════ -->
   <section id="tab-rl" class="hidden">
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
     <div class="card" id="rlTokenWarning" style="display:none">
@@ -625,8 +624,12 @@
         <strong>🛒 Boutique du jour</strong>
         <button class="ghost" onclick="publishRlShop()">Publier maintenant</button>
       </div>
-      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlShopEnabled" style="width:auto"> Publier la boutique après chaque rotation</label>
-      <label class="muted" style="max-width:340px;margin-top:12px">Salon de la boutique<select id="rlShopChannel" class="cfg" data-create="text"></select></label>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlShopEnabled" style="width:auto"> Publier la boutique chaque jour</label>
+      <div class="grid2" style="margin-top:12px">
+        <label class="muted">Salon de la boutique<select id="rlShopChannel" class="cfg" data-create="text"></select></label>
+        <label class="muted">Heure de publication (Paris)<input id="rlShopTime" type="time" step="60"></label>
+      </div>
+      <p class="muted" style="margin-top:8px">La boutique du jeu tourne à 20 h UTC : 21 h à Paris l'hiver, 22 h l'été.</p>
     </div>
     <div class="card">
       <strong>📅 Prochains tournois</strong>
@@ -1321,7 +1324,6 @@ async function saveGeneral() {
   } catch (err) { toast(err.message); }
 }
 
-// ── Rocket League ──
 const rlCheckbox = (cls, value, label, checked) =>
   `<label class="muted" style="display:inline-flex;gap:6px;margin-right:14px;cursor:pointer"><input type="checkbox" class="${cls}" value="${esc(String(value))}" style="width:auto" ${checked ? 'checked' : ''}> ${esc(label)}</label>`;
 async function loadRl() {
@@ -1333,6 +1335,7 @@ async function loadRl() {
   fillSelect($('rlChannel'), meta.channels, c.channelId, '#');
   fillSelect($('rlRole'), meta.roles, c.roleId, '@');
   fillSelect($('rlShopChannel'), meta.channels, c.shopChannelId, '#');
+  $('rlShopTime').value = c.shopPostTime;
   const modes = [...new Set([...rl.knownModes, ...c.modes])];
   $('rlModes').innerHTML = modes.map((m) => rlCheckbox('rl-mode', m, m, c.modes.includes(m))).join('');
   $('rlTeamSizes').innerHTML = rl.teamSizes.map((n) => rlCheckbox('rl-size', n, `${n}v${n}`, c.teamSizes.includes(n))).join('');
@@ -1362,6 +1365,7 @@ async function saveRl() {
         teamSizes: checked('rl-size').map(Number),
         shopEnabled: $('rlShopEnabled').checked,
         shopChannelId: $('rlShopChannel').value || null,
+        shopPostTime: $('rlShopTime').value,
       }),
     });
     toast('Rocket League enregistré ✅');
@@ -1369,7 +1373,7 @@ async function saveRl() {
   } catch (err) { toast(err.message); }
 }
 async function publishRlShop() {
-  if (!confirm('Publier la boutique du jour maintenant dans le salon configuré ?')) return;
+  if (!confirm('Publier la boutique maintenant dans le salon configuré ? La publication quotidienne aura lieu quand même.')) return;
   try { await api('/api/admin/rocket-league/shop/publish', { method: 'POST' }); toast('Boutique publiée 🛒'); }
   catch (err) { toast(err.message); }
 }

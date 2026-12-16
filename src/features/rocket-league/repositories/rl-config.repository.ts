@@ -1,7 +1,11 @@
-import RlConfigModel, { IRlConfig } from '../models/rl-config.model';
+import RlConfigModel, { IRlConfig, RL_CONFIG_KEY } from '../models/rl-config.model';
+import { DEFAULT_SHOP_POST_TIME } from '../rocket-league.constants';
 import { RlConfigStore, RlSettings, ScheduleSyncStatus } from '../rocket-league.types';
 
-export type RlConfigPatch = Partial<Pick<RlSettings, 'enabled' | 'channelId' | 'roleId' | 'modes' | 'teamSizes' | 'shopEnabled' | 'shopChannelId'>>;
+export type RlConfigPatch = Partial<Pick<RlSettings, 'enabled' | 'channelId' | 'roleId' | 'modes' | 'teamSizes' | 'shopEnabled' | 'shopChannelId' | 'shopPostTime'>>;
+
+const SINGLETON = { key: RL_CONFIG_KEY };
+const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
 function toSettings(doc: IRlConfig): RlSettings {
   return {
@@ -12,13 +16,17 @@ function toSettings(doc: IRlConfig): RlSettings {
     teamSizes: [...(doc.teamSizes ?? [])],
     shopEnabled: doc.shopEnabled,
     shopChannelId: doc.shopChannelId ?? null,
-    lastShopSignature: doc.lastShopSignature ?? null,
+    shopPostTime: doc.shopPostTime || DEFAULT_SHOP_POST_TIME,
   };
 }
 
 export const RlConfigRepository = {
   async getOrCreate(): Promise<IRlConfig> {
-    return (await RlConfigModel.findOne()) ?? RlConfigModel.create({});
+    const upsert = () => RlConfigModel.findOneAndUpdate(SINGLETON, { $setOnInsert: SINGLETON }, { upsert: true, new: true });
+    return upsert().catch((error) => {
+      if (isDuplicateKey(error)) return upsert();
+      throw error;
+    });
   },
 
   async get(): Promise<RlSettings> {
@@ -27,26 +35,39 @@ export const RlConfigRepository = {
 
   async update(patch: RlConfigPatch): Promise<void> {
     await this.getOrCreate();
-    await RlConfigModel.updateOne({}, { $set: patch });
+    await RlConfigModel.updateOne(SINGLETON, { $set: patch });
   },
 
   async claimScheduleFetch(nowS: number, intervalS: number): Promise<boolean> {
     await this.getOrCreate();
     const dueBefore = new Date((nowS - intervalS) * 1000);
     const claimed = await RlConfigModel.findOneAndUpdate(
-      { $or: [{ lastScheduleFetchAt: null }, { lastScheduleFetchAt: { $lte: dueBefore } }] },
+      { ...SINGLETON, $or: [{ lastScheduleFetchAt: null }, { lastScheduleFetchAt: { $lte: dueBefore } }] },
       { $set: { lastScheduleFetchAt: new Date(nowS * 1000) } },
     );
     return claimed !== null;
   },
 
   async saveScheduleStatus(status: ScheduleSyncStatus): Promise<void> {
-    await RlConfigModel.updateOne({}, {
+    await RlConfigModel.updateOne(SINGLETON, {
       $set: { lastScheduleOutcome: status.outcome, lastScheduleError: status.error, lastEstimatedAdded: status.estimatedAdded },
     });
   },
 
-  async saveShopSignature(signature: string): Promise<void> {
-    await RlConfigModel.updateOne({}, { $set: { lastShopSignature: signature } });
+  async claimShopDay(day: string, nowS: number): Promise<boolean> {
+    await this.getOrCreate();
+    const claimed = await RlConfigModel.findOneAndUpdate(
+      {
+        ...SINGLETON,
+        lastShopPostDay: { $ne: day },
+        $or: [{ shopRetryAfter: null }, { shopRetryAfter: { $lte: new Date(nowS * 1000) } }],
+      },
+      { $set: { lastShopPostDay: day, shopRetryAfter: null } },
+    );
+    return claimed !== null;
+  },
+
+  async releaseShopDay(retryAfterS: number): Promise<void> {
+    await RlConfigModel.updateOne(SINGLETON, { $set: { lastShopPostDay: null, shopRetryAfter: new Date(retryAfterS * 1000) } });
   },
 } satisfies RlConfigStore & Record<string, unknown>;

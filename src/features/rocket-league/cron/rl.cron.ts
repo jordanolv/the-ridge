@@ -6,7 +6,6 @@ import { LOG_FEATURE } from '../rocket-league.constants';
 const TZ = 'Europe/Paris';
 const EVERY_MINUTE = '0 * * * * *';
 const EVERY_TEN_MINUTES = '30 */10 * * * *';
-const AFTER_SHOP_ROTATION = '0 5 21,22 * * *';
 
 function guarded(label: string, task: () => Promise<unknown>): () => Promise<void> {
   let running = false;
@@ -30,7 +29,7 @@ export class RocketLeagueCron {
     this.jobs = [
       new CronJob(EVERY_TEN_MINUTES, guarded('Synchro du planning', () => rlServices().schedule.syncIfDue()), null, false, TZ),
       new CronJob(EVERY_MINUTE, guarded('Rappels', () => rlServices().reminders.tick()), null, false, TZ),
-      new CronJob(AFTER_SHOP_ROTATION, guarded('Boutique', () => rlServices().shop.publishIfChanged()), null, false, TZ),
+      new CronJob(EVERY_MINUTE, guarded('Boutique', () => rlServices().shop.tick()), null, false, TZ),
     ];
   }
 
@@ -44,7 +43,7 @@ export class RocketLeagueCron {
       return;
     }
     this.jobs.forEach((job) => job.start());
-    console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • planning EU toutes les 6 h, rappels à T−30 min, boutique après rotation'));
+    console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • planning EU toutes les 6 h, rappels à T−30 min, boutique quotidienne'));
   }
 
   public stop(): void {
