@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { awardMilestones, markAnnounced, remainingMilestones, unannounced } from './milestone.rules';
 import { memberTotals } from './relay.rules';
-import { DEFAULT_CONFIG, lockedChanges, parseConfig } from './challenge-config';
+import { DEFAULT_CONFIG, parseConfig } from './challenge-config';
 import type { MilestoneAward, RelayContribution, RelayMilestone } from '../challenge.types';
 
 const milestone = (target: number, money: number): RelayMilestone => ({ target, reward: { money } });
@@ -49,18 +49,6 @@ test('paliers de récompense : nombre, montants et cibles plafonnés côté serv
   assert.notEqual(errorsOf({ milestones: [{ target: 85 }] }).length, 0);
   assert.notEqual(errorsOf({ milestones: [milestone(85.5, 10)] }).length, 0);
   assert.notEqual(errorsOf({ milestones: 'beaucoup' }).length, 0);
-});
-
-test('paliers de récompense figés après publication, comparés par contenu', () => {
-  const current = { ...DEFAULT_CONFIG, milestones: [milestone(85, 50)] };
-  const same = { ...DEFAULT_CONFIG, milestones: [{ reward: { money: 50 }, target: 85 }] };
-  assert.deepEqual(lockedChanges('published', current, same), []);
-  assert.deepEqual(lockedChanges('published', current, { ...DEFAULT_CONFIG, milestones: [milestone(85, 60)] }), ['milestones']);
-  assert.deepEqual(lockedChanges('published', current, { ...DEFAULT_CONFIG, milestones: [] }), ['milestones']);
-  assert.deepEqual(lockedChanges('draft', current, { ...DEFAULT_CONFIG, milestones: [] }), []);
-  const legacy = { ...DEFAULT_CONFIG } as Partial<typeof DEFAULT_CONFIG>;
-  delete legacy.milestones;
-  assert.deepEqual(lockedChanges('published', legacy as typeof DEFAULT_CONFIG, DEFAULT_CONFIG), [], 'ancien défi = sans paliers');
 });
 
 test('un palier de récompense est attribué la première fois que sa cible est atteinte, jamais deux fois', () => {

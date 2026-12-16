@@ -132,6 +132,8 @@
   .ch-ms-head span { font-size: 12px; }
   .ch-ms-head span:first-child { width: 140px; }
   input.invalid { border-color: var(--red); }
+  #chFormCard input:disabled, #chFormCard select:disabled { opacity: .45; cursor: not-allowed; }
+  .ch-frozen::after { content: attr(data-frozen); display: block; font-size: 11px; margin-top: 3px; }
   .dpreview { background: #2b2d31; border-radius: 8px; padding: 12px 14px; margin-top: 8px; border-left: 4px solid var(--amber); font-size: 14px; line-height: 1.45; }
   .dpreview hr { border: 0; border-top: 1px solid #3f4147; margin: 10px 0; }
   .dpreview .h { font-size: 17px; font-weight: 700; }
@@ -507,7 +509,7 @@
       <p class="muted" style="margin-top:4px">Relais quotidien : un fil par défi dans #challenges (réutilisé, ou créé s'il n'existe pas). Les preuves se valident dans le fil, par les admins, dans l'ordre de dépôt.</p>
       <div id="chList" style="margin-top:8px"></div>
     </div>
-    <div class="card">
+    <div class="card" id="chFormCard">
       <div class="row">
         <strong id="chFormTitle">➕ Nouveau relais quotidien</strong>
         <button class="ghost mini hidden" id="chCancelEdit" onclick="resetChallengeForm()">Annuler la modification</button>
@@ -524,7 +526,7 @@
         <label class="muted" title="Prime hors salaire : 25 conseillé, 50 au maximum (economy.md §6)">💰 Récompense par palier (0–50)<input id="chReward" type="number" min="0" max="50"></label>
         <label class="muted" title="En plus des membres qui ont Gérer le serveur ; modifiable après publication">🛡️ Rôle validateur Challenges<select id="chValidatorRole"></select></label>
       </div>
-      <label class="muted" style="display:inline-flex;gap:6px;margin-top:10px" title="Utile quand un seul admin peut valider. Figé à la publication.">
+      <label class="muted" style="display:inline-flex;gap:6px;margin-top:10px" title="Utile quand un seul admin peut valider. Modifiable après publication, lu à chaque clic.">
         <input type="checkbox" id="chSelfValidate" style="width:auto"> Autoriser l'autovalidation (l'auteur d'une preuve peut la valider lui-même)
       </label>
       <label class="muted" style="display:flex;gap:6px;margin-top:8px" title="Modifiable après publication. Il faut au bot la permission Gérer les messages sur #challenges.">
@@ -534,7 +536,7 @@
         <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindVideo" style="width:auto"> vidéo</label>
         <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindImage" style="width:auto"> capture</label>
       </div>
-      <div class="muted" style="margin-top:10px" title="La première fois qu'une cible est atteinte, chaque membre qui a déjà un palier validé reçoit la récompense, au récap suivant. Figés à la publication.">🎁 Paliers de récompense collectifs : jusqu'à 5 paliers, 100 💰 max chacun, 250 💰 au total
+      <div class="muted" style="margin-top:10px" title="La première fois qu'une cible est atteinte, chaque membre qui a déjà un palier validé reçoit la récompense, au récap suivant. Après publication, un palier déjà atteint ne bouge plus ; les autres se modifient, au-dessus du record.">🎁 Paliers de récompense collectifs : jusqu'à 5 paliers, 100 💰 max chacun, 250 💰 au total
         <div id="chMilestoneHead" class="ch-ms-row ch-ms-head"><span>Cible</span><span>Récompense 💰</span></div>
         <div id="chMilestones"></div>
         <div id="chMilestoneTotal" style="margin-top:6px"></div>
@@ -542,11 +544,12 @@
         <button class="ghost mini" id="chAddMilestone" style="margin-top:6px" onclick="addChallengeMilestone()">+ Ajouter un palier de récompense</button>
       </div>
       <label class="muted" style="margin-top:10px">Règles<textarea id="chRules" rows="4" maxlength="1500" placeholder="Ce qui compte comme preuve valide…"></textarea></label>
-      <p id="chLockedNote" class="muted hidden" style="margin-top:8px">🔒 Défi publié : unité, cibles, remise à zéro, délai, autovalidation et paliers de récompense sont figés.</p>
+      <p id="chLockedNote" class="muted hidden" style="margin-top:8px">🔒 Défi publié : <strong>unité, première cible et incrément</strong> sont figés, car ils donnent leur sens aux paliers déjà validés, à la série et au record. Le reste se modifie : la cible finale au-dessus de la cible en cours, les paliers de récompense pas encore atteints au-dessus du record, la prime pour les paliers validés ensuite. Une remise à zéro raccourcie ne compte pas les jours déjà manqués.</p>
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
         <button class="ghost" onclick="previewChallenge()">👁️ Prévisualiser</button>
         <button class="success" id="chSaveBtn" onclick="saveChallenge()">Enregistrer le brouillon</button>
       </div>
+      <div id="chChanges" class="hidden" style="margin-top:12px"></div>
       <div id="chPreview" class="hidden" style="margin-top:14px"></div>
     </div>
     <div id="chDetail" class="hidden"></div>
@@ -1423,8 +1426,10 @@ const CH_PROOF = {
   pending: '⏳ En attente', validating: '🔒 En validation', validated: '✅ Validée',
   refused: '❌ Refusée', superseded: '⏭️ Close', ineligible: '⏳ Pas encore éligible',
 };
-const CH_LOCKED = ['chUnit', 'chFirst', 'chFinal', 'chIncrement', 'chReset', 'chCooldown', 'chSelfValidate'];
+const CH_LOCKED = ['chUnit', 'chFirst', 'chIncrement'];
+const CH_LOCKED_REASON = '🔒 Figé depuis la publication : donne leur sens aux paliers déjà validés';
 let chRoles = [];
+let chEditContext = null;
 
 function chBadge(status) {
   const [cls, label] = CH_STATUS[status] ?? ['pending', status];
@@ -1441,13 +1446,22 @@ function chDate(d) { return d ? new Date(d).toLocaleString('fr-FR', { dateStyle:
 
 const CH_MILESTONES = { count: 5, money: 100, total: 250 };
 
-function chMilestoneRow(m, locked) {
-  const disabled = locked ? ' disabled' : '';
+function chMilestoneRow(m, reached) {
+  const disabled = reached ? ' disabled title="Déjà atteint : ni retiré ni modifié"' : '';
   return `<div class="ch-milestone ch-ms-row">
     <input class="ch-ms-target" type="number" step="1" placeholder="ex. 100" aria-label="Cible" value="${esc(String(m?.target ?? ''))}"${disabled}>
     <input class="ch-ms-money" type="number" step="1" min="1" max="${CH_MILESTONES.money}" placeholder="1 à ${CH_MILESTONES.money}" aria-label="Récompense 💰" value="${esc(String(m?.reward?.money ?? ''))}"${disabled}>
-    ${locked ? '' : '<button class="ghost mini" onclick="this.parentElement.remove();chCheckMilestones()">✕</button>'}
+    ${reached ? '<span class="muted" title="Déjà atteint : ni retiré ni modifié">✅ atteint</span>' : '<button class="ghost mini" onclick="this.parentElement.remove();chCheckMilestones()">✕</button>'}
   </div>`;
+}
+function chFreeze(id, frozen, reason) {
+  const label = $(id).closest('label');
+  $(id).disabled = frozen;
+  label.classList.toggle('ch-frozen', frozen);
+  if (frozen) label.dataset.frozen = reason; else delete label.dataset.frozen;
+}
+function chIsPromisedMilestone(target, money) {
+  return (chEditContext?.milestones ?? []).some((m) => String(m.target) === target && String(m.reward.money) === money);
 }
 function addChallengeMilestone() {
   if (document.querySelectorAll('#chMilestones .ch-milestone').length >= CH_MILESTONES.count) { toast(`${CH_MILESTONES.count} paliers de récompense au maximum`); return; }
@@ -1470,13 +1484,17 @@ function chCheckMilestones() {
     const blank = targetInput.value === '' && moneyInput.value === '';
     const target = Number(targetInput.value);
     const money = Number(moneyInput.value);
-    const targetOk = blank || (chIsInteger(targetInput.value) && target > first && (final === null || target <= final) && !seen.has(target));
+    const record = chEditContext?.record ?? null;
+    const belowRecord = record !== null && !targetInput.disabled && target <= record && !chIsPromisedMilestone(targetInput.value, moneyInput.value);
+    const targetOk = blank || (chIsInteger(targetInput.value) && target > first && (final === null || target <= final) && !seen.has(target) && !belowRecord);
     const moneyOk = blank || (chIsInteger(moneyInput.value) && money >= 1 && money <= CH_MILESTONES.money);
     targetInput.classList.toggle('invalid', !targetOk);
     moneyInput.classList.toggle('invalid', !moneyOk);
     if (!targetOk) {
       errors.push(seen.has(target)
         ? `Palier ${i + 1} : cible déjà utilisée`
+        : belowRecord && chIsInteger(targetInput.value)
+        ? `Palier ${i + 1} : au-dessus du record (${fmt(record)}), sinon il serait attribué sans avoir été franchi`
         : `Palier ${i + 1} : cible entière au-dessus de la première cible (${fmt(first)})${final === null ? '' : ` et au plus la cible finale (${fmt(final)})`}`);
     }
     if (!moneyOk) errors.push(`Palier ${i + 1} : récompense entière de 1 à ${CH_MILESTONES.money} 💰 (saisi : ${moneyInput.value || 'rien'})`);
@@ -1496,6 +1514,7 @@ function chFormBlocked() {
   return errors.length > 0;
 }
 ['chMilestones', 'chFirst', 'chFinal'].forEach((id) => $(id).addEventListener('input', chCheckMilestones));
+['input', 'change'].forEach((type) => $('chFormCard').addEventListener(type, () => $('chChanges').classList.add('hidden')));
 function chMilestoneValues() {
   return [...document.querySelectorAll('#chMilestones .ch-milestone')]
     .map((row) => ({ target: row.querySelector('.ch-ms-target').value, reward: { money: row.querySelector('.ch-ms-money').value } }))
@@ -1518,11 +1537,16 @@ function fillChallengeForm(c) {
   $('chSelfValidate').checked = !!c.allowSelfValidation;
   $('chProofOnly').checked = !!c.proofOnlyThread;
   fillSelect($('chValidatorRole'), chRoles, c.validatorRoleId ?? '', '@');
-  const locked = c.status && c.status !== 'draft';
-  CH_LOCKED.forEach((id) => { $(id).disabled = !!locked; });
-  $('chMilestones').innerHTML = (c.milestones ?? []).map((m) => chMilestoneRow(m, !!locked)).join('');
-  $('chAddMilestone').classList.toggle('hidden', !!locked);
-  $('chLockedNote').classList.toggle('hidden', !locked);
+  const published = !!c.status && c.status !== 'draft';
+  const reached = new Set(published ? (c.milestoneAwards ?? []).map((a) => a.target) : []);
+  chEditContext = published
+    ? { milestones: c.milestones ?? [], record: c.state?.recordTarget ?? null, completed: !!c.state?.completedDay }
+    : null;
+  CH_LOCKED.forEach((id) => chFreeze(id, published, CH_LOCKED_REASON));
+  chFreeze('chFinal', published && chEditContext.completed, '🔒 Relais terminé : la cible finale ne bouge plus.');
+  $('chMilestones').innerHTML = (c.milestones ?? []).map((m) => chMilestoneRow(m, reached.has(m.target))).join('');
+  $('chLockedNote').classList.toggle('hidden', !published);
+  $('chChanges').classList.add('hidden');
   chCheckMilestones();
 }
 function chFormValues() {
@@ -1611,6 +1635,24 @@ async function previewChallenge() {
 
 async function saveChallenge() {
   if (chFormBlocked()) return;
+  if (chEditId && chEditContext) await showChallengeChanges();
+  else await submitChallenge();
+}
+
+async function showChallengeChanges() {
+  try {
+    const { changes } = await api(`/api/admin/challenges/${chEditId}/changes`, { method: 'POST', body: JSON.stringify(chFormValues()) });
+    if (changes.length === 0) { toast('Aucune modification à enregistrer'); return; }
+    $('chChanges').innerHTML = '<strong>Ce qui change</strong>'
+      + `<div class="dpreview" style="margin-top:6px">${chMarkdown(changes.join('\n'))}</div>`
+      + '<div style="display:flex;gap:8px;margin-top:8px"><button class="success" onclick="submitChallenge()">✅ Confirmer</button>'
+      + '<button class="ghost" onclick="$(\'chChanges\').classList.add(\'hidden\')">Annuler</button></div>';
+    $('chChanges').classList.remove('hidden');
+  } catch (err) { toast(err.message); }
+}
+
+async function submitChallenge() {
+  if (chFormBlocked()) return;
   try {
     const body = JSON.stringify(chFormValues());
     if (chEditId) await api('/api/admin/challenges/' + chEditId, { method: 'PUT', body });
@@ -1627,7 +1669,7 @@ async function editChallenge(id) {
     chEditId = id;
     fillChallengeForm(d.challenge);
     $('chFormTitle').textContent = '✏️ Modifier « ' + d.challenge.title + ' »';
-    $('chSaveBtn').textContent = 'Enregistrer';
+    $('chSaveBtn').textContent = chEditContext ? 'Enregistrer les modifications' : 'Enregistrer';
     $('chCancelEdit').classList.remove('hidden');
     $('chFormTitle').scrollIntoView({ behavior: 'smooth' });
   } catch (err) { toast(err.message); }

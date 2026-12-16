@@ -10,7 +10,7 @@ const ACCENT_MUTED = 0x4f545c;
 const MEDALS = ['🥇', '🥈', '🥉'];
 /** Pour tout le bloc : un message Components V2 est refusé au-delà de 4 000 caractères. */
 const MAX_NAMED_BENEFICIARIES = 20;
-const KIND_LABELS = { video: 'vidéo', image: 'capture' } as const;
+export const KIND_LABELS = { video: 'vidéo', image: 'capture' } as const;
 
 export function formatDay(day: string): string {
   return new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR', {
@@ -18,8 +18,8 @@ export function formatDay(day: string): string {
   });
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
-const measure = (config: Pick<ChallengeConfig, 'unit'>, value: number) =>
+export const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
+export const measure = (config: Pick<ChallengeConfig, 'unit'>, value: number) =>
   `${value.toLocaleString('fr-FR')}${config.unit ? ` ${config.unit}` : ''}`;
 
 function recordLine(config: ChallengeConfig, state: RelayState): string {

@@ -83,6 +83,10 @@ export default function challengesRoute(client: BotClient, services: () => Chall
     send(res, await admin().update(param(req, 'id'), req.body ?? {}));
   });
 
+  router.post('/api/admin/challenges/:id/changes', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+    send(res, await admin().previewUpdate(param(req, 'id'), req.body ?? {}));
+  });
+
   router.delete('/api/admin/challenges/:id', requireAdmin, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().remove(param(req, 'id')));
   });

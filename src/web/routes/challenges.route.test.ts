@@ -53,7 +53,7 @@ before(async () => {
 after(() => { server.close(); });
 
 test('toutes les routes challenges exigent le jeton admin', async () => {
-  for (const [method, path] of [['GET', '/api/admin/challenges'], ['POST', '/api/admin/challenges'], ['POST', '/api/admin/challenges/x/publish']]) {
+  for (const [method, path] of [['GET', '/api/admin/challenges'], ['POST', '/api/admin/challenges'], ['POST', '/api/admin/challenges/x/publish'], ['POST', '/api/admin/challenges/x/changes']]) {
     const res = await call(method, path, method === 'POST' ? {} : undefined, false);
     assert.equal(res.status, 401, `${method} ${path}`);
   }
@@ -84,6 +84,17 @@ test('parcours dashboard : création, aperçu, publication, suivi', async () => 
 
   const locked = await call('PUT', `/api/admin/challenges/${id}`, { firstTarget: 120 });
   assert.equal(locked.status, 409);
+  assert.match(locked.body.error, /Figés depuis la publication : première cible/);
+
+  const changes = await call('POST', `/api/admin/challenges/${id}/changes`, { resetAfterMissedDays: 4, rewardAmount: 30 });
+  assert.equal(changes.status, 200);
+  assert.equal(changes.body.changes.length, 2);
+  assert.match(changes.body.changes.join('\n'), /Remise à zéro : après 2 jours → 4 jours/);
+  assert.equal((await call('POST', `/api/admin/challenges/${id}/changes`, { increment: 3 })).status, 409);
+  assert.equal((await call('POST', '/api/admin/challenges/inconnu/changes', {})).status, 404);
+  const edited = await call('PUT', `/api/admin/challenges/${id}`, { resetAfterMissedDays: 4, rewardAmount: 30 });
+  assert.equal(edited.status, 200);
+  assert.deepEqual([edited.body.resetAfterMissedDays, edited.body.rewardAmount], [4, 30]);
 
   await services.review.submit({
     threadId: published.body.discord.threadId, messageId: '1300000000000000001', authorId: 'alice',

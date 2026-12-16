@@ -24,10 +24,16 @@ export const DEFAULT_CONFIG: ChallengeConfig = {
   proofOnlyThread: true,
 };
 
-/** Figés à la publication : les changer réécrirait la série et le record. */
-export const LOCKED_AFTER_PUBLISH: (keyof ChallengeConfig)[] = [
-  'unit', 'firstTarget', 'finalTarget', 'increment', 'resetAfterMissedDays', 'playerCooldownDays', 'allowSelfValidation', 'milestones',
-];
+/** Figés à la publication : ils donnent leur sens aux paliers déjà validés, à la série et au record. */
+export const LOCKED_AFTER_PUBLISH = ['unit', 'firstTarget', 'increment'] as const satisfies readonly (keyof ChallengeConfig)[];
+
+export type LockedSetting = (typeof LOCKED_AFTER_PUBLISH)[number];
+
+export const LOCKED_LABELS: Record<LockedSetting, string> = {
+  unit: 'unité',
+  firstTarget: 'première cible',
+  increment: 'incrément',
+};
 
 const MAX_TARGET = 1_000_000;
 
@@ -131,14 +137,9 @@ function checkMilestones(errors: string[], config: ChallengeConfig): void {
   if (total > MAX_MILESTONES_TOTAL) errors.push(`Paliers de récompense : ${MAX_MILESTONES_TOTAL} au total au maximum`);
 }
 
-const comparable = (config: ChallengeConfig, key: keyof ChallengeConfig) =>
-  JSON.stringify(key === 'milestones'
-    ? (config.milestones ?? []).map(m => [m.target, m.reward.money])
-    : config[key] ?? DEFAULT_CONFIG[key]);
-
-export function lockedChanges(status: ChallengeStatus, current: ChallengeConfig, next: ChallengeConfig): string[] {
+export function lockedChanges(status: ChallengeStatus, current: ChallengeConfig, next: ChallengeConfig): LockedSetting[] {
   if (status === 'draft') return [];
-  return LOCKED_AFTER_PUBLISH.filter(key => comparable(current, key) !== comparable(next, key));
+  return LOCKED_AFTER_PUBLISH.filter(key => current[key] !== next[key]);
 }
 
 export function recapMinutes(recapTime: string): number {
