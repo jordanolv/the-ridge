@@ -125,7 +125,8 @@ test('sans PRIME_API_TOKEN, tout est désactivé proprement', async () => {
   const h = rlHarness({ nowS: NOW, token: null });
   h.tournaments.docs.push({
     id: 'x', key: 'k', startTime: NOW + 60, title: '2v2 Soccar', mode: 'Soccar', teamSize: 2, secondChanceTime: null,
-    estimated: false, participants: ['u1'], announcementChannelId: null, announcementMessageId: null, announcedAt: null, remindedAt: null,
+    estimated: false, participants: ['u1'], secondChanceParticipants: [], announcementChannelId: null, announcementMessageId: null,
+    announcedAt: null, remindedAt: null, secondChanceRemindedAt: null,
   });
 
   assert.equal(h.services.enabled, false);

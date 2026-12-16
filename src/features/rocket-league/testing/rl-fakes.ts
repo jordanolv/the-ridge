@@ -17,6 +17,8 @@ import {
   ShopSnapshotData,
   ShopView,
   StoredTournament,
+  TournamentEntry,
+  TournamentReminder,
   TournamentSlot,
 } from '../rocket-league.types';
 import { RlServices, createRlServices } from '../services/rl.services';
@@ -72,8 +74,8 @@ export class FakeTournaments implements RlTournamentStore {
 
   private create(slot: TournamentSlot, estimated: boolean): StoredTournament {
     return {
-      ...slot, id: String(this.nextId++), estimated, participants: [],
-      announcementChannelId: null, announcementMessageId: null, announcedAt: null, remindedAt: null,
+      ...slot, id: String(this.nextId++), estimated, participants: [], secondChanceParticipants: [],
+      announcementChannelId: null, announcementMessageId: null, announcedAt: null, remindedAt: null, secondChanceRemindedAt: null,
     };
   }
 
@@ -102,7 +104,7 @@ export class FakeTournaments implements RlTournamentStore {
       .filter((doc) => doc.startTime >= fromS && doc.startTime <= toS)
       .filter((doc) => filter.estimated === undefined || doc.estimated === filter.estimated)
       .sort((a, b) => a.startTime - b.startTime)
-      .map((doc) => ({ ...doc, participants: [...doc.participants] }));
+      .map((doc) => this.copy(doc));
   }
 
   async observedCoverageEnd() {
@@ -117,9 +119,13 @@ export class FakeTournaments implements RlTournamentStore {
 
   private byId(id: string) { return this.docs.find((doc) => doc.id === id); }
 
+  private copy(doc: StoredTournament): StoredTournament {
+    return { ...doc, participants: [...doc.participants], secondChanceParticipants: [...doc.secondChanceParticipants] };
+  }
+
   async findById(id: string) {
     const doc = this.byId(id);
-    return doc ? { ...doc, participants: [...doc.participants] } : null;
+    return doc ? this.copy(doc) : null;
   }
 
   async claimAnnouncement(id: string, nowS: number) {
@@ -138,19 +144,23 @@ export class FakeTournaments implements RlTournamentStore {
     if (doc && !doc.announcementMessageId) doc.announcedAt = null;
   }
 
-  async claimReminder(id: string, nowS: number) {
+  async claimReminder(id: string, entry: TournamentEntry, nowS: number) {
     const doc = this.byId(id);
-    if (!doc || doc.remindedAt !== null) return false;
-    doc.remindedAt = nowS;
+    const field = entry === 'main' ? 'remindedAt' : 'secondChanceRemindedAt';
+    if (!doc || doc[field] !== null) return false;
+    doc[field] = nowS;
     return true;
   }
 
-  async releaseReminder(id: string) { this.byId(id)!.remindedAt = null; }
+  async releaseReminder(id: string, entry: TournamentEntry) {
+    this.byId(id)![entry === 'main' ? 'remindedAt' : 'secondChanceRemindedAt'] = null;
+  }
 
-  async addParticipant(id: string, userId: string) {
+  async addParticipant(id: string, entry: TournamentEntry, userId: string) {
     const doc = this.byId(id);
     if (!doc) return null;
-    if (!doc.participants.includes(userId)) doc.participants.push(userId);
+    const list = entry === 'main' ? doc.participants : doc.secondChanceParticipants;
+    if (!list.includes(userId)) list.push(userId);
     return this.findById(id);
   }
 
@@ -158,13 +168,14 @@ export class FakeTournaments implements RlTournamentStore {
     const doc = this.byId(id);
     if (!doc) return null;
     doc.participants = doc.participants.filter((participant) => participant !== userId);
+    doc.secondChanceParticipants = doc.secondChanceParticipants.filter((participant) => participant !== userId);
     return this.findById(id);
   }
 }
 
 export class FakeDiscord implements RlDiscordGateway {
   posts: { channelId: string; tournament: StoredTournament; messageId: string }[] = [];
-  reminders: { channelId: string; tournament: StoredTournament; roleId: string | null }[] = [];
+  reminders: { channelId: string; tournament: StoredTournament; reminder: TournamentReminder }[] = [];
   shops: { channelId: string; view: ShopView }[] = [];
   failNextPost = false;
 
@@ -178,8 +189,8 @@ export class FakeDiscord implements RlDiscordGateway {
     return messageId;
   }
 
-  async postReminder(channelId: string, tournament: StoredTournament, roleId: string | null) {
-    this.reminders.push({ channelId, tournament, roleId });
+  async postReminder(channelId: string, tournament: StoredTournament, reminder: TournamentReminder) {
+    this.reminders.push({ channelId, tournament, reminder });
   }
 
   async postShop(channelId: string, view: ShopView) {

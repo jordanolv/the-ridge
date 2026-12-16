@@ -25,11 +25,11 @@ export const RlDiscord: RlDiscordGateway = {
     return message.id;
   },
 
-  async postReminder(channelId, tournament, roleId) {
+  async postReminder(channelId, tournament, reminder) {
     const channel = await sendableChannel(channelId);
     await channel.send({
-      content: reminderContent(tournament, roleId),
-      allowedMentions: { users: tournament.participants, roles: roleId ? [roleId] : [] },
+      content: reminderContent(tournament, reminder),
+      allowedMentions: { users: reminder.userIds, roles: reminder.roleId ? [reminder.roleId] : [] },
       ...(tournament.announcementMessageId && tournament.announcementChannelId === channelId
         ? { reply: { messageReference: tournament.announcementMessageId, failIfNotExists: false } }
         : {}),

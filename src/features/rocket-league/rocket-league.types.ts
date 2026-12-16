@@ -77,14 +77,24 @@ export interface TournamentSlot {
   secondChanceTime: number | null;
 }
 
+export type TournamentEntry = 'main' | 'secondChance';
+
 export interface StoredTournament extends TournamentSlot {
   id: string;
   estimated: boolean;
   participants: string[];
+  secondChanceParticipants: string[];
   announcementChannelId: string | null;
   announcementMessageId: string | null;
   announcedAt: number | null;
   remindedAt: number | null;
+  secondChanceRemindedAt: number | null;
+}
+
+export interface TournamentReminder {
+  entry: TournamentEntry;
+  roleId: string | null;
+  userIds: string[];
 }
 
 export interface TournamentFilters {
@@ -128,9 +138,9 @@ export interface RlTournamentStore {
   claimAnnouncement(id: string, nowS: number): Promise<boolean>;
   saveAnnouncement(id: string, channelId: string, messageId: string): Promise<void>;
   releaseAnnouncement(id: string): Promise<void>;
-  claimReminder(id: string, nowS: number): Promise<boolean>;
-  releaseReminder(id: string): Promise<void>;
-  addParticipant(id: string, userId: string): Promise<StoredTournament | null>;
+  claimReminder(id: string, entry: TournamentEntry, nowS: number): Promise<boolean>;
+  releaseReminder(id: string, entry: TournamentEntry): Promise<void>;
+  addParticipant(id: string, entry: TournamentEntry, userId: string): Promise<StoredTournament | null>;
   removeParticipant(id: string, userId: string): Promise<StoredTournament | null>;
 }
 
@@ -185,7 +195,7 @@ export interface ShopView {
 
 export interface RlDiscordGateway {
   postTournament(channelId: string, tournament: StoredTournament): Promise<string>;
-  postReminder(channelId: string, tournament: StoredTournament, roleId: string | null): Promise<void>;
+  postReminder(channelId: string, tournament: StoredTournament, reminder: TournamentReminder): Promise<void>;
   postShop(channelId: string, view: ShopView): Promise<void>;
 }
 

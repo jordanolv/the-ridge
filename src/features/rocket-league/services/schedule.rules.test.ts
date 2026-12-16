@@ -88,9 +88,13 @@ test('l annonce s ouvre 3 h avant et cède la place au rappel à 30 min', () => 
   assert.equal(announcementDue({ ...pending, announcedAt: T0 - 3 * 3600 }, T0 - 3600), false);
 });
 
-test('les inscriptions ferment au début du tournoi', () => {
-  assert.equal(registrationOpen({ startTime: T0 }, T0 - 1), true);
-  assert.equal(registrationOpen({ startTime: T0 }, T0), false);
+test('les inscriptions ferment au début de leur tournoi', () => {
+  const tournament = { startTime: T0, secondChanceTime: T0 + 900 };
+  assert.equal(registrationOpen(tournament, 'main', T0 - 1), true);
+  assert.equal(registrationOpen(tournament, 'main', T0), false);
+  assert.equal(registrationOpen(tournament, 'secondChance', T0), true);
+  assert.equal(registrationOpen(tournament, 'secondChance', T0 + 900), false);
+  assert.equal(registrationOpen({ startTime: T0, secondChanceTime: null }, 'secondChance', T0 - 1), false);
 });
 
 test('le repli décale d une semaine les créneaux observés, dans la fenêtre demandée', () => {

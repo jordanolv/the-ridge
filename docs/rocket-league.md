@@ -22,22 +22,39 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
 | Étape | Fréquence | Détail |
 |---|---|---|
 | Synchro | au plus 1 requête / 6 h | `QUERY /Tournaments/Search/GetSchedule` avec `{"Region":"EU"}` |
-| Annonce | dès 3 h avant le début | message Components V2, boutons « Je participe » / « Me désinscrire » |
-| Rappel | 30 min avant | réponse à l'annonce, mentionne le rôle configuré et les inscrits |
+| Annonce | dès 3 h avant le début | message Components V2, boutons « Je participe », « Seconde chance » (s'il y en a une), « Me désinscrire » |
+| Rappel | 30 min avant | réponse à l'annonce, mentionne le rôle configuré et les inscrits au tournoi principal |
+| Rappel seconde chance | 30 min avant la seconde chance | mentionne les inscrits à la seule seconde chance, sans le rôle |
 
 - Le cron passe toutes les 10 minutes, mais la requête n'est faite que si la précédente date
   de 6 h ou plus. La date est réservée dans `rocket_league_config.lastScheduleFetchAt` par une
   écriture atomique **avant** l'appel : un redémarrage, deux instances ou un échec ne
   provoquent pas de requête en plus.
 - Une réponse couvre environ 23 h. Chaque créneau Prime contient le tournoi principal, son
-  « 2nd Chance » 15 minutes plus tard et parfois plusieurs tranches de rang : on n'en garde
-  qu'un tournoi par heure × mode × taille d'équipe (clé `epoch:mode:taille`, index unique),
-  avec l'heure du 2nd Chance en complément.
+  « 2nd Chance » et parfois plusieurs tranches de rang : on n'en garde qu'un tournoi par
+  heure × mode × taille d'équipe (clé `epoch:mode:taille`, index unique). La seconde chance
+  partage le `ScheduleID` du principal, porte « (2nd Chance) » dans son titre et commence
+  900 s plus tard : son heure est gardée dans `secondChanceAt`.
 - Les heures sont des epochs UTC, affichées avec `<t:epoch:t>` : chacun les voit dans son fuseau.
 - Mode et taille d'équipe se lisent dans le titre (`2v2 Pentathlon`) ; à défaut, le mode vient
   du `GameMode` numérique.
 - Les tournois sont gardés 21 jours (index TTL sur `startsAt`), assez pour le repli.
-- On ne s'inscrit plus une fois le tournoi commencé.
+- On ne s'inscrit plus une fois le tournoi commencé ; la seconde chance reste ouverte jusqu'à
+  sa propre heure, la désinscription jusqu'à la dernière des deux.
+
+### Seconde chance
+
+Deux listes par tournoi : `participants` (principal) et `secondChanceParticipants`. « Je
+participe » et « Seconde chance » ajoutent à l'une ou l'autre, on peut être dans les deux ;
+« Me désinscrire » retire des deux. L'annonce montre l'heure de la seconde chance et les deux
+compteurs. Sans seconde chance dans les données Prime, ni bouton ni liste.
+
+Rappels : celui du principal part à T-30 avec le rôle et ses inscrits, et donne l'heure de la
+seconde chance. Celui de la seconde chance part 30 minutes avant **son** heure (soit T-15) et
+ne mentionne que les inscrits absents du principal : ceux inscrits aux deux ont été prévenus un
+quart d'heure plus tôt et sont en train de jouer le principal. S'il n'y a personne à prévenir,
+aucun message ne part. Chaque rappel a sa propre réservation (`remindedAt`,
+`secondChanceRemindedAt`).
 
 ### Repli si Prime est en panne
 

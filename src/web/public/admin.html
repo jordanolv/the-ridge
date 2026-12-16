@@ -1348,7 +1348,7 @@ async function loadRl() {
     : '<tr><th>Heure</th><th>Tournoi</th><th>Inscrits</th><th>État</th></tr>' + rl.upcoming.map((t) => `<tr>
         <td>${new Date(t.startsAt).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</td>
         <td>${esc(t.title)} ${t.estimated ? '<span class="badge pending">estimé</span>' : ''}</td>
-        <td>${t.participants}</td>
+        <td>${t.participants}${t.secondChanceParticipants === null ? '' : ` · 2nde chance : ${t.secondChanceParticipants}`}</td>
         <td>${t.reminded ? 'rappel envoyé' : t.announced ? 'annoncé' : '—'}</td>
       </tr>`).join('');
 }

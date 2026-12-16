@@ -1,4 +1,12 @@
-import { PrimeScheduledTournament, PrimeTournament, StoredTournament, TournamentFilters, TournamentSlot } from '../rocket-league.types';
+import {
+  PrimeScheduledTournament,
+  PrimeTournament,
+  StoredTournament,
+  TournamentEntry,
+  TournamentFilters,
+  TournamentReminder,
+  TournamentSlot,
+} from '../rocket-league.types';
 import { ANNOUNCE_LEAD_S, FALLBACK_OFFSET_S, REMINDER_LEAD_S } from '../rocket-league.constants';
 
 const MODE_NAMES_BY_GAME_MODE: Record<number, string> = {
@@ -103,6 +111,38 @@ export function reminderDue(tournament: ReminderState, nowS: number): boolean {
   return tournament.remindedAt === null && left > 0 && left <= REMINDER_LEAD_S;
 }
 
-export function registrationOpen(tournament: Pick<StoredTournament, 'startTime'>, nowS: number): boolean {
-  return tournament.startTime > nowS;
+export function secondChanceReminderDue(
+  tournament: Pick<StoredTournament, 'secondChanceTime' | 'secondChanceRemindedAt'>,
+  nowS: number,
+): boolean {
+  if (tournament.secondChanceTime === null || tournament.secondChanceRemindedAt !== null) return false;
+  const left = tournament.secondChanceTime - nowS;
+  return left > 0 && left <= REMINDER_LEAD_S;
+}
+
+export function entryStart(tournament: Pick<StoredTournament, 'startTime' | 'secondChanceTime'>, entry: TournamentEntry): number | null {
+  return entry === 'main' ? tournament.startTime : tournament.secondChanceTime;
+}
+
+export function registrationOpen(
+  tournament: Pick<StoredTournament, 'startTime' | 'secondChanceTime'>,
+  entry: TournamentEntry,
+  nowS: number,
+): boolean {
+  const start = entryStart(tournament, entry);
+  return start !== null && start > nowS;
+}
+
+export function reminderFor(
+  tournament: Pick<StoredTournament, 'participants' | 'secondChanceParticipants'>,
+  entry: TournamentEntry,
+  roleId: string | null,
+): TournamentReminder | null {
+  if (entry === 'main') return { entry, roleId, userIds: tournament.participants };
+  const userIds = tournament.secondChanceParticipants.filter((id) => !tournament.participants.includes(id));
+  return userIds.length > 0 ? { entry, roleId: null, userIds } : null;
+}
+
+export function lastStart(tournament: Pick<StoredTournament, 'startTime' | 'secondChanceTime'>): number {
+  return Math.max(tournament.startTime, tournament.secondChanceTime ?? 0);
 }

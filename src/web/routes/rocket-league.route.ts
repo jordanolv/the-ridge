@@ -42,6 +42,7 @@ export default function rocketLeagueRoute(): Router {
         startsAt: new Date(t.startTime * 1000).toISOString(),
         estimated: t.estimated,
         participants: t.participants.length,
+        secondChanceParticipants: t.secondChanceTime === null ? null : t.secondChanceParticipants.length,
         announced: t.announcedAt !== null,
         reminded: t.remindedAt !== null,
       })),

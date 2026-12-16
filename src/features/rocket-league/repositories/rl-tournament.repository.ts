@@ -1,5 +1,5 @@
 import RlTournamentModel, { IRlTournament } from '../models/rl-tournament.model';
-import { RlTournamentStore, StoredTournament, TournamentSlot } from '../rocket-league.types';
+import { RlTournamentStore, StoredTournament, TournamentEntry, TournamentSlot } from '../rocket-league.types';
 
 const toDate = (epochS: number) => new Date(epochS * 1000);
 const toEpoch = (date: Date) => Math.floor(date.getTime() / 1000);
@@ -16,10 +16,12 @@ function toStored(doc: IRlTournament): StoredTournament {
     secondChanceTime: toEpochOrNull(doc.secondChanceAt),
     estimated: doc.estimated,
     participants: [...(doc.participants ?? [])],
+    secondChanceParticipants: [...(doc.secondChanceParticipants ?? [])],
     announcementChannelId: doc.announcementChannelId ?? null,
     announcementMessageId: doc.announcementMessageId ?? null,
     announcedAt: toEpochOrNull(doc.announcedAt),
     remindedAt: toEpochOrNull(doc.remindedAt),
+    secondChanceRemindedAt: toEpochOrNull(doc.secondChanceRemindedAt),
   };
 }
 
@@ -30,6 +32,16 @@ const slotFields = (slot: TournamentSlot) => ({
   teamSize: slot.teamSize,
   secondChanceAt: slot.secondChanceTime === null ? null : toDate(slot.secondChanceTime),
 });
+
+const REMINDED_FIELD: Record<TournamentEntry, 'remindedAt' | 'secondChanceRemindedAt'> = {
+  main: 'remindedAt',
+  secondChance: 'secondChanceRemindedAt',
+};
+
+const PARTICIPANTS_FIELD: Record<TournamentEntry, 'participants' | 'secondChanceParticipants'> = {
+  main: 'participants',
+  secondChance: 'secondChanceParticipants',
+};
 
 const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
@@ -105,21 +117,24 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
     await RlTournamentModel.updateOne({ _id: id, announcementMessageId: null }, { $set: { announcedAt: null } });
   },
 
-  async claimReminder(id, nowS) {
-    return (await RlTournamentModel.updateOne({ _id: id, remindedAt: null }, { $set: { remindedAt: toDate(nowS) } })).modifiedCount === 1;
+  async claimReminder(id, entry, nowS) {
+    const field = REMINDED_FIELD[entry];
+    return (await RlTournamentModel.updateOne({ _id: id, [field]: null }, { $set: { [field]: toDate(nowS) } })).modifiedCount === 1;
   },
 
-  async releaseReminder(id) {
-    await RlTournamentModel.updateOne({ _id: id }, { $set: { remindedAt: null } });
+  async releaseReminder(id, entry) {
+    await RlTournamentModel.updateOne({ _id: id }, { $set: { [REMINDED_FIELD[entry]]: null } });
   },
 
-  async addParticipant(id, userId) {
-    const doc = await RlTournamentModel.findByIdAndUpdate(id, { $addToSet: { participants: userId } }, { new: true }).catch(() => null);
+  async addParticipant(id, entry, userId) {
+    const update = { $addToSet: { [PARTICIPANTS_FIELD[entry]]: userId } };
+    const doc = await RlTournamentModel.findByIdAndUpdate(id, update, { new: true }).catch(() => null);
     return doc ? toStored(doc) : null;
   },
 
   async removeParticipant(id, userId) {
-    const doc = await RlTournamentModel.findByIdAndUpdate(id, { $pull: { participants: userId } }, { new: true }).catch(() => null);
+    const update = { $pull: { participants: userId, secondChanceParticipants: userId } };
+    const doc = await RlTournamentModel.findByIdAndUpdate(id, update, { new: true }).catch(() => null);
     return doc ? toStored(doc) : null;
   },
 };

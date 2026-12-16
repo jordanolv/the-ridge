@@ -1,6 +1,7 @@
 import { ButtonInteraction, Events, Interaction, MessageFlags } from 'discord.js';
 import { RL_SHOP_BUTTON_PREFIX, RL_TOURNAMENT_BUTTON_PREFIX } from '../rocket-league.constants';
 import { rlServices } from '../services/rl.runtime';
+import { RegistrationAction } from '../services/rl-reminder.service';
 import { tournamentComponents } from '../services/rl-views';
 import { parseShopButtonId, shopMessage } from '../services/rl-shop.views';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
@@ -8,13 +9,17 @@ import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 const CLOSED_REASONS = {
   unknown: 'Ce tournoi n\'est plus suivi.',
   closed: 'Ce tournoi a déjà commencé.',
+  'second-chance-closed': 'La seconde chance a déjà commencé.',
+  'no-second-chance': 'Ce tournoi n\'a pas de seconde chance.',
 } as const;
+
+const ACTIONS: RegistrationAction[] = ['join', 'second', 'leave'];
 
 async function handleTournamentButton(interaction: ButtonInteraction): Promise<void> {
   const [action, tournamentId] = interaction.customId.slice(RL_TOURNAMENT_BUTTON_PREFIX.length + 1).split(':');
-  if ((action !== 'join' && action !== 'leave') || !tournamentId) return;
+  if (!ACTIONS.includes(action as RegistrationAction) || !tournamentId) return;
 
-  const result = await rlServices().reminders.register(tournamentId, interaction.user.id, action === 'join');
+  const result = await rlServices().reminders.register(tournamentId, interaction.user.id, action as RegistrationAction);
   if ('reason' in result) {
     await interaction.reply({ content: CLOSED_REASONS[result.reason], flags: MessageFlags.Ephemeral });
     return;

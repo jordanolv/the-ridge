@@ -12,10 +12,12 @@ export class RlTournament {
   @prop({ type: Date, default: null }) secondChanceAt!: Date | null;
   @prop({ default: false }) estimated!: boolean;
   @prop({ type: () => [String], default: [] }) participants!: string[];
+  @prop({ type: () => [String], default: [] }) secondChanceParticipants!: string[];
   @prop({ type: String, default: null }) announcementChannelId!: string | null;
   @prop({ type: String, default: null }) announcementMessageId!: string | null;
   @prop({ type: Date, default: null }) announcedAt!: Date | null;
   @prop({ type: Date, default: null }) remindedAt!: Date | null;
+  @prop({ type: Date, default: null }) secondChanceRemindedAt!: Date | null;
 }
 
 const RlTournamentModel = getModelForClass(RlTournament, {
