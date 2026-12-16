@@ -38,6 +38,8 @@ import { EnigmeService } from '../../features/arcade/enigme/services/enigme.serv
 import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
 import { TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants';
 import { parseShopTime } from '../../features/rocket-league/services/shop.rules';
+import { rlChannels } from '../../features/rocket-league/services/rl-discord.gateway';
+import { channelChoiceProblem } from '../../features/rocket-league/services/rl-channels';
 
 const ARCADE_GAMES = ['shifumi', 'puissance4', 'morpion', 'battle', 'bingo', 'justePrix', 'avalanche', 'enigme'] as const;
 
@@ -476,6 +478,12 @@ export default function adminRoute(client: BotClient): Router {
 
     if (feature === 'rocket-league') {
       const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : []);
+      const channelProblem = await channelChoiceProblem(
+        rlChannels,
+        { channelId: str(body.channelId), shopChannelId: str(body.shopChannelId) },
+        await RlConfigRepository.get(),
+      );
+      if (channelProblem) { res.status(400).json({ error: channelProblem }); return; }
       await RlConfigRepository.update({
         ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
         ...(typeof body.shopEnabled === 'boolean' ? { shopEnabled: body.shopEnabled } : {}),
