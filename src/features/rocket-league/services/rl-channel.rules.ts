@@ -17,6 +17,7 @@ const PERMISSION_LABELS: Partial<Record<RlPermission, string>> = {
   SendMessagesInThreads: 'Envoyer des messages dans les fils',
   ManageThreads: 'Gérer les fils',
   AttachFiles: 'Joindre des fichiers',
+  EmbedLinks: 'Intégrer des liens',
 };
 
 function requiredPermissions(facts: Pick<RlChannelFacts, 'kind' | 'locked'>, use: RlChannelUse): RlPermission[] {
@@ -25,7 +26,7 @@ function requiredPermissions(facts: Pick<RlChannelFacts, 'kind' | 'locked'>, use
     'ViewChannel',
     thread ? 'SendMessagesInThreads' : 'SendMessages',
     ...(thread && facts.locked ? ['ManageThreads' as const] : []),
-    ...(use === 'shop' ? ['AttachFiles' as const] : []),
+    ...(use === 'shop' ? ['AttachFiles' as const, 'EmbedLinks' as const] : []),
   ];
 }
 

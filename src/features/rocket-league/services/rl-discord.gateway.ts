@@ -6,6 +6,7 @@ import { LogService } from '../../../shared/logs/logs.service';
 import { reminderMessages, tournamentComponents } from './rl-views';
 import { shopMessage } from './rl-shop.views';
 import { RlChannelDirectory } from './rl-channels';
+import { shopLogo } from './rl-shop.logo';
 
 export const rlChannels = new RlChannelDirectory(
   () => BotClient.getGuild(),
@@ -50,6 +51,6 @@ export const RlDiscord: RlDiscordGateway = {
 
   async postShop(channelId, view) {
     const channel = await rlChannels.openForPosting(channelId, 'shop');
-    await channel.send({ ...shopMessage(view), allowedMentions: { parse: [] } });
+    await channel.send({ ...shopMessage(view, await shopLogo()), allowedMentions: { parse: [] } });
   },
 };

@@ -5,6 +5,7 @@ import { ShopRenderer, ShopSnapshot } from '../rocket-league.types';
 import { SHOP_ITEMS_PER_IMAGE, SHOP_MAX_IMAGES } from '../rocket-league.constants';
 import { FONT_FAMILY, SHOP_IMAGE_WIDTH, shopPageHeight, shopPageNode } from './rl-shop.card';
 import { ShopImageSource } from './rl-shop.images';
+import { shopLogo } from './rl-shop.logo';
 import { chunk } from './shop.rules';
 
 const FONTS = [
@@ -27,7 +28,6 @@ async function createRenderer(): Promise<Renderer> {
 
 export class TakumiShopRenderer implements ShopRenderer {
   private renderer: Promise<Renderer> | null = null;
-  private logo: Promise<Buffer | null> | null = null;
   private background: Promise<Buffer | null> | null = null;
 
   constructor(private readonly images: ShopImageSource) {}
@@ -40,11 +40,6 @@ export class TakumiShopRenderer implements ShopRenderer {
     return this.renderer;
   }
 
-  private brandLogo(): Promise<Buffer | null> {
-    this.logo ??= readFile(asset('profile-card', 'logo.png')).catch(() => null);
-    return this.logo;
-  }
-
   private brandBackground(): Promise<Buffer | null> {
     this.background ??= readFile(asset('cards', 'classique.svg')).catch(() => null);
     return this.background;
@@ -53,7 +48,7 @@ export class TakumiShopRenderer implements ShopRenderer {
   async render(snapshot: ShopSnapshot, sectionIndex: number, nowS: number): Promise<Buffer[]> {
     const section = snapshot.sections[sectionIndex];
     if (!section || section.lines.length === 0) throw new Error(`Section ${sectionIndex} vide`);
-    const [renderer, logo, background] = await Promise.all([this.instance(), this.brandLogo(), this.brandBackground()]);
+    const [renderer, logo, background] = await Promise.all([this.instance(), shopLogo(), this.brandBackground()]);
     const images = background ? [{ src: BACKGROUND_SRC, data: background }] : [];
     const pages = chunk(section.lines, SHOP_ITEMS_PER_IMAGE).slice(0, SHOP_MAX_IMAGES);
 

@@ -4,6 +4,7 @@ import { RegistrationAction } from './rl-reminder.service';
 import { tournamentComponents } from './rl-views';
 import { parseShopButtonId, shopMessage } from './rl-shop.views';
 import { reopenArchivedThread } from './rl-channels';
+import { shopLogo } from './rl-shop.logo';
 import { RlServices } from './rl.services';
 
 type RlButtonServices = Pick<RlServices, 'reminders' | 'shop'>;
@@ -45,7 +46,7 @@ export async function handleShopButton(interaction: ButtonInteraction, services:
     return;
   }
   await reopenArchivedThread(interaction.channel);
-  await interaction.editReply({ ...shopMessage(view), attachments: [], allowedMentions: { parse: [] } });
+  await interaction.editReply({ content: null, ...shopMessage(view, await shopLogo()), attachments: [], allowedMentions: { parse: [] } });
 }
 
 const isButtonOf = (customId: string, prefix: string) => customId.startsWith(prefix + ':');

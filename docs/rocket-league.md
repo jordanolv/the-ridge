@@ -120,9 +120,28 @@ Le résultat est figé dans un **instantané** (`rocket_league_shop_snapshots`, 
 14 jours) : une section « Boutique du jour » (les objets vendus plus d'un jour d'abord,
 marqués « À la une », puis ceux de la rotation), puis une section par vitrine.
 
+### Message
+
+Un **embed** classique aux couleurs du serveur, puis les boutons de vitrine :
+
+- titre « `<vitrine>` (`AAAA-MM-JJ`) », par exemple « Boutique du jour (2026-12-16) » ;
+- champ « Fourchette de prix » : prix mini et maxi en crédits des objets de la vitrine
+  (« 300 - 2 000 crédits », un seul prix s'ils coûtent tous pareil ; les prix inconnus et les
+  autres devises sont ignorés, et le champ disparaît s'il ne reste rien) ;
+- un champ d'expiration par groupe présent, en heure Discord `<t:…:f>` : « Objets à la une »
+  (objets vendus plus d'un jour), « Objets du jour » pour le reste de la boutique du jour,
+  « Objets de la vitrine » pour les autres vitrines. L'objet qui part le plus tôt fait foi ;
+- l'image de la vitrine (`attachment://boutique-rl-<section>-<page>.png`), une page par embed
+  si la vitrine en compte plusieurs ;
+- vignette : le logo The Ridge (`assets/profile-card/logo.png`, joint sous `the-ridge.png`) ;
+- couleur `#55CCFC` (`DEFAULT_COLOR`), pied de page « The Ridge · Boutique Rocket League »
+  avec l'heure du relevé (`takenAt`) sous le dernier embed.
+
+Aucun nom ni logo d'un site ou d'un autre bot de boutique : branding The Ridge uniquement.
+
 ### Image
 
-Le message est **une image** rendue par Takumi (`rl-shop.card.ts` pour la mise en page,
+Rendue par Takumi (`rl-shop.card.ts` pour la mise en page,
 `rl-shop.renderer.ts` pour le rendu, ~1 s), la même lib que les cartes `/me` : rien de
 nouveau à installer dans l'image Docker. Grille de 4 cartes : vignette, badge de durée
 (« 5 H », « 1 JOUR », « 3 JOURS »), nom, type et rareté, pastille de peinture, prix en
@@ -145,19 +164,22 @@ Prime ne connaît pas encore le nom de certains objets récents : ils s'affichen
 
 ### Boutons
 
-Sous l'image, un bouton par section (25 au plus), customId `rl:shop:<instantané>:<section>`.
-Un clic relit l'instantané en base et remplace l'image du message (`deferUpdate` puis
-`editReply`) : rien n'est republié, Prime n'est pas rappelé, et les boutons marchent après un
-redémarrage. Le dernier rendu de chaque section est gardé 10 minutes. Un instantané purgé
-répond par un message éphémère.
+Sous l'embed, un bouton par section (25 au plus), customId `rl:shop:<instantané>:<section>` ;
+celui de la vitrine affichée est bleu et désactivé. Un clic relit l'instantané en base et
+remplace l'embed (titre, fourchette, expirations, image) du même message (`deferUpdate` puis
+`editReply`, pièces jointes remplacées) : rien n'est republié, Prime n'est pas rappelé, et les
+boutons marchent après un redémarrage. Le dernier rendu de chaque section est gardé 10 minutes.
+Un instantané purgé répond par un message éphémère.
+
+Les messages publiés avant le passage à l'embed (texte + image en pièce jointe) ont les mêmes
+customId : leur premier clic efface le texte et les convertit en embed.
 
 ### Repli
 
-Si le rendu échoue, le même message part en **embeds** : un embed par section avec un champ
-par objet (pastille de rareté ou ⭐, nom, type, rareté, peinture, prix), couleur de l'objet le
-plus rare, prochaine rotation en pied de page, et les mêmes boutons. Il tient dans un seul
-message (10 embeds, 6 000 caractères) : au-delà, le pied de page compte les objets non
-affichés. Si l'envoi lui-même échoue, la publication repart 15 minutes plus tard.
+Si le rendu échoue, le même embed d'en-tête part sans image, suivi d'embeds listant les objets
+(un champ par objet : pastille de rareté ou ⭐, nom, type, rareté, peinture, prix), et les mêmes
+boutons. Il tient dans un seul message (10 embeds, 6 000 caractères) : au-delà, le pied de page
+compte les objets non affichés. Si l'envoi lui-même échoue, la publication repart 15 minutes plus tard.
 
 Le bouton « Publier maintenant » du dashboard publie tout de suite, sans compter comme la
 publication du jour.
@@ -178,7 +200,8 @@ de forum**. On stocke l'identifiant final : celui du salon, ou celui du fil du p
   un ancien réglage ne bloque pas l'enregistrement du reste.
 - Permissions vérifiées avant chaque envoi (`rl-channel.rules.ts`) : *Voir le salon*, puis
   *Envoyer des messages* dans un salon ou *Envoyer des messages dans les fils* dans un post,
-  *Gérer les fils* si le post est verrouillé, *Joindre des fichiers* pour la boutique. Il en
+  *Gérer les fils* si le post est verrouillé, *Joindre des fichiers* et *Intégrer des liens*
+  pour la boutique (sans la seconde, Discord masquerait l'embed). Il en
   manque une : l'envoi échoue avec son nom dans le journal, et le dashboard l'affiche en rouge
   sous le salon.
 - Un post archivé (forum inactif) est désarchivé juste avant l'envoi ; un échec est ignoré
