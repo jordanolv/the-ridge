@@ -17,12 +17,20 @@ export const joinButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:join
 export const secondChanceButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:second:${id}`;
 export const leaveButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:leave:${id}`;
 
-const mentions = (userIds: string[]) => userIds.map((id) => `<@${id}>`).join(' ');
+export const MESSAGE_CONTENT_LIMIT = 2000;
+const ALLOWED_MENTIONS_LIMIT = 100;
+/** Deux listes de cette taille tiennent sous les 4 000 caractères de texte d'un message Components V2. */
+const ANNOUNCED_MENTIONS_PER_LIST = 50;
+
+const userMention = (id: string) => `<@${id}>`;
+const mentions = (userIds: string[]) => userIds.map(userMention).join(' ');
 
 function registeredLine(emoji: string, label: string, userIds: string[]): string {
-  return userIds.length === 0
-    ? `${emoji} ${label} : personne pour l'instant.`
-    : `${emoji} ${label} (${userIds.length}) : ${mentions(userIds)}`;
+  if (userIds.length === 0) return `${emoji} ${label} : personne pour l'instant.`;
+  const shown = userIds.slice(0, ANNOUNCED_MENTIONS_PER_LIST);
+  const hidden = userIds.length - shown.length;
+  const rest = hidden > 0 ? ` et ${hidden} autre${hidden > 1 ? 's' : ''}` : '';
+  return `${emoji} ${label} (${userIds.length}) : ${mentions(shown)}${rest}`;
 }
 
 export function participantsLines(tournament: Pick<StoredTournament, 'participants' | 'secondChanceParticipants' | 'secondChanceTime'>): string {
@@ -73,15 +81,43 @@ function tournamentButtons(tournament: StoredTournament): ButtonBuilder[] {
   ].filter((button): button is ButtonBuilder => button !== null);
 }
 
-export function reminderContent(tournament: StoredTournament, reminder: TournamentReminder): string {
-  const ping = [reminder.roleId ? `<@&${reminder.roleId}>` : '', mentions(reminder.userIds)].filter(Boolean).join(' ');
+export interface ReminderMessage {
+  content: string;
+  userIds: string[];
+  roleIds: string[];
+}
+
+function reminderHeader(tournament: StoredTournament, reminder: TournamentReminder): string {
   const estimated = tournament.estimated ? ' (horaire estimé)' : '';
   const secondChance = tournament.secondChanceTime;
   const text = reminder.entry === 'secondChance' && secondChance !== null
     ? `🔁 **${tournament.title}** : la seconde chance commence <t:${secondChance}:R>, à <t:${secondChance}:t>${estimated} !`
     : `⏰ **${tournament.title}** commence <t:${tournament.startTime}:R>, à <t:${tournament.startTime}:t>${estimated} !`
       + (secondChance !== null ? `\n🔁 Seconde chance à <t:${secondChance}:t>.` : '');
-  return [text, ...testNotes(tournament, reminder), ping].filter(Boolean).join('\n');
+  return [text, ...testNotes(tournament, reminder)].join('\n');
+}
+
+export function reminderMessages(tournament: StoredTournament, reminder: TournamentReminder): ReminderMessage[] {
+  const first: ReminderMessage = { content: reminderHeader(tournament, reminder), userIds: [], roleIds: [] };
+  if (reminder.roleId) {
+    first.content += `\n<@&${reminder.roleId}>`;
+    if (!tournament.test) first.roleIds.push(reminder.roleId);
+  }
+  const messages = [first];
+  let pingsInCurrent = Boolean(reminder.roleId);
+  for (const userId of reminder.userIds) {
+    const mention = userMention(userId);
+    const current = messages[messages.length - 1];
+    const separator = pingsInCurrent ? ' ' : '\n';
+    if (current.content.length + separator.length + mention.length <= MESSAGE_CONTENT_LIMIT && current.userIds.length < ALLOWED_MENTIONS_LIMIT) {
+      current.content += separator + mention;
+      current.userIds.push(userId);
+    } else {
+      messages.push({ content: mention, userIds: [userId], roleIds: [] });
+    }
+    pingsInCurrent = true;
+  }
+  return messages;
 }
 
 function testNotes(tournament: StoredTournament, reminder: TournamentReminder): string[] {

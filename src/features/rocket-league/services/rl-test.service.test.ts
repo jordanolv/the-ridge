@@ -4,7 +4,7 @@ import { ContainerBuilder } from 'discord.js';
 import { StoredTournament, TournamentSlot } from '../rocket-league.types';
 import { rlHarness } from '../testing/rl-fakes';
 import { slotKey } from './schedule.rules';
-import { reminderContent, tournamentComponents } from './rl-views';
+import { reminderMessages, tournamentComponents } from './rl-views';
 
 const NOW = 1_797_400_000;
 const MIN = 60;
@@ -107,7 +107,7 @@ test('le rappel de test part tout de suite : principal puis seconde chance, sans
     { entry: 'main', roleId: 'rl-role', userIds: ['alice', 'carol'] },
     { entry: 'secondChance', roleId: null, userIds: ['bob'] },
   ]);
-  const [main, second] = h.discord.reminders.map((sent) => reminderContent(sent.tournament, sent.reminder));
+  const [main, second] = h.discord.reminders.map((sent) => reminderMessages(sent.tournament, sent.reminder)[0].content);
   assert.match(main, /\[TEST\] 2v2 Soccar/);
   assert.match(main, /rôle est affiché mais pas notifié/);
   assert.match(second, /la seconde chance commence/);
@@ -121,7 +121,7 @@ test('rappel de seconde chance de test sans inscrit : il part quand même et le 
   await h.services.tests.remind();
   const second = h.discord.reminders[1];
   assert.deepEqual(second.reminder.userIds, []);
-  assert.match(reminderContent(second.tournament, second.reminder), /en vrai, ce rappel ne partirait pas/);
+  assert.match(reminderMessages(second.tournament, second.reminder)[0].content, /en vrai, ce rappel ne partirait pas/);
 });
 
 test('sans salon des rappels, rien n est posté', async () => {
