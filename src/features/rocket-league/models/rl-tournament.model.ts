@@ -15,9 +15,8 @@ export class RlTournament {
   @prop({ type: () => [String], default: [] }) secondChanceParticipants!: string[];
   @prop({ type: String, default: null }) announcementChannelId!: string | null;
   @prop({ type: String, default: null }) announcementMessageId!: string | null;
+  @prop({ type: String, default: null }) announcementRoleId!: string | null;
   @prop({ type: Date, default: null }) announcedAt!: Date | null;
-  @prop({ type: Date, default: null }) remindedAt!: Date | null;
-  @prop({ type: Date, default: null }) secondChanceRemindedAt!: Date | null;
   @prop({ default: false }) fictiveSecondChance!: boolean;
 }
 

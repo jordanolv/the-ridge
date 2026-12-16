@@ -141,6 +141,6 @@ test('à l enregistrement, seul un salon changé est validé : l ancien salon te
 
   assert.equal(await channelChoiceProblem(dir, { channelId: 'legacy', shopChannelId: null }, current), null);
   assert.equal(await channelChoiceProblem(dir, { channelId: 'legacy', shopChannelId: 'post' }, current), null);
-  assert.match(await channelChoiceProblem(dir, { channelId: 'forum', shopChannelId: null }, current) ?? '', /^Salon des rappels : .*est un forum/);
+  assert.match(await channelChoiceProblem(dir, { channelId: 'forum', shopChannelId: null }, current) ?? '', /^Salon des annonces : .*est un forum/);
   assert.match(await channelChoiceProblem(dir, { channelId: 'legacy', shopChannelId: 'missing' }, current) ?? '', /^Salon de la boutique : .*introuvable/);
 });

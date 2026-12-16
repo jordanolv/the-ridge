@@ -19,9 +19,8 @@ export function toStored(doc: IRlTournament): StoredTournament {
     secondChanceParticipants: [...(doc.secondChanceParticipants ?? [])],
     announcementChannelId: doc.announcementChannelId ?? null,
     announcementMessageId: doc.announcementMessageId ?? null,
+    announcementRoleId: doc.announcementRoleId ?? null,
     announcedAt: toEpochOrNull(doc.announcedAt),
-    remindedAt: toEpochOrNull(doc.remindedAt),
-    secondChanceRemindedAt: toEpochOrNull(doc.secondChanceRemindedAt),
     ...(doc.fictiveSecondChance ? { fictiveSecondChance: true } : {}),
   };
 }
@@ -33,11 +32,6 @@ export const slotFields = (slot: TournamentSlot) => ({
   teamSize: slot.teamSize,
   secondChanceAt: slot.secondChanceTime === null ? null : toDate(slot.secondChanceTime),
 });
-
-const REMINDED_FIELD: Record<TournamentEntry, 'remindedAt' | 'secondChanceRemindedAt'> = {
-  main: 'remindedAt',
-  secondChance: 'secondChanceRemindedAt',
-};
 
 const PARTICIPANTS_FIELD: Record<TournamentEntry, 'participants' | 'secondChanceParticipants'> = {
   main: 'participants',
@@ -109,8 +103,9 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
     return doc ? toStored(doc) : null;
   },
 
-  async claimAnnouncement(id, nowS) {
-    return (await RlTournamentModel.updateOne({ _id: id, announcedAt: null }, { $set: { announcedAt: toDate(nowS) } })).modifiedCount === 1;
+  async claimAnnouncement(id, nowS, roleId) {
+    const claim = { $set: { announcedAt: toDate(nowS), announcementRoleId: roleId } };
+    return (await RlTournamentModel.updateOne({ _id: id, announcedAt: null }, claim)).modifiedCount === 1;
   },
 
   async saveAnnouncement(id, channelId, messageId) {
@@ -119,15 +114,6 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
 
   async releaseAnnouncement(id) {
     await RlTournamentModel.updateOne({ _id: id, announcementMessageId: null }, { $set: { announcedAt: null } });
-  },
-
-  async claimReminder(id, entry, nowS) {
-    const field = REMINDED_FIELD[entry];
-    return (await RlTournamentModel.updateOne({ _id: id, [field]: null }, { $set: { [field]: toDate(nowS) } })).modifiedCount === 1;
-  },
-
-  async releaseReminder(id, entry) {
-    await RlTournamentModel.updateOne({ _id: id }, { $set: { [REMINDED_FIELD[entry]]: null } });
   },
 
   async addParticipant(id, entry, userId) {

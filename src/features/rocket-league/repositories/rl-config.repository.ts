@@ -38,12 +38,11 @@ export const RlConfigRepository = {
     await RlConfigModel.updateOne(SINGLETON, { $set: patch });
   },
 
-  async claimScheduleFetch(nowS: number, intervalS: number): Promise<boolean> {
+  async claimScheduleSlot(slot: string, nowS: number): Promise<boolean> {
     await this.getOrCreate();
-    const dueBefore = new Date((nowS - intervalS) * 1000);
     const claimed = await RlConfigModel.findOneAndUpdate(
-      { ...SINGLETON, $or: [{ lastScheduleFetchAt: null }, { lastScheduleFetchAt: { $lte: dueBefore } }] },
-      { $set: { lastScheduleFetchAt: new Date(nowS * 1000) } },
+      { ...SINGLETON, $or: [{ lastScheduleSlot: null }, { lastScheduleSlot: { $lt: slot } }] },
+      { $set: { lastScheduleSlot: slot, lastScheduleFetchAt: new Date(nowS * 1000) } },
     );
     return claimed !== null;
   },

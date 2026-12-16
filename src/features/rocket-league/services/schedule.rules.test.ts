@@ -7,7 +7,6 @@ import {
   matchesFilters,
   modeOf,
   registrationOpen,
-  reminderDue,
   slotKey,
   slotsFromSchedule,
 } from './schedule.rules';
@@ -70,22 +69,14 @@ test('les filtres vides laissent tout passer, sinon mode et taille doivent corre
   assert.equal(matchesFilters(slot, { modes: ['Snow Day', 'Soccar'], teamSizes: [2, 3] }), true);
 });
 
-test('le rappel part dans les 30 dernières minutes, une seule fois, jamais après le début', () => {
-  const pending = { startTime: T0, announcedAt: null, remindedAt: null };
-  assert.equal(reminderDue(pending, T0 - 31 * 60), false);
-  assert.equal(reminderDue(pending, T0 - 30 * 60), true);
-  assert.equal(reminderDue(pending, T0 - 60), true);
-  assert.equal(reminderDue(pending, T0), false);
-  assert.equal(reminderDue({ ...pending, remindedAt: T0 - 1800 }, T0 - 60), false);
-});
-
-test('l annonce s ouvre 3 h avant et cède la place au rappel à 30 min', () => {
-  const pending = { startTime: T0, announcedAt: null, remindedAt: null };
-  assert.equal(announcementDue(pending, T0 - 3 * 3600 - 1), false);
-  assert.equal(announcementDue(pending, T0 - 3 * 3600), true);
-  assert.equal(announcementDue(pending, T0 - 30 * 60 - 1), true);
-  assert.equal(announcementDue(pending, T0 - 30 * 60), false);
-  assert.equal(announcementDue({ ...pending, announcedAt: T0 - 3 * 3600 }, T0 - 3600), false);
+test('l annonce part une seule fois, dans les 30 dernières minutes avant le principal, jamais après le début', () => {
+  const pending = { startTime: T0, announcedAt: null };
+  assert.equal(announcementDue(pending, T0 - 3 * 3600), false);
+  assert.equal(announcementDue(pending, T0 - 30 * 60 - 1), false);
+  assert.equal(announcementDue(pending, T0 - 30 * 60), true);
+  assert.equal(announcementDue(pending, T0 - 60), true);
+  assert.equal(announcementDue(pending, T0), false);
+  assert.equal(announcementDue({ ...pending, announcedAt: T0 - 3 * 3600 }, T0 - 30 * 60), false);
 });
 
 test('les inscriptions ferment au début de leur tournoi', () => {

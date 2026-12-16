@@ -1,13 +1,13 @@
 import { ButtonInteraction, MessageFlags } from 'discord.js';
 import { RL_SHOP_BUTTON_PREFIX, RL_TOURNAMENT_BUTTON_PREFIX } from '../rocket-league.constants';
-import { RegistrationAction } from './rl-reminder.service';
+import { RegistrationAction } from './rl-tournament.service';
 import { tournamentComponents } from './rl-views';
 import { parseShopButtonId, shopMessage } from './rl-shop.views';
 import { reopenArchivedThread } from './rl-channels';
 import { shopLogo } from './rl-shop.logo';
 import { RlServices } from './rl.services';
 
-type RlButtonServices = Pick<RlServices, 'reminders' | 'shop'>;
+type RlButtonServices = Pick<RlServices, 'tournaments' | 'shop'>;
 type RlButtonHandler = (interaction: ButtonInteraction, services: RlButtonServices) => Promise<void>;
 
 const CLOSED_REASONS = {
@@ -23,7 +23,7 @@ export async function handleTournamentButton(interaction: ButtonInteraction, ser
   const [action, tournamentId] = interaction.customId.slice(RL_TOURNAMENT_BUTTON_PREFIX.length + 1).split(':');
   if (!ACTIONS.includes(action as RegistrationAction) || !tournamentId) return;
 
-  const result = await services.reminders.register(tournamentId, interaction.user.id, action as RegistrationAction);
+  const result = await services.tournaments.register(tournamentId, interaction.user.id, action as RegistrationAction);
   if ('reason' in result) {
     await interaction.reply({ content: CLOSED_REASONS[result.reason], flags: MessageFlags.Ephemeral });
     return;
