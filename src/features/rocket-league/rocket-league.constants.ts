@@ -13,7 +13,8 @@ export const SCHEDULE_REGION = 'EU';
 export const HOUR_S = 3600;
 export const DAY_S = 24 * HOUR_S;
 
-export const SCHEDULE_FETCH_INTERVAL_S = 6 * HOUR_S;
+export const SCHEDULE_SYNC_TIMES = ['09:30', '15:30', '21:30'];
+export const SCHEDULE_SYNC_WINDOW_S = 30 * 60;
 export const ANNOUNCE_LEAD_S = 30 * 60;
 export const FALLBACK_OFFSET_S = 7 * DAY_S;
 export const FALLBACK_HORIZON_S = DAY_S;

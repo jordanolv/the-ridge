@@ -117,7 +117,7 @@ export interface ScheduleSyncStatus {
 
 export interface RlConfigStore {
   get(): Promise<RlSettings>;
-  claimScheduleFetch(nowS: number, intervalS: number): Promise<boolean>;
+  claimScheduleSlot(slot: string, nowS: number): Promise<boolean>;
   saveScheduleStatus(status: ScheduleSyncStatus): Promise<void>;
   claimShopDay(day: string, nowS: number): Promise<boolean>;
   releaseShopDay(retryAfterS: number): Promise<void>;

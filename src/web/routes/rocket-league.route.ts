@@ -3,7 +3,8 @@ import { requireAdmin } from '../auth';
 import { rlServices } from '../../features/rocket-league/services/rl.runtime';
 import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
 import { RlTournamentRepository } from '../../features/rocket-league/repositories/rl-tournament.repository';
-import { DEFAULT_MODES, TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants';
+import { DEFAULT_MODES, SCHEDULE_SYNC_TIMES, TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants';
+import { nextScheduleSlot } from '../../features/rocket-league/services/sync-slots.rules';
 import { rlChannels } from '../../features/rocket-league/services/rl-discord.gateway';
 import { DEFAULT_FORUM_POST_TITLE, RlChannelDirectory, RlChannelReport } from '../../features/rocket-league/services/rl-channels';
 import { RlChannelUse } from '../../features/rocket-league/services/rl-channel.rules';
@@ -55,6 +56,8 @@ export default function rocketLeagueRoute(channels: RlChannelDirectory = rlChann
           estimatedAdded: config.lastEstimatedAdded,
         }
         : null,
+      syncTimes: SCHEDULE_SYNC_TIMES,
+      nextSync: nextScheduleSlot(new Date(nowS * 1000)).toISOString(),
       upcoming: upcoming.map((t) => ({
         id: t.id,
         title: t.title,

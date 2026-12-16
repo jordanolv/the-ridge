@@ -385,7 +385,8 @@ Annonce des tournois en jeu (Europe, PC), un seul message à T-30, et boutique d
 **Quotas, repli, jeton et routes Prime dans [`docs/rocket-league.md`](docs/rocket-league.md).**
 
 - `PRIME_API_TOKEN` absent → feature désactivée (aucun cron), jamais d'erreur au démarrage.
-- Pas plus d'une requête `GetSchedule` toutes les 6 h : la date est réservée en BDD avant l'appel.
+- `GetSchedule` seulement à 9 h 30, 15 h 30 et 21 h 30 (Paris), une tentative par créneau : la clé du
+  créneau est réservée en BDD avant l'appel, jamais de rattrapage hors de sa demi-heure.
 - Les services reçoivent leurs dépendances (`rl.services.ts`) ; `testing/rl-fakes.ts` fournit
   les doubles en mémoire.
 - La boutique est une image Takumi aux couleurs des cartes `/me`, avec un bouton par vitrine

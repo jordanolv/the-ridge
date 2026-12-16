@@ -21,13 +21,22 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
 
 | Étape | Fréquence | Détail |
 |---|---|---|
-| Synchro | au plus 1 requête / 6 h | `QUERY /Tournaments/Search/GetSchedule` avec `{"Region":"EU"}` |
+| Synchro | 9 h 30, 15 h 30 et 21 h 30 (heure de Paris), une tentative chacune | `QUERY /Tournaments/Search/GetSchedule` avec `{"Region":"EU"}` |
 | Annonce | 30 min avant le tournoi principal | **un seul message** Components V2 : heure du principal et de la seconde chance, mention du rôle configuré, inscrits, boutons « Je participe », « Seconde chance » (s'il y en a une), « Me désinscrire » |
 
-- Le cron de synchro passe toutes les 10 minutes, mais la requête n'est faite que si la précédente date
-  de 6 h ou plus. La date est réservée dans `rocket_league_config.lastScheduleFetchAt` par une
-  écriture atomique **avant** l'appel : un redémarrage, deux instances ou un échec ne
-  provoquent pas de requête en plus.
+- Trois créneaux par jour, à **9 h 30, 15 h 30 et 21 h 30, heure de Paris** (heure d'été
+  comprise, `SCHEDULE_SYNC_TIMES`). Le cron de synchro passe toutes les 10 minutes ; un créneau
+  n'est ouvert que pendant la demi-heure qui suit son heure (`SCHEDULE_SYNC_WINDOW_S`), ce qui
+  laisse un redémarrage à 9 h 45 faire la synchro de 9 h 30. Hors de ces fenêtres, aucune
+  requête : un créneau manqué n'est **jamais rattrapé**, ni la nuit ni plus tard dans la journée.
+- **Une seule tentative par créneau**, réussie ou non : la clé du créneau (`2026-12-16T09:30`)
+  est réservée dans `rocket_league_config.lastScheduleSlot` par une écriture atomique
+  **avant** l'appel, à condition d'être plus récente que la dernière réservée. Un échec, un
+  redémarrage ou deux instances ne provoquent donc pas de requête en plus, et il n'y en a jamais
+  plus de trois par jour local. `lastScheduleFetchAt` garde l'heure réelle de la tentative pour
+  le dashboard.
+- Au déploiement, `lastScheduleSlot` est vide : la première synchro part au prochain créneau
+  ouvert. En attendant, les tournois déjà en base sont annoncés normalement.
 - Une réponse couvre environ 23 h. Chaque créneau Prime contient le tournoi principal, son
   « 2nd Chance » et parfois plusieurs tranches de rang : on n'en garde qu'un tournoi par
   heure × mode × taille d'équipe (clé `epoch:mode:taille`, index unique). La seconde chance
@@ -101,13 +110,13 @@ Le bot ne plante jamais sur une panne Prime : l'erreur part dans le journal, san
 
 | Appel | Quand | Volume |
 |---|---|---|
-| `Tournaments/Search/GetSchedule` | au plus une fois par 6 h, échec compris | ≤ 4 / jour |
+| `Tournaments/Search/GetSchedule` | 9 h 30, 15 h 30, 21 h 30 (Paris), une tentative par créneau, échec compris | ≤ 3 / jour |
 | Boutique (`GetStandardShops`, `GetShopCatalogue`, `GetProducts` par 10, `GetPaints`, vignettes) | à l'heure réglée, nouvel essai 15 min après un échec, « Publier maintenant » | 1 publication / jour |
 
-- Les 6 h comptent depuis la dernière synchro réservée, pas depuis une heure fixe : les
-  synchros glissent au fil des redémarrages et tombent aussi la nuit.
-- Une réponse couvre environ 23 h : des synchros espacées de moins de 23 h suffisent, la grille
-  reste connue entre deux.
+- Aucun appel entre 22 h et 9 h 30 : la réponse de 21 h 30 couvre environ 23 h, donc la nuit
+  et la matinée jusqu'au créneau suivant (12 h plus tard).
+- Si les trois créneaux d'une journée échouent, le repli prend le relais à chacun d'eux (sans
+  appel supplémentaire) et Prime n'est réinterrogé qu'au créneau suivant.
 - Les annonces, les boutons d'inscription et les tests du dashboard lisent la base, jamais
   Prime.
 
@@ -219,11 +228,12 @@ Carte « Rocket League » de l'accueil (activation) et onglet dédié :
 - test : annonce « [TEST] » à la demande (voir plus haut) ;
 - boutique : activation, salon ou post de forum, heure de publication, publication immédiate ;
 - alerte sous chaque salon si le bot ne peut pas y écrire ;
-- état de la dernière synchro et prochains tournois en base (estimés et annoncés signalés).
+- état de la dernière synchro, horaires des synchros et prochaine synchro prévue, prochains
+  tournois en base (estimés et annoncés signalés).
 
 Réglages dans `GET/POST /api/admin/config` (`rocket-league`), état dans
 `GET /api/admin/rocket-league` (dont `channels.reminders|shop` : nom, type, forum parent,
-problème), posts d'un forum dans `GET|POST /api/admin/rocket-league/forums/:forumId/posts`, publication dans `POST /api/admin/rocket-league/shop/publish`,
+problème ; `syncTimes` et `nextSync`), posts d'un forum dans `GET|POST /api/admin/rocket-league/forums/:forumId/posts`, publication dans `POST /api/admin/rocket-league/shop/publish`,
 test dans `POST /api/admin/rocket-league/test/announce`.
 
 ## Risques connus

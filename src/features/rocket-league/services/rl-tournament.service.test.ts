@@ -4,8 +4,7 @@ import { ButtonStyle, ContainerBuilder } from 'discord.js';
 import { StoredTournament, TournamentSlot } from '../rocket-league.types';
 import { slotKey } from './schedule.rules';
 import { tournamentComponents } from './rl-views';
-import { RlTournamentService } from './rl-tournament.service';
-import { RlHarness, rlHarness } from '../testing/rl-fakes';
+import { RlHarness, anotherInstance, rlHarness } from '../testing/rl-fakes';
 
 const NOW = 1_797_400_000;
 const MIN = 60;
@@ -31,17 +30,7 @@ function containerOf(tournament: StoredTournament) {
 const buttonsOf = (tournament: StoredTournament) => containerOf(tournament).components.flatMap((component) => component.components ?? []);
 const textOf = (tournament: StoredTournament) => containerOf(tournament).components.map((component) => component.content ?? '').join('\n');
 
-function restarted(h: RlHarness): RlTournamentService {
-  return new RlTournamentService({
-    enabled: true,
-    config: h.config,
-    tournaments: h.tournaments,
-    testTournaments: h.testTournaments,
-    discord: h.discord,
-    log: () => {},
-    now: () => new Date(h.clock.nowS * 1000),
-  });
-}
+const restarted = (h: RlHarness) => anotherInstance(h).tournaments;
 
 test('une seule annonce, à T-30 du principal, avec le rôle, la seconde chance et les boutons', async () => {
   const h = rlHarness({ nowS: NOW, settings: { roleId: 'rl-role' } });

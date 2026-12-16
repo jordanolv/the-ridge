@@ -1355,9 +1355,11 @@ async function loadRl() {
   $('rlModes').innerHTML = modes.map((m) => rlCheckbox('rl-mode', m, m, c.modes.includes(m))).join('');
   $('rlTeamSizes').innerHTML = rl.teamSizes.map((n) => rlCheckbox('rl-size', n, `${n}v${n}`, c.teamSizes.includes(n))).join('');
   const s = rl.lastSync;
-  $('rlSync').textContent = !s ? 'Planning jamais récupéré.'
+  const lastSync = !s ? 'Planning jamais récupéré.'
     : s.outcome === 'synced' ? `Dernière synchro Prime : ${new Date(s.at).toLocaleString('fr-FR')} ✅`
     : `Dernière synchro Prime : ${new Date(s.at).toLocaleString('fr-FR')} ⚠️ échec (${s.error ?? 'inconnu'}), ${s.estimatedAdded} créneau(x) estimé(s) d'après la semaine dernière.`;
+  const nextSync = new Date(rl.nextSync).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  $('rlSync').textContent = `${lastSync} Synchros à ${rl.syncTimes.join(', ')} (heure de Paris), une tentative chacune ; prochaine : ${nextSync}.`;
   $('rlUpcoming').innerHTML = rl.upcoming.length === 0
     ? '<tr><td class="muted">Aucun tournoi à venir en base.</td></tr>'
     : '<tr><th>Heure</th><th>Tournoi</th><th>Inscrits</th><th>État</th></tr>' + rl.upcoming.map((t) => `<tr>

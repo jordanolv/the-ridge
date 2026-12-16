@@ -16,6 +16,7 @@ export class RlConfig {
   @prop({ type: String, default: null }) lastShopPostDay!: string | null;
   @prop({ type: Date, default: null }) shopRetryAfter!: Date | null;
   @prop({ type: Date, default: null }) lastScheduleFetchAt!: Date | null;
+  @prop({ type: String, default: null }) lastScheduleSlot!: string | null;
   @prop({ type: String, default: null }) lastScheduleOutcome!: 'synced' | 'fallback' | null;
   @prop({ type: String, default: null }) lastScheduleError!: string | null;
   @prop({ default: 0 }) lastEstimatedAdded!: number;

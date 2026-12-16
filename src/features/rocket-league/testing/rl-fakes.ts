@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: RlSettings = {
 
 export class FakeConfig implements RlConfigStore {
   settings: RlSettings;
+  lastScheduleSlot: string | null = null;
   lastFetchAt: number | null = null;
   lastShopPostDay: string | null = null;
   shopRetryAfter: number | null = null;
@@ -47,8 +48,9 @@ export class FakeConfig implements RlConfigStore {
 
   async get() { return { ...this.settings }; }
 
-  async claimScheduleFetch(nowS: number, intervalS: number) {
-    if (this.lastFetchAt !== null && this.lastFetchAt > nowS - intervalS) return false;
+  async claimScheduleSlot(slot: string, nowS: number) {
+    if (this.lastScheduleSlot !== null && this.lastScheduleSlot >= slot) return false;
+    this.lastScheduleSlot = slot;
     this.lastFetchAt = nowS;
     return true;
   }
@@ -291,4 +293,19 @@ export function rlHarness(options: HarnessOptions = {}): RlHarness {
     now: () => new Date(clock.nowS * 1000),
   });
   return { services, config, tournaments, testTournaments, discord, prime, snapshots, renderer, logs, clock };
+}
+
+export function anotherInstance(h: RlHarness): RlServices {
+  return createRlServices({
+    token: 'test-token',
+    prime: h.prime,
+    config: h.config,
+    tournaments: h.tournaments,
+    testTournaments: h.testTournaments,
+    snapshots: h.snapshots,
+    renderer: h.renderer,
+    discord: h.discord,
+    log: () => {},
+    now: () => new Date(h.clock.nowS * 1000),
+  });
 }

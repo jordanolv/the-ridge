@@ -43,7 +43,7 @@ export class RocketLeagueCron {
       return;
     }
     this.jobs.forEach((job) => job.start());
-    console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • planning EU toutes les 6 h, annonces à T−30 min, boutique quotidienne'));
+    console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • planning EU à 9 h 30, 15 h 30 et 21 h 30, annonces à T−30 min, boutique quotidienne'));
   }
 
   public stop(): void {
