@@ -1,7 +1,8 @@
 import { PrimeApi, RlConfigStore, RlLogger, RlTournamentStore, ScheduleSyncOutcome } from '../rocket-league.types';
-import { FALLBACK_HORIZON_S, FALLBACK_OFFSET_S, SCHEDULE_FETCH_INTERVAL_S, SCHEDULE_REGION } from '../rocket-league.constants';
+import { FALLBACK_HORIZON_S, FALLBACK_OFFSET_S, SCHEDULE_REGION } from '../rocket-league.constants';
 import { estimateFromPreviousWeek, slotsFromSchedule } from './schedule.rules';
 import { describePrimeError } from './prime.client';
+import { dueScheduleSlot } from './sync-slots.rules';
 
 export interface ScheduleServiceDeps {
   prime: PrimeApi | null;
@@ -15,17 +16,16 @@ export interface ScheduleServiceDeps {
 export class RlScheduleService {
   constructor(private readonly deps: ScheduleServiceDeps) {}
 
-  private nowS(): number {
-    return Math.floor(this.deps.now().getTime() / 1000);
-  }
-
   async syncIfDue(): Promise<ScheduleSyncOutcome> {
     const { prime, config } = this.deps;
     if (!prime) return 'no-token';
     if (!(await config.get()).enabled) return 'disabled';
 
-    const nowS = this.nowS();
-    if (!(await config.claimScheduleFetch(nowS, SCHEDULE_FETCH_INTERVAL_S))) return 'not-due';
+    const now = this.deps.now();
+    const slot = dueScheduleSlot(now);
+    if (!slot) return 'not-due';
+    const nowS = Math.floor(now.getTime() / 1000);
+    if (!(await config.claimScheduleSlot(slot, nowS))) return 'not-due';
 
     try {
       const slots = slotsFromSchedule(await prime.getSchedule(SCHEDULE_REGION));

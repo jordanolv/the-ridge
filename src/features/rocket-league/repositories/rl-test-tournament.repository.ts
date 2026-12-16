@@ -5,15 +5,10 @@ import { addParticipantUpdate, removeParticipantUpdate, slotFields, toStored } f
 const asTest = (tournament: StoredTournament): StoredTournament => ({ ...tournament, test: true });
 
 export const RlTestTournamentRepository: RlTestTournamentStore = {
-  async replace(slot, fictiveSecondChance) {
+  async replace(slot, { fictiveSecondChance, roleId }) {
     await RlTestTournamentModel.deleteMany({});
-    const doc = await RlTestTournamentModel.create({ key: slot.key, ...slotFields(slot), fictiveSecondChance });
+    const doc = await RlTestTournamentModel.create({ key: slot.key, ...slotFields(slot), fictiveSecondChance, announcementRoleId: roleId });
     return asTest(toStored(doc));
-  },
-
-  async latest() {
-    const doc = await RlTestTournamentModel.findOne().sort({ createdAt: -1 });
-    return doc ? asTest(toStored(doc)) : null;
   },
 
   async findById(id) {

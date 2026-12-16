@@ -3,7 +3,6 @@ import { SHOP_TYPES } from '../rocket-league.constants';
 
 const MAIN_SHOP_NAME = 'featured shop';
 export const DAILY_SECTION_TITLE = 'Boutique du jour';
-const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'VeryRare', 'Import', 'Exotic', 'BlackMarket', 'Limited', 'Premium', 'Legacy'];
 
 const activeAt = (item: { StartDate: number | null; EndDate: number | null }, nowS: number) =>
   (item.StartDate ?? 0) <= nowS && (!item.EndDate || item.EndDate > nowS);
@@ -51,12 +50,6 @@ export function chunk<T>(values: T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
   return chunks;
-}
-
-export const rarityRank = (rarity: string | null) => (rarity ? RARITY_ORDER.indexOf(rarity) : -1);
-
-export function topLine(lines: ShopLine[]): ShopLine | null {
-  return lines.reduce<ShopLine | null>((best, line) => (!best || rarityRank(line.rarity) > rarityRank(best.rarity) ? line : best), null);
 }
 
 function itemPrice(item: PrimeShopItem): Pick<ShopLine, 'price' | 'currencyId'> {

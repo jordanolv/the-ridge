@@ -113,16 +113,16 @@ export class RlShopService {
     const nowS = Math.floor(this.deps.now().getTime() / 1000);
     const key = `${snapshot.id}:${sectionIndex}`;
     const cached = this.rendered.get(key);
-    if (cached && cached.expiresAt > nowS) return { snapshot, sectionIndex, images: cached.images, nowS };
+    if (cached && cached.expiresAt > nowS) return { snapshot, sectionIndex, images: cached.images };
 
     try {
       const images = await this.deps.renderer.render(snapshot, sectionIndex, nowS);
       this.remember(key, images, nowS);
-      return { snapshot, sectionIndex, images, nowS };
+      return { snapshot, sectionIndex, images };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.deps.log('warning', 'Image de la boutique RL', `Rendu de « ${snapshot.sections[sectionIndex].title} » échoué, repli en texte : ${reason}`);
-      return { snapshot, sectionIndex, images: null, nowS };
+      return { snapshot, sectionIndex, images: null };
     }
   }
 
