@@ -740,5 +740,40 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.13.1",
+    "timestamp": 1797526800,
+    "sections": [
+      {
+        "type": "update",
+        "blocks": [
+          {
+            "title": "🚗 Rocket League — les tournois",
+            "items": [
+              "**Changement par rapport à la 1.13.0** : plus d'annonce 3 h avant ni de rappel 30 min avant. Chaque tournoi a maintenant **une seule annonce, 30 min avant** le coup d'envoi",
+              "L'annonce tient en **deux lignes** : le mode, la taille d'équipe et l'heure du tournoi, puis le nombre d'inscrits et l'heure de la **seconde chance** s'il y en a une",
+              "Les boutons **« Je participe »**, **« Seconde chance »** et **« Me désinscrire »** sont juste en dessous, et les compteurs se mettent à jour à chaque inscription",
+              "**Plus aucun message après l'annonce** : les inscrits ne sont plus mentionnés, ni pour le tournoi ni pour la seconde chance"
+            ]
+          },
+          {
+            "title": "🛍️ Rocket League — la boutique du jour",
+            "items": [
+              "Nouvelle présentation : un **titre daté**, la **fourchette de prix** de la vitrine en crédits, et l'heure à laquelle les objets **à la une** et **du jour** quittent la boutique",
+              "L'**image de la vitrine** est toujours là, juste en dessous",
+              "Les **boutons de vitrine** restent : un clic change le titre, les prix, les heures et l'image dans le même message"
+            ]
+          },
+          {
+            "title": "📌 Rocket League — dans un post de forum",
+            "items": [
+              "Les annonces de tournois et la boutique peuvent maintenant être publiées dans un **post de forum**, pas seulement dans un salon",
+              "Si le post a été fermé faute d'activité, il **se rouvre tout seul** à chaque publication et à chaque clic sur un bouton"
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]
