@@ -15,7 +15,12 @@ export function withLegacyDefaults(record: ChallengeRecord): ChallengeRecord {
     milestones: record.milestones ?? [],
     proofOnlyThread: record.proofOnlyThread ?? false,
     milestoneAwards: record.milestoneAwards ?? [],
-    state: { ...record.state, completedDay: record.state.completedDay ?? null, resetUndo: record.state.resetUndo ?? null },
+    state: {
+      ...record.state,
+      completedDay: record.state.completedDay ?? null,
+      resetUndo: record.state.resetUndo ?? null,
+      missedDaysFrom: record.state.missedDaysFrom ?? null,
+    },
     recap: { ...record.recap, final: record.recap.final ?? false },
     discord: { ...record.discord, headerInvalidations: record.discord.headerInvalidations ?? 0 },
   };

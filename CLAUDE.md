@@ -370,6 +370,9 @@ avant d'y toucher.
 - Paliers de récompense collectifs (`milestones`, figés à la publication) : attribués dans
   l'écriture qui valide le palier, versés au récap suivant. Tout versement passe par
   `challenge-payouts.ts` (primes de palier comme paliers de récompense).
+- Après publication, seuls unité, première cible et incrément sont figés ; le reste se modifie
+  (`services/challenge-edit.ts`, aperçu `POST /api/admin/challenges/:id/changes`). Une remise à zéro
+  raccourcie n'est jamais rétroactive (`state.missedDaysFrom`), un palier de récompense atteint ne bouge plus.
 - `ChallengeCron` passe chaque minute : reprises, remise à zéro, primes, récap, synchro Discord.
 - Fil réservé aux preuves (option par défi, activée par défaut, modifiable après publication) :
   `events/challenge-messages.ts` passe chaque message de fil à `ChallengeThreadGuardService`

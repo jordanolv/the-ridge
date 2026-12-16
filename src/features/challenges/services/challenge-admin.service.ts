@@ -1,10 +1,11 @@
 import { ChallengeConfig, ChallengeDeps, ChallengeRecord, MessageView, ProofRecord } from '../challenge.types';
-import { DEFAULT_CONFIG, lockedChanges, parseConfig } from './challenge-config';
+import { DEFAULT_CONFIG, parseConfig } from './challenge-config';
 import { mutateChallenge, newDraft, toMutable } from './challenge-record';
+import { applySettingsEdit, describeSettingsChanges, settingsEditErrors } from './challenge-edit';
 import { findPayout, listPayouts, withPayoutReward } from './challenge-payouts';
 import { awardMilestones } from './milestone.rules';
 import { planSummary, renderHeader, renderProofCard, renderRecap } from './challenge-views';
-import { addDays, applyValidation, finalPlan, initialState, memberTotals, parisDay, reviewQueue } from './relay.rules';
+import { addDays, applyValidation, finalPlan, memberTotals, parisDay, reviewQueue } from './relay.rules';
 import { ChallengeReviewService } from './challenge-review.service';
 import { ChallengePublicationService } from './challenge-publication.service';
 import { ChallengeDailyService } from './challenge-daily.service';
@@ -48,27 +49,50 @@ export class ChallengeAdminService {
     return { ok: true, value: created };
   }
 
-  async update(id: string, input: Record<string, unknown>): Promise<AdminResult<ChallengeRecord>> {
+  private async parseEdit(id: string, input: Record<string, unknown>): Promise<AdminResult<{ current: ChallengeRecord; config: ChallengeConfig }>> {
     const current = await this.deps.challenges.get(id);
     if (!current) return fail(404, 'Défi introuvable');
     if (current.status === 'closed') return fail(409, 'Défi terminé : plus modifiable');
     const parsed = parseConfig(input, current);
     if (parsed.ok === false) return fail(400, parsed.errors.join(' · '));
-    const locked = lockedChanges(current.status, current, parsed.config);
-    if (locked.length) return fail(409, `Réglages figés depuis la publication : ${locked.join(', ')}`);
+    const errors = settingsEditErrors(current, parsed.config);
+    if (errors.length) return fail(409, errors.join(' · '));
+    return { ok: true, value: { current, config: parsed.config } };
+  }
 
-    let conflict = false;
+  async previewUpdate(id: string, input: Record<string, unknown>): Promise<AdminResult<{ changes: string[] }>> {
+    const edit = await this.parseEdit(id, input);
+    if (edit.ok === false) return edit;
+    const { current, config } = edit.value;
+    const next = applySettingsEdit(current, config, parisDay(this.deps.now()));
+    return { ok: true, value: { changes: describeSettingsChanges(current, config, next.state) } };
+  }
+
+  async update(id: string, input: Record<string, unknown>): Promise<AdminResult<ChallengeRecord>> {
+    const edit = await this.parseEdit(id, input);
+    if (edit.ok === false) return edit;
+    const { config } = edit.value;
+    const today = parisDay(this.deps.now());
+
+    let closed = false;
+    let rejected: string[] = [];
+    let changes: string[] = [];
     const saved = await mutateChallenge(this.deps.challenges, id, latest => {
-      conflict = lockedChanges(latest.status, latest, parsed.config).length > 0 || latest.status === 'closed';
-      if (conflict) return null;
-      const reset = latest.status === 'draft' ? { state: initialState(parsed.config) } : {};
-      return { ...toMutable(latest), ...parsed.config, ...reset };
+      closed = latest.status === 'closed';
+      rejected = closed ? [] : settingsEditErrors(latest, config);
+      if (closed || rejected.length) return null;
+      const next = applySettingsEdit(latest, config, today);
+      changes = describeSettingsChanges(latest, config, next.state);
+      return next;
     });
-    if (!saved || conflict) return fail(409, 'Le défi a changé entre-temps, recharge la page');
+    if (!saved) return fail(404, 'Défi introuvable');
+    if (closed) return fail(409, 'Défi terminé : plus modifiable');
+    if (rejected.length) return fail(409, `Le défi a changé entre-temps : ${rejected.join(' · ')}`);
     if (saved.status === 'published') {
       await this.review.markPendingCardsStale(id);
       await this.publication.syncHeader(id);
       await this.threadGuard.warnIfUnenforceable(saved);
+      if (changes.length) await this.deps.log('info', 'Défi modifié', `« ${saved.title} » :\n${changes.join('\n')}`);
     }
     return { ok: true, value: saved };
   }

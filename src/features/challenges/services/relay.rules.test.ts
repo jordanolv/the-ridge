@@ -143,10 +143,14 @@ test('la config refuse une prime hors bande et une heure invalide', () => {
   assert.equal(bad.ok === false && bad.errors.length, 4);
 });
 
-test('les réglages qui décident de l état sont figés après publication', () => {
-  const next = { ...DEFAULT_CONFIG, firstTarget: 90, rewardAmount: 30 };
+test('unité, première cible et incrément sont figés après publication, le reste non', () => {
+  const next = {
+    ...DEFAULT_CONFIG, firstTarget: 90, rewardAmount: 30, finalTarget: 120, resetAfterMissedDays: 5,
+    playerCooldownDays: 1, allowSelfValidation: true, milestones: [{ target: 95, reward: { money: 10 } }],
+  };
   assert.deepEqual(lockedChanges('draft', DEFAULT_CONFIG, next), []);
   assert.deepEqual(lockedChanges('published', DEFAULT_CONFIG, next), ['firstTarget']);
+  assert.deepEqual(lockedChanges('published', DEFAULT_CONFIG, { ...DEFAULT_CONFIG, unit: 'm', increment: 2 }), ['unit', 'increment']);
 });
 
 test('cible finale : le dernier pas est plafonné pour tomber pile dessus', () => {
@@ -213,5 +217,4 @@ test('la config : cible finale vide = illimitée, sinon entière et au moins ég
   const kept = parseConfig({ title: 'R' }, legacy as typeof DEFAULT_CONFIG);
   assert.equal(kept.ok === true && kept.config.finalTarget, null, 'ancienne config sans le champ : sans plafond');
   assert.deepEqual(lockedChanges('published', legacy as typeof DEFAULT_CONFIG, { ...DEFAULT_CONFIG, finalTarget: null }), []);
-  assert.deepEqual(lockedChanges('published', DEFAULT_CONFIG, { ...DEFAULT_CONFIG, finalTarget: 120 }), ['finalTarget']);
 });

@@ -27,6 +27,11 @@ export interface RelayState {
   completedDay: string | null;
   /** État d'avant la dernière remise à zéro du cron, tant qu'aucun palier n'a été validé depuis. */
   resetUndo: ResetUndo | null;
+  /**
+   * Remplace `lastValidatedDay` pour compter les jours manqués depuis une modification de la remise
+   * à zéro (`rescheduleReset`) ; `null` sinon, et remis à `null` au palier validé suivant.
+   */
+  missedDaysFrom: string | null;
 }
 
 export interface ResetUndo {
