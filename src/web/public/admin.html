@@ -1413,8 +1413,10 @@ async function rlPostChanged(key) {
   if (post.value !== RL_NEW_POST) { post.dataset.prev = post.value; return; }
   const title = prompt('Titre du nouveau post :', '🚀 Rocket League');
   if (!title) { post.value = post.dataset.prev ?? ''; return; }
+  const forumId = $(key).value;
   try {
-    const created = await api(`/api/admin/rocket-league/forums/${$(key).value}/posts`, { method: 'POST', body: JSON.stringify({ title }) });
+    const created = await api(`/api/admin/rocket-league/forums/${forumId}/posts`, { method: 'POST', body: JSON.stringify({ title }) });
+    if ($(key).value !== forumId) { toast('Post « ' + created.name + ' » créé dans un autre forum que celui sélectionné : non retenu'); return; }
     const opt = document.createElement('option');
     opt.value = created.id;
     opt.textContent = created.name;
