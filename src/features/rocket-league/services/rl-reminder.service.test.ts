@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ButtonStyle, ContainerBuilder } from 'discord.js';
 import { StoredTournament, TournamentSlot } from '../rocket-league.types';
 import { slotKey } from './schedule.rules';
-import { reminderContent, tournamentComponents } from './rl-views';
+import { reminderMessages, tournamentComponents } from './rl-views';
 import { rlHarness } from '../testing/rl-fakes';
 
 const NOW = 1_797_400_000;
@@ -52,7 +52,7 @@ test('annonce 3 h avant avec boutons, puis rappel 30 min avant qui mentionne rô
   assert.deepEqual(reminder.tournament.participants, ['alice']);
   assert.equal(reminder.tournament.announcementMessageId, 'msg-1');
   assert.deepEqual(reminder.reminder, { entry: 'main', roleId: 'rl-role', userIds: ['alice'] });
-  const content = reminderContent(reminder.tournament, reminder.reminder);
+  const content = reminderMessages(reminder.tournament, reminder.reminder)[0].content;
   assert.match(content, /<@&rl-role> <@alice>/);
   assert.match(content, new RegExp(`Seconde chance à <t:${stored.secondChanceTime}:t>`));
   assert.match(content, new RegExp(`<t:${stored.startTime}:t>`));
@@ -116,7 +116,7 @@ test('on ne peut plus s inscrire une fois le tournoi commencé', async () => {
 });
 
 test('un créneau estimé le dit dans le rappel', () => {
-  const content = reminderContent(stored({ estimated: true }), { entry: 'main', roleId: null, userIds: [] });
+  const content = reminderMessages(stored({ estimated: true }), { entry: 'main', roleId: null, userIds: [] })[0].content;
   assert.match(content, /horaire estimé/);
   assert.doesNotMatch(content, /<@/);
 });
@@ -197,7 +197,7 @@ test('rappels : le principal à T-30, la seconde chance à 30 min de SON heure, 
 
   const second = h.discord.reminders[1];
   assert.deepEqual(second.reminder, { entry: 'secondChance', roleId: null, userIds: ['bob'] });
-  const content = reminderContent(second.tournament, second.reminder);
+  const content = reminderMessages(second.tournament, second.reminder)[0].content;
   assert.match(content, new RegExp(`la seconde chance commence <t:${secondChanceTime}:R>`));
   assert.match(content, /<@bob>$/);
   assert.doesNotMatch(content, /<@&rl-role>|<@alice>|<@carol>/);

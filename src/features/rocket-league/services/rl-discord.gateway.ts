@@ -1,7 +1,9 @@
 import { MessageFlags } from 'discord.js';
 import { BotClient } from '../../../bot/client';
+import { LOG_FEATURE } from '../rocket-league.constants';
 import { RlDiscordGateway } from '../rocket-league.types';
-import { reminderContent, tournamentComponents } from './rl-views';
+import { LogService } from '../../../shared/logs/logs.service';
+import { reminderMessages, tournamentComponents } from './rl-views';
 import { shopMessage } from './rl-shop.views';
 
 async function sendableChannel(channelId: string) {
@@ -27,13 +29,25 @@ export const RlDiscord: RlDiscordGateway = {
 
   async postReminder(channelId, tournament, reminder) {
     const channel = await sendableChannel(channelId);
+    const [first, ...continuations] = reminderMessages(tournament, reminder);
+    const replyToAnnouncement = tournament.announcementMessageId && tournament.announcementChannelId === channelId
+      ? { reply: { messageReference: tournament.announcementMessageId, failIfNotExists: false } }
+      : {};
     await channel.send({
-      content: reminderContent(tournament, reminder),
-      allowedMentions: { users: reminder.userIds, roles: reminder.roleId && !tournament.test ? [reminder.roleId] : [] },
-      ...(tournament.announcementMessageId && tournament.announcementChannelId === channelId
-        ? { reply: { messageReference: tournament.announcementMessageId, failIfNotExists: false } }
-        : {}),
+      content: first.content,
+      allowedMentions: { users: first.userIds, roles: first.roleIds },
+      ...replyToAnnouncement,
     });
+    // Le premier message est parti : relancer tout le rappel renotifierait ses inscrits.
+    for (const message of continuations) {
+      try {
+        await channel.send({ content: message.content, allowedMentions: { users: message.userIds, roles: message.roleIds } });
+      } catch (error) {
+        LogService.error(`${tournament.title} : ${message.userIds.length} inscrits non prévenus (${String(error)})`, {
+          feature: LOG_FEATURE, title: 'Suite de rappel RL échouée',
+        }).catch(() => {});
+      }
+    }
   },
 
   async postShop(channelId, view) {
