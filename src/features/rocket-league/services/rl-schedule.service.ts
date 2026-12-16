@@ -32,7 +32,7 @@ export class RlScheduleService {
       if (slots.length === 0) throw new Error('Grille vide');
       await this.deps.tournaments.upsertObserved(slots);
       await this.deps.tournaments.deleteUnconfirmedEstimates(
-        slots[0].startTime, slots[slots.length - 1].startTime, slots.map((slot) => slot.key),
+        nowS, slots[slots.length - 1].startTime, slots.map((slot) => slot.key),
       );
       await config.saveScheduleStatus({ at: nowS, outcome: 'synced', error: null, estimatedAdded: 0 });
       return 'synced';

@@ -41,22 +41,22 @@ export class RlReminderService {
       if (reminderDue(tournament, nowS)) {
         if (await this.remind(tournament, settings, nowS)) result.reminded++;
       } else if (announcementDue(tournament, nowS)) {
-        if (await this.announce(tournament, settings.channelId, nowS)) result.announced++;
+        if ((await this.announce(tournament, settings.channelId, nowS)) === 'posted') result.announced++;
       }
     }
     return result;
   }
 
-  private async announce(tournament: StoredTournament, channelId: string, nowS: number): Promise<boolean> {
-    if (!(await this.deps.tournaments.claimAnnouncement(tournament.id, nowS))) return false;
+  private async announce(tournament: StoredTournament, channelId: string, nowS: number): Promise<'posted' | 'taken' | 'failed'> {
+    if (!(await this.deps.tournaments.claimAnnouncement(tournament.id, nowS))) return 'taken';
     try {
       const messageId = await this.deps.discord.postTournament(channelId, tournament);
       await this.deps.tournaments.saveAnnouncement(tournament.id, channelId, messageId);
-      return true;
+      return 'posted';
     } catch (error) {
       await this.deps.tournaments.releaseAnnouncement(tournament.id);
       this.deps.log('error', 'Annonce de tournoi RL échouée', `${tournament.title} : ${String(error)}`);
-      return false;
+      return 'failed';
     }
   }
 
@@ -64,7 +64,12 @@ export class RlReminderService {
     const channelId = settings.channelId!;
     if (!(await this.deps.tournaments.claimReminder(tournament.id, nowS))) return false;
     try {
-      if (!tournament.announcementMessageId && (await this.announce(tournament, channelId, nowS))) {
+      if (!tournament.announcementMessageId) {
+        const announced = await this.announce(tournament, channelId, nowS);
+        if (announced === 'failed') {
+          await this.deps.tournaments.releaseReminder(tournament.id);
+          return false;
+        }
         tournament = (await this.deps.tournaments.findById(tournament.id)) ?? tournament;
       }
       await this.deps.discord.postReminder(channelId, tournament, settings.roleId);

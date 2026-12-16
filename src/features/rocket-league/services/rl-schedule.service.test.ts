@@ -90,6 +90,22 @@ test('le repli est rejoué sans doublon et la vraie grille remplace les estimati
   assert.deepEqual(upcoming.map((doc) => [doc.title, doc.estimated]), [['2v2 Soccar', false], ['3v3 Soccar', false]]);
 });
 
+test('au retour de Prime, une estimation non confirmée avant le premier vrai tournoi est effacée', async () => {
+  const h = rlHarness({ nowS: NOW - WEEK });
+  h.prime.schedule = grid(['2v2 Hoops', NOW - WEEK + HOUR, 2]);
+  await h.services.schedule.syncIfDue();
+
+  h.clock.nowS = NOW;
+  h.prime.schedule = new Error('fetch failed');
+  await h.services.schedule.syncIfDue();
+  assert.equal(h.tournaments.docs.filter((doc) => doc.estimated).length, 1);
+
+  h.config.lastFetchAt = null;
+  h.prime.schedule = grid(['3v3 Soccar', NOW + 3 * HOUR, 3]);
+  await h.services.schedule.syncIfDue();
+  assert.deepEqual(h.tournaments.docs.filter((doc) => doc.startTime > NOW).map((doc) => doc.title), ['3v3 Soccar']);
+});
+
 test('l erreur journalisée ne contient jamais le jeton', async () => {
   const h = rlHarness({ nowS: NOW, token: 'secret-prime-token' });
   h.prime.schedule = new Error('upstream rejected Bearer secret-prime-token');

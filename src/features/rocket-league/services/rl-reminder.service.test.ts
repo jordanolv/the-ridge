@@ -75,6 +75,18 @@ test('une annonce ratée côté Discord est retentée au passage suivant', async
   assert.deepEqual(await h.services.reminders.tick(), { announced: 1, reminded: 0 });
 });
 
+test('une annonce ratée au moment du rappel est retentée avant tout rappel', async () => {
+  const h = rlHarness({ nowS: NOW });
+  await h.tournaments.upsertObserved([slot('2v2 Soccar', NOW + 10 * MIN)]);
+  h.discord.failNextPost = true;
+  assert.deepEqual(await h.services.reminders.tick(), { announced: 0, reminded: 0 });
+  assert.equal(h.discord.reminders.length, 0);
+  h.clock.nowS += MIN;
+  assert.deepEqual(await h.services.reminders.tick(), { announced: 0, reminded: 1 });
+  assert.equal(h.discord.posts.length, 1);
+  assert.equal(h.discord.reminders[0].tournament.announcementMessageId, 'msg-1');
+});
+
 test('on ne peut plus s inscrire une fois le tournoi commencé', async () => {
   const h = rlHarness({ nowS: NOW });
   await h.tournaments.upsertObserved([slot('2v2 Soccar', NOW + MIN)]);
