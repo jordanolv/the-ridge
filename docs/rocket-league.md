@@ -164,18 +164,43 @@ publication du jour.
 
 Piste pour plus tard : `Products/SearchProducts` pour la recherche.
 
+## Salon : texte ou post de forum
+
+Les rappels et la boutique partent chacun dans un salon texte (ou d'annonces) **ou dans un post
+de forum**. On stocke l'identifiant final : celui du salon, ou celui du fil du post
+(`channelId`, `shopChannelId`). Un salon texte déjà configuré continue de marcher tel quel.
+
+- Au dashboard, choisir un forum ouvre une seconde liste : ses posts actifs puis les 20 derniers
+  archivés, et « ➕ Créer un post » (titre proposé « 🚀 Rocket League », message d'ouverture
+  court ; si le forum impose une étiquette, la première est appliquée).
+- À l'enregistrement, un salon **changé** est validé côté serveur : il existe, appartient au
+  serveur, n'est pas un forum, et le bot peut y écrire. Un salon inchangé n'est pas revalidé :
+  un ancien réglage ne bloque pas l'enregistrement du reste.
+- Permissions vérifiées avant chaque envoi (`rl-channel.rules.ts`) : *Voir le salon*, puis
+  *Envoyer des messages* dans un salon ou *Envoyer des messages dans les fils* dans un post,
+  *Gérer les fils* si le post est verrouillé, *Joindre des fichiers* pour la boutique. Il en
+  manque une : l'envoi échoue avec son nom dans le journal, et le dashboard l'affiche en rouge
+  sous le salon.
+- Un post archivé (forum inactif) est désarchivé juste avant l'envoi ; un échec est ignoré
+  (avertissement au journal) et l'envoi est tenté quand même. Les boutons d'inscription et de
+  boutique font de même avant de mettre le message à jour.
+- Un identifiant de **forum** configuré (et non d'un post) fait échouer l'envoi avec une
+  erreur explicite : le bot ne crée jamais de post de lui-même.
+
 ## Dashboard
 
 Carte « Rocket League » de l'accueil (activation) et onglet dédié :
 
-- rappels activés, salon, rôle à mentionner ;
+- rappels activés, salon ou post de forum, rôle à mentionner ;
 - filtres par mode et par taille d'équipe (rien de coché = tout) ;
 - tests : annonce et rappels « [TEST] » à la demande (voir plus haut) ;
-- boutique : activation, salon, heure de publication, publication immédiate ;
+- boutique : activation, salon ou post de forum, heure de publication, publication immédiate ;
+- alerte sous chaque salon si le bot ne peut pas y écrire ;
 - état de la dernière synchro et prochains tournois en base (estimés signalés).
 
 Réglages dans `GET/POST /api/admin/config` (`rocket-league`), état dans
-`GET /api/admin/rocket-league`, publication dans `POST /api/admin/rocket-league/shop/publish`,
+`GET /api/admin/rocket-league` (dont `channels.reminders|shop` : nom, type, forum parent,
+problème), posts d'un forum dans `GET|POST /api/admin/rocket-league/forums/:forumId/posts`, publication dans `POST /api/admin/rocket-league/shop/publish`,
 tests dans `POST /api/admin/rocket-league/test/announce` et `/test/remind`.
 
 ## Risques connus

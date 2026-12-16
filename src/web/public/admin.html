@@ -610,9 +610,11 @@
       </div>
       <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlEnabled" style="width:auto"> Rappels activés (annonce 3 h avant, rappel 30 min avant)</label>
       <div class="grid2" style="margin-top:12px">
-        <label class="muted">Salon des rappels<select id="rlChannel" class="cfg" data-create="text"></select></label>
+        <label class="muted">Salon des rappels (salon ou forum)<select id="rlChannel" class="cfg" data-create="text" onchange="rlShowPosts('rlChannel')"></select></label>
         <label class="muted">Rôle à mentionner<select id="rlRole" class="cfg"></select></label>
+        <label class="muted" id="rlChannelPostWrap" style="display:none">Post du forum<select id="rlChannelPost" class="cfg" onchange="rlPostChanged('rlChannel')"></select></label>
       </div>
+      <div id="rlChannelWarn"></div>
       <div class="muted" style="margin-top:12px">Modes suivis (aucun coché = tous)</div>
       <div id="rlModes" style="margin-top:6px"></div>
       <div class="muted" style="margin-top:12px">Tailles d'équipe (aucune cochée = toutes)</div>
@@ -636,9 +638,11 @@
       </div>
       <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlShopEnabled" style="width:auto"> Publier la boutique chaque jour</label>
       <div class="grid2" style="margin-top:12px">
-        <label class="muted">Salon de la boutique<select id="rlShopChannel" class="cfg" data-create="text"></select></label>
+        <label class="muted">Salon de la boutique (salon ou forum)<select id="rlShopChannel" class="cfg" data-create="text" onchange="rlShowPosts('rlShopChannel')"></select></label>
         <label class="muted">Heure de publication (Paris)<input id="rlShopTime" type="time" step="60"></label>
+        <label class="muted" id="rlShopChannelPostWrap" style="display:none">Post du forum<select id="rlShopChannelPost" class="cfg" onchange="rlPostChanged('rlShopChannel')"></select></label>
       </div>
+      <div id="rlShopChannelWarn"></div>
       <p class="muted" style="margin-top:8px">La boutique du jeu tourne à 20 h UTC : 21 h à Paris l'hiver, 22 h l'été.</p>
     </div>
     <div class="card">
@@ -1342,9 +1346,11 @@ async function loadRl() {
   $('rlTokenWarning').style.display = rl.tokenConfigured ? 'none' : '';
   $('rlEnabled').checked = c.enabled;
   $('rlShopEnabled').checked = c.shopEnabled;
-  fillSelect($('rlChannel'), meta.channels, c.channelId, '#');
   fillSelect($('rlRole'), meta.roles, c.roleId, '@');
-  fillSelect($('rlShopChannel'), meta.channels, c.shopChannelId, '#');
+  await Promise.all([
+    fillRlTarget('rlChannel', meta, c.channelId, rl.channels.reminders),
+    fillRlTarget('rlShopChannel', meta, c.shopChannelId, rl.channels.shop),
+  ]);
   $('rlShopTime').value = c.shopPostTime;
   const modes = [...new Set([...rl.knownModes, ...c.modes])];
   $('rlModes').innerHTML = modes.map((m) => rlCheckbox('rl-mode', m, m, c.modes.includes(m))).join('');
@@ -1362,6 +1368,69 @@ async function loadRl() {
         <td>${t.reminded ? 'rappel envoyé' : t.announced ? 'annoncé' : '—'}</td>
       </tr>`).join('');
 }
+const RL_NEW_POST = '__new_post__';
+const rlIsForum = (meta, id) => (meta.forums ?? []).some((f) => f.id === id);
+const rlOptions = (list, current, prefix) => (list ?? []).map((x) => `<option value="${x.id}" ${x.id === current ? 'selected' : ''}>${prefix}${esc(x.name)}</option>`).join('');
+async function fillRlTarget(key, meta, currentId, report) {
+  const inForum = report?.kind === 'thread' && rlIsForum(meta, report.parentId);
+  const looseThread = report?.kind === 'thread' && !inForum ? [{ id: report.id, name: report.name }] : [];
+  const selected = inForum ? report.parentId : currentId;
+  const el = $(key);
+  el.innerHTML = '<option value="">— aucun —</option>'
+    + `<optgroup label="Salons">${rlOptions(meta.channels, selected, '#')}${rlOptions(looseThread, selected, '🧵 ')}</optgroup>`
+    + `<optgroup label="Forums (puis choisir un post)">${rlOptions(meta.forums, selected, '🗂️ ')}</optgroup>`
+    + '<option value="__create__">➕ Créer un channel…</option>';
+  el.dataset.prev = selected ?? '';
+  $(key + 'Warn').innerHTML = report?.problem
+    ? `<div class="muted" style="color:var(--red);margin-top:8px">⚠️ ${esc(report.problem)}</div>`
+    : report?.archived ? '<div class="muted" style="margin-top:8px">Post archivé : le bot le rouvrira au prochain message.</div>' : '';
+  await rlShowPosts(key, inForum ? { id: report.id, name: report.name, archived: report.archived } : null);
+}
+async function rlShowPosts(key, selectedPost = null) {
+  const forumId = $(key).value;
+  const wrap = $(key + 'PostWrap'), post = $(key + 'Post');
+  post.innerHTML = '';
+  const isForum = rlIsForum(await getMeta(), forumId);
+  if ($(key).value !== forumId) return;
+  wrap.style.display = isForum ? '' : 'none';
+  if (!isForum) return;
+  post.innerHTML = '<option value="">Chargement…</option>';
+  let posts = [];
+  try {
+    posts = await api(`/api/admin/rocket-league/forums/${forumId}/posts`);
+  } catch (err) {
+    toast(err.message);
+  }
+  if ($(key).value !== forumId) return;
+  if (selectedPost && !posts.some((p) => p.id === selectedPost.id)) posts.push(selectedPost);
+  post.innerHTML = '<option value="">— choisir un post —</option>'
+    + posts.map((p) => `<option value="${p.id}" ${p.id === selectedPost?.id ? 'selected' : ''}>${esc(p.name)}${p.archived ? ' (archivé)' : ''}</option>`).join('')
+    + `<option value="${RL_NEW_POST}">➕ Créer un post…</option>`;
+  post.dataset.prev = post.value;
+}
+async function rlPostChanged(key) {
+  const post = $(key + 'Post');
+  if (post.value !== RL_NEW_POST) { post.dataset.prev = post.value; return; }
+  const title = prompt('Titre du nouveau post :', '🚀 Rocket League');
+  if (!title) { post.value = post.dataset.prev ?? ''; return; }
+  const forumId = $(key).value;
+  try {
+    const created = await api(`/api/admin/rocket-league/forums/${forumId}/posts`, { method: 'POST', body: JSON.stringify({ title }) });
+    if ($(key).value !== forumId) { toast('Post « ' + created.name + ' » créé dans un autre forum que celui sélectionné : non retenu'); return; }
+    const opt = document.createElement('option');
+    opt.value = created.id;
+    opt.textContent = created.name;
+    post.insertBefore(opt, post.lastElementChild);
+    post.value = created.id;
+    post.dataset.prev = created.id;
+    toast('Post « ' + created.name + ' » créé ✅ — pense à enregistrer');
+  } catch (err) { toast(err.message); post.value = post.dataset.prev ?? ''; }
+}
+function rlTargetValue(key) {
+  const post = $(key + 'Post').value;
+  const forumShown = $(key + 'PostWrap').style.display !== 'none';
+  return (forumShown && post && post !== RL_NEW_POST ? post : $(key).value) || null;
+}
 async function saveRl() {
   const checked = (cls) => [...document.querySelectorAll('.' + cls)].filter((el) => el.checked).map((el) => el.value);
   try {
@@ -1369,12 +1438,12 @@ async function saveRl() {
       method: 'POST',
       body: JSON.stringify({
         enabled: $('rlEnabled').checked,
-        channelId: $('rlChannel').value || null,
+        channelId: rlTargetValue('rlChannel'),
         roleId: $('rlRole').value || null,
         modes: checked('rl-mode'),
         teamSizes: checked('rl-size').map(Number),
         shopEnabled: $('rlShopEnabled').checked,
-        shopChannelId: $('rlShopChannel').value || null,
+        shopChannelId: rlTargetValue('rlShopChannel'),
         shopPostTime: $('rlShopTime').value,
       }),
     });
