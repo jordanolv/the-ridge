@@ -54,4 +54,7 @@ test('prochaine synchro affichée au dashboard', () => {
   assert.equal(nextScheduleSlot(at('2026-12-16T08:30:00Z')).toISOString(), '2026-12-16T14:30:00.000Z');
   assert.equal(nextScheduleSlot(at('2026-12-16T22:00:00Z')).toISOString(), '2026-12-17T08:30:00.000Z');
   assert.equal(nextScheduleSlot(at('2026-03-28T21:00:00Z')).toISOString(), '2026-03-29T07:30:00.000Z');
+  assert.equal(nextScheduleSlot(at('2026-03-28T22:30:00Z')).toISOString(), '2026-03-29T07:30:00.000Z');
+  assert.equal(nextScheduleSlot(at('2026-10-24T21:30:00Z')).toISOString(), '2026-10-25T08:30:00.000Z');
+  assert.equal(nextScheduleSlot(at('2026-12-31T22:30:00Z')).toISOString(), '2027-01-01T08:30:00.000Z');
 });

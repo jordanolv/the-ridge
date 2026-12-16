@@ -1,6 +1,6 @@
 import { fromZonedTime } from 'date-fns-tz';
 import { PARIS_TZ, toParisDayYMD } from '../../../shared/time/day-split';
-import { DAY_S, SCHEDULE_SYNC_TIMES, SCHEDULE_SYNC_WINDOW_S } from '../rocket-league.constants';
+import { SCHEDULE_SYNC_TIMES, SCHEDULE_SYNC_WINDOW_S } from '../rocket-league.constants';
 import { parisMinuteOfDay, parseShopTime } from './shop.rules';
 
 const minuteOf = (time: string) => parseShopTime(time)!;
@@ -16,8 +16,14 @@ export function scheduleSlotStart(slot: string): Date {
   return fromZonedTime(`${slot}:00`, PARIS_TZ);
 }
 
+function nextDayYMD(dayYMD: string): string {
+  const [year, month, day] = dayYMD.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
 export function nextScheduleSlot(now: Date): Date {
-  const days = [now, new Date(now.getTime() + DAY_S * 1000)].map(toParisDayYMD);
+  const today = toParisDayYMD(now);
+  const days = [today, nextDayYMD(today)];
   return days
     .flatMap((day) => SCHEDULE_SYNC_TIMES.map((time) => scheduleSlotStart(`${day}T${time}`)))
     .find((start) => start > now)!;
