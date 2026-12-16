@@ -4,6 +4,7 @@ import {
   ChallengeMutable,
   ChallengeRecord,
   ChallengeStore,
+  MessageRemoval,
   MessageView,
   NewProof,
   ProofRecord,
@@ -141,6 +142,12 @@ export class FakeDiscord implements ChallengeDiscordGateway {
   down = false;
   holdNextEdit: Promise<void> | null = null;
   holdEditOf = new Map<string, Promise<void>>();
+  manageMessages: boolean | null = true;
+  deleted: string[] = [];
+  deleteAttempts = 0;
+  goneMessages = new Set<string>();
+  notices: { channelId: string; text: string; ttlMs: number }[] = [];
+  discussion: string | null = 'chan-general';
   private seq = 1000;
 
   constructor(existing: Record<string, string> = {}) {
@@ -186,6 +193,23 @@ export class FakeDiscord implements ChallengeDiscordGateway {
     this.channels.set(id, `fil de ${channelId}`);
     return id;
   }
+  async canManageMessages() {
+    await pause();
+    return this.down ? null : this.manageMessages;
+  }
+  async deleteMessage(_channelId: string, messageId: string): Promise<MessageRemoval> {
+    await pause(); this.check();
+    if (!this.manageMessages) return 'forbidden';
+    this.deleteAttempts++;
+    if (this.goneMessages.has(messageId) || this.deleted.includes(messageId)) return 'gone';
+    this.deleted.push(messageId);
+    return 'deleted';
+  }
+  async postNotice(channelId: string, text: string, ttlMs: number) {
+    await pause(); this.check();
+    this.notices.push({ channelId, text, ttlMs });
+  }
+  async discussionChannelId() { await pause(); return this.discussion; }
   in(channelId: string) { return [...this.messages.values()].filter(m => m.channelId === channelId); }
   text(m: FakeMessage | undefined) { return m ? m.view.blocks.join('\n') : ''; }
 }

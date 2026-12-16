@@ -65,6 +65,7 @@ export function initialState(settings: RelaySettings): RelayState {
     lastResetDay: null,
     completedDay: null,
     resetUndo: null,
+    missedDaysFrom: null,
   };
 }
 
@@ -128,8 +129,37 @@ export function reviewQueue<T extends Ordered & { status: ProofStatus }>(proofs:
     .sort(publicationOrder);
 }
 
-function missedDaysSince(lastValidatedDay: string, day: string): number {
-  return dayDiff(day, lastValidatedDay) - 1;
+function missedDaysSince(from: string, day: string): number {
+  return dayDiff(day, from) - 1;
+}
+
+const missedDaysStart = (state: RelayState, lastValidatedDay: string): string =>
+  state.missedDaysFrom ?? lastValidatedDay;
+
+/** Dernier jour où un palier validé garde la série ; `null` quand aucune remise à zéro ne menace. */
+export function lastSafeDay(settings: RelaySettings, state: RelayState): string | null {
+  if (isCompleted(state) || state.streak === 0 || !state.lastValidatedDay) return null;
+  return addDays(missedDaysStart(state, state.lastValidatedDay), settings.resetAfterMissedDays);
+}
+
+const clampDay = (day: string, min: string, max: string) => (day < min ? min : day > max ? max : day);
+
+/**
+ * Nouvelle échéance quand la remise à zéro passe de `previousDays` à `settings.resetAfterMissedDays`.
+ * Hausse : jamais plus tôt qu'avant. Baisse : celle que donnerait la nouvelle valeur depuis le
+ * dernier palier validé, sans tomber avant N jours pleins après `today` (rien de rétroactif) ni
+ * après l'échéance d'avant (baisser ne rallonge jamais).
+ */
+export function rescheduleReset(settings: RelaySettings, state: RelayState, previousDays: number, today: string): RelayState {
+  const days = settings.resetAfterMissedDays;
+  const previousSafeDay = lastSafeDay({ ...settings, resetAfterMissedDays: previousDays }, state);
+  if (days === previousDays || !previousSafeDay || !state.lastValidatedDay) return state;
+  const fromLastValidated = addDays(state.lastValidatedDay, days);
+  const safeDay = days > previousDays
+    ? (fromLastValidated > previousSafeDay ? fromLastValidated : previousSafeDay)
+    : clampDay(addDays(today, days), fromLastValidated, previousSafeDay);
+  const from = addDays(safeDay, -days);
+  return { ...state, missedDaysFrom: from === state.lastValidatedDay ? null : from };
 }
 
 function resetState(settings: RelaySettings, state: RelayState, day: string): RelayState {
@@ -147,7 +177,7 @@ export function resetDue(
   pendingDays: string[],
 ): boolean {
   if (isCompleted(state) || state.streak === 0 || !state.lastValidatedDay) return false;
-  if (missedDaysSince(state.lastValidatedDay, today) < settings.resetAfterMissedDays) return false;
+  if (missedDaysSince(missedDaysStart(state, state.lastValidatedDay), today) < settings.resetAfterMissedDays) return false;
   const last = state.lastValidatedDay;
   return !pendingDays.some(day => day > last && day < today);
 }
@@ -170,7 +200,7 @@ export function applyValidation(settings: RelaySettings, current: RelayState, pr
   const state = revertibleReset(current, proofDay) ? undoReset(current) : current;
   const resetBefore = state.streak > 0
     && state.lastValidatedDay !== null
-    && missedDaysSince(state.lastValidatedDay, proofDay) >= settings.resetAfterMissedDays;
+    && missedDaysSince(missedDaysStart(state, state.lastValidatedDay), proofDay) >= settings.resetAfterMissedDays;
   const base = resetBefore ? resetState(settings, state, proofDay) : state;
 
   const target = base.currentTarget;
@@ -192,13 +222,14 @@ export function applyValidation(settings: RelaySettings, current: RelayState, pr
       recordDay: beatsRecord ? proofDay : base.recordDay,
       completedDay: completed ? proofDay : null,
       resetUndo: null,
+      missedDaysFrom: null,
     },
   };
 }
 
 export function missedDays(state: RelayState, today: string): number {
   if (isCompleted(state) || !state.lastValidatedDay || state.streak === 0) return 0;
-  return Math.max(0, missedDaysSince(state.lastValidatedDay, today));
+  return Math.max(0, missedDaysSince(missedDaysStart(state, state.lastValidatedDay), today));
 }
 
 export interface MemberTotal {

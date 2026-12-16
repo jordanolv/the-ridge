@@ -8,6 +8,8 @@ import { renderRecap } from './challenge-views';
 import { parseConfig } from './challenge-config';
 import { withLegacyDefaults } from '../repositories/challenge.repository';
 import { FakeDiscord, FakeWallet, MemoryChallenges, MemoryProofs, pause } from '../testing/challenge-fakes';
+import { ThreadMessage } from './thread-guard.rules';
+import { NOTICE_TTL_MS } from './challenge-thread-guard.service';
 
 const paris = (local: string) => fromZonedTime(`${local}:00`, 'Europe/Paris');
 const ADMIN = { id: 'admin', isAdmin: true, roleIds: [] as string[] };
@@ -60,6 +62,20 @@ function world(existingChannels: Record<string, string> = {}) {
         authorId: userId,
         postedAt: env.clock,
         attachments: [{ url: `https://cdn/${file.name}`, ...file }],
+      });
+    },
+    say(challenge: ChallengeRecord, userId: string, local: string, patch: Partial<ThreadMessage> = {}) {
+      env.clock = paris(local);
+      env.snowflake += 1n;
+      return services.threadGuard.inspect({
+        threadId: challenge.discord.threadId!,
+        messageId: String(env.snowflake),
+        author: member(userId),
+        fromBot: false,
+        system: false,
+        content: 'on se retrouve ce soir ?',
+        attachments: [],
+        ...patch,
       });
     },
     review(proof: ProofRecord, action: 'validate' | 'refuse', actor = ADMIN) {
@@ -494,6 +510,12 @@ test('modification après publication : réglages d état figés, prime changée
   await w.s.daily.tick();
   assert.match(w.env.discord.text(w.env.discord.messages.get(state.discord.headerMessageId!)), /saison 2/);
   assert.equal((await w.s.admin.update(challenge.id, { rewardAmount: 500 })).ok, false, 'prime plafonnée à 50');
+
+  w.at('2026-12-15T21:00');
+  await w.s.daily.tick();
+  await w.s.daily.tick();
+  assert.deepEqual(w.env.wallet.credits.map(c => [c.userId, c.amount]), [['alice', 25], ['bob', 40]],
+    'prime due avant la modification versée à son montant, une seule fois');
 });
 
 test('fin du défi : preuves en attente closes, plus de revue, primes dues versées', async () => {
@@ -957,6 +979,7 @@ test('ancienne configuration sans cible finale : relais sans plafond, réglages 
   delete row.finalTarget;
   delete (row.state as Partial<ChallengeRecord['state']>).completedDay;
   delete (row.state as Partial<ChallengeRecord['state']>).resetUndo;
+  delete (row.state as Partial<ChallengeRecord['state']>).missedDaysFrom;
   delete (row.recap as Partial<ChallengeRecord['recap']>).final;
   delete (row.discord as Partial<ChallengeRecord['discord']>).headerInvalidations;
 
@@ -964,6 +987,7 @@ test('ancienne configuration sans cible finale : relais sans plafond, réglages 
   assert.equal(normalized.finalTarget, null);
   assert.equal(normalized.state.completedDay, null);
   assert.equal(normalized.state.resetUndo, null);
+  assert.equal(normalized.state.missedDaysFrom, null);
   assert.equal(normalized.recap.final, false);
   assert.equal(normalized.discord.headerInvalidations, 0);
 
@@ -987,7 +1011,8 @@ test('ancienne configuration sans cible finale : relais sans plafond, réglages 
   const emptied = await w.s.admin.update(challenge.id, { finalTarget: '' });
   assert.equal(emptied.ok, true, 'champ vide = toujours sans plafond, pas un changement');
   const capped = await w.s.admin.update(challenge.id, { finalTarget: 100 });
-  assert.equal(capped.ok, false);
+  assert.equal(capped.ok, true, 'cible finale ajoutée après publication');
+  assert.equal((await w.state(challenge.id)).finalTarget, 100);
 });
 
 test('récap ordinaire coupé avant l écriture puis palier final validé : la reprise publie un vrai récap final', async () => {
@@ -1147,18 +1172,21 @@ test('autovalidation autorisée : l auteur valide sa propre preuve, une seule pr
   assert.deepEqual(w.env.wallet.credits.map(c => [c.userId, c.amount]), [['admin', 25], ['vic', 25]]);
 });
 
-test('réglages de validation : autovalidation figée après publication, rôle validateur modifiable', async () => {
+test('réglages de validation : autovalidation et rôle validateur modifiables après publication', async () => {
   const w = world();
   assert.equal((await w.s.admin.create({ title: 'R', validatorRoleId: 'pas-un-role' })).ok, false);
   const challenge = await w.published();
   assert.equal(challenge.allowSelfValidation, false);
   assert.equal(challenge.validatorRoleId, null);
 
-  const locked = await w.s.admin.update(challenge.id, { allowSelfValidation: true });
-  assert.equal(locked.ok, false);
-  assert.match((locked as { error: string }).error, /allowSelfValidation/);
+  const own = (await w.post(challenge, 'admin', '2026-12-14T12:00'))!;
+  assert.equal((await w.review(own, 'validate')).ok, false, 'autovalidation interdite par défaut');
+  const allowed = await w.s.admin.update(challenge.id, { allowSelfValidation: true });
+  assert.equal(allowed.ok, true, JSON.stringify(allowed));
+  assert.equal((await w.review(own, 'validate')).ok, true, 'lue au clic : permise dès l enregistrement');
+  assert.match(w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!)), /autovalidation permise/);
 
-  const alice = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  const alice = (await w.post(challenge, 'alice', '2026-12-15T12:00'))!;
   assert.equal((await w.review(alice, 'validate', member('vic', [VALIDATOR_ROLE]))).ok, false);
   const withRole = await w.s.admin.update(challenge.id, { validatorRoleId: VALIDATOR_ROLE });
   assert.equal(withRole.ok, true, JSON.stringify(withRole));
@@ -1310,7 +1338,7 @@ test('palier de récompense en échec ou interrompu : retenté une fois, tranch�
   release();
 });
 
-test('paliers de récompense figés après publication, plafonnés côté serveur, montrés dans l aperçu', async () => {
+test('paliers de récompense modifiables tant qu ils ne sont pas atteints, plafonnés côté serveur, montrés dans l aperçu', async () => {
   const w = world();
   const tooMany = await w.s.admin.create({ title: 'R', milestones: [81, 82, 83, 84, 85, 86].map(t => ({ target: t, reward: { money: 10 } })) });
   assert.equal(tooMany.ok, false);
@@ -1331,13 +1359,30 @@ test('paliers de récompense figés après publication, plafonnés côté serveu
   assert.equal((plain as { value: { milestoneRecap: MessageView | null } }).value.milestoneRecap, null);
 
   const challenge = await w.published({ milestones: MILESTONES });
-  const changed = await w.s.admin.update(challenge.id, { milestones: [{ target: 82, reward: { money: 60 } }] });
-  assert.equal(changed.ok, false);
-  assert.match((changed as { error: string }).error, /milestones/);
+  const raised = [{ target: 82, reward: { money: 60 } }, MILESTONES[1]];
+  const changed = await w.s.admin.update(challenge.id, { milestones: raised });
+  assert.equal(changed.ok, true, 'pas encore atteint : modifiable');
+  for (const [user, day] of [['alice', '14'], ['bob', '15'], ['carol', '16']]) {
+    assert.equal((await w.review((await w.post(challenge, user, `2026-12-${day}T12:00`))!, 'validate')).ok, true);
+  }
+  const reached = (await w.state(challenge.id)).milestoneAwards;
+  assert.deepEqual(reached.map(a => [a.target, a.payouts.map(p => p.reward.amount)]), [[82, [60, 60, 60]]]);
+
+  const removed = await w.s.admin.update(challenge.id, { milestones: [MILESTONES[1]] });
+  assert.equal(removed.ok, false);
+  assert.match((removed as { error: string }).error, /82 km\/h déjà atteint : ni retiré ni modifié/);
+  const below = await w.s.admin.update(challenge.id, { milestones: [...raised, { target: 81, reward: { money: 10 } }] });
+  assert.match((below as { error: string }).error, /au-dessus du record/);
+  const tooMuch = await w.s.admin.update(challenge.id, { milestones: [...raised, { target: 90, reward: { money: 100 } }] });
+  assert.match((tooMuch as { error: string }).error, /250 au total/, 'plafond sur l ensemble, paliers atteints compris');
+  const added = await w.s.admin.update(challenge.id, { milestones: [...raised, { target: 90, reward: { money: 90 } }] });
+  assert.equal(added.ok, true, JSON.stringify(added));
   const resent = await w.s.admin.update(challenge.id, {
-    title: 'Renommé', milestones: MILESTONES.map(m => ({ target: String(m.target), reward: { money: String(m.reward.money) } })),
+    title: 'Renommé', milestones: [...raised, { target: 90, reward: { money: 90 } }]
+      .map(m => ({ target: String(m.target), reward: { money: String(m.reward.money) } })),
   });
   assert.equal(resent.ok, true, 'renvoyer les mêmes paliers depuis le formulaire n est pas un changement');
+  assert.deepEqual((await w.state(challenge.id)).milestoneAwards, reached, 'paliers atteints et leurs versements intacts');
 });
 
 test('ancien défi sans paliers de récompense : lu sans paliers, rien ne change', async () => {
@@ -1490,4 +1535,251 @@ test('crash entre le palier de récompense enregistré et la preuve : la reprise
   await w.s.daily.tick();
   assert.equal((await w.proof(proof.id)).status, 'validated');
   assert.equal(w.env.logs.filter(l => /Palier de récompense atteint/.test(l)).length, 1);
+});
+
+const VIDEO = { url: 'https://cdn/run.mp4', name: 'run.mp4', contentType: 'video/mp4' };
+const permissionWarnings = (w: ReturnType<typeof world>) => w.env.logs.filter(l => l.includes('Fil réservé aux preuves inactif'));
+
+test('en-tête du défi : sous-titre « Relais », sans « quotidien »', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const [title] = w.env.discord.messages.get(challenge.discord.headerMessageId!)!.view.blocks;
+  assert.equal(title, '## 🏁 Relais vitesse\n-# Relais');
+});
+
+test('fil réservé aux preuves : activé par défaut, message sans preuve supprimé, avis temporaire limité par membre', async () => {
+  const w = world();
+  const challenge = await w.published();
+  assert.equal(challenge.proofOnlyThread, true);
+  assert.match(w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!)), /🧹 Fil réservé aux preuves/);
+
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00'), 'removed');
+  assert.equal(w.env.discord.deleted.length, 1);
+  assert.equal(w.env.discord.notices.length, 1);
+  const [notice] = w.env.discord.notices;
+  assert.equal(notice.channelId, challenge.discord.threadId);
+  assert.equal(notice.ttlMs, NOTICE_TTL_MS);
+  assert.match(notice.text, /<@alice> Ce fil est réservé aux preuves \(vidéo, capture ou lien\)\. Discute dans <#chan-general>/);
+
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00'), 'removed');
+  assert.equal(w.env.discord.deleted.length, 2);
+  assert.equal(w.env.discord.notices.length, 1, 'pas de second avis pour le même membre dans la minute');
+  assert.equal(await w.say(challenge, 'bob', '2026-12-14T12:00'), 'removed');
+  assert.equal(w.env.discord.notices.length, 2, 'un autre membre a son avis');
+  w.env.discord.discussion = null;
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:02'), 'removed');
+  assert.equal(w.env.discord.notices.length, 3, 'nouvel avis une fois la minute passée');
+  assert.match(w.env.discord.notices[2].text, /Discute dans #général/);
+});
+
+test('fil réservé aux preuves : liens et preuves jointes restent, la preuve est enregistrée comme avant', async () => {
+  const w = world();
+  const challenge = await w.published();
+  for (const content of ['https://medal.tv/games/forza/clips/abc', 'https://youtu.be/xyz', 'regardez https://example.org/run']) {
+    assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00', { content }), 'kept', content);
+  }
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00', { content: '', attachments: [VIDEO] }), 'kept');
+  assert.equal(w.env.discord.deleted.length, 0);
+  assert.equal(w.env.discord.notices.length, 0);
+  assert.equal(w.env.proofs.rows.size, 0, 'un lien n est pas enregistré comme preuve');
+
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:01'))!;
+  assert.equal(proof.status, 'pending');
+  assert.equal((await w.review(proof, 'validate')).ok, true);
+  assert.equal((await w.state(challenge.id)).contributions.length, 1);
+});
+
+test('fil réservé aux preuves : admins, rôle validateur, bots et messages système ne sont jamais supprimés', async () => {
+  const w = world();
+  const challenge = await w.published({ validatorRoleId: VALIDATOR_ROLE });
+  assert.equal(await w.say(challenge, 'admin', '2026-12-14T12:00', { author: ADMIN }), 'kept');
+  assert.equal(await w.say(challenge, 'vic', '2026-12-14T12:00', { author: member('vic', [VALIDATOR_ROLE]) }), 'kept');
+  assert.equal(await w.say(challenge, 'bot', '2026-12-14T12:00', { fromBot: true }), 'kept');
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00', { system: true }), 'kept');
+  assert.equal(w.env.discord.deleteAttempts, 0);
+});
+
+test('fil réservé aux preuves : modifiable après publication sans toucher au relais ; ancien défi lu désactivé', async () => {
+  const w = world();
+  const challenge = await w.published();
+  const proof = (await w.post(challenge, 'alice', '2026-12-14T12:00'))!;
+  assert.equal((await w.review(proof, 'validate')).ok, true);
+  const before = await w.state(challenge.id);
+
+  const off = await w.s.admin.update(challenge.id, { proofOnlyThread: false });
+  assert.equal(off.ok, true, JSON.stringify(off));
+  const after = await w.state(challenge.id);
+  assert.equal(after.proofOnlyThread, false);
+  assert.deepEqual([after.state, after.contributions], [before.state, before.contributions]);
+  assert.doesNotMatch(w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!)), /🧹/);
+  assert.equal(await w.say(challenge, 'bob', '2026-12-14T13:00'), 'kept');
+  assert.equal(w.env.discord.deleted.length, 0);
+
+  assert.equal((await w.s.admin.update(challenge.id, { proofOnlyThread: true })).ok, true);
+  assert.equal(await w.say(challenge, 'bob', '2026-12-14T13:01'), 'removed');
+
+  const row = w.env.challenges.rows.get(challenge.id)! as Partial<ChallengeRecord> & ChallengeRecord;
+  delete row.proofOnlyThread;
+  assert.equal(withLegacyDefaults(structuredClone(row)).proofOnlyThread, false);
+  assert.equal((await w.create({ proofOnlyThread: false })).proofOnlyThread, false);
+});
+
+test('fil réservé aux preuves : sans « Gérer les messages », rien n est supprimé, alerte à la publication, au dashboard et au plus une par heure', async () => {
+  const w = world();
+  w.env.discord.manageMessages = false;
+  w.at('2026-12-14T12:00');
+  const challenge = await w.published();
+  assert.equal(permissionWarnings(w).length, 1, 'alerte dès la publication');
+  assert.deepEqual((await w.s.admin.details(challenge.id))!.moderation, { active: true, missingPermission: true });
+
+  for (const local of ['2026-12-14T12:00', '2026-12-14T12:01', '2026-12-14T12:30']) {
+    assert.equal(await w.say(challenge, 'alice', local), 'kept');
+  }
+  assert.equal(w.env.discord.deleteAttempts, 0, 'aucun appel voué au 403');
+  assert.equal(w.env.discord.notices.length, 0);
+  assert.equal(permissionWarnings(w).length, 1, 'pas d alerte en boucle');
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T13:01'), 'kept');
+  assert.equal(permissionWarnings(w).length, 2, 'rappel après une heure');
+
+  w.env.discord.manageMessages = true;
+  assert.deepEqual((await w.s.admin.details(challenge.id))!.moderation, { active: true, missingPermission: false });
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T13:02'), 'removed');
+  w.env.discord.manageMessages = null;
+  assert.deepEqual((await w.s.admin.details(challenge.id))!.moderation, { active: true, missingPermission: null });
+
+  const free = await w.published({ title: 'Relais libre', proofOnlyThread: false });
+  assert.deepEqual((await w.s.admin.details(free.id))!.moderation, { active: false, missingPermission: false });
+});
+
+test('fil réservé aux preuves : message déjà supprimé (10008) ignoré, sans avis ni erreur', async () => {
+  const w = world();
+  const challenge = await w.published();
+  w.env.discord.goneMessages.add(String(w.env.snowflake + 1n));
+  assert.equal(await w.say(challenge, 'alice', '2026-12-14T12:00'), 'removed');
+  assert.equal(w.env.discord.notices.length, 0);
+  assert.equal(permissionWarnings(w).length, 0);
+});
+
+test('paliers de récompense : 200 💰 sur un palier refusé par le serveur avec un message clair', async () => {
+  const w = world();
+  const tooMuch = { milestones: [{ target: 85, reward: { money: 200 } }] };
+  const expected = /Palier de récompense 1, récompense : entier entre 1 et 100/;
+
+  const created = await w.s.admin.create({ title: 'Relais vitesse', ...tooMuch });
+  assert.equal(created.ok, false);
+  assert.deepEqual([(created as { status: number }).status, expected.test((created as { error: string }).error)], [400, true]);
+  const preview = w.s.admin.preview({ title: 'Relais vitesse', milestones: [{ target: '85', reward: { money: '200' } }] });
+  assert.equal(preview.ok, false);
+  assert.match((preview as { error: string }).error, expected);
+
+  const draft = await w.create();
+  const updated = await w.s.admin.update(draft.id, tooMuch);
+  assert.equal(updated.ok, false);
+  assert.match((updated as { error: string }).error, expected);
+  assert.deepEqual((await w.state(draft.id)).milestones, []);
+});
+
+const headerText = (w: ReturnType<typeof world>, challenge: ChallengeRecord) =>
+  w.env.discord.text(w.env.discord.messages.get(challenge.discord.headerMessageId!));
+
+async function validateDays(w: ReturnType<typeof world>, challenge: ChallengeRecord, entries: [string, string][]) {
+  for (const [user, local] of entries) {
+    const res = await w.review((await w.post(challenge, user, local))!, 'validate');
+    assert.equal(res.ok, true, res.message);
+  }
+}
+
+test('remise à zéro abaissée après publication : rien de rétroactif, le cron suit la nouvelle échéance', async () => {
+  const w = world();
+  const challenge = await w.published({ resetAfterMissedDays: 6 });
+  await validateDays(w, challenge, [['alice', '2026-12-14T12:00']]);
+
+  w.at('2026-12-17T10:00');
+  const preview = await w.s.admin.previewUpdate(challenge.id, { resetAfterMissedDays: 2 });
+  assert.equal(preview.ok, true);
+  assert.match((preview as { value: { changes: string[] } }).value.changes.join('\n'),
+    /après 6 jours → 2 jours sans palier · la série tient si un palier est validé au plus tard samedi 19 décembre/);
+  assert.equal((await w.state(challenge.id)).resetAfterMissedDays, 6, 'l aperçu n écrit rien');
+
+  assert.equal((await w.s.admin.update(challenge.id, { resetAfterMissedDays: 2 })).ok, true);
+  assert.match(headerText(w, challenge), /2 jours d'affilée sans palier/, 'entête rééditée avec le nouveau réglage');
+  assert.ok(w.env.logs.some(l => l.includes('Défi modifié') && l.includes('samedi 19 décembre')));
+
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).state.streak, 1, 'les jours manqués avant la modification ne comptent pas');
+  w.at('2026-12-19T23:30');
+  await w.s.daily.tick();
+  assert.equal((await w.state(challenge.id)).state.streak, 1);
+  w.at('2026-12-20T00:30');
+  await w.s.daily.tick();
+  const after = await w.state(challenge.id);
+  assert.equal(after.state.streak, 0, 'nouvelle échéance passée : remise à zéro, un jour avant l ancienne');
+  assert.equal(after.state.recordTarget, 80);
+});
+
+test('délai par joueur modifié après publication : appliqué aux preuves examinées ensuite', async () => {
+  const w = world();
+  const challenge = await w.published({ playerCooldownDays: 3 });
+  await validateDays(w, challenge, [['alice', '2026-12-14T12:00']]);
+  const early = (await w.post(challenge, 'alice', '2026-12-15T12:00'))!;
+  assert.equal(early.status, 'ineligible');
+
+  assert.equal((await w.s.admin.update(challenge.id, { playerCooldownDays: 1 })).ok, true);
+  assert.match(headerText(w, challenge), /éligible à J\+1/);
+  await validateDays(w, challenge, [['alice', '2026-12-15T13:00']]);
+  assert.equal((await w.proof(early.id)).status, 'ineligible', 'une preuve déjà close ne rouvre pas');
+
+  const waiting = (await w.post(challenge, 'alice', '2026-12-16T12:00'))!;
+  assert.equal(waiting.status, 'pending');
+  assert.equal((await w.s.admin.update(challenge.id, { playerCooldownDays: 5 })).ok, true);
+  await w.s.daily.tick();
+  const closed = await w.proof(waiting.id);
+  assert.deepEqual([closed.status, closed.eligibleFrom], ['ineligible', '2026-12-20'], 'preuve en attente examinée avec le nouveau délai');
+});
+
+test('cible finale ajoutée après publication : le relais se termine dessus, puis elle ne bouge plus', async () => {
+  const w = world();
+  const challenge = await w.published();
+  await validateDays(w, challenge, [['alice', '2026-12-14T12:00'], ['bob', '2026-12-15T12:00']]);
+
+  const tooLow = await w.s.admin.update(challenge.id, { finalTarget: 82 });
+  assert.match((tooLow as { error: string }).error, /au-dessus de la cible en cours \(82 km\/h\)/);
+  assert.equal((await w.s.admin.update(challenge.id, { finalTarget: 83 })).ok, true);
+  assert.match(headerText(w, challenge), /Cible finale : 83 km\/h/);
+
+  await validateDays(w, challenge, [['carol', '2026-12-16T12:00'], ['dave', '2026-12-17T12:00']]);
+  const done = await w.state(challenge.id);
+  assert.deepEqual([done.state.completedDay, done.state.recordTarget], ['2026-12-17', 83]);
+
+  const moved = await w.s.admin.update(challenge.id, { finalTarget: 90 });
+  assert.match((moved as { error: string }).error, /relais est terminé/);
+  assert.equal((await w.s.admin.update(challenge.id, { finalTarget: '' })).ok, false);
+  assert.equal((await w.s.admin.update(challenge.id, { title: 'Relais terminé' })).ok, true);
+});
+
+test('modification pendant une validation : relue sur la dernière version avant l écriture conditionnelle', async () => {
+  const w = world();
+  const challenge = await w.published();
+  await validateDays(w, challenge, [['alice', '2026-12-14T12:00'], ['bob', '2026-12-15T12:00'], ['carol', '2026-12-16T12:00']]);
+  const late = (await w.post(challenge, 'dave', '2026-12-17T12:00'))!;
+
+  const store = w.env.challenges;
+  const read = store.get.bind(store);
+  let first = true;
+  store.get = async (id: string) => {
+    const snapshot = await read(id);
+    if (first) {
+      first = false;
+      assert.equal((await w.review(late, 'validate')).ok, true);
+    }
+    return snapshot;
+  };
+  const res = await w.s.admin.update(challenge.id, { milestones: [{ target: 83, reward: { money: 20 } }] });
+  store.get = read;
+
+  assert.equal(res.ok, false, 'accepté sur la version lue, refusé sur la dernière');
+  assert.match((res as { error: string }).error, /a changé entre-temps : .*au-dessus du record \(83 km\/h\)/);
+  const state = await w.state(challenge.id);
+  assert.deepEqual(state.milestones, []);
+  assert.equal(state.state.recordTarget, 83);
 });

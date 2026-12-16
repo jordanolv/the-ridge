@@ -27,6 +27,11 @@ export interface RelayState {
   completedDay: string | null;
   /** État d'avant la dernière remise à zéro du cron, tant qu'aucun palier n'a été validé depuis. */
   resetUndo: ResetUndo | null;
+  /**
+   * Remplace `lastValidatedDay` pour compter les jours manqués depuis une modification de la remise
+   * à zéro (`rescheduleReset`) ; `null` sinon, et remis à `null` au palier validé suivant.
+   */
+  missedDaysFrom: string | null;
 }
 
 export interface ResetUndo {
@@ -90,6 +95,8 @@ export interface ChallengeConfig extends RelaySettings {
   /** En plus de *Gérer le serveur* : ce rôle peut examiner les preuves des autres. */
   validatorRoleId: string | null;
   milestones: RelayMilestone[];
+  /** Le bot supprime du fil tout message de membre sans pièce jointe acceptée ni lien. */
+  proofOnlyThread: boolean;
 }
 
 export interface ChallengeDiscordLinks {
@@ -198,12 +205,21 @@ export interface MessageView {
   buttons: { id: string; label: string; style: 'success' | 'danger' }[];
 }
 
+export type MessageRemoval = 'deleted' | 'gone' | 'forbidden';
+
 export interface ChallengeDiscordGateway {
   ensureChannel(preferredId: string | null): Promise<string>;
   postMessage(channelId: string, view: MessageView, nonce: string, replyTo?: string): Promise<string>;
   editMessage(channelId: string, messageId: string, view: MessageView): Promise<void>;
   /** Rend le fil existant si le message en a déjà un. */
   startThread(channelId: string, messageId: string, name: string): Promise<string>;
+  /** Sans salon connu, la permission est lue au niveau du serveur ; `null` si Discord est injoignable. */
+  canManageMessages(channelId: string | null): Promise<boolean | null>;
+  /** `forbidden` sans appel à Discord quand la permission manque : pas de rafale de 403. */
+  deleteMessage(channelId: string, messageId: string): Promise<MessageRemoval>;
+  /** Message en texte brut, sans mention notifiée, supprimé après `ttlMs`. */
+  postNotice(channelId: string, text: string, ttlMs: number): Promise<void>;
+  discussionChannelId(): Promise<string | null>;
 }
 
 export interface ChallengeWallet {

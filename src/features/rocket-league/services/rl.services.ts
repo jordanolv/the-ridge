@@ -1,0 +1,69 @@
+import {
+  PrimeApi,
+  RlConfigStore,
+  RlDiscordGateway,
+  RlLogger,
+  RlShopSnapshotStore,
+  RlTestTournamentStore,
+  RlTournamentStore,
+  ShopRenderer,
+} from '../rocket-league.types';
+import { PrimeHttpClient } from './prime.client';
+import { RlReminderService } from './rl-reminder.service';
+import { RlScheduleService } from './rl-schedule.service';
+import { ShopImages } from './rl-shop.images';
+import { TakumiShopRenderer } from './rl-shop.renderer';
+import { RlShopService } from './rl-shop.service';
+import { RlTournamentTestService } from './rl-test.service';
+
+export interface RlServiceDeps {
+  token: string | null;
+  prime?: PrimeApi;
+  config: RlConfigStore;
+  tournaments: RlTournamentStore;
+  testTournaments: RlTestTournamentStore;
+  snapshots: RlShopSnapshotStore;
+  renderer?: ShopRenderer;
+  discord: RlDiscordGateway;
+  log: RlLogger;
+  now: () => Date;
+}
+
+export interface RlServices {
+  enabled: boolean;
+  schedule: RlScheduleService;
+  reminders: RlReminderService;
+  shop: RlShopService;
+  tests: RlTournamentTestService;
+}
+
+export function createRlServices(deps: RlServiceDeps): RlServices {
+  const prime = deps.token ? deps.prime ?? new PrimeHttpClient(deps.token) : null;
+  const shared = { config: deps.config, log: deps.log, now: deps.now };
+  return {
+    enabled: prime !== null,
+    schedule: new RlScheduleService({ ...shared, prime, token: deps.token, tournaments: deps.tournaments }),
+    reminders: new RlReminderService({
+      ...shared,
+      enabled: prime !== null,
+      tournaments: deps.tournaments,
+      testTournaments: deps.testTournaments,
+      discord: deps.discord,
+    }),
+    shop: new RlShopService({
+      ...shared,
+      prime,
+      token: deps.token,
+      snapshots: deps.snapshots,
+      renderer: deps.renderer ?? new TakumiShopRenderer(new ShopImages(prime)),
+      discord: deps.discord,
+    }),
+    tests: new RlTournamentTestService({
+      config: deps.config,
+      tournaments: deps.tournaments,
+      testTournaments: deps.testTournaments,
+      discord: deps.discord,
+      now: deps.now,
+    }),
+  };
+}

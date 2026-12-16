@@ -9,6 +9,7 @@ import { AvalancheCronManager } from '../../features/arcade/avalanche/cron';
 import { EnigmeCronManager } from '../../features/arcade/enigme/cron';
 import { ShopCronManager } from '../../features/shop/cron';
 import { ChallengesCronManager } from '../../features/challenges/cron';
+import { RocketLeagueCronManager } from '../../features/rocket-league/cron';
 import { BaseCronManager, IStartStoppable } from './base-cron-manager';
 import { BotClient } from '../../bot/client';
 
@@ -23,6 +24,7 @@ export class CronManager extends BaseCronManager {
     private enigmeCronManager: EnigmeCronManager;
     private shopCronManager: ShopCronManager;
     private challengesCronManager: ChallengesCronManager;
+    private rocketLeagueCronManager: RocketLeagueCronManager;
 
     constructor(client: BotClient) {
         super(client, 'global');
@@ -37,6 +39,7 @@ export class CronManager extends BaseCronManager {
         this.enigmeCronManager = new EnigmeCronManager(client);
         this.shopCronManager = new ShopCronManager(client);
         this.challengesCronManager = new ChallengesCronManager(client);
+        this.rocketLeagueCronManager = new RocketLeagueCronManager(client);
 
         this.addCron(this.userCronManager);
         this.addCron(this.mountainCronManager);
@@ -48,6 +51,7 @@ export class CronManager extends BaseCronManager {
         this.addCron(this.enigmeCronManager);
         this.addCron(this.shopCronManager);
         this.addCron(this.challengesCronManager);
+        this.addCron(this.rocketLeagueCronManager);
     }
 
     public getUserCronManager(): UserCronManager {
