@@ -4,6 +4,9 @@ import { rlServices } from '../../features/rocket-league/services/rl.runtime';
 import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
 import { RlTournamentRepository } from '../../features/rocket-league/repositories/rl-tournament.repository';
 import { DEFAULT_MODES, TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants';
+import { rlChannels } from '../../features/rocket-league/services/rl-discord.gateway';
+import { DEFAULT_FORUM_POST_TITLE, RlChannelDirectory, RlChannelReport } from '../../features/rocket-league/services/rl-channels';
+import { RlChannelUse } from '../../features/rocket-league/services/rl-channel.rules';
 
 const UPCOMING_SHOWN = 20;
 
@@ -19,8 +22,17 @@ const TEST_OUTCOMES: Record<string, string> = {
   'no-test': 'Aucune annonce de test : lance d\'abord « Tester l\'annonce »',
 };
 
-export default function rocketLeagueRoute(): Router {
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export default function rocketLeagueRoute(channels: RlChannelDirectory = rlChannels): Router {
   const router = Router();
+
+  async function channelReport(channelId: string | null, use: RlChannelUse): Promise<RlChannelReport | null> {
+    if (!channelId) return null;
+    return channels.inspect(channelId, use).catch((error) => ({
+      id: channelId, name: null, kind: 'missing' as const, parentId: null, archived: false, problem: errorMessage(error),
+    }));
+  }
 
   router.get('/api/admin/rocket-league', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
     const nowS = Math.floor(Date.now() / 1000);
@@ -29,8 +41,13 @@ export default function rocketLeagueRoute(): Router {
       RlTournamentRepository.findUpcoming(nowS, UPCOMING_SHOWN),
       RlTournamentRepository.knownModes(),
     ]);
+    const [reminders, shop] = await Promise.all([
+      channelReport(config.channelId ?? null, 'reminders'),
+      channelReport(config.shopChannelId ?? null, 'shop'),
+    ]);
     res.json({
       tokenConfigured: rlServices().enabled,
+      channels: { reminders, shop },
       lastSync: config.lastScheduleFetchAt
         ? {
           at: config.lastScheduleFetchAt.toISOString(),
@@ -54,6 +71,23 @@ export default function rocketLeagueRoute(): Router {
       knownModes: [...new Set([...DEFAULT_MODES, ...seenModes])].sort((a, b) => a.localeCompare(b)),
       teamSizes: TEAM_SIZES,
     });
+  });
+
+  router.get('/api/admin/rocket-league/forums/:forumId/posts', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+    try {
+      res.json(await channels.listForumPosts(String(req.params.forumId)));
+    } catch (error) {
+      res.status(502).json({ error: `Posts du forum illisibles : ${errorMessage(error)}` });
+    }
+  });
+
+  router.post('/api/admin/rocket-league/forums/:forumId/posts', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+    const title = typeof req.body?.title === 'string' ? req.body.title : DEFAULT_FORUM_POST_TITLE;
+    try {
+      res.json(await channels.createForumPost(String(req.params.forumId), title));
+    } catch (error) {
+      res.status(502).json({ error: `Post impossible à créer : ${errorMessage(error)}` });
+    }
   });
 
   router.post('/api/admin/rocket-league/shop/publish', requireAdmin, async (_req: Request, res: Response): Promise<void> => {

@@ -5,20 +5,18 @@ import { RlDiscordGateway } from '../rocket-league.types';
 import { LogService } from '../../../shared/logs/logs.service';
 import { reminderMessages, tournamentComponents } from './rl-views';
 import { shopMessage } from './rl-shop.views';
+import { RlChannelDirectory } from './rl-channels';
 
-async function sendableChannel(channelId: string) {
-  const guild = BotClient.getGuild();
-  if (!guild) throw new Error('Serveur Discord indisponible');
-  const channel = await guild.client.channels.fetch(channelId).catch(() => null);
-  if (!channel || channel.isDMBased() || channel.guildId !== guild.id || !channel.isTextBased() || !('send' in channel)) {
-    throw new Error(`Salon ${channelId} introuvable`);
-  }
-  return channel;
-}
+export const rlChannels = new RlChannelDirectory(
+  () => BotClient.getGuild(),
+  (threadName, error) => LogService.warning(`Le post « ${threadName} » n'a pas pu être désarchivé avant l'envoi (${String(error)})`, {
+    feature: LOG_FEATURE, title: 'Post RL archivé',
+  }).catch(() => {}),
+);
 
 export const RlDiscord: RlDiscordGateway = {
   async postTournament(channelId, tournament) {
-    const channel = await sendableChannel(channelId);
+    const channel = await rlChannels.openForPosting(channelId, 'reminders');
     const message = await channel.send({
       components: tournamentComponents(tournament),
       flags: MessageFlags.IsComponentsV2,
@@ -28,7 +26,7 @@ export const RlDiscord: RlDiscordGateway = {
   },
 
   async postReminder(channelId, tournament, reminder) {
-    const channel = await sendableChannel(channelId);
+    const channel = await rlChannels.openForPosting(channelId, 'reminders');
     const [first, ...continuations] = reminderMessages(tournament, reminder);
     const replyToAnnouncement = tournament.announcementMessageId && tournament.announcementChannelId === channelId
       ? { reply: { messageReference: tournament.announcementMessageId, failIfNotExists: false } }
@@ -51,7 +49,7 @@ export const RlDiscord: RlDiscordGateway = {
   },
 
   async postShop(channelId, view) {
-    const channel = await sendableChannel(channelId);
+    const channel = await rlChannels.openForPosting(channelId, 'shop');
     await channel.send({ ...shopMessage(view), allowedMentions: { parse: [] } });
   },
 };

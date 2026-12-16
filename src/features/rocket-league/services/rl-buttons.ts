@@ -1,0 +1,57 @@
+import { ButtonInteraction, MessageFlags } from 'discord.js';
+import { RL_SHOP_BUTTON_PREFIX, RL_TOURNAMENT_BUTTON_PREFIX } from '../rocket-league.constants';
+import { RegistrationAction } from './rl-reminder.service';
+import { tournamentComponents } from './rl-views';
+import { parseShopButtonId, shopMessage } from './rl-shop.views';
+import { reopenArchivedThread } from './rl-channels';
+import { RlServices } from './rl.services';
+
+type RlButtonServices = Pick<RlServices, 'reminders' | 'shop'>;
+type RlButtonHandler = (interaction: ButtonInteraction, services: RlButtonServices) => Promise<void>;
+
+const CLOSED_REASONS = {
+  unknown: 'Ce tournoi n\'est plus suivi.',
+  closed: 'Ce tournoi a déjà commencé.',
+  'second-chance-closed': 'La seconde chance a déjà commencé.',
+  'no-second-chance': 'Ce tournoi n\'a pas de seconde chance.',
+} as const;
+
+const ACTIONS: RegistrationAction[] = ['join', 'second', 'leave'];
+
+export async function handleTournamentButton(interaction: ButtonInteraction, services: RlButtonServices): Promise<void> {
+  const [action, tournamentId] = interaction.customId.slice(RL_TOURNAMENT_BUTTON_PREFIX.length + 1).split(':');
+  if (!ACTIONS.includes(action as RegistrationAction) || !tournamentId) return;
+
+  const result = await services.reminders.register(tournamentId, interaction.user.id, action as RegistrationAction);
+  if ('reason' in result) {
+    await interaction.reply({ content: CLOSED_REASONS[result.reason], flags: MessageFlags.Ephemeral });
+    return;
+  }
+  await reopenArchivedThread(interaction.channel);
+  await interaction.update({
+    components: tournamentComponents(result.tournament),
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+  });
+}
+
+export async function handleShopButton(interaction: ButtonInteraction, services: RlButtonServices): Promise<void> {
+  const target = parseShopButtonId(interaction.customId);
+  if (!target) return;
+  await interaction.deferUpdate();
+  const view = await services.shop.view(target.snapshotId, target.sectionIndex);
+  if (!view) {
+    await interaction.followUp({ content: 'Cette boutique n\'est plus disponible.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  await reopenArchivedThread(interaction.channel);
+  await interaction.editReply({ ...shopMessage(view), attachments: [], allowedMentions: { parse: [] } });
+}
+
+const isButtonOf = (customId: string, prefix: string) => customId.startsWith(prefix + ':');
+
+export function rlButtonHandler(customId: string): RlButtonHandler | null {
+  if (isButtonOf(customId, RL_TOURNAMENT_BUTTON_PREFIX)) return handleTournamentButton;
+  if (isButtonOf(customId, RL_SHOP_BUTTON_PREFIX)) return handleShopButton;
+  return null;
+}

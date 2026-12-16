@@ -391,6 +391,9 @@ Rappels des tournois en jeu (Europe, PC) et boutique du jour, via l'API tierce P
 - La boutique est une image Takumi aux couleurs des cartes `/me`, avec un bouton par vitrine
   (`rl:shop:<instantané>:<section>`, relu en BDD : ils survivent aux redémarrages) et un repli
   en embeds si le rendu échoue.
+- Rappels et boutique vont dans un salon texte ou dans un **post de forum** (on stocke l'id du
+  fil). `RlChannelDirectory` (`rl-channels.ts`) vérifie les permissions, désarchive le post avant
+  chaque envoi et chaque clic de bouton, refuse un id de forum ; le dashboard liste et crée les posts.
 
 ## Système de patchnotes
 
