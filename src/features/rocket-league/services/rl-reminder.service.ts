@@ -1,5 +1,15 @@
-import { RlConfigStore, RlDiscordGateway, RlLogger, RlSettings, RlTournamentStore, StoredTournament, TournamentEntry } from '../rocket-league.types';
-import { ANNOUNCE_LEAD_S, REMINDER_LEAD_S } from '../rocket-league.constants';
+import {
+  RlConfigStore,
+  RlDiscordGateway,
+  RlLogger,
+  RlRegistrationStore,
+  RlSettings,
+  RlTestTournamentStore,
+  RlTournamentStore,
+  StoredTournament,
+  TournamentEntry,
+} from '../rocket-league.types';
+import { ANNOUNCE_LEAD_S, REMINDER_LEAD_S, TEST_TOURNAMENT_ID_PREFIX } from '../rocket-league.constants';
 import {
   announcementDue,
   lastStart,
@@ -14,6 +24,7 @@ export interface ReminderServiceDeps {
   enabled: boolean;
   config: RlConfigStore;
   tournaments: RlTournamentStore;
+  testTournaments: RlTestTournamentStore;
   discord: RlDiscordGateway;
   log: RlLogger;
   now: () => Date;
@@ -96,20 +107,27 @@ export class RlReminderService {
     }
   }
 
-  async register(tournamentId: string, userId: string, action: RegistrationAction): Promise<RegistrationResult> {
-    const tournament = await this.deps.tournaments.findById(tournamentId);
+  private storeFor(buttonTarget: string): [RlRegistrationStore, string] {
+    return buttonTarget.startsWith(TEST_TOURNAMENT_ID_PREFIX)
+      ? [this.deps.testTournaments, buttonTarget.slice(TEST_TOURNAMENT_ID_PREFIX.length)]
+      : [this.deps.tournaments, buttonTarget];
+  }
+
+  async register(buttonTarget: string, userId: string, action: RegistrationAction): Promise<RegistrationResult> {
+    const [store, tournamentId] = this.storeFor(buttonTarget);
+    const tournament = await store.findById(tournamentId);
     if (!tournament) return { ok: false, reason: 'unknown' };
     const nowS = this.nowS();
 
     let updated: StoredTournament | null;
     if (action === 'leave') {
       if (lastStart(tournament) <= nowS) return { ok: false, reason: 'closed' };
-      updated = await this.deps.tournaments.removeParticipant(tournamentId, userId);
+      updated = await store.removeParticipant(tournamentId, userId);
     } else {
       const entry: TournamentEntry = action === 'join' ? 'main' : 'secondChance';
       if (entry === 'secondChance' && tournament.secondChanceTime === null) return { ok: false, reason: 'no-second-chance' };
       if (!registrationOpen(tournament, entry, nowS)) return { ok: false, reason: entry === 'main' ? 'closed' : 'second-chance-closed' };
-      updated = await this.deps.tournaments.addParticipant(tournamentId, entry, userId);
+      updated = await store.addParticipant(tournamentId, entry, userId);
     }
     return updated ? { ok: true, tournament: updated } : { ok: false, reason: 'unknown' };
   }

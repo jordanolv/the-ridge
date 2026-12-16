@@ -89,6 +89,8 @@ export interface StoredTournament extends TournamentSlot {
   announcedAt: number | null;
   remindedAt: number | null;
   secondChanceRemindedAt: number | null;
+  test?: boolean;
+  fictiveSecondChance?: boolean;
 }
 
 export interface TournamentReminder {
@@ -126,6 +128,14 @@ export interface RlConfigStore {
   saveScheduleStatus(status: ScheduleSyncStatus): Promise<void>;
   claimShopDay(day: string, nowS: number): Promise<boolean>;
   releaseShopDay(retryAfterS: number): Promise<void>;
+}
+
+export type RlRegistrationStore = Pick<RlTournamentStore, 'findById' | 'addParticipant' | 'removeParticipant'>;
+
+export interface RlTestTournamentStore extends RlRegistrationStore {
+  replace(slot: TournamentSlot, fictiveSecondChance: boolean): Promise<StoredTournament>;
+  latest(): Promise<StoredTournament | null>;
+  saveAnnouncement(id: string, channelId: string, messageId: string): Promise<void>;
 }
 
 export interface RlTournamentStore {

@@ -1,11 +1,11 @@
 import RlTournamentModel, { IRlTournament } from '../models/rl-tournament.model';
 import { RlTournamentStore, StoredTournament, TournamentEntry, TournamentSlot } from '../rocket-league.types';
 
-const toDate = (epochS: number) => new Date(epochS * 1000);
+export const toDate = (epochS: number) => new Date(epochS * 1000);
 const toEpoch = (date: Date) => Math.floor(date.getTime() / 1000);
 const toEpochOrNull = (date: Date | null | undefined) => (date ? toEpoch(date) : null);
 
-function toStored(doc: IRlTournament): StoredTournament {
+export function toStored(doc: IRlTournament): StoredTournament {
   return {
     id: String(doc._id),
     key: doc.key,
@@ -22,10 +22,11 @@ function toStored(doc: IRlTournament): StoredTournament {
     announcedAt: toEpochOrNull(doc.announcedAt),
     remindedAt: toEpochOrNull(doc.remindedAt),
     secondChanceRemindedAt: toEpochOrNull(doc.secondChanceRemindedAt),
+    ...(doc.fictiveSecondChance ? { fictiveSecondChance: true } : {}),
   };
 }
 
-const slotFields = (slot: TournamentSlot) => ({
+export const slotFields = (slot: TournamentSlot) => ({
   startsAt: toDate(slot.startTime),
   title: slot.title,
   mode: slot.mode,
@@ -42,6 +43,9 @@ const PARTICIPANTS_FIELD: Record<TournamentEntry, 'participants' | 'secondChance
   main: 'participants',
   secondChance: 'secondChanceParticipants',
 };
+
+export const addParticipantUpdate = (entry: TournamentEntry, userId: string) => ({ $addToSet: { [PARTICIPANTS_FIELD[entry]]: userId } });
+export const removeParticipantUpdate = (userId: string) => ({ $pull: { participants: userId, secondChanceParticipants: userId } });
 
 const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
@@ -127,14 +131,12 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
   },
 
   async addParticipant(id, entry, userId) {
-    const update = { $addToSet: { [PARTICIPANTS_FIELD[entry]]: userId } };
-    const doc = await RlTournamentModel.findByIdAndUpdate(id, update, { new: true }).catch(() => null);
+    const doc = await RlTournamentModel.findByIdAndUpdate(id, addParticipantUpdate(entry, userId), { new: true }).catch(() => null);
     return doc ? toStored(doc) : null;
   },
 
   async removeParticipant(id, userId) {
-    const update = { $pull: { participants: userId, secondChanceParticipants: userId } };
-    const doc = await RlTournamentModel.findByIdAndUpdate(id, update, { new: true }).catch(() => null);
+    const doc = await RlTournamentModel.findByIdAndUpdate(id, removeParticipantUpdate(userId), { new: true }).catch(() => null);
     return doc ? toStored(doc) : null;
   },
 };

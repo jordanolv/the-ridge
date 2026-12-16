@@ -7,10 +7,11 @@ import {
   TextDisplayBuilder,
 } from 'discord.js';
 import { StoredTournament, TournamentReminder } from '../rocket-league.types';
-import { RL_TOURNAMENT_BUTTON_PREFIX } from '../rocket-league.constants';
+import { RL_TOURNAMENT_BUTTON_PREFIX, TEST_TOURNAMENT_ID_PREFIX } from '../rocket-league.constants';
 
 const ACCENT = 0x1f8bff;
 const ACCENT_ESTIMATED = 0xf5a623;
+const ACCENT_TEST = 0x8b93b8;
 
 export const joinButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:join:${id}`;
 export const secondChanceButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:second:${id}`;
@@ -39,13 +40,17 @@ export function scheduleLines(tournament: StoredTournament): string[] {
   ];
   if (tournament.secondChanceTime) lines.push(`🔁 Seconde chance : <t:${tournament.secondChanceTime}:t> (<t:${tournament.secondChanceTime}:R>)`);
   lines.push('🌍 Europe · PC');
+  if (tournament.test) {
+    lines.push('🧪 **Message de test** envoyé depuis le dashboard : sans effet sur le vrai tournoi ni sur ses inscrits.');
+    if (tournament.fictiveSecondChance) lines.push('🧪 Seconde chance **fictive**, ajoutée pour tester son bouton.');
+  }
   if (tournament.estimated) lines.push('⚠️ Horaire **estimé** d\'après la grille de la semaine dernière : le planning officiel était indisponible.');
   return lines;
 }
 
 export function tournamentComponents(tournament: StoredTournament): ContainerBuilder[] {
   const container = new ContainerBuilder()
-    .setAccentColor(tournament.estimated ? ACCENT_ESTIMATED : ACCENT)
+    .setAccentColor(tournament.test ? ACCENT_TEST : tournament.estimated ? ACCENT_ESTIMATED : ACCENT)
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(
       [`### 🏆 Tournoi Rocket League : ${tournament.title}`, ...scheduleLines(tournament)].join('\n'),
     ))
@@ -55,13 +60,16 @@ export function tournamentComponents(tournament: StoredTournament): ContainerBui
   return [container];
 }
 
+const buttonTarget = (tournament: StoredTournament) => (tournament.test ? TEST_TOURNAMENT_ID_PREFIX : '') + tournament.id;
+
 function tournamentButtons(tournament: StoredTournament): ButtonBuilder[] {
+  const target = buttonTarget(tournament);
   return [
-    new ButtonBuilder().setCustomId(joinButtonId(tournament.id)).setLabel('Je participe').setEmoji('✅').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(joinButtonId(target)).setLabel('Je participe').setEmoji('✅').setStyle(ButtonStyle.Success),
     tournament.secondChanceTime !== null
-      ? new ButtonBuilder().setCustomId(secondChanceButtonId(tournament.id)).setLabel('Seconde chance').setEmoji('🔁').setStyle(ButtonStyle.Primary)
+      ? new ButtonBuilder().setCustomId(secondChanceButtonId(target)).setLabel('Seconde chance').setEmoji('🔁').setStyle(ButtonStyle.Primary)
       : null,
-    new ButtonBuilder().setCustomId(leaveButtonId(tournament.id)).setLabel('Me désinscrire').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(leaveButtonId(target)).setLabel('Me désinscrire').setStyle(ButtonStyle.Secondary),
   ].filter((button): button is ButtonBuilder => button !== null);
 }
 
@@ -73,5 +81,14 @@ export function reminderContent(tournament: StoredTournament, reminder: Tourname
     ? `🔁 **${tournament.title}** : la seconde chance commence <t:${secondChance}:R>, à <t:${secondChance}:t>${estimated} !`
     : `⏰ **${tournament.title}** commence <t:${tournament.startTime}:R>, à <t:${tournament.startTime}:t>${estimated} !`
       + (secondChance !== null ? `\n🔁 Seconde chance à <t:${secondChance}:t>.` : '');
-  return ping ? `${text}\n${ping}` : text;
+  return [text, ...testNotes(tournament, reminder), ping].filter(Boolean).join('\n');
+}
+
+function testNotes(tournament: StoredTournament, reminder: TournamentReminder): string[] {
+  if (!tournament.test) return [];
+  const notes = ['🧪 Rappel de test envoyé depuis le dashboard : le rôle est affiché mais pas notifié.'];
+  if (reminder.entry === 'secondChance' && reminder.userIds.length === 0) {
+    notes.push('🧪 Personne d\'inscrit à la seule seconde chance : en vrai, ce rappel ne partirait pas.');
+  }
+  return notes;
 }

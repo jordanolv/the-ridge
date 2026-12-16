@@ -10,6 +10,7 @@ import {
   RlLogger,
   RlSettings,
   RlShopSnapshotStore,
+  RlTestTournamentStore,
   RlTournamentStore,
   ScheduleSyncStatus,
   ShopRenderer,
@@ -173,6 +174,20 @@ export class FakeTournaments implements RlTournamentStore {
   }
 }
 
+export class FakeTestTournaments extends FakeTournaments implements RlTestTournamentStore {
+  async replace(slot: TournamentSlot, fictiveSecondChance: boolean) {
+    this.docs = [];
+    await this.upsertObserved([slot]);
+    Object.assign(this.docs[0], { test: true, fictiveSecondChance, estimated: false });
+    return (await this.findById(this.docs[0].id))!;
+  }
+
+  async latest() {
+    const last = this.docs.at(-1);
+    return last ? this.findById(last.id) : null;
+  }
+}
+
 export class FakeDiscord implements RlDiscordGateway {
   posts: { channelId: string; tournament: StoredTournament; messageId: string }[] = [];
   reminders: { channelId: string; tournament: StoredTournament; reminder: TournamentReminder }[] = [];
@@ -259,6 +274,7 @@ export interface RlHarness {
   services: RlServices;
   config: FakeConfig;
   tournaments: FakeTournaments;
+  testTournaments: FakeTestTournaments;
   discord: FakeDiscord;
   prime: FakePrime;
   snapshots: FakeSnapshots;
@@ -277,6 +293,7 @@ interface HarnessOptions {
 export function rlHarness(options: HarnessOptions = {}): RlHarness {
   const config = new FakeConfig(options.settings);
   const tournaments = new FakeTournaments();
+  const testTournaments = new FakeTestTournaments();
   const discord = new FakeDiscord();
   const prime = new FakePrime();
   const snapshots = options.snapshots ?? new FakeSnapshots();
@@ -289,11 +306,12 @@ export function rlHarness(options: HarnessOptions = {}): RlHarness {
     prime,
     config,
     tournaments,
+    testTournaments,
     snapshots,
     renderer,
     discord,
     log,
     now: () => new Date(clock.nowS * 1000),
   });
-  return { services, config, tournaments, discord, prime, snapshots, renderer, logs, clock };
+  return { services, config, tournaments, testTournaments, discord, prime, snapshots, renderer, logs, clock };
 }

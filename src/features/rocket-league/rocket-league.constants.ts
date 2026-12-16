@@ -1,5 +1,10 @@
 export const LOG_FEATURE = 'rocket-league';
 export const RL_TOURNAMENT_BUTTON_PREFIX = 'rl:tournament';
+export const TEST_TOURNAMENT_ID_PREFIX = 'test-';
+export const TEST_TITLE_PREFIX = '[TEST]';
+export const TEST_LOOKAHEAD_S = 7 * 24 * 3600;
+export const TEST_FALLBACK_LEAD_S = 3600;
+export const SECOND_CHANCE_DELAY_S = 15 * 60;
 
 export const PRIME_BASE_URL = 'https://prime.rocketplanet.gg';
 export const PRIME_TIMEOUT_MS = 30_000;

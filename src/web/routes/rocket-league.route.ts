@@ -14,6 +14,11 @@ const SHOP_OUTCOMES: Record<string, string> = {
   failed: 'Prime n\'a pas répondu, voir le journal',
 };
 
+const TEST_OUTCOMES: Record<string, string> = {
+  'no-channel': 'Aucun salon des rappels configuré',
+  'no-test': 'Aucune annonce de test : lance d\'abord « Tester l\'annonce »',
+};
+
 export default function rocketLeagueRoute(): Router {
   const router = Router();
 
@@ -55,6 +60,26 @@ export default function rocketLeagueRoute(): Router {
     const outcome = await rlServices().shop.publishNow();
     if (outcome === 'published') res.json({ ok: true });
     else res.status(outcome === 'failed' ? 502 : 400).json({ error: SHOP_OUTCOMES[outcome] ?? outcome });
+  });
+
+  router.post('/api/admin/rocket-league/test/announce', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+    try {
+      const result = await rlServices().tests.announce();
+      if (result.outcome === 'posted') res.json({ ok: true, ...result });
+      else res.status(400).json({ error: TEST_OUTCOMES[result.outcome] });
+    } catch (error) {
+      res.status(502).json({ error: `Annonce de test impossible : ${error instanceof Error ? error.message : String(error)}` });
+    }
+  });
+
+  router.post('/api/admin/rocket-league/test/remind', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+    try {
+      const result = await rlServices().tests.remind();
+      if (result.outcome === 'sent') res.json({ ok: true, reminders: result.reminders });
+      else res.status(400).json({ error: TEST_OUTCOMES[result.outcome] });
+    } catch (error) {
+      res.status(502).json({ error: `Rappel de test impossible : ${error instanceof Error ? error.message : String(error)}` });
+    }
   });
 
   return router;

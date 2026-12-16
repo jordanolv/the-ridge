@@ -621,6 +621,16 @@
     </div>
     <div class="card">
       <div class="row">
+        <strong>🧪 Tester les tournois</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="ghost" onclick="testRlAnnounce()">Tester l'annonce</button>
+          <button class="ghost" onclick="testRlRemind()">Tester le rappel</button>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:8px">Poste dans le salon des rappels une copie « [TEST] » du prochain tournoi (ou un tournoi factice), avec ses boutons, puis ses rappels à la demande. Inscriptions à part, rôle non notifié, aucun effet sur le vrai tournoi.</p>
+    </div>
+    <div class="card">
+      <div class="row">
         <strong>🛒 Boutique du jour</strong>
         <button class="ghost" onclick="publishRlShop()">Publier maintenant</button>
       </div>
@@ -1370,6 +1380,18 @@ async function saveRl() {
     });
     toast('Rocket League enregistré ✅');
     await loadRl();
+  } catch (err) { toast(err.message); }
+}
+async function testRlAnnounce() {
+  try {
+    const r = await api('/api/admin/rocket-league/test/announce', { method: 'POST' });
+    toast(`${r.title} posté${r.basedOn ? '' : ' (tournoi factice)'}${r.fictiveSecondChance ? ', seconde chance fictive' : ''} 🧪`);
+  } catch (err) { toast(err.message); }
+}
+async function testRlRemind() {
+  try {
+    const r = await api('/api/admin/rocket-league/test/remind', { method: 'POST' });
+    toast(`${r.reminders} rappel(s) de test envoyé(s) 🧪`);
   } catch (err) { toast(err.message); }
 }
 async function publishRlShop() {

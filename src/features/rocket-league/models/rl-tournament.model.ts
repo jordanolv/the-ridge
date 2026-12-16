@@ -18,10 +18,16 @@ export class RlTournament {
   @prop({ type: Date, default: null }) announcedAt!: Date | null;
   @prop({ type: Date, default: null }) remindedAt!: Date | null;
   @prop({ type: Date, default: null }) secondChanceRemindedAt!: Date | null;
+  @prop({ default: false }) fictiveSecondChance!: boolean;
 }
 
 const RlTournamentModel = getModelForClass(RlTournament, {
   schemaOptions: { collection: 'rocket_league_tournaments', timestamps: true },
+});
+
+export const RlTestTournamentModel = getModelForClass(RlTournament, {
+  schemaOptions: { collection: 'rocket_league_test_tournaments', timestamps: true },
+  options: { customName: 'RlTestTournament' },
 });
 
 export type IRlTournament = DocumentType<RlTournament>;

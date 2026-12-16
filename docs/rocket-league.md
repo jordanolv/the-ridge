@@ -56,6 +56,27 @@ quart d'heure plus tôt et sont en train de jouer le principal. S'il n'y a perso
 aucun message ne part. Chaque rappel a sa propre réservation (`remindedAt`,
 `secondChanceRemindedAt`).
 
+### Tester depuis le dashboard
+
+Carte « Tester les tournois » de l'onglet Rocket League :
+
+- **Tester l'annonce** poste dans le salon des rappels une copie « [TEST] » du prochain
+  tournoi en base (celui qui passe les filtres, sinon le premier), à ses vraies heures. Sans
+  tournoi en base, un « [TEST] 2v2 Soccar » factice une heure plus tard. Sans seconde chance
+  réelle, la copie en reçoit une fictive (+15 min), signalée dans le message, pour tester le
+  bouton. Mêmes boutons que la vraie annonce.
+- **Tester le rappel** envoie aussitôt, en réponse à l'annonce de test, le rappel du principal
+  (rôle et inscrits) puis celui de la seconde chance (inscrits à la seule seconde chance ; s'il
+  n'y en a pas, il part quand même et précise qu'en vrai il ne partirait pas). Le rôle est
+  affiché mais **pas notifié** ; les testeurs inscrits, eux, sont mentionnés.
+
+La copie vit dans sa propre collection, `rocket_league_test_tournaments`, que le cron ne lit
+jamais : le vrai tournoi n'est ni marqué annoncé ni rappelé, ses inscrits ne bougent pas, et
+son annonce automatique part normalement. Les boutons de test portent `test-<id>`
+(`rl:tournament:join:test-<id>`) et inscrivent dans cette collection. Chaque nouvelle annonce
+de test efface la précédente et ses inscriptions ; ses anciens boutons répondent alors
+« Ce tournoi n'est plus suivi ».
+
 ### Repli si Prime est en panne
 
 Une erreur réseau, un HTTP d'erreur, un `Error` dans le corps (même en HTTP 200), une réponse
@@ -149,11 +170,13 @@ Carte « Rocket League » de l'accueil (activation) et onglet dédié :
 
 - rappels activés, salon, rôle à mentionner ;
 - filtres par mode et par taille d'équipe (rien de coché = tout) ;
+- tests : annonce et rappels « [TEST] » à la demande (voir plus haut) ;
 - boutique : activation, salon, heure de publication, publication immédiate ;
 - état de la dernière synchro et prochains tournois en base (estimés signalés).
 
 Réglages dans `GET/POST /api/admin/config` (`rocket-league`), état dans
-`GET /api/admin/rocket-league`, publication dans `POST /api/admin/rocket-league/shop/publish`.
+`GET /api/admin/rocket-league`, publication dans `POST /api/admin/rocket-league/shop/publish`,
+tests dans `POST /api/admin/rocket-league/test/announce` et `/test/remind`.
 
 ## Risques connus
 
