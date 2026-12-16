@@ -388,6 +388,9 @@ Rappels des tournois en jeu (Europe, PC) et boutique du jour, via l'API tierce P
 - Pas plus d'une requête `GetSchedule` toutes les 6 h : la date est réservée en BDD avant l'appel.
 - Les services reçoivent leurs dépendances (`rl.services.ts`) ; `testing/rl-fakes.ts` fournit
   les doubles en mémoire.
+- La boutique est une image Takumi aux couleurs des cartes `/me`, avec un bouton par vitrine
+  (`rl:shop:<instantané>:<section>`, relu en BDD : ils survivent aux redémarrages) et un repli
+  en embeds si le rendu échoue.
 
 ## Système de patchnotes
 

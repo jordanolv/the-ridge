@@ -29,6 +29,8 @@ export interface PrimeShopPrice {
 export interface PrimeShopItem {
   ShopItemID: number;
   Title: string | null;
+  Description?: string | null;
+  ImageURL?: string | null;
   StartDate: number | null;
   EndDate: number | null;
   Costs: { Price: PrimeShopPrice[] | null; Discount: { Price: PrimeShopPrice[] | null } | null }[] | null;
@@ -54,6 +56,7 @@ export interface PrimeProduct {
 export interface PrimePaint {
   ID: number;
   Label: string;
+  Hex?: string | null;
 }
 
 export interface PrimeApi {
@@ -132,15 +135,20 @@ export interface RlTournamentStore {
 }
 
 export interface ShopLine {
-  name: string;
+  name: string | null;
+  productId: number | null;
   slot: string | null;
+  description: string | null;
   rarity: string | null;
   paint: string | null;
+  paintHex: string | null;
+  paintId: number | null;
   extraItems: number;
   price: number | null;
   currencyId: number | null;
-  productId: number | null;
-  paintId: number | null;
+  imageUrl: string | null;
+  endDate: number | null;
+  featured: boolean;
 }
 
 export interface ShopSection {
@@ -148,17 +156,37 @@ export interface ShopSection {
   lines: ShopLine[];
 }
 
-export interface ShopPost {
+export interface ShopSnapshotData {
   day: string;
+  takenAt: number;
   endsAt: number | null;
   sections: ShopSection[];
-  thumbnails: (Buffer | null)[];
+}
+
+export interface ShopSnapshot extends ShopSnapshotData {
+  id: string;
+}
+
+export interface RlShopSnapshotStore {
+  save(snapshot: ShopSnapshotData): Promise<ShopSnapshot>;
+  find(id: string): Promise<ShopSnapshot | null>;
+}
+
+export interface ShopRenderer {
+  render(snapshot: ShopSnapshot, sectionIndex: number, nowS: number): Promise<Buffer[]>;
+}
+
+export interface ShopView {
+  snapshot: ShopSnapshot;
+  sectionIndex: number;
+  images: Buffer[] | null;
+  nowS: number;
 }
 
 export interface RlDiscordGateway {
   postTournament(channelId: string, tournament: StoredTournament): Promise<string>;
   postReminder(channelId: string, tournament: StoredTournament, roleId: string | null): Promise<void>;
-  postShop(channelId: string, post: ShopPost): Promise<void>;
+  postShop(channelId: string, view: ShopView): Promise<void>;
 }
 
 export type RlLogger = (level: 'info' | 'warning' | 'error', title: string, message: string) => void;

@@ -1,23 +1,36 @@
-import { PrimeApi, PrimePaint, PrimeProduct, RlConfigStore, RlDiscordGateway, RlLogger, ShopSection } from '../rocket-league.types';
-import { DEFAULT_SHOP_POST_TIME, PRODUCTS_PER_REQUEST, SHOP_RETRY_DELAY_S } from '../rocket-league.constants';
+import {
+  PrimeApi,
+  PrimePaint,
+  PrimeProduct,
+  RlConfigStore,
+  RlDiscordGateway,
+  RlLogger,
+  RlShopSnapshotStore,
+  ShopRenderer,
+  ShopSnapshot,
+  ShopView,
+} from '../rocket-league.types';
+import { DEFAULT_SHOP_POST_TIME, PRODUCTS_PER_REQUEST, SHOP_RENDER_CACHE_S, SHOP_RETRY_DELAY_S } from '../rocket-league.constants';
 import { toParisDayYMD } from '../../../shared/time/day-split';
 import { describePrimeError } from './prime.client';
 import {
   activeItems,
   chunk,
-  featuredShops,
+  displayedShops,
+  mainRotationEnd,
   parisMinuteOfDay,
   parseShopTime,
   productIdsOf,
   rotationEnd,
   shopSections,
-  topLine,
 } from './shop.rules';
 
 export interface ShopServiceDeps {
   prime: PrimeApi | null;
   token: string | null;
   config: RlConfigStore;
+  snapshots: RlShopSnapshotStore;
+  renderer: ShopRenderer;
   discord: RlDiscordGateway;
   log: RlLogger;
   now: () => Date;
@@ -26,7 +39,11 @@ export interface ShopServiceDeps {
 type PublishOutcome = 'published' | 'empty' | 'failed';
 export type ShopPublishOutcome = PublishOutcome | 'no-token' | 'disabled' | 'no-channel' | 'not-due' | 'already-posted';
 
+const RENDER_CACHE_SIZE = 12;
+
 export class RlShopService {
+  private readonly rendered = new Map<string, { images: Buffer[]; expiresAt: number }>();
+
   constructor(private readonly deps: ShopServiceDeps) {}
 
   async tick(): Promise<ShopPublishOutcome> {
@@ -55,30 +72,64 @@ export class RlShopService {
     return this.publish(prime, settings.shopChannelId);
   }
 
+  async view(snapshotId: string, sectionIndex: number): Promise<ShopView | null> {
+    const snapshot = await this.deps.snapshots.find(snapshotId);
+    if (!snapshot?.sections[sectionIndex]) return null;
+    return this.render(snapshot, sectionIndex);
+  }
+
   private async publish(prime: PrimeApi, channelId: string): Promise<PublishOutcome> {
-    const now = this.deps.now();
-    const nowS = Math.floor(now.getTime() / 1000);
     try {
-      const shops = featuredShops(await prime.getStandardShops(), nowS);
-      const active = shops.length ? activeItems(shops, await prime.getShopCatalogue(shops.map((shop) => shop.ID)), nowS) : [];
-      if (active.length === 0) {
+      const snapshot = await this.takeSnapshot(prime);
+      if (!snapshot) {
         this.deps.log('warning', 'Boutique RL vide', 'Prime n\'a renvoyé aucun objet en vente : nouvel essai dans 15 minutes.');
         return 'empty';
       }
-
-      const [products, paints] = await Promise.all([this.products(prime, productIdsOf(active)), this.paints(prime)]);
-      const sections = shopSections(active, products, paints);
-      await this.deps.discord.postShop(channelId, {
-        day: toParisDayYMD(now),
-        endsAt: rotationEnd(active),
-        sections,
-        thumbnails: await this.thumbnails(prime, sections),
-      });
+      await this.deps.discord.postShop(channelId, await this.render(snapshot, 0));
       return 'published';
     } catch (error) {
       this.deps.log('error', 'Boutique RL indisponible', `Publication de la boutique échouée : ${describePrimeError(error, this.deps.token)}`);
       return 'failed';
     }
+  }
+
+  private async takeSnapshot(prime: PrimeApi): Promise<ShopSnapshot | null> {
+    const now = this.deps.now();
+    const nowS = Math.floor(now.getTime() / 1000);
+    const shops = displayedShops(await prime.getStandardShops(), nowS);
+    const active = shops.length ? activeItems(shops, await prime.getShopCatalogue(shops.map((shop) => shop.ID)), nowS) : [];
+    if (active.length === 0) return null;
+
+    const [products, paints] = await Promise.all([this.products(prime, productIdsOf(active)), this.paints(prime)]);
+    return this.deps.snapshots.save({
+      day: toParisDayYMD(now),
+      takenAt: nowS,
+      endsAt: mainRotationEnd(active) ?? rotationEnd(active),
+      sections: shopSections(active, products, paints),
+    });
+  }
+
+  private async render(snapshot: ShopSnapshot, sectionIndex: number): Promise<ShopView> {
+    const nowS = Math.floor(this.deps.now().getTime() / 1000);
+    const key = `${snapshot.id}:${sectionIndex}`;
+    const cached = this.rendered.get(key);
+    if (cached && cached.expiresAt > nowS) return { snapshot, sectionIndex, images: cached.images, nowS };
+
+    try {
+      const images = await this.deps.renderer.render(snapshot, sectionIndex, nowS);
+      this.remember(key, images, nowS);
+      return { snapshot, sectionIndex, images, nowS };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.deps.log('warning', 'Image de la boutique RL', `Rendu de « ${snapshot.sections[sectionIndex].title} » échoué, repli en texte : ${reason}`);
+      return { snapshot, sectionIndex, images: null, nowS };
+    }
+  }
+
+  private remember(key: string, images: Buffer[], nowS: number): void {
+    this.rendered.delete(key);
+    this.rendered.set(key, { images, expiresAt: nowS + SHOP_RENDER_CACHE_S });
+    if (this.rendered.size > RENDER_CACHE_SIZE) this.rendered.delete(this.rendered.keys().next().value!);
   }
 
   private async products(prime: PrimeApi, ids: number[]): Promise<PrimeProduct[]> {
@@ -88,12 +139,5 @@ export class RlShopService {
 
   private async paints(prime: PrimeApi): Promise<PrimePaint[]> {
     return prime.getPaints().catch(() => []);
-  }
-
-  private async thumbnails(prime: PrimeApi, sections: ShopSection[]): Promise<(Buffer | null)[]> {
-    return Promise.all(sections.map((section) => {
-      const top = topLine(section.lines);
-      return top?.productId ? prime.getProductThumbnail(top.productId, top.paintId).catch(() => null) : null;
-    }));
   }
 }

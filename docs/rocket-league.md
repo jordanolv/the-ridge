@@ -71,29 +71,60 @@ La boutique du jeu tourne à **20 h UTC**, soit 21 h à Paris l'hiver et 22 h l'
 en été, le message montre la boutique de la veille, qui expire une heure plus tard. Régler
 22:00 l'été si on veut la nouvelle rotation.
 
-1. `Shops/GetStandardShops` → boutiques de type `Featured` actives (« Featured Shop » et les
-   vitrines du moment, comme « SUPERSONIC CUSTOMS ») ;
+1. `Shops/GetStandardShops` → boutiques actives de type `Featured`, `Bundle` et `ESports`
+   (« Featured Shop », les vitrines comme « SUPERSONIC CUSTOMS », les packs, la RLCS) ;
+   `EsportsTeam`, `MTX` et `Tournament` sont écartées ;
 2. `Shops/GetShopCatalogue` avec leurs `ShopIDs` → objets dont la période de vente est en cours ;
 3. `Products/GetProducts` (10 IDs par requête) pour nom, type et rareté, `Databases/GetPaints`
-   pour les couleurs, `Products/GetProductThumbnail` pour la vignette (JPEG 256 × 256) de
-   l'objet le plus rare de chaque section. Prix en crédits (devise `13`).
+   pour le nom et la couleur des peintures. Prix en crédits (devise `13`).
 
-Format, à la demande de Jordan : des **embeds** plutôt que Components V2, pour les champs et
-les couleurs. Un embed d'en-tête (titre, date, prochaine rotation), puis un embed par section :
-**Featured** (objets vendus plus d'un jour), **Daily** (ceux de la rotation du jour), puis une
-section par vitrine. Chaque objet a son champ : pastille et nom, type, rareté, peinture, prix.
-La couleur de l'embed est celle de l'objet le plus rare, et le pied de page donne l'heure de la
-prochaine rotation. Au-delà de 25 objets par embed ou de 10 embeds par message, la boutique
-se répartit sur plusieurs embeds et messages.
+Le résultat est figé dans un **instantané** (`rocket_league_shop_snapshots`, purgé après
+14 jours) : une section « Boutique du jour » (les objets vendus plus d'un jour d'abord,
+marqués « À la une », puis ceux de la rotation), puis une section par vitrine.
+
+### Image
+
+Le message est **une image** rendue par Takumi (`rl-shop.card.ts` pour la mise en page,
+`rl-shop.renderer.ts` pour le rendu, ~1 s), la même lib que les cartes `/me` : rien de
+nouveau à installer dans l'image Docker. Grille de 4 cartes : vignette, badge de durée
+(« 5 H », « 1 JOUR », « 3 JOURS »), nom, type et rareté, pastille de peinture, prix en
+crédits, « +N objets » pour les packs. Au-delà de 16 objets, la section se découpe en
+plusieurs images (6 au plus, sous la limite de Discord).
+
+Identité visuelle des cartes `/me`, pas celle du jeu : fond `assets/cards/classique.svg`
+(ciel `#a9d8f5` → `#d4e7f5` → `#9fc9ec` et facettes blanches), panneaux ardoise `#343b47`
+à 60 % floutés (14 px) avec une bordure blanche à 18 %, Roboto, logo `assets/profile-card/logo.png`,
+et `#55CCFC` (`DEFAULT_COLOR`) en accent et pour le cadre lumineux des objets à la une. Seules
+les couleurs de rareté viennent du jeu.
+
+Vignettes (`rl-shop.images.ts`) : l'image fournie par Prime (`ImageURL` du catalogue, l'art
+des packs) si elle existe, sinon `Products/GetProductThumbnail` (JPEG 256 × 256, peinture
+comprise), sinon un placeholder « Aperçu indisponible ». Les images sont gardées en mémoire
+(120 au plus) : changer de boutique ne les retélécharge pas.
 
 Prime ne connaît pas encore le nom de certains objets récents : ils s'affichent
-« Objet #id » avec leur rareté.
+« Nouveauté », avec « Nom pas encore connu · #id » sous le type.
+
+### Boutons
+
+Sous l'image, un bouton par section (25 au plus), customId `rl:shop:<instantané>:<section>`.
+Un clic relit l'instantané en base et remplace l'image du message (`deferUpdate` puis
+`editReply`) : rien n'est republié, Prime n'est pas rappelé, et les boutons marchent après un
+redémarrage. Le dernier rendu de chaque section est gardé 10 minutes. Un instantané purgé
+répond par un message éphémère.
+
+### Repli
+
+Si le rendu échoue, le même message part en **embeds** : un embed par section avec un champ
+par objet (pastille de rareté ou ⭐, nom, type, rareté, peinture, prix), couleur de l'objet le
+plus rare, prochaine rotation en pied de page, et les mêmes boutons. Il tient dans un seul
+message (10 embeds, 6 000 caractères) : au-delà, le pied de page compte les objets non
+affichés. Si l'envoi lui-même échoue, la publication repart 15 minutes plus tard.
 
 Le bouton « Publier maintenant » du dashboard publie tout de suite, sans compter comme la
 publication du jour.
 
-Pistes pour plus tard : `Products/SearchProducts` pour la recherche ; les boutiques `Bundle`
-et `EsportsTeam` ne sont pas publiées.
+Piste pour plus tard : `Products/SearchProducts` pour la recherche.
 
 ## Dashboard
 

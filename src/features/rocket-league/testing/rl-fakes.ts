@@ -9,9 +9,13 @@ import {
   RlDiscordGateway,
   RlLogger,
   RlSettings,
+  RlShopSnapshotStore,
   RlTournamentStore,
   ScheduleSyncStatus,
-  ShopPost,
+  ShopRenderer,
+  ShopSnapshot,
+  ShopSnapshotData,
+  ShopView,
   StoredTournament,
   TournamentSlot,
 } from '../rocket-league.types';
@@ -161,7 +165,7 @@ export class FakeTournaments implements RlTournamentStore {
 export class FakeDiscord implements RlDiscordGateway {
   posts: { channelId: string; tournament: StoredTournament; messageId: string }[] = [];
   reminders: { channelId: string; tournament: StoredTournament; roleId: string | null }[] = [];
-  shops: { channelId: string; post: ShopPost }[] = [];
+  shops: { channelId: string; view: ShopView }[] = [];
   failNextPost = false;
 
   async postTournament(channelId: string, tournament: StoredTournament) {
@@ -178,8 +182,31 @@ export class FakeDiscord implements RlDiscordGateway {
     this.reminders.push({ channelId, tournament, roleId });
   }
 
-  async postShop(channelId: string, post: ShopPost) {
-    this.shops.push({ channelId, post });
+  async postShop(channelId: string, view: ShopView) {
+    this.shops.push({ channelId, view });
+  }
+}
+
+export class FakeSnapshots implements RlShopSnapshotStore {
+  docs: ShopSnapshot[] = [];
+
+  async save(snapshot: ShopSnapshotData) {
+    const saved = { ...snapshot, id: (this.docs.length + 1).toString(16).padStart(24, '0') };
+    this.docs.push(saved);
+    return saved;
+  }
+
+  async find(id: string) { return this.docs.find((doc) => doc.id === id) ?? null; }
+}
+
+export class FakeRenderer implements ShopRenderer {
+  renders: { snapshotId: string; sectionIndex: number }[] = [];
+  fail = false;
+
+  async render(snapshot: ShopSnapshot, sectionIndex: number) {
+    this.renders.push({ snapshotId: snapshot.id, sectionIndex });
+    if (this.fail) throw new Error('rendu impossible');
+    return [Buffer.from(`png-${snapshot.id}-${sectionIndex}`)];
   }
 }
 
@@ -223,15 +250,26 @@ export interface RlHarness {
   tournaments: FakeTournaments;
   discord: FakeDiscord;
   prime: FakePrime;
+  snapshots: FakeSnapshots;
+  renderer: FakeRenderer;
   logs: { level: string; title: string; message: string }[];
   clock: { nowS: number };
 }
 
-export function rlHarness(options: { token?: string | null; settings?: Partial<RlSettings>; nowS?: number } = {}): RlHarness {
+interface HarnessOptions {
+  token?: string | null;
+  settings?: Partial<RlSettings>;
+  nowS?: number;
+  snapshots?: FakeSnapshots;
+}
+
+export function rlHarness(options: HarnessOptions = {}): RlHarness {
   const config = new FakeConfig(options.settings);
   const tournaments = new FakeTournaments();
   const discord = new FakeDiscord();
   const prime = new FakePrime();
+  const snapshots = options.snapshots ?? new FakeSnapshots();
+  const renderer = new FakeRenderer();
   const logs: RlHarness['logs'] = [];
   const clock = { nowS: options.nowS ?? 1_797_400_000 };
   const log: RlLogger = (level, title, message) => { logs.push({ level, title, message }); };
@@ -240,9 +278,11 @@ export function rlHarness(options: { token?: string | null; settings?: Partial<R
     prime,
     config,
     tournaments,
+    snapshots,
+    renderer,
     discord,
     log,
     now: () => new Date(clock.nowS * 1000),
   });
-  return { services, config, tournaments, discord, prime, logs, clock };
+  return { services, config, tournaments, discord, prime, snapshots, renderer, logs, clock };
 }

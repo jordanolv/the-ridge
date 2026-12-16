@@ -1,14 +1,20 @@
 import { PrimePaint, PrimeProduct, PrimeShop, PrimeShopCatalogue, PrimeShopItem, ShopLine, ShopSection } from '../rocket-league.types';
-import { FEATURED_SHOP_TYPE } from '../rocket-league.constants';
+import { SHOP_TYPES } from '../rocket-league.constants';
 
 const MAIN_SHOP_NAME = 'featured shop';
+export const DAILY_SECTION_TITLE = 'Boutique du jour';
 const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'VeryRare', 'Import', 'Exotic', 'BlackMarket', 'Limited', 'Premium', 'Legacy'];
 
 const activeAt = (item: { StartDate: number | null; EndDate: number | null }, nowS: number) =>
   (item.StartDate ?? 0) <= nowS && (!item.EndDate || item.EndDate > nowS);
 
-export function featuredShops(shops: PrimeShop[], nowS: number): PrimeShop[] {
-  return shops.filter((shop) => shop.Type === FEATURED_SHOP_TYPE && activeAt(shop, nowS));
+const isMainShop = (shop: PrimeShop) => (shop.Name ?? '').toLowerCase() === MAIN_SHOP_NAME;
+
+export function displayedShops(shops: PrimeShop[], nowS: number): PrimeShop[] {
+  const order = (shop: PrimeShop) => (isMainShop(shop) ? -1 : SHOP_TYPES.indexOf(shop.Type ?? ''));
+  return shops
+    .filter((shop) => SHOP_TYPES.includes(shop.Type ?? '') && activeAt(shop, nowS))
+    .sort((a, b) => order(a) - order(b));
 }
 
 export interface ActiveShop {
@@ -37,6 +43,10 @@ export function rotationEnd(active: ActiveShop[]): number | null {
   return ends.length ? Math.min(...ends) : null;
 }
 
+export function mainRotationEnd(active: ActiveShop[]): number | null {
+  return rotationEnd(active.filter((entry) => isMainShop(entry.shop)));
+}
+
 export function chunk<T>(values: T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
@@ -55,43 +65,47 @@ function itemPrice(item: PrimeShopItem): Pick<ShopLine, 'price' | 'currencyId'> 
   return { price: price?.Amount ?? null, currencyId: price?.ID ?? null };
 }
 
-function productName(product: PrimeProduct | undefined, productId: number): string {
-  return product?.LongLabel || product?.Label || (product?.SlotLabel ? `${product.SlotLabel} #${productId}` : `Objet #${productId}`);
-}
-
-function itemLine(item: PrimeShopItem, products: Map<number, PrimeProduct>, paints: Map<number, string>): ShopLine {
+function itemLine(item: PrimeShopItem, products: Map<number, PrimeProduct>, paints: Map<number, PrimePaint>, featured: boolean): ShopLine {
   const deliverables = item.DeliverableProducts ?? [];
   const first = deliverables[0]?.Product;
   const product = first ? products.get(first.ProductID) : undefined;
   const attribute = (key: string) => first?.Attributes?.find((entry) => entry.Key === key)?.Value;
   const paintId = Number(attribute('Painted')) || null;
+  const paint = paintId ? paints.get(paintId) : undefined;
   return {
-    name: item.Title || (first ? productName(product, first.ProductID) : `Offre #${item.ShopItemID}`),
+    name: item.Title || product?.LongLabel || product?.Label || null,
+    productId: first?.ProductID ?? null,
     slot: product?.SlotLabel || null,
+    description: item.Description || null,
     rarity: attribute('Quality') || product?.QualityLabel || null,
-    paint: paintId ? paints.get(paintId) ?? null : null,
+    paint: paint?.Label ?? null,
+    paintHex: paint?.Hex ?? null,
+    paintId,
     extraItems: Math.max(0, deliverables.length - 1),
     ...itemPrice(item),
-    productId: first?.ProductID ?? null,
-    paintId,
+    imageUrl: item.ImageURL || null,
+    endDate: item.EndDate ?? null,
+    featured,
   };
 }
 
 export function shopSections(active: ActiveShop[], products: PrimeProduct[], paints: PrimePaint[]): ShopSection[] {
   const productsById = new Map(products.map((product) => [product.ID, product]));
-  const paintsById = new Map(paints.map((paint) => [paint.ID, paint.Label]));
-  const rotation = rotationEnd(active);
-  const toLines = (items: PrimeShopItem[]) => items.map((item) => itemLine(item, productsById, paintsById));
+  const paintsById = new Map(paints.map((paint) => [paint.ID, paint]));
+  const rotation = mainRotationEnd(active);
+  const lastsLonger = (item: PrimeShopItem) => rotation !== null && (item.EndDate ?? 0) > rotation;
 
-  return active.flatMap((entry): ShopSection[] => {
-    if ((entry.shop.Name ?? '').toLowerCase() !== MAIN_SHOP_NAME) {
-      return [{ title: entry.shop.Name || 'Boutique', lines: toLines(entry.items) }];
+  return active.map((entry) => {
+    if (!isMainShop(entry.shop)) {
+      return { title: entry.shop.Name || 'Vitrine', lines: entry.items.map((item) => itemLine(item, productsById, paintsById, false)) };
     }
-    const lastsLonger = (item: PrimeShopItem) => rotation !== null && (item.EndDate ?? 0) > rotation;
-    return [
-      { title: 'Featured', lines: toLines(entry.items.filter(lastsLonger)) },
-      { title: 'Daily', lines: toLines(entry.items.filter((item) => !lastsLonger(item))) },
-    ].filter((section) => section.lines.length > 0);
+    const featured = entry.items.filter(lastsLonger);
+    const daily = entry.items.filter((item) => !lastsLonger(item));
+    return {
+      title: DAILY_SECTION_TITLE,
+      lines: [...featured.map((item) => itemLine(item, productsById, paintsById, true)),
+        ...daily.map((item) => itemLine(item, productsById, paintsById, false))],
+    };
   });
 }
 

@@ -16,7 +16,13 @@ export const FALLBACK_HORIZON_S = DAY_S;
 export const TOURNAMENT_RETENTION_S = 21 * DAY_S;
 
 export const CREDITS_CURRENCY_ID = 13;
-export const FEATURED_SHOP_TYPE = 'Featured';
+export const SHOP_TYPES = ['Featured', 'Bundle', 'ESports'];
+export const RL_SHOP_BUTTON_PREFIX = 'rl:shop';
+export const SHOP_SNAPSHOT_RETENTION_S = 14 * DAY_S;
+export const SHOP_ITEMS_PER_IMAGE = 16;
+export const SHOP_MAX_IMAGES = 6;
+export const SHOP_MAX_SECTIONS = 25;
+export const SHOP_RENDER_CACHE_S = 10 * 60;
 export const PRODUCTS_PER_REQUEST = 10;
 export const DEFAULT_SHOP_POST_TIME = '21:00';
 export const SHOP_RETRY_DELAY_S = 15 * 60;

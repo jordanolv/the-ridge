@@ -2,6 +2,7 @@ import { LogService } from '../../../shared/logs/logs.service';
 import { LOG_FEATURE } from '../rocket-league.constants';
 import { RlLogger } from '../rocket-league.types';
 import { RlConfigRepository } from '../repositories/rl-config.repository';
+import { RlShopSnapshotRepository } from '../repositories/rl-shop-snapshot.repository';
 import { RlTournamentRepository } from '../repositories/rl-tournament.repository';
 import { primeToken } from './prime.client';
 import { RlDiscord } from './rl-discord.gateway';
@@ -17,6 +18,7 @@ export function rlServices(): RlServices {
     token: primeToken(),
     config: RlConfigRepository,
     tournaments: RlTournamentRepository,
+    snapshots: RlShopSnapshotRepository,
     discord: RlDiscord,
     log,
     now: () => new Date(),

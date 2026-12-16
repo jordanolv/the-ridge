@@ -1,7 +1,8 @@
 import { ButtonInteraction, Events, Interaction, MessageFlags } from 'discord.js';
-import { RL_TOURNAMENT_BUTTON_PREFIX } from '../rocket-league.constants';
+import { RL_SHOP_BUTTON_PREFIX, RL_TOURNAMENT_BUTTON_PREFIX } from '../rocket-league.constants';
 import { rlServices } from '../services/rl.runtime';
 import { tournamentComponents } from '../services/rl-views';
+import { parseShopButtonId, shopMessage } from '../services/rl-shop.views';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 
 const CLOSED_REASONS = {
@@ -25,17 +26,35 @@ async function handleTournamentButton(interaction: ButtonInteraction): Promise<v
   });
 }
 
+async function handleShopButton(interaction: ButtonInteraction): Promise<void> {
+  const target = parseShopButtonId(interaction.customId);
+  if (!target) return;
+  await interaction.deferUpdate();
+  const view = await rlServices().shop.view(target.snapshotId, target.sectionIndex);
+  if (!view) {
+    await interaction.followUp({ content: 'Cette boutique n\'est plus disponible.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  await interaction.editReply({ ...shopMessage(view), attachments: [], allowedMentions: { parse: [] } });
+}
+
+const isButtonOf = (customId: string, prefix: string) => customId.startsWith(prefix + ':');
+
 export default {
   name: Events.InteractionCreate,
   once: false,
 
   async execute(_client: unknown, interaction: Interaction) {
-    if (!interaction.isButton() || !interaction.customId.startsWith(RL_TOURNAMENT_BUTTON_PREFIX + ':')) return;
+    if (!interaction.isButton()) return;
+    const handler = isButtonOf(interaction.customId, RL_TOURNAMENT_BUTTON_PREFIX) ? handleTournamentButton
+      : isButtonOf(interaction.customId, RL_SHOP_BUTTON_PREFIX) ? handleShopButton
+        : null;
+    if (!handler) return;
     try {
-      await handleTournamentButton(interaction);
+      await handler(interaction);
     } catch (error) {
       if (isSilentDiscordError(error)) return;
-      console.error('[Rocket League] Inscription au tournoi échouée :', error);
+      console.error('[Rocket League] Bouton en échec :', error);
       const reply = { content: 'Une erreur est survenue, réessaie dans un instant.', flags: MessageFlags.Ephemeral } as const;
       await (interaction.replied || interaction.deferred ? interaction.followUp(reply) : interaction.reply(reply)).catch(() => {});
     }

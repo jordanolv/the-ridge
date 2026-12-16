@@ -2,7 +2,7 @@ import { MessageFlags } from 'discord.js';
 import { BotClient } from '../../../bot/client';
 import { RlDiscordGateway } from '../rocket-league.types';
 import { reminderContent, tournamentComponents } from './rl-views';
-import { shopMessages } from './rl-shop.views';
+import { shopMessage } from './rl-shop.views';
 
 async function sendableChannel(channelId: string) {
   const guild = BotClient.getGuild();
@@ -36,10 +36,8 @@ export const RlDiscord: RlDiscordGateway = {
     });
   },
 
-  async postShop(channelId, post) {
+  async postShop(channelId, view) {
     const channel = await sendableChannel(channelId);
-    for (const message of shopMessages(post)) {
-      await channel.send({ ...message, allowedMentions: { parse: [] } });
-    }
+    await channel.send({ ...shopMessage(view), allowedMentions: { parse: [] } });
   },
 };
