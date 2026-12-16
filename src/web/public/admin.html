@@ -1384,25 +1384,28 @@ async function fillRlTarget(key, meta, currentId, report) {
   $(key + 'Warn').innerHTML = report?.problem
     ? `<div class="muted" style="color:var(--red);margin-top:8px">⚠️ ${esc(report.problem)}</div>`
     : report?.archived ? '<div class="muted" style="margin-top:8px">Post archivé : le bot le rouvrira au prochain message.</div>' : '';
-  await rlShowPosts(key, inForum ? report.id : null);
+  await rlShowPosts(key, inForum ? { id: report.id, name: report.name, archived: report.archived } : null);
 }
-async function rlShowPosts(key, selectedPostId = null) {
+async function rlShowPosts(key, selectedPost = null) {
   const forumId = $(key).value;
   const wrap = $(key + 'PostWrap'), post = $(key + 'Post');
-  const isForum = rlIsForum(await getMeta(), forumId);
-  wrap.style.display = isForum ? '' : 'none';
   post.innerHTML = '';
+  const isForum = rlIsForum(await getMeta(), forumId);
+  if ($(key).value !== forumId) return;
+  wrap.style.display = isForum ? '' : 'none';
   if (!isForum) return;
   post.innerHTML = '<option value="">Chargement…</option>';
+  let posts = [];
   try {
-    const posts = await api(`/api/admin/rocket-league/forums/${forumId}/posts`);
-    post.innerHTML = '<option value="">— choisir un post —</option>'
-      + posts.map((p) => `<option value="${p.id}" ${p.id === selectedPostId ? 'selected' : ''}>${esc(p.name)}${p.archived ? ' (archivé)' : ''}</option>`).join('')
-      + `<option value="${RL_NEW_POST}">➕ Créer un post…</option>`;
+    posts = await api(`/api/admin/rocket-league/forums/${forumId}/posts`);
   } catch (err) {
-    post.innerHTML = '<option value="">Posts illisibles</option>';
     toast(err.message);
   }
+  if ($(key).value !== forumId) return;
+  if (selectedPost && !posts.some((p) => p.id === selectedPost.id)) posts.push(selectedPost);
+  post.innerHTML = '<option value="">— choisir un post —</option>'
+    + posts.map((p) => `<option value="${p.id}" ${p.id === selectedPost?.id ? 'selected' : ''}>${esc(p.name)}${p.archived ? ' (archivé)' : ''}</option>`).join('')
+    + `<option value="${RL_NEW_POST}">➕ Créer un post…</option>`;
   post.dataset.prev = post.value;
 }
 async function rlPostChanged(key) {
@@ -1423,7 +1426,8 @@ async function rlPostChanged(key) {
 }
 function rlTargetValue(key) {
   const post = $(key + 'Post').value;
-  return (post && post !== RL_NEW_POST ? post : $(key).value) || null;
+  const forumShown = $(key + 'PostWrap').style.display !== 'none';
+  return (forumShown && post && post !== RL_NEW_POST ? post : $(key).value) || null;
 }
 async function saveRl() {
   const checked = (cls) => [...document.querySelectorAll('.' + cls)].filter((el) => el.checked).map((el) => el.value);
