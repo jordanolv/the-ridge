@@ -698,5 +698,47 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.13.0",
+    "timestamp": 1797440400,
+    "sections": [
+      {
+        "type": "new",
+        "blocks": [
+          {
+            "title": "🚗 Rocket League — les tournois du jour",
+            "items": [
+              "Les **tournois en jeu** (Europe) sont annoncés sur le serveur **3 h avant** le coup d'envoi : l'heure, le mode, la taille d'équipe et, s'il y en a une, l'heure de la **seconde chance**",
+              "Inscris-toi avec **« Je participe »**, **« Seconde chance »** ou les deux, pour savoir qui sera de la partie : le nombre d'inscrits s'affiche sur l'annonce, et **« Me désinscrire »** te retire des deux listes",
+              "**30 min avant** le tournoi, un **rappel** mentionne les inscrits. Inscrit seulement à la seconde chance ? Ton rappel arrive 30 min avant elle",
+              "Les inscriptions ferment quand le tournoi commence"
+            ]
+          },
+          {
+            "title": "🛍️ Rocket League — la boutique du jour",
+            "items": [
+              "Chaque jour, la **boutique d'objets** de Rocket League est publiée en **image** : vignette, nom, rareté, peinture et **prix en crédits** de chaque objet, les objets **à la une** mis en avant",
+              "Sous l'image, **un bouton par vitrine** : un clic l'affiche dans le même message, sans en poster un nouveau",
+              "L'heure de la **prochaine rotation** est indiquée en bas de l'image"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "update",
+        "blocks": [
+          {
+            "title": "🏁 #challenges",
+            "items": [
+              "Le fil d'un défi peut être **réservé aux preuves** : les messages sans vidéo, capture ou lien y sont supprimés, avec un petit mot qui t'invite à discuter dans #général. Les **liens** (Medal, YouTube…) restent",
+              "Les règles d'un défi en cours peuvent maintenant être **ajustées** : délai avant de recontribuer, prime par preuve, objectif final, paliers de récompense…",
+              "Ce qui est **déjà gagné ne bouge pas** : une prime due garde son montant et un palier de récompense atteint reste acquis",
+              "Si le délai avant la remise à zéro est raccourci, **les jours déjà passés ne comptent pas** : la série ne retombe pas à cause d'un changement de règle"
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]
