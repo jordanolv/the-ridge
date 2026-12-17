@@ -1,8 +1,9 @@
-# Rocket League : tournois en jeu et boutique
+# Rocket League : tournois, boutique, ranks et podium
 
 Feature `src/features/rocket-league/`. Elle annonce les tournois automatiques du jeu
-(région Europe, PC) par un seul message, 30 minutes avant le début, et peut publier la
-boutique d'objets du jour. Les données viennent de **Prime** (`https://prime.rocketplanet.gg`),
+(région Europe, PC) par un seul message, 30 minutes avant le début, peut publier la
+boutique d'objets du jour, et suit les ranks des membres qui ont lié leur compte Epic
+(`/rl`, podium du lundi, rôles de rank). Les données viennent de **Prime** (`https://prime.rocketplanet.gg`),
 un relais tiers vers l'API du jeu. Sa référence pour les agents est
 [`AI.md`](https://prime.rocketplanet.gg/AI.md) ; le contrat de chaque route se lit sans jeton :
 `GET /docs/contract?service=<Service/Route>`.
@@ -236,6 +237,139 @@ publication du jour.
 
 Piste pour plus tard : `Products/SearchProducts` pour la recherche.
 
+## Ranks, classement, podium et rôles
+
+### Ce que Prime renvoie vraiment (relevé du 2026-12-17)
+
+| Route | Résultat avec notre jeton | Usage |
+|---|---|---|
+| `Resolver/ResolveUser` | ✅ `AccountID` (pseudo insensible à la casse), `Error.Type = InvalidPlayer` si inconnu | `/rl lier` |
+| `Skills/GetPlayersSkills` | ✅ lot de `PlayerIDs`, `Result.Players[].Skills[]` | ranks, classement, rôles, relevés |
+| `Skills/GetPlayerSkill` | ✅ mais une requête par joueur | non utilisé (le lot fait la même chose) |
+| `Stats/GetStatLeaderboardValueForUser` | ✅ `Value` **en texte** (`"9537"`), une stat par requête | victoires et MVP |
+| `Stats/GetStatLeaderboardValuesForUsers` (et `ValueForUsers`) | ❌ HTTP 500 `InvalidRouteResponse` : Prime rejette la réponse du jeu, dont `Value` est une chaîne | — |
+| `Matches/GetMatchHistory` | ❌ `AccessDenied` (HTTP 200) | — |
+
+Deux pièges dans `Skills` :
+
+- `MMR` vaut le **Mu** brut (≈ 30), pas le MMR affiché en jeu. Le bot affiche
+  `round(Mu × 20 + 100)` (`displayedMmr`) : 30,15 → 703, cohérent avec le tier renvoyé.
+- `MatchesPlayed` vaut **toujours 0**, sur tous les comptes testés. Le nombre de matchs n'est
+  donc pas disponible : il n'est affiché que s'il dépasse 0.
+
+Tiers : 0 Non classé ; 1–3 Bronze I–III ; 4–6 Argent ; 7–9 Or ; 10–12 Platine ; 13–15 Diamant ;
+16–18 Champion ; 19–21 Grand Champion ; 22 Supersonic Legend. Divisions brutes 0–3 → I–IV. Une
+valeur inattendue reste visible (« Rang inconnu (23) », « Division (7) ») au lieu d'être
+arrondie. Seuls Duel (10), Doubles (11) et Standard (13) sont suivis.
+
+### Lien de compte
+
+- `/rl lier pseudo:<Epic>` résout le pseudo exact (`ResolveUser`) et enregistre l'`AccountID`
+  dans `rocket_league_links` (index uniques sur `discordId` **et** `accountId` : un compte Epic
+  n'est lié qu'à un seul membre). Les requêtes utilisent toujours `Epic|<AccountID>|0`.
+- La liaison prend aussitôt un premier relevé (ranks, victoires, MVP), qui sert de base au
+  podium suivant, et pose le rôle de rank si les rôles sont activés. Relier le même compte garde
+  son relevé ; en lier un autre l'efface. Ce choix est fait dans la même écriture que la liaison,
+  d'après le compte stocké à cet instant : deux `/rl lier` simultanés ne gardent jamais le relevé
+  d'un autre compte.
+- `/rl delier` supprime le lien et retire le rôle de rank.
+
+### `/rl rank [membre]` et `/rl classement`
+
+- `/rl rank` : carte image (Takumi, même moteur et même identité que la boutique et `/me`) avec
+  avatar Discord, pseudo Epic, et pour chaque mode le badge, le rank, la division, le MMR et la
+  série de victoires en cours ; en bas, le meilleur rank et les totaux de victoires et de MVP.
+  L'embed (`#55CCFC`) reprend les trois ranks en champs, au cas où l'image ne se charge pas.
+- `/rl classement` : les 5 meilleurs membres liés par mode (rank, puis division, puis MMR), en
+  une seule requête Prime pour tout le monde. États vides : « Aucun membre classé dans ce mode »,
+  « Aucun membre lié ».
+- Badges : dessinés en SVG dans `rl-rank.badges.ts` (bouclier, emblème par palier, chevrons I–III),
+  aucune image du jeu. Aperçu sans bot : `node -r @swc-node/register scripts/preview-rl-ranks.ts [dossier]`.
+- Cache en mémoire : ranks 10 min, victoires et MVP 30 min. Deux `/rl rank` de suite
+  n'appellent Prime qu'une fois.
+
+### Podium du lundi
+
+Activé au dashboard avec un salon (texte ou post de forum, *Joindre des fichiers* et *Intégrer
+des liens* requis). Le cron passe toutes les 10 minutes ; le lundi à partir de **10 h (Paris)** :
+
+1. relevé de chaque membre lié : un lot `GetPlayersSkills` (100 joueurs par requête), puis
+   victoires et MVP joueur par joueur, **une requête toutes les 400 ms au plus** ;
+2. différence avec le relevé de la semaine précédente, stocké sur le lien (`baseline`). Un relevé
+   de plus de 8 jours n'est pas utilisé (podium manqué, compte lié il y a longtemps sans podium) :
+   le membre repart de zéro la semaine suivante. Un compteur qui recule (reset) est ignoré ;
+3. trois catégories, 3 places chacune :
+   - **Les plus actifs** : victoires de la semaine (le seul volume disponible, voir plus haut) ;
+   - **Plus grosse montée de MMR** : meilleur gain sur un des trois modes ;
+   - **Meilleur taux de MVP** : MVP ÷ victoires de la semaine, avec un minimum de victoires
+     (5 par défaut). Il remplace le « ratio de victoires » demandé : sans nombre de matchs ni
+     historique, les défaites sont inconnues. Le MVP n'est attribué qu'au meilleur de l'équipe
+     gagnante, donc le taux ne dépend pas du volume ;
+4. le résultat est figé dans `rocket_league_podiums` (index unique sur la semaine ISO,
+   `2026-W51`) **avant** tout versement, avec les relevés de la semaine ; ils remplacent ensuite
+   ceux des liens (`baselinesSaved`), étape reprise au passage suivant si le bot s'arrête entre les deux ;
+5. récompenses, puis publication : un embed et une image de podium (avatars, valeurs, gains).
+
+Récompenses (RC, `mint` via `shared/economy/wallet.ts` → `UserService.updateUserMoney` →
+`LogService.economy`) : 30 / 20 / 10 pour la montée de MMR et le taux de MVP, 15 / 10 / 5 pour
+les plus actifs, réglables de 0 à 50. **Une seule récompense par membre et par semaine** : les
+places sont servies de la plus grosse prime à la plus petite, et un membre déjà servi garde sa
+place au podium (« Déjà récompensé ») sans toucher une deuxième prime. Le total versé est plafonné
+à **150 RC par semaine** (`PODIUM_WEEKLY_BUDGET`) quelle que soit la grille : les plus grosses
+primes passent d'abord, la dernière est réduite au reste du budget. Le plus actif ne peut
+donc pas cumuler, et deux catégories sur trois ne dépendent pas du volume.
+
+Ne paie jamais deux fois :
+
+- chaque versement réserve d'abord `(semaine, membre)` dans `rocket_league_podium_rewards`
+  (index unique, `paid: false`), puis passe `paid: true` une fois versé ; un redémarrage ou une
+  deuxième instance ne repaie pas. Une réservation encore en cours ailleurs laisse le podium « à
+  payer » ; restée en cours plus de 15 min (bot tombé pendant le versement), elle est tenue pour
+  faite : perdue plutôt que doublée, avec un avertissement au journal ;
+- un versement refusé libère la réservation, part au journal et est repris au passage suivant
+  (10 min), même si le podium est déjà publié : l'état des versements (`rewardsPaid`) est
+  indépendant de la publication. Après 6 passages en échec, les versements restants sont abandonnés
+  (journal) ;
+- un podium figé mais inachevé (relevés, versements ou publication) est repris à chaque passage,
+  **quel que soit le jour**, pendant 7 jours : un bot arrêté du lundi au mardi termine le mardi ;
+- un relevé n'est écrit sur un lien que si le compte Epic est toujours celui du relevé
+  (filtre `discordId` + `accountId`) : deux `/rl lier` qui se chevauchent ne mélangent pas deux comptes ;
+- la publication est réservée par une écriture atomique (`postedAt`) **avant** l'envoi : deux
+  instances ne publient pas deux fois. Si Discord refuse, la réservation est levée et le podium
+  déjà figé est republié au passage suivant (10 min), sans rappeler Prime ni repayer ; au bout de
+  6 échecs, il est abandonné (journal). Si le bot tombe entre la réservation et l'envoi, le
+  podium est perdu plutôt que doublé ;
+- si Prime ne répond pas, qu'un membre lié manque dans la réponse Skills, ou qu'**une seule**
+  statistique (victoires, MVP) manque, rien n'est
+  figé ni payé et les anciens relevés restent : un podium partiel récompenserait les mauvais
+  membres. Nouvel essai 10 min plus tard, puis 20, 40, 80, et toutes les 2 h au plus (en mémoire).
+  Les erreurs passent par `describePrimeError` (jamais le jeton) ;
+- une semaine où personne n'a joué ne publie rien.
+
+Le bouton « Tester le podium » du dashboard poste un podium `[TEST]` calculé sur les données
+actuelles : aucun versement, aucun relevé renouvelé, rien de figé.
+
+### Rôles de rank
+
+- Un rôle par palier (Bronze, Argent, Or, Platine, Diamant, Champion, Grand Champion, Supersonic
+  Legend), **choisi au dashboard parmi les rôles existants** : le bot n'en crée aucun. Un palier
+  sans rôle n'en donne pas.
+- Le rôle suit le **meilleur rank des trois modes**. Un membre non classé ou délié perd son rôle
+  de rank ; un membre lié dont Prime n'a rien renvoyé garde le sien.
+- Synchro chaque jour à partir de 10 h (Paris), une fois par jour (`lastRankRolesDay`, réservé
+  atomiquement), à la liaison, à la déliaison et par le bouton « Synchroniser les rôles ».
+- Le bot ne touche qu'aux rôles de rank configurés. Sans la permission *Gérer les rôles*, ou si un
+  rôle est au-dessus du sien, rien n'est modifié pour ce rôle : le problème s'affiche en rouge au
+  dashboard et part au journal.
+
+### Cadence des appels Prime (ranks)
+
+| Appel | Quand | Volume |
+|---|---|---|
+| `ResolveUser` + relevé (1 lot + 2 stats) | `/rl lier` | 4 requêtes |
+| `GetPlayersSkills` (lot) | `/rl rank` (cache 10 min), `/rl classement` (cache 10 min), rôles chaque jour | 1 par 100 membres |
+| `GetStatLeaderboardValueForUser` | `/rl rank` (cache 30 min), podium du lundi | 2 par membre |
+
 ## Salon : texte ou post de forum
 
 Les annonces et la boutique partent chacune dans un salon texte (ou d'annonces) **ou dans un post
@@ -265,6 +399,9 @@ de forum**. On stocke l'identifiant final : celui du salon, ou celui du fil du p
 Carte « Rocket League » de l'accueil (activation) et onglet dédié :
 
 - annonces activées, salon ou post de forum, rôle à mentionner dans l'annonce ;
+- ranks : nombre de membres liés, podium (activation, salon, victoires minimum, récompenses,
+  podium de test, état du dernier podium), rôles de rank (activation, un rôle par palier, synchro
+  immédiate, problème de permission) ;
 - filtres par mode et par taille d'équipe (rien de coché = tout) ;
 - test : annonce « [TEST] » à la demande (voir plus haut) ;
 - boutique : activation, salon ou post de forum, heure de publication, publication immédiate ;
@@ -275,7 +412,10 @@ Carte « Rocket League » de l'accueil (activation) et onglet dédié :
 Réglages dans `GET/POST /api/admin/config` (`rocket-league`), état dans
 `GET /api/admin/rocket-league` (dont `channels.reminders|shop` : nom, type, forum parent,
 problème ; `syncTimes` et `nextSync`), posts d'un forum dans `GET|POST /api/admin/rocket-league/forums/:forumId/posts`, publication dans `POST /api/admin/rocket-league/shop/publish`,
-test dans `POST /api/admin/rocket-league/test/announce`.
+test dans `POST /api/admin/rocket-league/test/announce`, podium de test dans
+`POST /api/admin/rocket-league/podium/test`, synchro des rôles dans
+`POST /api/admin/rocket-league/ranks/sync-roles`. Les réglages de ranks passent par
+`rankSettingsPatch` (montants bornés, rôles validés).
 
 ## Risques connus
 

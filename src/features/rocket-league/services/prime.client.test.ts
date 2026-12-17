@@ -55,3 +55,31 @@ test('la vignette d un objet est une image JPEG brute, une erreur JSON donne nul
   const missing = fakeFetch(404, { Error: { Type: 'PreviewUnavailable' } });
   assert.equal(await new PrimeHttpClient(TOKEN, missing).getProductThumbnail(23, null), null);
 });
+
+test('ResolveUser renvoie l AccountID, et null pour un pseudo inconnu', async () => {
+  const seen: { url?: string; init?: RequestInit } = {};
+  const found = new PrimeHttpClient(TOKEN, fakeFetch(200, { Result: { AccountID: 'abc', DisplayName: 'Joueur' } }, seen));
+  assert.deepEqual(await found.resolveUser('Joueur'), { AccountID: 'abc', DisplayName: 'Joueur' });
+  assert.equal(seen.url, 'https://prime.rocketplanet.gg/Resolver/ResolveUser');
+  assert.deepEqual(JSON.parse(String(seen.init?.body)), { User: 'Joueur' });
+  const unknown = new PrimeHttpClient(TOKEN, fakeFetch(200, { Error: { Message: '', Type: 'InvalidPlayer' } }));
+  assert.equal(await unknown.resolveUser('Personne'), null);
+  await assert.rejects(new PrimeHttpClient(TOKEN, fakeFetch(403, { Error: { Type: 'AccessExpired' } })).resolveUser('Joueur'), /AccessExpired/);
+});
+
+test('GetPlayersSkills envoie les PlayerIDs en lot', async () => {
+  const seen: { url?: string; init?: RequestInit } = {};
+  const players = [{ PlayerID: 'Epic|abc|0', Skills: [{ Playlist: 11, Tier: 8, Division: 1, MMR: 30 }] }];
+  const client = new PrimeHttpClient(TOKEN, fakeFetch(200, { Result: { Players: players } }, seen));
+  assert.deepEqual(await client.getPlayersSkills(['Epic|abc|0']), players);
+  assert.deepEqual(JSON.parse(String(seen.init?.body)), { PlayerIDs: ['Epic|abc|0'] });
+});
+
+test('une stat arrive en texte et se lit comme un nombre', async () => {
+  const seen: { url?: string; init?: RequestInit } = {};
+  const client = new PrimeHttpClient(TOKEN, fakeFetch(200, { Result: { LeaderboardID: 'Wins', bHasValue: true, Value: '9537' } }, seen));
+  assert.equal(await client.getStatValue('Epic|abc|0', 'Wins'), 9537);
+  assert.deepEqual(JSON.parse(String(seen.init?.body)), { PlayerID: 'Epic|abc|0', Stat: 'Wins' });
+  assert.equal(await new PrimeHttpClient(TOKEN, fakeFetch(200, { Result: { bHasValue: false } })).getStatValue('Epic|abc|0', 'MVPs'), 0);
+  assert.equal(await new PrimeHttpClient(TOKEN, fakeFetch(200, { Result: { bHasValue: true, Value: 'n/a' } })).getStatValue('Epic|abc|0', 'MVPs'), null);
+});

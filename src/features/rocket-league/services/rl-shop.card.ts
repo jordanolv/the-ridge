@@ -1,43 +1,18 @@
 import { ShopLine } from '../rocket-league.types';
+import {
+  CardNode, MUTED, ONE_LINE, RIDGE_ACCENT, RIDGE_ART, SOFT, TEXT, box, chip, coin, image, panel, rgba, sceneNode, text,
+} from './rl-card.kit';
 import { displayName, durationLabel, formatParisDateTime, formatShopDay, kindLabel, priceText, rarityColor, rarityLabel, unknownNameNote } from './shop.labels';
 
-type Style = Record<string, string | number>;
-
-export type ShopNode =
-  | { type: 'container'; style: Style; children: ShopNode[] }
-  | { type: 'text'; text: string; style: Style }
-  | { type: 'image'; src: Buffer | string; style: Style };
-
-const box = (style: Style, ...children: (ShopNode | null | false)[]): ShopNode => ({
-  type: 'container',
-  style: { display: 'flex', ...style },
-  children: children.filter((child): child is ShopNode => Boolean(child)),
-});
-const text = (style: Style, content: string): ShopNode => ({ type: 'text', text: content, style });
-const image = (src: Buffer | string, style: Style): ShopNode => ({ type: 'image', src, style });
-
-export const FONT_FAMILY = 'Roboto';
 export const SHOP_IMAGE_WIDTH = 1500;
 const MARGIN = 28;
 const GUTTER = 22;
 const COLUMNS = 4;
-const RADIUS = 12;
 const HEADER_HEIGHT = 170;
 const FOOTER_HEIGHT = 76;
 const CARD_WIDTH = (SHOP_IMAGE_WIDTH - 2 * MARGIN - (COLUMNS - 1) * GUTTER) / COLUMNS;
 const ART_HEIGHT = 250;
 const CARD_HEIGHT = 430;
-
-const RIDGE_SKY = 'linear-gradient(135deg, #a9d8f5 0%, #d4e7f5 50%, #9fc9ec 100%)';
-const RIDGE_PANEL = 'rgba(52, 59, 71, 0.6)';
-const RIDGE_ART = 'rgba(30, 40, 55, 0.45)';
-const RIDGE_BORDER = '1.5px solid rgba(255, 255, 255, 0.18)';
-const RIDGE_BLUR = 'blur(14px)';
-const RIDGE_ACCENT = '#55CCFC';
-const TEXT = '#ffffff';
-const SOFT = 'rgba(255, 255, 255, 0.85)';
-const MUTED = 'rgba(255, 255, 255, 0.55)';
-const ONE_LINE: Style = { whiteSpace: 'nowrap', textFit: 'shrink' };
 
 export interface ShopPage {
   title: string;
@@ -57,31 +32,7 @@ export function shopPageHeight(count: number): number {
   return MARGIN + HEADER_HEIGHT + GUTTER + rows * CARD_HEIGHT + (rows - 1) * GUTTER + GUTTER + FOOTER_HEIGHT + MARGIN;
 }
 
-function rgba(hex: string, alpha: number): string {
-  const value = parseInt(hex.replace('#', ''), 16);
-  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
-}
-
-const panel: Style = { borderRadius: RADIUS, backgroundColor: RIDGE_PANEL, border: RIDGE_BORDER, backdropFilter: RIDGE_BLUR };
-
-function coin(size: number): ShopNode {
-  return box(
-    {
-      width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
-      backgroundImage: 'linear-gradient(135deg, #ffe08a 0%, #f2b233 100%)', border: '2px solid #b77d12',
-    },
-    box({ width: size * 0.45, height: size * 0.45, borderRadius: size, border: '2px solid rgba(120, 70, 0, 0.55)' }),
-  );
-}
-
-function badge(label: string, background: string, color: string): ShopNode {
-  return box(
-    { padding: '5px 10px', borderRadius: 8, backgroundColor: background },
-    text({ fontSize: 14, fontWeight: 900, color, letterSpacing: 1 }, label),
-  );
-}
-
-function placeholder(line: ShopLine): ShopNode {
+function placeholder(line: ShopLine): CardNode {
   return box(
     { width: '100%', height: '100%', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' },
     box(
@@ -95,7 +46,7 @@ function placeholder(line: ShopLine): ShopNode {
   );
 }
 
-function art(line: ShopLine, picture: Buffer | null, nowS: number): ShopNode {
+function art(line: ShopLine, picture: Buffer | null, nowS: number): CardNode {
   const duration = durationLabel(line.endDate, nowS);
   const thumbnail = picture && !line.imageUrl;
   return box(
@@ -113,13 +64,13 @@ function art(line: ShopLine, picture: Buffer | null, nowS: number): ShopNode {
       : placeholder(line),
     box(
       { position: 'absolute', top: 12, left: 12, right: 12, justifyContent: 'space-between' },
-      duration ? badge(duration, 'rgba(30, 40, 55, 0.85)', TEXT) : box({}),
-      line.featured ? badge('À LA UNE', RIDGE_ACCENT, '#13202b') : null,
+      duration ? chip(duration, 'rgba(30, 40, 55, 0.85)', TEXT) : box({}),
+      line.featured ? chip('À LA UNE', RIDGE_ACCENT, '#13202b') : null,
     ),
   );
 }
 
-function paintRow(line: ShopLine): ShopNode | null {
+function paintRow(line: ShopLine): CardNode | null {
   if (!line.paint) return null;
   return box(
     { alignItems: 'center', marginTop: 8 },
@@ -131,7 +82,7 @@ function paintRow(line: ShopLine): ShopNode | null {
   );
 }
 
-function card(line: ShopLine, picture: Buffer | null, nowS: number): ShopNode {
+function card(line: ShopLine, picture: Buffer | null, nowS: number): CardNode {
   const color = rarityColor(line.rarity);
   const details = [kindLabel(line), rarityLabel(line.rarity)].filter(Boolean).join(' · ');
   const note = unknownNameNote(line);
@@ -165,7 +116,7 @@ function card(line: ShopLine, picture: Buffer | null, nowS: number): ShopNode {
   );
 }
 
-function header(page: ShopPage): ShopNode {
+function header(page: ShopPage): CardNode {
   return box(
     { ...panel, height: HEADER_HEIGHT, alignItems: 'center', justifyContent: 'space-between', padding: '0 32px' },
     box(
@@ -178,11 +129,11 @@ function header(page: ShopPage): ShopNode {
         text({ fontSize: 22, color: SOFT, marginTop: 2 }, formatShopDay(page.day)),
       ),
     ),
-    page.pages > 1 ? badge(`${page.page} / ${page.pages}`, 'rgba(255, 255, 255, 0.16)', TEXT) : null,
+    page.pages > 1 ? chip(`${page.page} / ${page.pages}`, 'rgba(255, 255, 255, 0.16)', TEXT) : null,
   );
 }
 
-function footer(page: ShopPage): ShopNode {
+function footer(page: ShopPage): CardNode {
   return box(
     { ...panel, height: FOOTER_HEIGHT, alignItems: 'center', justifyContent: 'space-between', padding: '0 32px' },
     text({ fontSize: 20, color: SOFT }, page.endsAt ? `Prochaine rotation : ${formatParisDateTime(page.endsAt)} (Paris)` : 'Boutique en cours'),
@@ -190,24 +141,20 @@ function footer(page: ShopPage): ShopNode {
   );
 }
 
-export function shopPageNode(page: ShopPage): ShopNode {
+export function shopPageNode(page: ShopPage): CardNode {
   const width = SHOP_IMAGE_WIDTH;
   const height = shopPageHeight(page.lines.length);
-  const rows: ShopNode[] = [];
+  const rows: CardNode[] = [];
   for (let i = 0; i < page.lines.length; i += COLUMNS) {
     rows.push(box(
       { gap: GUTTER },
       ...page.lines.slice(i, i + COLUMNS).map((line, offset) => card(line, page.images[i + offset] ?? null, page.nowS)),
     ));
   }
-  return box(
-    { position: 'relative', width, height, fontFamily: FONT_FAMILY, backgroundImage: RIDGE_SKY },
-    page.background ? image(page.background, { position: 'absolute', left: 0, top: 0, width, height, objectFit: 'cover' }) : null,
-    box(
-      { position: 'absolute', left: 0, top: 0, width, height, flexDirection: 'column', padding: MARGIN, gap: GUTTER },
-      header(page),
-      box({ flexDirection: 'column', gap: GUTTER }, ...rows),
-      footer(page),
-    ),
-  );
+  return sceneNode(width, height, page.background, box(
+    { position: 'absolute', left: 0, top: 0, width, height, flexDirection: 'column', padding: MARGIN, gap: GUTTER },
+    header(page),
+    box({ flexDirection: 'column', gap: GUTTER }, ...rows),
+    footer(page),
+  ));
 }
