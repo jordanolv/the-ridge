@@ -34,6 +34,7 @@ export class FakePrimePlayers implements PrimePlayersApi {
   stats = new Map<string, Partial<Record<PrimeStat, number>>>();
   calls: string[] = [];
   failWith: Error | null = null;
+  skillsGates = new Map<string, Promise<void>>();
 
   private guard(call: string): void {
     this.calls.push(call);
@@ -48,6 +49,7 @@ export class FakePrimePlayers implements PrimePlayersApi {
 
   async getPlayersSkills(playerIds: string[]): Promise<PrimePlayerSkills[]> {
     this.guard(`skills:${playerIds.length}`);
+    await Promise.all(playerIds.map((playerId) => this.skillsGates.get(playerId.split('|')[1])));
     return playerIds.flatMap((playerId) => {
       const skills = this.skills.get(playerId.split('|')[1]);
       return skills ? [{ PlayerID: playerId, Skills: skills }] : [];

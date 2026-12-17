@@ -273,6 +273,9 @@ arrondie. Seuls Duel (10), Doubles (11) et Standard (13) sont suivis.
   d'après le compte stocké à cet instant : deux `/rl lier` simultanés ne gardent jamais le relevé
   d'un autre compte.
 - `/rl delier` supprime le lien et retire le rôle de rank.
+- `/rl lier` (à partir de l'enregistrement du lien) et `/rl delier` d'un même membre passent l'un
+  après l'autre, dans une file en mémoire : un `/rl delier` lancé pendant le relevé initial attend sa
+  fin, et le rôle qu'il retire n'est pas reposé ensuite.
 
 ### `/rl rank [membre]` et `/rl classement`
 

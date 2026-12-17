@@ -2,9 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PrimeError } from './prime.client';
 import { cleanEpicName } from './rl-ranks.service';
-import { MONDAY_10H_PARIS, baseline, rankHarness } from '../testing/rl-rank-fakes';
+import { MONDAY_10H_PARIS, RankHarness, baseline, rankHarness } from '../testing/rl-rank-fakes';
 
 const NOW_S = MONDAY_10H_PARIS.getTime() / 1000;
+
+function holdSkills(h: RankHarness, accountId: string): () => void {
+  let release!: () => void;
+  h.prime.skillsGates.set(accountId, new Promise((resolve) => { release = resolve; }));
+  return release;
+}
 
 test('lier un pseudo Epic enregistre le compte, prend un premier relevé et pose le rôle', async () => {
   const h = rankHarness();
@@ -37,6 +43,19 @@ test('relier le même compte garde son relevé, en changer le remplace', async (
   await h.services.ranks.link('a', 'Zulu');
   assert.equal(h.links.links[0].accountId, 'acc-z');
   assert.equal(h.links.links[0].baseline?.wins, 10);
+});
+
+test('/rl delier pendant le relevé de /rl lier : le rôle retiré n est pas reposé', async () => {
+  const h = rankHarness();
+  h.prime.player('acc-a', 'Alpha', 30, 120, 30);
+  const releaseSkills = holdSkills(h, 'acc-a');
+  const linking = h.services.ranks.link('a', 'Alpha');
+  while (!h.prime.calls.includes('skills:1')) await new Promise((resolve) => setImmediate(resolve));
+  const unlinking = h.services.ranks.unlink('a');
+  releaseSkills();
+  await Promise.all([linking, unlinking]);
+  assert.equal(h.links.links.length, 0);
+  assert.deepEqual(h.roles.syncs.at(-1)?.plan.get('a') ?? [], []);
 });
 
 test('un relevé tardif d un ancien compte n écrase pas celui du compte lié depuis', async () => {
