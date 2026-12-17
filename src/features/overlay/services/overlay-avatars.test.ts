@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OverlayAvatars } from './overlay-avatars';
-import { cachedFor } from './cached-for';
+import { cachedFor, cachedPerKey } from './cached-for';
 
 const URL_A = 'https://cdn.discordapp.com/avatars/100000000000000001/abc.png?size=64';
 const URL_B = 'https://cdn.discordapp.com/avatars/100000000000000002/def.png?size=64';
@@ -73,4 +73,24 @@ test('cachedFor garde le résultat pendant sa durée et oublie un échec', async
   await assert.rejects(load());
   fail = false;
   assert.equal(await load(), 3);
+});
+
+test('cachedPerKey garde un résultat par clé, sans mélanger les membres, et plafonne le nombre de clés', async () => {
+  let now = 0;
+  const loads: string[] = [];
+  const load = cachedPerKey(30, 2, async (key) => {
+    loads.push(key);
+    return `profil-${key}`;
+  }, () => now);
+
+  assert.equal(await load('a'), 'profil-a');
+  assert.equal(await load('b'), 'profil-b');
+  assert.equal(await load('a'), 'profil-a');
+  assert.deepEqual(loads, ['a', 'b']);
+  await load('c');
+  await load('a');
+  assert.deepEqual(loads, ['a', 'b', 'c', 'a']);
+  now = 30;
+  await load('c');
+  assert.equal(loads.at(-1), 'c');
 });

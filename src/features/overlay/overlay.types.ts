@@ -104,3 +104,62 @@ export interface OverlayCards {
   games: CardSection<GamesCard>;
   updatedAt: string;
 }
+
+export interface LevelProgress {
+  level: number;
+  xp: number;
+  xpRequired: number;
+  percent: number;
+}
+
+export interface ProfileLevel {
+  progress: LevelProgress | null;
+}
+
+export interface ProfileRank {
+  playlist: string;
+  rank: string;
+  mmr: number;
+}
+
+export interface ProfileRocketLeague {
+  epicName: string | null;
+  ranks: ProfileRank[];
+  updated: string | null;
+}
+
+export interface ProfileChallenge {
+  title: string;
+  validated: number;
+  last: string | null;
+}
+
+export interface ProfileChallenges {
+  challenges: ProfileChallenge[];
+}
+
+export interface ProfileTournament {
+  name: string;
+  format: string;
+  when: string;
+  entry: string;
+}
+
+export interface ProfileTournaments {
+  tournaments: ProfileTournament[];
+}
+
+export interface OverlayProfile {
+  member: OverlayMember;
+  level: CardSection<ProfileLevel>;
+  rocketLeague: CardSection<ProfileRocketLeague>;
+  challenges: CardSection<ProfileChallenges>;
+  tournaments: CardSection<ProfileTournaments>;
+  updatedAt: string;
+}
+
+export interface OverlayLoginResult {
+  token: string;
+  expiresAt: string;
+  name: string;
+}
