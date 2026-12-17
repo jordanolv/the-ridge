@@ -11,6 +11,7 @@ const PRESENCE_EVENTS = [
   Events.GuildMemberUpdate,
   Events.ChannelUpdate,
   Events.ChannelDelete,
+  Events.GuildRoleUpdate,
   Events.UserUpdate,
 ] as const;
 
