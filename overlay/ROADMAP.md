@@ -4,10 +4,11 @@ Deux étapes bien séparées :
 
 1. **Lecture (fait)** : l'overlay montre ce que le bot sait déjà, avec un seul jeton partagé
    `overlay:read` qui n'identifie personne. Aucune écriture possible.
-2. **Interaction (plus tard, rien d'implémenté)** : jouer aux jeux, valider un challenge,
-   s'inscrire à une soirée ou à un tournoi depuis l'overlay, donc dépendre un peu moins de
-   Discord. Cela demande de savoir *qui* clique : identité par membre, jeton par membre, une
-   action d'écriture par jeu.
+2. **Interaction (en cours)** : jouer aux jeux, valider un challenge, s'inscrire à une soirée
+   ou à un tournoi depuis l'overlay, donc dépendre un peu moins de Discord. Cela demande de
+   savoir *qui* clique : identité par membre, jeton par membre, une action d'écriture par jeu.
+   **Fait** : connexion Discord, jeton par membre et carte « Mon profil », en lecture seule
+   (§2.1, §2.2). **Reste** : les actions d'écriture, jeu par jeu (§2.3 et suivants).
 
 ---
 
@@ -91,37 +92,47 @@ reste ouvert ; les dernières données reçues restent affichées. Un bot sans l
 
 ---
 
-## 2. Interaction (plus tard) : proposition d'architecture
+## 2. Interaction : architecture
 
-Rien de ce qui suit n'est codé. But : participer aux jeux et challenges depuis l'overlay sans
-ouvrir Discord, sans ouvrir de faille de triche ni dupliquer les règles des jeux.
+But : participer aux jeux et challenges depuis l'overlay sans ouvrir Discord, sans ouvrir de
+faille de triche ni dupliquer les règles des jeux. §2.1 et §2.2 sont codés (lecture seule) ;
+la suite ne l'est pas.
 
-### 2.1 Identité par membre : Discord OAuth, échange côté serveur
+### 2.1 Identité par membre : Discord OAuth, échange côté serveur (fait)
 
-Le secret client Discord reste sur le bot, comme pour l'Activity (`POST /api/activity/token`).
+Le secret client Discord reste sur le bot, comme pour l'Activity. Détail du flux et choix :
+[README § Connexion d'un membre](README.md#connexion-dun-membre).
 
-1. L'overlay tire un identifiant de session aléatoire et ouvre le navigateur sur
-   `https://<bot>/api/overlay/auth/start?session=<id>`.
-2. Le bot redirige vers `discord.com/oauth2/authorize` (scope `identify`, `state` signé qui
-   porte la session), puis reçoit le code sur `/api/overlay/auth/callback`, l'échange contre un
-   jeton Discord (secret côté serveur), lit l'utilisateur et vérifie qu'il est membre du serveur.
-3. L'overlay, qui attend sur `GET /api/overlay/auth/session/<id>` (sondage court, 2 min au plus),
-   reçoit son jeton membre. Aucun port local à ouvrir, aucun secret sur le PC.
+1. L'overlay tire un vérificateur aléatoire, écoute sur `127.0.0.1:<port éphémère>` et ouvre le
+   navigateur sur `/api/overlay/auth/start?port=<port>&challenge=<SHA-256 du vérificateur>`.
+2. Le bot pose un cookie anti-CSRF et redirige vers `discord.com/oauth2/authorize` (scope
+   `identify`, `state` signé qui porte nonce, port et challenge), reçoit le code sur
+   `/api/overlay/auth/callback`, l'échange (secret côté serveur), lit l'utilisateur, vérifie
+   qu'il est membre du serveur et révoque aussitôt le jeton Discord.
+3. Le bot renvoie le navigateur vers `http://127.0.0.1:<port>/callback?ticket=…` ; l'overlay
+   échange ce ticket (usage unique, 2 min) et son vérificateur contre son jeton membre
+   (`POST /api/overlay/auth/redeem`).
 
-Variante plus simple sans navigateur : l'overlay affiche un code court, le membre tape
-`/overlay lier code:XXXX` sur Discord, le bot associe le code à `interaction.user`. Même
-résultat ; l'identité est garantie par Discord. À choisir selon le confort voulu.
+Écarté : le sondage d'un identifiant de session (proposé ici au départ). Il laisse quelqu'un
+envoyer son lien de connexion à un autre membre et récupérer le jeton de celui-ci, et réveille
+l'overlay pendant l'attente. Le retour sur le loopback ne livre le ticket qu'au PC qui a ouvert
+le navigateur. La variante `/overlay lier code:XXXX` reste possible si le navigateur pose
+problème sur certains PC.
 
-### 2.2 Jeton par membre à la place du jeton partagé
+### 2.2 Jeton par membre (fait, en plus du jeton partagé)
 
-- JWT `{ scope: 'overlay:member', sub: <discordId>, jti }`, 30 jours, renouvelé à l'usage.
-  Il donne aussi la lecture : le jeton partagé `overlay:read` peut rester pour un écran de
-  stream, sans aucune écriture.
-- Collection `overlay_sessions` (`jti`, membre, appareil, créé, vu pour la dernière fois,
-  révoqué) : le dashboard liste et révoque ; `/overlay deconnecter` côté Discord.
-- Révocation automatique quand le membre quitte le serveur ou est exclu ; vérification à
-  chaque écriture (cache 1 min), pas seulement à la connexion.
-- Révoquer un jeton ne touche plus à `WEB_JWT_SECRET` (aujourd'hui, le changer révoque tout).
+- JWT `{ scope: 'overlay:member', sub: <discordId>, jti }`, 90 jours, non renouvelé (se
+  reconnecter ensuite). Stocké dans le Gestionnaire d'identification Windows (DPAPI).
+  Il ne donne pour l'instant que `GET /api/overlay/me` et `POST /api/overlay/auth/logout` ;
+  les cartes partagées restent sur `overlay:read`, que toutes les installations gardent.
+- Collection `overlay_sessions` (`sessionId` = `jti`, membre, pseudo, créé, vu pour la
+  dernière fois, expire, révoqué ; TTL sur l'expiration) vérifiée à chaque requête (cache
+  1 min, vidé à la révocation).
+- Révocation : *Se déconnecter* dans l'overlay, dashboard (Accueil → Overlay Windows →
+  *Membres connectés*), départ ou exclusion du serveur. Pas encore de `/overlay deconnecter`
+  sur Discord : à ajouter si les membres le demandent.
+- Révoquer un jeton membre ne touche pas à `WEB_JWT_SECRET` (le changer révoque toujours tout).
+- Le profil (`/api/overlay/me`) ne prend aucun paramètre : le membre vient du jeton.
 
 ### 2.3 Actions d'écriture, jeu par jeu
 
@@ -162,9 +173,9 @@ Discord. Aucune règle n'est réécrite côté overlay ; seul l'adaptateur d'ent
 
 ### 2.5 Impact sur le contrat d'API
 
-- Les routes de lecture actuelles ne changent pas. Avec un jeton membre, les réponses gagnent
-  des champs personnels (« inscrit », « déjà répondu », « mon rang ») ; avec le jeton partagé,
-  ces champs restent absents.
+- Les routes de lecture actuelles ne changent pas. Les données personnelles passent par
+  `GET /api/overlay/me` (jeton membre) ; les futurs champs « inscrit », « déjà répondu »
+  y viendront plutôt que dans `/cards`, qui reste partagé et mis en cache pour tous.
 - Écritures sous `POST /api/overlay/actions/<jeu>/<action>`, réponse
   `{ ok: true, state }` ou `{ ok: false, error: { code, message } }` (`code` stable :
   `closed`, `cooldown`, `already_played`, `full`, `not_member`).

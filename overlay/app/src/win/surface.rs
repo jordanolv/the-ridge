@@ -1,4 +1,5 @@
 use crate::avatars::AvatarLoader;
+use crate::system::wide;
 use ridge_overlay_core::layout::{Placement, Rect};
 use ridge_overlay_core::raster::{apply_shape, Canvas, Rgb};
 use ridge_overlay_core::view::{palette, Align, Font, Op, Scene};
@@ -21,10 +22,6 @@ fn font_spec(font: Font) -> (f32, u32, &'static str) {
         Font::SmallIcon => (14.0, FW_NORMAL, "Segoe MDL2 Assets"),
         Font::Count => (17.0, FW_BOLD, "Segoe UI"),
     }
-}
-
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 struct Fonts {
