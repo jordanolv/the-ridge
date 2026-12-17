@@ -32,9 +32,10 @@ prime sur tout le reste.
   bulle (`–`, anneau ambre) et dans le pied du panneau. Un compteur périmé n'est jamais
   affiché comme valeur en direct. Le jitter (moitié fixe, moitié aléatoire) évite que tous
   les overlays coupés par un même redémarrage du bot se reconnectent au même instant.
-- Un flux qui livrait des données puis se ferme (le bot renouvelle chaque flux toutes les
-  30 min) est relancé une fois tout de suite avant d'être signalé : pas de « Hors ligne »
-  fugace à chaque renouvellement.
+- Un flux qui se ferme normalement après avoir livré des données (le bot renouvelle chaque
+  flux toutes les 30 min) est rouvert sans rien signaler : pas de « Hors ligne » fugace à
+  chaque renouvellement. Une erreur (coupure, réponse illisible) est toujours signalée ; si
+  le flux avait livré des données, la reconnexion repart du délai le plus court.
 
 ```
 overlay/

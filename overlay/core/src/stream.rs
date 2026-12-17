@@ -60,9 +60,14 @@ pub fn run(
         };
         match end {
             SessionEnd::Stopped => return,
-            SessionEnd::Closed { received: true } | SessionEnd::Failed { received: true, .. } => backoff.reset(),
+            SessionEnd::Closed { received: true } => backoff.reset(),
             SessionEnd::Closed { received: false } => sink.failed(Offline::ServerError),
-            SessionEnd::Failed { reason, received: false } => sink.failed(reason),
+            SessionEnd::Failed { reason, received } => {
+                if received {
+                    backoff.reset();
+                }
+                sink.failed(reason);
+            }
         }
         if sink.should_stop() || !sink.wait(backoff.next_delay(jitter())) {
             return;
@@ -139,6 +144,21 @@ mod tests {
         let mut sink = Recorder { max_waits: 2, ..Default::default() };
         run(&mut transport, &mut sink, &mut backoff(), || 1.0);
         assert!(sink.log.iter().all(|line| line.starts_with("data")));
+        assert_eq!(sink.waits, vec![Duration::from_secs(2), Duration::from_secs(2)]);
+    }
+
+    #[test]
+    fn an_error_after_valid_data_is_reported_then_retried_quickly() {
+        let mut transport = FakeTransport(VecDeque::from([
+            Ok("event: presence\ndata: {\"total\":1}\n\nevent: presence\ndata: <html>\n\n"),
+            Ok("event: presence\ndata: {\"total\":1}\n\nevent: presence\ndata: <html>\n\n"),
+        ]));
+        let mut sink = Recorder { max_waits: 2, ..Default::default() };
+        run(&mut transport, &mut sink, &mut backoff(), || 1.0);
+        assert_eq!(
+            sink.log,
+            vec!["data {\"total\":1}", "failed BadPayload", "data {\"total\":1}", "failed BadPayload"]
+        );
         assert_eq!(sink.waits, vec![Duration::from_secs(2), Duration::from_secs(2)]);
     }
 
