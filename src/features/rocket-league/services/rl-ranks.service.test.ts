@@ -109,6 +109,24 @@ test('le classement interroge Prime en un seul lot pour tous les membres liés',
   assert.deepEqual(h.prime.calls, ['skills:2']);
 });
 
+test('les ranks connus (overlay) se lisent sans appel Prime : relevé en base ou cache, le plus récent', async () => {
+  const h = rankHarness();
+  h.prime.player('acc-a', 'Alpha', 30, 1, 1, 12);
+  h.links.add('a', 'acc-a', baseline(NOW_S - 6 * 86400, 600, 1, 1));
+  h.links.add('b', 'acc-b', baseline(NOW_S - 2 * 86400, 900, 1, 1));
+  h.links.add('c', 'acc-c', null);
+  await h.services.ranks.rankOf('a');
+  const calls = h.prime.calls.length;
+
+  const known = await h.services.ranks.knownStandings();
+  assert.equal(h.prime.calls.length, calls);
+  assert.ok(known);
+  assert.equal(known.linkedCount, 3);
+  assert.deepEqual(known.standings[1].rows.map((r) => [r.discordId, r.rank.mmr]), [['a', 700], ['b', 900]]);
+  assert.deepEqual([...known.takenAt], [['a', NOW_S], ['b', NOW_S - 2 * 86400]]);
+  assert.equal(await rankHarness({ token: null }).services.ranks.knownStandings(), null);
+});
+
 test('la synchro des rôles retire les rôles des non-liés mais pas des liés dont Prime n a rien renvoyé', async () => {
   const h = rankHarness();
   h.prime.player('acc-a', 'Alpha', 30, 1, 1, 11);

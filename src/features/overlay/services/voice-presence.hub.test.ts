@@ -5,7 +5,7 @@ import { VoicePresenceHub } from './voice-presence.hub';
 
 const presence = (...names: string[]): VoicePresence => ({
   total: names.length,
-  channels: names.length ? [{ id: 'c', name: 'Chill', members: names.map(name => ({ id: name, name, avatarUrl: '' })) }] : [],
+  channels: names.length ? [{ name: 'Chill', members: names.map(name => ({ name, avatar: null })) }] : [],
   updatedAt: new Date().toISOString(),
 });
 

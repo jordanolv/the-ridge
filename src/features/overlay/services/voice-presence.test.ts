@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildVoicePresence, type VoiceRoomSource } from './voice-presence';
 
-const member = (id: string, name: string, bot = false) => ({ id, name, avatarUrl: `https://cdn/${id}.png`, bot });
+const member = (key: string, name: string, bot = false) => ({ name, avatar: `avatar-${key}`, bot });
 const room = (id: string, order: [number, number], members: VoiceRoomSource['members'], visibleToEveryone = true): VoiceRoomSource =>
-  ({ id, name: `Salon ${id}`, order, visibleToEveryone, members });
+  ({ name: `Salon ${id}`, order, visibleToEveryone, members });
 
 const NOW = new Date('2026-12-17T20:00:00Z');
 
@@ -15,13 +15,13 @@ test('liste les salons occupés dans l\'ordre Discord, membres triés par pseudo
     room('vide', [0, 1], []),
   ], NOW);
 
-  assert.deepEqual(presence.channels.map(c => c.id), ['chill', 'duo']);
+  assert.deepEqual(presence.channels.map(c => c.name), ['Salon chill', 'Salon duo']);
   assert.deepEqual(presence.channels[0].members.map(m => m.name), ['Joon', 'Léo', 'nox']);
   assert.equal(presence.total, 4);
   assert.equal(presence.updatedAt, NOW.toISOString());
 });
 
-test('ignore les bots et les salons privés, sans fuite du champ bot', () => {
+test('ignore les bots et les salons privés, sans identifiant ni champ bot', () => {
   const presence = buildVoicePresence([
     room('public', [0, 0], [member('1', 'Joon'), member('99', 'The Ridge', true)]),
     room('staff', [0, 1], [member('5', 'Modo')], false),
@@ -30,7 +30,7 @@ test('ignore les bots et les salons privés, sans fuite du champ bot', () => {
 
   assert.equal(presence.total, 1);
   assert.deepEqual(presence.channels, [
-    { id: 'public', name: 'Salon public', members: [{ id: '1', name: 'Joon', avatarUrl: 'https://cdn/1.png' }] },
+    { name: 'Salon public', members: [{ name: 'Joon', avatar: 'avatar-1' }] },
   ]);
 });
 

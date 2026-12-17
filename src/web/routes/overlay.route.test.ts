@@ -6,19 +6,36 @@ import type { AddressInfo } from 'net';
 import type { Server } from 'http';
 import overlayRoute from './overlay.route';
 import { VoicePresenceHub } from '../../features/overlay/services/voice-presence.hub';
-import type { VoicePresence } from '../../features/overlay/overlay.types';
+import { OverlayAvatars } from '../../features/overlay/services/overlay-avatars';
+import type { OverlayCards, VoicePresence } from '../../features/overlay/overlay.types';
 import type { BotClient } from '../../bot/client';
 
 process.env.WEB_JWT_SECRET = 'secret-de-test';
 
 const presence = (...names: string[]): VoicePresence => ({
   total: names.length,
-  channels: names.length ? [{ id: 'c1', name: 'Salon Chill', members: names.map(name => ({ id: name, name, avatarUrl: `https://cdn/${name}.png` })) }] : [],
+  channels: names.length ? [{ name: 'Salon Chill', members: names.map(name => ({ name, avatar: null })) }] : [],
   updatedAt: '2026-12-17T20:00:00.000Z',
 });
 
 let state = presence('Joon');
 const hub = new VoicePresenceHub(() => state, 5);
+const avatars = new OverlayAvatars(async url => (url.endsWith('joon.png') ? Buffer.from('png-joon') : null));
+const cards: OverlayCards = {
+  leaderboard: { status: 'ok', data: { period: 'Cette semaine', entries: [{ rank: 1, name: 'Joon', avatar: null, points: 900 }] } },
+  rocketLeague: { status: 'disabled' },
+  nextParty: { status: 'ok', data: { party: null } },
+  challenges: { status: 'error' },
+  games: { status: 'ok', data: { games: [] } },
+  updatedAt: '2026-12-17T20:00:00.000Z',
+};
+let cardLoads = 0;
+let cardsFail = false;
+const loadCards = async () => {
+  cardLoads++;
+  if (cardsFail) throw new Error('db');
+  return cards;
+};
 const adminToken = jwt.sign({ admin: true }, 'secret-de-test');
 const overlayToken = jwt.sign({ scope: 'overlay:read' }, 'secret-de-test');
 
@@ -58,7 +75,7 @@ const presenceEvents = (raw: string) => raw
 
 before(async () => {
   const app = express();
-  app.use(overlayRoute({} as BotClient, hub, { pingMs: 20, lifetimeMs: 60_000, maxStreams: 2 }));
+  app.use(overlayRoute({} as BotClient, { hub, avatars, cards: loadCards, limits: { pingMs: 20, lifetimeMs: 60_000, maxStreams: 2 } }));
   server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -113,7 +130,7 @@ test('la vue « count » n\'envoie que le total, et seulement quand il change', 
   const stream = openStream(overlayToken, '?view=count');
   await stream.until('event: presence');
 
-  state = { ...presence('Joon'), channels: [{ id: 'c2', name: 'Salon Duo', members: [{ id: 'Joon', name: 'Joon', avatarUrl: '' }] }] };
+  state = { ...presence('Joon'), channels: [{ name: 'Salon Duo', members: [{ name: 'Joon', avatar: null }] }] };
   hub.changed();
   await new Promise(resolve => setTimeout(resolve, 30));
   state = presence('Joon', 'Nox');
@@ -132,4 +149,33 @@ test('au-delà du plafond de flux ouverts, refuse proprement', async () => {
   const third = openStream(overlayToken);
   assert.equal((await third.response).status, 503);
   opened.forEach(s => s.close());
+});
+
+test('les cartes se lisent avec le jeton overlay, à la demande, et une panne répond 503', async () => {
+  assert.equal((await get('/api/overlay/cards')).status, 401);
+  assert.equal((await get('/api/overlay/cards', adminToken)).status, 401);
+  const before = cardLoads;
+  const ok = await get('/api/overlay/cards', overlayToken);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.body, cards);
+  assert.equal(cardLoads, before + 1);
+
+  cardsFail = true;
+  const down = await get('/api/overlay/cards', overlayToken);
+  cardsFail = false;
+  assert.equal(down.status, 503);
+});
+
+test('les avatars passent par le bot, seulement pour une clé qu\'il a émise', async () => {
+  const key = avatars.keyFor('https://cdn.discordapp.com/avatars/1/joon.png')!;
+  const fetchAvatar = (k: string, token?: string) =>
+    fetch(`${base}/api/overlay/avatar/${k}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+  assert.equal((await fetchAvatar(key)).status, 401);
+  const ok = await fetchAvatar(key, overlayToken);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await ok.arrayBuffer()).toString(), 'png-joon');
+  assert.equal((await fetchAvatar('B'.repeat(22), overlayToken)).status, 404);
+  assert.equal((await fetchAvatar(avatars.keyFor('https://cdn.discordapp.com/avatars/2/autre.png')!, overlayToken)).status, 404);
 });
