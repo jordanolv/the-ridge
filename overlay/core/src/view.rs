@@ -1483,6 +1483,26 @@ mod tests {
     }
 
     #[test]
+    fn the_parties_tab_never_draws_an_empty_text() {
+        let mut cards = real_cards();
+        cards.games = Section::Ok {
+            data: Games {
+                games: vec![
+                    Game { name: "Quiz".into(), state: GameState::Idle, detail: Some("Pas de quiz en cours".into()) },
+                    Game { name: "Bingo".into(), state: GameState::Live, detail: Some("4 joueurs".into()) },
+                ],
+            },
+        };
+        let snapshot = with_cards(CardsState::Ready(Box::new(cards)));
+        let scene = scene(&snapshot, &PanelState { tab: Tab::Parties, ..PanelState::default() }, 1.0);
+        let texts = scene.texts();
+        assert!(texts.iter().all(|t| !t.is_empty()), "texte vide dans {texts:?}");
+        for expected in ["Quiz", "Pas de quiz en cours", "Bingo", "En cours", "4 joueurs"] {
+            assert!(texts.contains(&expected), "{expected} absent de {texts:?}");
+        }
+    }
+
+    #[test]
     fn the_rocket_league_tab_shows_every_row_with_its_mmr() {
         let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
         let state = PanelState { tab: Tab::RocketLeague, ..PanelState::default() };
