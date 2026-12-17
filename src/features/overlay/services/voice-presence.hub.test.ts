@@ -21,7 +21,6 @@ function hubReading(initial: VoicePresence) {
 test('regroupe une rafale d\'événements en une seule diffusion', async () => {
   const { hub, set } = hubReading(presence('Joon'));
   const received: number[] = [];
-  hub.current();
   hub.subscribe(p => received.push(p.total));
 
   set(presence('Joon', 'Nox'));
@@ -33,10 +32,22 @@ test('regroupe une rafale d\'événements en une seule diffusion', async () => {
   assert.deepEqual(received, [2]);
 });
 
+test('une lecture pendant le regroupement ne masque pas le changement aux abonnés', async () => {
+  const { hub, set } = hubReading(presence('Joon'));
+  const received: number[] = [];
+  hub.subscribe(p => received.push(p.total));
+
+  set(presence('Joon', 'Nox'));
+  hub.changed();
+  assert.equal(hub.current().total, 2);
+  await settle();
+
+  assert.deepEqual(received, [2]);
+});
+
 test('ne diffuse rien quand la présence n\'a pas changé', async () => {
   const { hub } = hubReading(presence('Joon'));
   let calls = 0;
-  hub.current();
   hub.subscribe(() => calls++);
   hub.changed();
   await settle();

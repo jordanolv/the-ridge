@@ -47,8 +47,6 @@ fn read_session(body: impl BufRead, sink: &mut impl StreamSink) -> SessionEnd {
     SessionEnd::Closed { received }
 }
 
-/// A stream that was delivering data and then drops is retried once quickly before being
-/// reported, so the server's periodic stream rotation never flashes "hors ligne".
 pub fn run(
     transport: &mut impl Transport,
     sink: &mut impl StreamSink,

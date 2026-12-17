@@ -24,11 +24,17 @@ prime sur tout le reste.
   seulement quand le total change, un ping serveur toutes les 25 s) ; le thread reste bloqué
   sur la socket. Le détail (salons, pseudos, avatars) n'est demandé qu'à l'ouverture du
   panneau (`?view=full`) et lâché à la fermeture.
-- Avatars : téléchargés à l'ouverture, seulement depuis `cdn.discordapp.com`, PNG ≤ 512 Ko,
-  cache LRU de 48 images (≈ 0,8 Mo décodés au plus).
-- Coupure : reconnexion avec backoff exponentiel plafonné à 60 s + jitter ; « Hors ligne »
-  dans la bulle (`–`, anneau ambre) et dans le pied du panneau. Un compteur périmé n'est
-  jamais affiché comme valeur en direct.
+- Avatars : téléchargés à l'ouverture, seulement depuis `cdn.discordapp.com`, PNG ≤ 512 Ko.
+  Cache LRU plafonné à 48 images (≈ 0,8 Mo décodés au plus) pour qu'ouvrir et fermer le
+  panneau toute une soirée n'accumule pas d'images en mémoire ; les téléchargements en
+  attente sont abandonnés à la fermeture.
+- Coupure : reconnexion avec backoff exponentiel plafonné à 60 s ; « Hors ligne » dans la
+  bulle (`–`, anneau ambre) et dans le pied du panneau. Un compteur périmé n'est jamais
+  affiché comme valeur en direct. Le jitter (moitié fixe, moitié aléatoire) évite que tous
+  les overlays coupés par un même redémarrage du bot se reconnectent au même instant.
+- Un flux qui livrait des données puis se ferme (le bot renouvelle chaque flux toutes les
+  30 min) est relancé une fois tout de suite avant d'être signalé : pas de « Hors ligne »
+  fugace à chaque renouvellement.
 
 ```
 overlay/

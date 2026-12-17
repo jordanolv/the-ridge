@@ -53,8 +53,6 @@ pub enum Avatar {
     Failed,
 }
 
-/// Least-recently-used avatars, capped in count: the panel only ever shows a few dozen, and
-/// closing it must not leave an unbounded pile of decoded images in memory.
 #[derive(Debug)]
 pub struct AvatarCache {
     capacity: usize,

@@ -20,8 +20,6 @@ impl Backoff {
         self.failures = 0;
     }
 
-    /// Equal jitter: half the capped exponential delay is fixed, the other half is random,
-    /// so many overlays dropped by the same server restart do not reconnect in lockstep.
     pub fn next_delay(&mut self, jitter: f64) -> Duration {
         let exponent = self.failures.min(16);
         self.failures = self.failures.saturating_add(1);
