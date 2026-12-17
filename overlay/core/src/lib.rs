@@ -13,3 +13,4 @@ pub mod sse;
 pub mod status;
 pub mod stream;
 pub mod view;
+pub mod whole;
