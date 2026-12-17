@@ -2,13 +2,15 @@
 
 Deux étapes bien séparées :
 
-1. **Lecture (fait)** : l'overlay montre ce que le bot sait déjà, avec un seul jeton partagé
-   `overlay:read` qui n'identifie personne. Aucune écriture possible.
+1. **Lecture (fait)** : l'overlay montre ce que le bot sait déjà. Il suffit de se connecter
+   avec Discord ; l'ancien jeton partagé `overlay:read` reste accepté pour les installations
+   existantes. Aucune écriture possible.
 2. **Interaction (en cours)** : jouer aux jeux, valider un challenge, s'inscrire à une soirée
    ou à un tournoi depuis l'overlay, donc dépendre un peu moins de Discord. Cela demande de
    savoir *qui* clique : identité par membre, jeton par membre, une action d'écriture par jeu.
-   **Fait** : connexion Discord, jeton par membre et carte « Mon profil », en lecture seule
-   (§2.1, §2.2). **Reste** : les actions d'écriture, jeu par jeu (§2.3 et suivants).
+   **Fait** : connexion Discord, jeton par membre qui suffit pour tout, carte « Mon profil »,
+   en lecture seule (§2.1, §2.2). **Reste** : les actions d'écriture, jeu par jeu (§2.3 et
+   suivants).
 
 ---
 
@@ -119,12 +121,24 @@ l'overlay pendant l'attente. Le retour sur le loopback ne livre le ticket qu'au 
 le navigateur. La variante `/overlay lier code:XXXX` reste possible si le navigateur pose
 problème sur certains PC.
 
-### 2.2 Jeton par membre (fait, en plus du jeton partagé)
+### 2.2 Jeton par membre (fait : il suffit, le jeton partagé devient facultatif)
 
 - JWT `{ scope: 'overlay:member', sub: <discordId>, jti }`, 90 jours, non renouvelé (se
   reconnecter ensuite). Stocké dans le Gestionnaire d'identification Windows (DPAPI).
-  Il ne donne pour l'instant que `GET /api/overlay/me` et `POST /api/overlay/auth/logout` ;
-  les cartes partagées restent sur `overlay:read`, que toutes les installations gardent.
+- Il ouvre tout ce que l'overlay lit : vocal (JSON et SSE), cartes, avatars, avec exactement
+  les données du jeton partagé, plus `GET /api/overlay/me` et `POST /api/overlay/auth/logout`.
+  Installation : lancer l'exe, *Se connecter avec Discord*. `overlay.toml` est facultatif
+  (`api_url` vaut `https://theridge.fr` par défaut) ; un jeton partagé qui s'y trouve encore
+  reste prioritaire pour les données publiques (compatibilité), et le dashboard sait
+  toujours en générer.
+- Révoquer une session coupe aussi son flux SSE ouvert (abonnement aux fins de session dans
+  `OverlayAuthService`) ; un flux membre se ferme au plus tard à l'expiration de la session.
+  Plafond de 4 flux par membre, 100 en tout.
+- Côté overlay : sans jeton du tout, aucun thread réseau ne tourne (le compteur dort sur une
+  variable de condition) ; un 401 sur n'importe quelle route avec le jeton membre déconnecte
+  proprement (« Session terminée », coffre vidé).
+- Plus tard, si plus aucun overlay n'utilise le jeton partagé (à vérifier dans les logs
+  d'accès), retirer `overlay:read` et le bouton du dashboard. **À décider par Jordan.**
 - Collection `overlay_sessions` (`sessionId` = `jti`, membre, pseudo, créé, vu pour la
   dernière fois, expire, révoqué ; TTL sur l'expiration) vérifiée à chaque requête (cache
   1 min, vidé à la révocation).

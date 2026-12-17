@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { OVERLAY_LOGIN_SCOPE, OVERLAY_MEMBER_SCOPE } from './overlay-auth.service';
-import { AuthHarness, REDIRECT_URI, TEST_SECRET, authHarness, pkcePair } from '../testing/overlay-auth-fakes';
+import { AuthHarness, REDIRECT_URI, TEST_SECRET, authHarness, memberSession, pkcePair } from '../testing/overlay-auth-fakes';
 
 const PORT = '51234';
 
@@ -72,7 +72,7 @@ test('connexion complète : code échangé côté bot avec le redirect, jeton Di
   assert.equal(claims.sub, 'a');
   assert.equal(claims.admin, undefined);
   assert.equal((claims.exp as number) - (claims.iat as number), 90 * 86400);
-  assert.deepEqual(await h.auth.authenticate(token), { sessionId: h.sessions.sessions[0].sessionId, discordId: 'a' });
+  assert.deepEqual(await h.auth.authenticate(token), { sessionId: h.sessions.sessions[0].sessionId, discordId: 'a', expiresAt: h.sessions.sessions[0].expiresAt });
   assert.ok(h.logs.every(line => !line.includes(token) && !line.includes('code-a')));
 });
 
@@ -256,4 +256,26 @@ test('départ sans événement (bot arrêté) : session révoquée à la vérifi
   assert.equal(await h.auth.authenticate(tokenA), null);
   assert.ok(h.sessions.sessions.filter(session => session.discordId === 'a').every(session => session.revokedAt));
   assert.ok(await h.auth.authenticate(tokenB));
+});
+
+test('isEnded : vrai dès le début d une révocation, faux de nouveau si l écriture en base échoue', async () => {
+  const h = authHarness();
+  const { token, sessionId } = await memberSession(h, 'a');
+  const identity = (await h.auth.authenticate(token))!;
+  assert.equal(h.auth.isEnded(identity), false);
+
+  const revoke = h.sessions.revoke.bind(h.sessions);
+  let fail!: (error: Error) => void;
+  h.sessions.revoke = () => new Promise((_, reject) => (fail = reject));
+  const pending = h.auth.revokeSession(sessionId);
+  assert.equal(h.auth.isEnded(identity), true);
+  assert.equal(await h.auth.authenticate(token), null);
+  fail(new Error('mongo indisponible'));
+  await assert.rejects(pending);
+  h.sessions.revoke = revoke;
+  assert.equal(h.auth.isEnded(identity), false);
+  assert.ok(await h.auth.authenticate(token));
+
+  await h.auth.revokeMember('a');
+  assert.equal(h.auth.isEnded(identity), true);
 });

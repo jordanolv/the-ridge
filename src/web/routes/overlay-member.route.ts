@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { requireAdmin } from '../auth';
+import { bearerToken, requireAdmin } from '../auth';
 import { rateLimited, type WindowLimit } from '../rate-limit';
 import type { BotClient } from '../../bot/client';
 import type { OverlayLoginResult, OverlayProfile } from '../../features/overlay/overlay.types';
@@ -62,8 +62,6 @@ function loginCookie(value: string, maxAgeS: number, secure: boolean): string {
   return [`${LOGIN_COOKIE}=${value}`, `Path=${LOGIN_COOKIE_PATH}`, `Max-Age=${maxAgeS}`, 'HttpOnly', 'SameSite=Lax', ...(secure ? ['Secure'] : [])].join('; ');
 }
 
-const bearer = (req: Request) => req.headers.authorization?.replace(/^Bearer /, '');
-
 function member(res: Response): OverlayMemberIdentity {
   return res.locals.overlayMember;
 }
@@ -76,7 +74,13 @@ export default function overlayMemberRoute(client: BotClient, avatars: OverlayAv
   const router = Router();
 
   const requireOverlayMember = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const identity = await auth.authenticate(bearer(req)).catch(() => null);
+    let identity: OverlayMemberIdentity | null;
+    try {
+      identity = await auth.authenticate(bearerToken(req));
+    } catch {
+      res.status(503).json({ error: 'Vérification de session indisponible' });
+      return;
+    }
     if (!identity) {
       res.status(401).json({ error: 'Session overlay invalide ou expirée' });
       return;

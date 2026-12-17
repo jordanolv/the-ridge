@@ -1,6 +1,7 @@
 use crate::credentials::{CredentialStore, StoredSession};
 use crate::sync::{http_agent, Notify};
 use crate::system::{open_in_browser, random_bytes};
+use ridge_overlay_core::access::Access;
 use ridge_overlay_core::config::Config;
 use ridge_overlay_core::login::{
     base64url, challenge_for, loopback_response, redeem_body, LoginFailure, LoopbackRequest, Redeemed, LOGIN_WINDOW,
@@ -21,7 +22,7 @@ const MAX_REDEEM_BYTES: u64 = 8 * 1024;
 
 struct Shared {
     snapshot: Mutex<MemberSnapshot>,
-    token: Mutex<Option<String>>,
+    access: Arc<Access>,
     login: AtomicU64,
     panel_open: AtomicBool,
     profile_in_flight: Mutex<Option<String>>,
@@ -46,7 +47,7 @@ impl Shared {
     }
 
     fn token(&self) -> Option<String> {
-        lock(&self.token).clone()
+        self.access.member_token()
     }
 }
 
@@ -80,15 +81,29 @@ impl MemberSync {
         let store = config.as_ref().map(|config| Arc::new(CredentialStore::for_host(config.host())));
         let saved = store.as_ref().and_then(|store| store.load());
         let account = saved.as_ref().map_or(Account::SignedOut, |s| Account::SignedIn { name: s.name.clone() });
+        let shared_token = config.as_ref().and_then(|config| config.token.clone());
         let shared = Arc::new(Shared {
             snapshot: Mutex::new(MemberSnapshot { account, ..MemberSnapshot::default() }),
-            token: Mutex::new(saved.map(|s| s.token)),
+            access: Arc::new(Access::new(shared_token, saved.map(|s| s.token))),
             login: AtomicU64::new(0),
             panel_open: AtomicBool::new(false),
             profile_in_flight: Mutex::new(None),
             notify,
         });
+        let (weak, forget) = (Arc::downgrade(&shared), store.clone());
+        shared.access.on_member_refused(move || {
+            if let Some(store) = &forget {
+                store.delete();
+            }
+            if let Some(shared) = weak.upgrade() {
+                shared.update(|s| s.apply(ProfileFetch::SignedOut));
+            }
+        });
         Self { shared, config, store, attempt: Mutex::new(None) }
+    }
+
+    pub fn access(&self) -> Arc<Access> {
+        self.shared.access.clone()
     }
 
     pub fn snapshot(&self) -> MemberSnapshot {
@@ -106,7 +121,7 @@ impl MemberSync {
 
     fn load_profile(&self) {
         if let Some(config) = &self.config {
-            fetch_profile(config.clone(), self.shared.clone(), self.store.clone());
+            fetch_profile(config.clone(), self.shared.clone());
         }
     }
 
@@ -188,7 +203,7 @@ impl MemberSync {
 
     pub fn sign_out(&self) {
         self.cancel_sign_in();
-        let token = lock(&self.shared.token).take();
+        let token = self.shared.access.signed_out();
         if let Some(store) = &self.store {
             store.delete();
         }
@@ -289,14 +304,14 @@ impl Login {
             Ok(redeemed) => {
                 let saved =
                     self.store.save(&StoredSession { token: redeemed.token.clone(), name: redeemed.name.clone() });
-                *lock(&self.shared.token) = Some(redeemed.token);
+                self.shared.access.signed_in(redeemed.token);
                 self.shared.update(|s| {
                     s.account = Account::SignedIn { name: redeemed.name };
                     s.profile = ProfileState::Idle;
                     s.notice = (!saved).then_some(Notice::StorageFailed);
                 });
                 if self.shared.panel_open.load(Ordering::SeqCst) {
-                    fetch_profile(self.config.clone(), self.shared.clone(), Some(self.store.clone()));
+                    fetch_profile(self.config.clone(), self.shared.clone());
                 }
             }
             Err(failure) => self.shared.update(|s| {
@@ -337,7 +352,7 @@ fn html_escape(text: &str) -> String {
         .collect()
 }
 
-fn fetch_profile(config: Config, shared: Arc<Shared>, store: Option<Arc<CredentialStore>>) {
+fn fetch_profile(config: Config, shared: Arc<Shared>) {
     let Some(token) = shared.token() else { return };
     {
         let mut in_flight = lock(&shared.profile_in_flight);
@@ -363,10 +378,8 @@ fn fetch_profile(config: Config, shared: Arc<Shared>, store: Option<Arc<Credenti
             return;
         }
         if matches!(fetched, ProfileFetch::SignedOut) {
-            *lock(&shared.token) = None;
-            if let Some(store) = store {
-                store.delete();
-            }
+            shared.access.refuse_member(&token);
+            return;
         }
         shared.update(|s| s.apply(fetched));
     });

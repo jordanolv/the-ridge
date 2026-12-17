@@ -46,7 +46,7 @@ jobs:
       - name: Build release
         run: cargo build --release -p the-ridge-overlay
 
-      - name: Smoke test (sans config, puis bot injoignable)
+      - name: Smoke test (non connecté sans fichier, puis bot injoignable)
         continue-on-error: true
         run: |
           $exe = Resolve-Path target/release/the-ridge-overlay.exe
@@ -56,7 +56,7 @@ jobs:
             "- Exe release : $([math]::Round((Get-Item $exe).Length / 1KB)) Ko"
           )
           $scenarios = @(
-            @{ label = "sans-config"; api = ""; token = "" },
+            @{ label = "non-connecte-sans-fichier"; api = ""; token = "" },
             @{ label = "bot-injoignable"; api = "http://127.0.0.1:9"; token = "jeton-de-test" }
           )
           foreach ($scenario in $scenarios) {

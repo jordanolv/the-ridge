@@ -281,7 +281,7 @@ fn initial(name: &str) -> String {
 pub fn bubble_scene(width: i32, height: i32, scale: f32, snapshot: &Snapshot, hovered: bool) -> Scene {
     let s = Scale(scale);
     let ring = match (&snapshot.link, snapshot.live_total()) {
-        (Link::NotConfigured(_), _) | (Link::Offline(_), _) => AMBER,
+        (Link::NotConfigured(_) | Link::SignedOut | Link::Offline(_), _) => AMBER,
         (_, Some(_)) => ACCENT,
         _ => MUTED,
     };
@@ -439,8 +439,12 @@ pub fn panel_scene(width: i32, height: i32, scale: f32, state: &PanelState, inpu
         Tab::Parties => &[Card::NextParty, Card::Games],
         Tab::More => &[Card::Profile],
     };
-    for &card in cards {
-        card_block(&mut content, w, card, state, input);
+    if state.tab != Tab::More && input.snapshot.link == Link::SignedOut {
+        sign_in_block(&mut content, w, state, input);
+    } else {
+        for &card in cards {
+            card_block(&mut content, w, card, state, input);
+        }
     }
     if state.tab == Tab::More {
         more_block(&mut content, w, state, input);
@@ -458,7 +462,7 @@ fn footer(ops: &mut Vec<Op>, s: Scale, w: f32, h: f32, input: &PanelInput) {
     let dot = match input.snapshot.link {
         Link::Live => GREEN,
         Link::Connecting => MUTED,
-        Link::Offline(_) | Link::NotConfigured(_) => AMBER,
+        Link::Offline(_) | Link::NotConfigured(_) | Link::SignedOut => AMBER,
     };
     let y = h - FOOTER_H;
     ops.push(Op::Fill { rect: s.rect(PAD, y, w - 2.0 * PAD, 1.0), color: BORDER, radius: 0.0 });
@@ -1002,6 +1006,29 @@ fn button(content: &mut Content, w: f32, label: &str, action: Action, color: Rgb
     content.y += 46.0;
 }
 
+fn sign_in_block(content: &mut Content, w: f32, state: &PanelState, input: &PanelInput) {
+    let s = content.s;
+    content.push(text(s.rect(PAD, content.y, w - 2.0 * PAD, 32.0), "Connecte-toi pour commencer", Font::Heading, TEXT));
+    content.y += 36.0;
+    if let Some(notice) = &input.member.notice {
+        note(content, w, notice.message(), AMBER, 2.0);
+    }
+    if input.member.account == Account::SigningIn {
+        note(content, w, "Termine la connexion dans ton navigateur, puis reviens ici.", MUTED, 2.0);
+        content.y += 8.0;
+        return button(content, w, "Annuler la connexion", Action::CancelSignIn, CARD, state);
+    }
+    note(
+        content,
+        w,
+        "Connecte-toi avec ton compte Discord pour afficher le vocal, les classements, Rocket League, les soirées et ton profil. Il faut être membre du serveur The Ridge.",
+        MUTED,
+        4.0,
+    );
+    content.y += 8.0;
+    button(content, w, "Se connecter avec Discord", Action::SignIn, ACCENT_BG, state);
+}
+
 fn more_block(content: &mut Content, w: f32, state: &PanelState, input: &PanelInput) {
     let s = content.s;
     let rows = [
@@ -1015,7 +1042,7 @@ fn more_block(content: &mut Content, w: f32, state: &PanelState, input: &PanelIn
         content.y += 28.0;
     }
     content.y += 4.0;
-    note(content, w, &format!("Configuration : {}", input.config_location), MUTED, 3.0);
+    note(content, w, &format!("Configuration facultative : {}", input.config_location), MUTED, 3.0);
     content.y += 8.0;
     if matches!(input.snapshot.link, Link::Offline(_)) {
         button(content, w, "Reconnecter maintenant", Action::Reconnect, CARD, state);
@@ -1183,6 +1210,7 @@ fn profile_tournament_lines(content: &mut Content, w: f32, list: &ProfileTournam
 mod tests {
     use super::*;
     use crate::cards::{Cards, Challenge, Game, LeaderboardEntry, Party, Playlist, RankRow};
+    use crate::member::Notice;
     use crate::presence::{VoiceChannel, VoicePresence};
     use crate::status::Offline;
 
@@ -1291,11 +1319,11 @@ mod tests {
             details: Details::Failed(Offline::Rejected),
             cards: CardsState::Idle,
         };
-        assert!(scene(&offline, &PanelState::default(), 1.0).texts().iter().any(|t| t.contains("Jeton refusé")));
+        assert!(scene(&offline, &PanelState::default(), 1.0).texts().iter().any(|t| t.contains("refusé")));
 
-        let missing = Snapshot { link: Link::NotConfigured("token manquant".into()), ..Snapshot::default() };
+        let missing = Snapshot { link: Link::NotConfigured("api_url invalide".into()), ..Snapshot::default() };
         let texts = scene(&missing, &PanelState::default(), 1.0).texts().join("\n");
-        assert!(texts.contains("token manquant") && texts.contains("C:\\overlay.toml"));
+        assert!(texts.contains("api_url invalide") && texts.contains("C:\\overlay.toml"));
     }
 
     #[test]
@@ -1516,6 +1544,38 @@ mod tests {
     }
 
     #[test]
+    fn signed_out_every_tab_offers_discord_login_instead_of_cards() {
+        let snapshot = Snapshot { link: Link::SignedOut, ..Snapshot::default() };
+        for tab in [Tab::Home, Tab::Rankings, Tab::RocketLeague, Tab::Parties] {
+            let input = PanelInput {
+                member: &MemberSnapshot::default(),
+                snapshot: &snapshot,
+                server: "theridge.fr",
+                config_location: "",
+            };
+            let panel = panel_scene(380, 900, 1.0, &PanelState { tab, ..PanelState::default() }, &input);
+            assert!(has_action(&panel, Action::SignIn), "{tab:?}");
+            assert!(!panel.hits.iter().any(|h| matches!(h.action, Action::ToggleCard(_))), "{tab:?} : aucune carte");
+            assert!(panel.texts().contains(&"Connecte-toi pour commencer"));
+        }
+
+        let waiting = MemberSnapshot { account: Account::SigningIn, ..MemberSnapshot::default() };
+        let input = PanelInput { member: &waiting, snapshot: &snapshot, server: "theridge.fr", config_location: "" };
+        let panel = panel_scene(380, 900, 1.0, &PanelState::default(), &input);
+        assert!(has_action(&panel, Action::CancelSignIn) && !has_action(&panel, Action::SignIn));
+
+        let ended = MemberSnapshot { notice: Some(Notice::SessionEnded), ..MemberSnapshot::default() };
+        let input = PanelInput { member: &ended, snapshot: &snapshot, server: "theridge.fr", config_location: "" };
+        let panel = panel_scene(380, 900, 1.0, &PanelState::default(), &input);
+        assert!(panel.texts().contains(&Notice::SessionEnded.message()));
+        let footer = panel.texts().join("\n");
+        assert!(footer.contains("Non connecté · theridge.fr"));
+
+        let more = more_tab(&MemberSnapshot::default(), &snapshot);
+        assert!(has_action(&more, Action::SignIn) && has_action(&more, Action::Quit));
+    }
+
+    #[test]
     fn the_more_tab_offers_sign_in_cancel_or_sign_out() {
         let snapshot = mockup();
         let signed_out = more_tab(&MemberSnapshot::default(), &snapshot);
@@ -1532,7 +1592,7 @@ mod tests {
         assert!(has_action(&signed_in, Action::SignOut) && !has_action(&signed_in, Action::SignIn));
         assert!(signed_in.texts().contains(&"Chargement…"));
 
-        let missing = Snapshot { link: Link::NotConfigured("token manquant".into()), ..Snapshot::default() };
+        let missing = Snapshot { link: Link::NotConfigured("api_url invalide".into()), ..Snapshot::default() };
         let missing = more_tab(&MemberSnapshot::default(), &missing);
         assert!(!has_action(&missing, Action::SignIn));
     }
@@ -1683,7 +1743,7 @@ mod tests {
         };
         let unavailable = Cards { rocket_league: Section::Disabled, challenges: Section::Disabled, ..Cards::default() };
         let missing_config = Snapshot {
-            link: Link::NotConfigured("token manquant".into()),
+            link: Link::NotConfigured("api_url invalide".into()),
             ..with_cards(CardsState::Ready(Box::new(real_cards())))
         };
         for snapshot in [
