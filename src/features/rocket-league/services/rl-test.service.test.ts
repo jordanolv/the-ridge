@@ -31,7 +31,7 @@ test('l annonce de test copie le prochain tournoi en [TEST] sans toucher au vrai
   assert.equal(posted.tournament.test, true);
   assert.deepEqual([posted.tournament.startTime, posted.tournament.secondChanceTime], [real.startTime, real.secondChanceTime]);
   const { text, buttons } = render(posted.tournament);
-  assert.equal(text, `<@&rl-role> · [TEST] 2v2 Soccar · <t:${real.startTime}:t>\n0 inscrit · Seconde chance <t:${real.secondChanceTime}:t> (0 inscrit) · 🧪 test, rôle non notifié`);
+  assert.equal(text, `<@&rl-role> · [TEST] 2v2 Soccar · 🧪 test, rôle non notifié\n✅ Tournoi <t:${real.startTime}:t> · 0 inscrit : —\n🔁 Seconde chance <t:${real.secondChanceTime}:t> · 0 inscrit : —`);
   assert.deepEqual(buttons.map((button) => [button.label, button.custom_id]), [
     ['Je participe', `rl:tournament:join:test-${posted.tournament.id}`],
     ['Seconde chance', `rl:tournament:second:test-${posted.tournament.id}`],
@@ -52,7 +52,7 @@ test('sans seconde chance réelle, la copie de test en ajoute une fictive', asyn
   assert.ok(result.outcome === 'posted' && result.fictiveSecondChance);
   const [{ tournament }] = h.discord.posts;
   assert.equal(tournament.secondChanceTime, tournament.startTime + 15 * MIN);
-  assert.match(render(tournament).text, /Seconde chance fictive <t:\d+:t> \(0 inscrit\)/);
+  assert.match(render(tournament).text, /🔁 Seconde chance fictive <t:\d+:t> · 0 inscrit : —/);
   assert.equal(render(tournament).buttons.length, 3);
 });
 

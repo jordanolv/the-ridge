@@ -23,7 +23,7 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
 | Étape | Fréquence | Détail |
 |---|---|---|
 | Synchro | 9 h 30, 15 h 30 et 21 h 30 (heure de Paris), une tentative chacune | `QUERY /Tournaments/Search/GetSchedule` avec `{"Region":"EU"}` |
-| Annonce | 30 min avant le tournoi principal | **un seul message compact** : deux lignes de texte et une rangée de boutons (voir ci-dessous) |
+| Annonce | 30 min avant le tournoi principal | **un seul message compact** : le format, une ligne par session et une rangée de boutons (voir ci-dessous) |
 
 - Trois créneaux par jour, à **9 h 30, 15 h 30 et 21 h 30, heure de Paris** (heure d'été
   comprise, `SCHEDULE_SYNC_TIMES`). Le cron de synchro passe toutes les 10 minutes ; un créneau
@@ -54,8 +54,8 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
 
 Deux listes par tournoi : `participants` (principal) et `secondChanceParticipants`. « Je
 participe » et « Seconde chance » ajoutent à l'une ou l'autre, on peut être dans les deux ;
-« Me désinscrire » retire des deux. L'annonce montre l'heure de la seconde chance et les deux
-compteurs. Sans seconde chance dans les données Prime, ni bouton ni compteur.
+« Me désinscrire » retire des deux. L'annonce montre chaque session sur sa propre ligne, avec son heure, son compteur et ses
+inscrits. Sans seconde chance dans les données Prime, ni bouton ni ligne.
 
 ### Une seule annonce, à T-30
 
@@ -67,23 +67,30 @@ compteurs. Sans seconde chance dans les données Prime, ni bouton ni compteur.
   rangée de boutons) :
 
   ```
-  @Rocket League · 2v2 Soccar · 20:00
-  3 inscrits · Seconde chance 20:15 (1 inscrit)
+  @Rocket League · 2v2 Soccar
+  ✅ Tournoi 20:00 · 3 inscrits : @Alice, @Bob, @Carol
+  🔁 Seconde chance 20:15 · 0 inscrit : —
   [✅ Je participe] [🔁 Seconde chance] [Me désinscrire]
   ```
 
+  Une ligne par session, que la fenêtre soit large ou étroite : on lit sans ambiguïté qui joue
+  à quelle heure. L'emoji de chaque ligne est celui de son bouton. Les inscrits d'une session
+  sont des mentions (sans notification : `allowedMentions` vide) séparées par des virgules,
+  dans l'ordre d'inscription, `—` s'il n'y en a aucun. Une ligne ne dépasse jamais
+  **1024 caractères** (`SESSION_LINE_MAX`) : au-delà, elle est coupée entre deux mentions et
+  finit par `… +N` (environ 40 mentions affichées). Le message reste ainsi sous les 4 000
+  caractères de texte d'un message Components V2.
   Les heures sont des `<t:epoch:t>` : heure fixe, dans le fuseau de chacun, **jamais de compte
-  à rebours**. Sans seconde chance, la deuxième ligne se réduit au compteur (`1 inscrit`) et le
-  bouton disparaît. Sans rôle configuré, la ligne commence par 🏆. Un horaire estimé ajoute
-  `· ⚠️ horaire estimé` à la première ligne ; une annonce de test, `· 🧪 test, rôle non
-  notifié` (et `Seconde chance fictive` si besoin) à la deuxième. Les inscrits ne sont plus
-  listés : seuls les compteurs bougent, le message garde sa hauteur.
+  à rebours**. Sans seconde chance, sa ligne et son bouton disparaissent. Sans rôle configuré,
+  la première ligne commence par 🏆. Un horaire estimé ajoute `· ⚠️ horaire estimé` à la
+  première ligne ; une annonce de test, `· 🧪 test, rôle non notifié`, et
+  `Seconde chance fictive` à sa ligne si besoin.
 - Le rôle configuré est mentionné une fois, à l'envoi : c'est la seule notification. Rien ne
   suit : pas de rappel, pas de message ni de changement de l'annonce au début du tournoi, à la
   seconde chance ou après. Les messages déjà publiés à l'ancien format prennent le nouveau au
   prochain clic.
-- Un clic sur un bouton **modifie l'annonce sur place** (compteurs) ; une
-  modification ne renotifie personne. Le rôle mentionné est figé dans `announcementRoleId` à
+- Un clic sur un bouton **modifie l'annonce sur place** (compteurs et
+  inscrits) ; une modification ne renotifie personne. Le rôle mentionné est figé dans `announcementRoleId` à
   l'annonce : changer le rôle au dashboard ne touche pas aux annonces déjà parties.
 - Pas de doublon : `announcedAt` est réservé par une écriture atomique **avant** l'envoi. Un
   redémarrage, un deuxième passage ou une deuxième instance ne repostent pas. Si Discord refuse
