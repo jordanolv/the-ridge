@@ -92,6 +92,15 @@ inscrits. Sans seconde chance dans les données Prime, ni bouton ni ligne.
 - Un clic sur un bouton **modifie l'annonce sur place** (compteurs et
   inscrits) ; une modification ne renotifie personne. Le rôle mentionné est figé dans `announcementRoleId` à
   l'annonce : changer le rôle au dashboard ne touche pas aux annonces déjà parties.
+- Un clic est **acquitté avant toute requête** (`deferUpdate`), puis l'annonce est modifiée par
+  `editReply` : Discord n'accorde que 3 s pour répondre, et la base plus la réouverture d'un post
+  archivé peuvent dépasser ce délai. Sinon « Échec de l'interaction » s'affiche alors que
+  l'inscription est bien enregistrée.
+- Un identifiant de tournoi illisible ou un tournoi purgé répond « Ce tournoi n'est plus suivi ».
+  Une erreur de la base, elle, remonte (`byTournamentId`) : « Une erreur est survenue » en
+  éphémère, et une entrée au journal (`error`, ou `warning` pour une interaction expirée 10062).
+  L'entrée donne le customId, le membre et le message d'erreur (`describeError`), jamais l'URL
+  d'une erreur Discord, qui contient le jeton de l'interaction.
 - Pas de doublon : `announcedAt` est réservé par une écriture atomique **avant** l'envoi. Un
   redémarrage, un deuxième passage ou une deuxième instance ne repostent pas. Si Discord refuse
   l'envoi, la réservation est levée et l'annonce retentée la minute suivante ; si le bot tombe

@@ -6,8 +6,10 @@ import { parseShopButtonId, shopMessage } from './rl-shop.views';
 import { reopenArchivedThread } from './rl-channels';
 import { shopLogo } from './rl-shop.logo';
 import { RlServices } from './rl.services';
+import { describeError } from '../../../shared/utils/describe-error';
+import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 
-type RlButtonServices = Pick<RlServices, 'tournaments' | 'shop'>;
+type RlButtonServices = Pick<RlServices, 'tournaments' | 'shop' | 'log'>;
 type RlButtonHandler = (interaction: ButtonInteraction, services: RlButtonServices) => Promise<void>;
 
 const CLOSED_REASONS = {
@@ -23,13 +25,14 @@ export async function handleTournamentButton(interaction: ButtonInteraction, ser
   const [action, tournamentId] = interaction.customId.slice(RL_TOURNAMENT_BUTTON_PREFIX.length + 1).split(':');
   if (!ACTIONS.includes(action as RegistrationAction) || !tournamentId) return;
 
+  await interaction.deferUpdate();
   const result = await services.tournaments.register(tournamentId, interaction.user.id, action as RegistrationAction);
   if ('reason' in result) {
-    await interaction.reply({ content: CLOSED_REASONS[result.reason], flags: MessageFlags.Ephemeral });
+    await interaction.followUp({ content: CLOSED_REASONS[result.reason], flags: MessageFlags.Ephemeral });
     return;
   }
   await reopenArchivedThread(interaction.channel);
-  await interaction.update({
+  await interaction.editReply({
     components: tournamentComponents(result.tournament),
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
@@ -55,4 +58,22 @@ export function rlButtonHandler(customId: string): RlButtonHandler | null {
   if (isButtonOf(customId, RL_TOURNAMENT_BUTTON_PREFIX)) return handleTournamentButton;
   if (isButtonOf(customId, RL_SHOP_BUTTON_PREFIX)) return handleShopButton;
   return null;
+}
+
+const FAILURE_REPLY = { content: 'Une erreur est survenue, réessaie dans un instant.', flags: MessageFlags.Ephemeral } as const;
+
+export async function runRlButton(interaction: ButtonInteraction, services: () => RlButtonServices): Promise<void> {
+  const handler = rlButtonHandler(interaction.customId);
+  if (!handler) return;
+  const deps = services();
+  try {
+    await handler(interaction, deps);
+  } catch (error) {
+    const unreachable = isSilentDiscordError(error);
+    const description = `${interaction.customId} (<@${interaction.user.id}>) : ${describeError(error)}`;
+    console.error('[Rocket League] Bouton en échec :', description);
+    deps.log(unreachable ? 'warning' : 'error', 'Bouton RL en échec', description);
+    if (unreachable) return;
+    await (interaction.replied || interaction.deferred ? interaction.followUp(FAILURE_REPLY) : interaction.reply(FAILURE_REPLY)).catch(() => {});
+  }
 }

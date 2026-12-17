@@ -1,6 +1,6 @@
 import { RlTestTournamentModel } from '../models/rl-tournament.model';
 import { RlTestTournamentStore, StoredTournament } from '../rocket-league.types';
-import { addParticipantUpdate, removeParticipantUpdate, slotFields, toStored } from './rl-tournament.repository';
+import { addParticipantUpdate, byTournamentId, removeParticipantUpdate, slotFields, toStored } from './rl-tournament.repository';
 
 const asTest = (tournament: StoredTournament): StoredTournament => ({ ...tournament, test: true });
 
@@ -12,7 +12,7 @@ export const RlTestTournamentRepository: RlTestTournamentStore = {
   },
 
   async findById(id) {
-    const doc = await RlTestTournamentModel.findById(id).catch(() => null);
+    const doc = await byTournamentId(id, () => RlTestTournamentModel.findById(id).exec());
     return doc ? asTest(toStored(doc)) : null;
   },
 
@@ -21,12 +21,12 @@ export const RlTestTournamentRepository: RlTestTournamentStore = {
   },
 
   async addParticipant(id, entry, userId) {
-    const doc = await RlTestTournamentModel.findByIdAndUpdate(id, addParticipantUpdate(entry, userId), { new: true }).catch(() => null);
+    const doc = await byTournamentId(id, () => RlTestTournamentModel.findByIdAndUpdate(id, addParticipantUpdate(entry, userId), { new: true }).exec());
     return doc ? asTest(toStored(doc)) : null;
   },
 
   async removeParticipant(id, userId) {
-    const doc = await RlTestTournamentModel.findByIdAndUpdate(id, removeParticipantUpdate(userId), { new: true }).catch(() => null);
+    const doc = await byTournamentId(id, () => RlTestTournamentModel.findByIdAndUpdate(id, removeParticipantUpdate(userId), { new: true }).exec());
     return doc ? asTest(toStored(doc)) : null;
   },
 };
