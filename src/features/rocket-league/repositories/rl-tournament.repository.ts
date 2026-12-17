@@ -43,6 +43,12 @@ export const removeParticipantUpdate = (userId: string) => ({ $pull: { participa
 
 const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
+const TOURNAMENT_ID = /^[a-f0-9]{24}$/i;
+
+export async function byTournamentId<T>(id: string, query: () => Promise<T | null>): Promise<T | null> {
+  return TOURNAMENT_ID.test(id) ? query() : null;
+}
+
 export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: number, limit: number): Promise<StoredTournament[]>; knownModes(): Promise<string[]> } = {
   async upsertObserved(slots) {
     if (slots.length === 0) return;
@@ -99,7 +105,7 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
   },
 
   async findById(id) {
-    const doc = await RlTournamentModel.findById(id).catch(() => null);
+    const doc = await byTournamentId(id, () => RlTournamentModel.findById(id).exec());
     return doc ? toStored(doc) : null;
   },
 
@@ -117,12 +123,12 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
   },
 
   async addParticipant(id, entry, userId) {
-    const doc = await RlTournamentModel.findByIdAndUpdate(id, addParticipantUpdate(entry, userId), { new: true }).catch(() => null);
+    const doc = await byTournamentId(id, () => RlTournamentModel.findByIdAndUpdate(id, addParticipantUpdate(entry, userId), { new: true }).exec());
     return doc ? toStored(doc) : null;
   },
 
   async removeParticipant(id, userId) {
-    const doc = await RlTournamentModel.findByIdAndUpdate(id, removeParticipantUpdate(userId), { new: true }).catch(() => null);
+    const doc = await byTournamentId(id, () => RlTournamentModel.findByIdAndUpdate(id, removeParticipantUpdate(userId), { new: true }).exec());
     return doc ? toStored(doc) : null;
   },
 };

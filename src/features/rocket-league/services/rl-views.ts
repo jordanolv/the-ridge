@@ -6,23 +6,34 @@ export const joinButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:join
 export const secondChanceButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:second:${id}`;
 export const leaveButtonId = (id: string) => `${RL_TOURNAMENT_BUTTON_PREFIX}:leave:${id}`;
 
+export const SESSION_LINE_MAX = 1024;
+
 const registered = (count: number) => `${count} inscrit${count > 1 ? 's' : ''}`;
 const localTime = (epochS: number) => `<t:${epochS}:t>`;
+const hiddenCount = (hidden: number) => (hidden > 0 ? ` … +${hidden}` : '');
+
+function sessionLine(label: string, userIds: string[]): string {
+  const head = `${label} · ${registered(userIds.length)} : `;
+  if (userIds.length === 0) return `${head}—`;
+  const mentions = userIds.map((id) => `<@${id}>`);
+  const lineShowing = (count: number) => head + mentions.slice(0, count).join(', ') + hiddenCount(mentions.length - count);
+  let shown = mentions.length;
+  while (shown > 1 && lineShowing(shown).length > SESSION_LINE_MAX) shown--;
+  return lineShowing(shown);
+}
 
 export function announcementText(tournament: StoredTournament): string {
   const headline = [
     tournament.announcementRoleId ? `<@&${tournament.announcementRoleId}> · ${tournament.title}` : `🏆 ${tournament.title}`,
-    localTime(tournament.startTime),
     tournament.estimated ? '⚠️ horaire estimé' : null,
-  ];
-  const counters = [
-    registered(tournament.participants.length),
-    tournament.secondChanceTime !== null
-      ? `Seconde chance${tournament.fictiveSecondChance ? ' fictive' : ''} ${localTime(tournament.secondChanceTime)} (${registered(tournament.secondChanceParticipants.length)})`
-      : null,
     tournament.test ? `🧪 test${tournament.announcementRoleId ? ', rôle non notifié' : ''}` : null,
-  ];
-  return [headline, counters].map((parts) => parts.filter(Boolean).join(' · ')).join('\n');
+  ].filter(Boolean).join(' · ');
+  const sessions = [sessionLine(`✅ Tournoi ${localTime(tournament.startTime)}`, tournament.participants)];
+  if (tournament.secondChanceTime !== null) {
+    const label = `🔁 Seconde chance${tournament.fictiveSecondChance ? ' fictive' : ''} ${localTime(tournament.secondChanceTime)}`;
+    sessions.push(sessionLine(label, tournament.secondChanceParticipants));
+  }
+  return [headline, ...sessions].join('\n');
 }
 
 export function tournamentComponents(tournament: StoredTournament): [TextDisplayBuilder, ActionRowBuilder<ButtonBuilder>] {

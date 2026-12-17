@@ -45,7 +45,7 @@ test('une seule annonce, à T-30 du principal, avec le rôle, la seconde chance 
   assert.equal(post.channelId, 'tournaments-channel');
   assert.equal(post.tournament.announcementRoleId, 'rl-role');
   assert.equal(h.tournaments.docs[0].announcementMessageId, 'msg-1');
-  assert.equal(textOf(post.tournament), `<@&rl-role> · 2v2 Soccar · <t:${startTime}:t>\n0 inscrit · Seconde chance <t:${secondChanceTime}:t> (0 inscrit)`);
+  assert.equal(textOf(post.tournament), `<@&rl-role> · 2v2 Soccar\n✅ Tournoi <t:${startTime}:t> · 0 inscrit : —\n🔁 Seconde chance <t:${secondChanceTime}:t> · 0 inscrit : —`);
   assert.deepEqual(buttonsOf(post.tournament).map((button) => button.label), ['Je participe', 'Seconde chance', 'Me désinscrire']);
 
   await h.services.tournaments.register(id, 'alice', 'join');
@@ -66,7 +66,7 @@ test('les inscriptions modifient l annonce sur place sans perdre le rôle', asyn
   h.config.settings.roleId = 'autre-role';
   const result = await h.services.tournaments.register(id, 'alice', 'join');
   assert.ok('tournament' in result);
-  assert.match(textOf(result.tournament), /^<@&rl-role> · 2v2 Soccar · <t:\d+:t>\n1 inscrit · Seconde chance <t:\d+:t> \(0 inscrit\)$/);
+  assert.match(textOf(result.tournament), /^<@&rl-role> · 2v2 Soccar\n✅ Tournoi <t:\d+:t> · 1 inscrit : <@alice>\n🔁 Seconde chance <t:\d+:t> · 0 inscrit : —$/);
 });
 
 test('sans rôle configuré, l annonce ne mentionne aucun rôle', async () => {
@@ -214,15 +214,15 @@ test('sans seconde chance, ni bouton ni inscription', async () => {
   assert.deepEqual(await h.services.tournaments.register(tournament.id, 'alice', 'second'), { ok: false, reason: 'no-second-chance' });
   assert.deepEqual(buttonsOf(tournament).map((button) => button.label), ['Je participe', 'Me désinscrire']);
   assert.doesNotMatch(textOf(tournament), /Seconde chance/);
-  assert.equal(textOf(tournament), `🏆 1v1 Hoops · <t:${tournament.startTime}:t>\n0 inscrit`);
+  assert.equal(textOf(tournament), `🏆 1v1 Hoops\n✅ Tournoi <t:${tournament.startTime}:t> · 0 inscrit : —`);
 });
 
-test('l annonce affiche l heure de la seconde chance, les deux compteurs et les trois boutons sur une rangée', () => {
+test('l annonce affiche chaque session avec son heure, son compteur et ses inscrits, et les trois boutons sur une rangée', () => {
   const tournament = stored({ participants: ['alice', 'carol'], secondChanceParticipants: ['bob'] });
   assert.deepEqual(buttonsOf(tournament).map((button) => [button.label, button.custom_id, button.style]), [
     ['Je participe', 'rl:tournament:join:1', ButtonStyle.Success],
     ['Seconde chance', 'rl:tournament:second:1', ButtonStyle.Primary],
     ['Me désinscrire', 'rl:tournament:leave:1', ButtonStyle.Secondary],
   ]);
-  assert.equal(textOf(tournament), `🏆 2v2 Soccar · <t:${tournament.startTime}:t>\n2 inscrits · Seconde chance <t:${tournament.secondChanceTime}:t> (1 inscrit)`);
+  assert.equal(textOf(tournament), `🏆 2v2 Soccar\n✅ Tournoi <t:${tournament.startTime}:t> · 2 inscrits : <@alice>, <@carol>\n🔁 Seconde chance <t:${tournament.secondChanceTime}:t> · 1 inscrit : <@bob>`);
 });

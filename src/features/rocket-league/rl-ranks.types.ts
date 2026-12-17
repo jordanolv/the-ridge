@@ -41,6 +41,11 @@ export interface PlayerTotals {
   mvps: number | null;
 }
 
+export interface KnownRanks {
+  takenAt: number;
+  ranks: PlaylistRank[];
+}
+
 export interface PlayerSnapshot extends PlayerTotals {
   takenAt: number;
   ranks: PlaylistRank[];

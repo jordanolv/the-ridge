@@ -1,5 +1,5 @@
 import { PRIME_CALL_SPACING_MS, SKILLS_CACHE_S, SKILLS_PER_REQUEST, STATS_CACHE_S } from '../rocket-league.constants';
-import { PlayerSnapshot, PlayerTotals, PlaylistRank, PrimePlayersApi, PrimeStat } from '../rl-ranks.types';
+import { KnownRanks, PlayerSnapshot, PlayerTotals, PlaylistRank, PrimePlayersApi, PrimeStat } from '../rl-ranks.types';
 import { epicPlayerId } from './prime.client';
 import { playlistRanks } from './rank.rules';
 import { chunk } from './shop.rules';
@@ -43,6 +43,15 @@ export class RlPlayerData {
     });
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  knownRanks(accountIds: string[]): Map<string, KnownRanks> {
+    const known = new Map<string, KnownRanks>();
+    for (const id of accountIds) {
+      const cached = this.ranks.get(id);
+      if (cached) known.set(id, { takenAt: cached.at, ranks: cached.value });
+    }
+    return known;
   }
 
   async ranksFor(accountIds: string[], options: { fresh?: boolean } = {}): Promise<Map<string, PlaylistRank[]>> {

@@ -825,5 +825,25 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.14.1",
+    "timestamp": 1797537600,
+    "sections": [
+      {
+        "type": "update",
+        "blocks": [
+          {
+            "title": "🚗 Rocket League — les annonces de tournoi",
+            "items": [
+              "L'annonce passe à **une ligne par session** : ✅ le **tournoi**, puis 🔁 la **seconde chance** s'il y en a une, chacune avec son heure et son nombre d'inscrits",
+              "Les **inscrits sont nommés** sur la ligne de leur session, dans l'ordre d'inscription, et un **—** indique une session encore vide. Personne n'est notifié",
+              "Quand une session a beaucoup d'inscrits, la ligne affiche les premiers puis se termine par **… +N**",
+              "Les annonces déjà publiées prennent ce format au prochain clic sur un bouton"
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]
