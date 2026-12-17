@@ -38,6 +38,7 @@ export type OverlaySessionEnd = { sessionId: string } | { discordId: string };
 export interface OverlayMemberSessions {
   authenticate(token: string | undefined): Promise<OverlayMemberIdentity | null>;
   onSessionEnded(listener: (ended: OverlaySessionEnd) => void): () => void;
+  isEnded(identity: OverlayMemberIdentity): boolean;
 }
 
 export type LoginFailure = 'denied' | 'not_member' | 'discord';

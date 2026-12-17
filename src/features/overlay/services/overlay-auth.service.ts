@@ -18,6 +18,7 @@ const TICKET_TTL_MS = 2 * 60_000;
 const DEPARTURE_MEMORY_MS = TICKET_TTL_MS + 60_000;
 const MAX_PENDING_TICKETS = 200;
 const SESSION_CACHE_MS = 60_000;
+const ENDING_MEMORY_MS = 10 * 60_000;
 const TOUCH_EVERY_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 
@@ -87,6 +88,8 @@ const loopbackUrl = (port: number, query: Record<string, string>) =>
  */
 export class OverlayAuthService implements OverlayMemberSessions {
   private readonly endListeners = new Set<(ended: OverlaySessionEnd) => void>();
+  private readonly ending = new Map<string, number>();
+  private readonly sessionStarts = new WeakMap<OverlayMemberIdentity, number>();
   private readonly tickets = new Map<string, PendingTicket>();
   private readonly departures = new Map<string, number>();
   private revocations = 0;
@@ -177,13 +180,23 @@ export class OverlayAuthService implements OverlayMemberSessions {
     const session = await this.session(claims.jti);
     const now = this.deps.now();
     if (!session || session.discordId !== claims.sub || session.revokedAt || session.expiresAt <= now) return null;
+    if (this.ended(session.sessionId, session.discordId, session.createdAt.getTime())) return null;
     if (now.getTime() - session.lastSeenAt.getTime() >= TOUCH_EVERY_MS) {
       session.lastSeenAt = now;
       this.deps.sessions.touch(session.sessionId, now).catch(() => undefined);
     }
-    return { sessionId: session.sessionId, discordId: session.discordId, expiresAt: session.expiresAt };
+    const identity = { sessionId: session.sessionId, discordId: session.discordId, expiresAt: session.expiresAt };
+    this.sessionStarts.set(identity, session.createdAt.getTime());
+    return identity;
   }
 
+  /**
+   * Une révocation est annoncée avant son écriture en base : une requête authentifiée pendant
+   * cette écriture a pu lire la session encore valide. Ce test synchrone la rattrape.
+   */
+  isEnded(identity: OverlayMemberIdentity): boolean {
+    return this.ended(identity.sessionId, identity.discordId, this.sessionStarts.get(identity) ?? 0);
+  }
   onSessionEnded(listener: (ended: OverlaySessionEnd) => void): () => void {
     this.endListeners.add(listener);
     return () => this.endListeners.delete(listener);
@@ -195,11 +208,15 @@ export class OverlayAuthService implements OverlayMemberSessions {
   }
 
   async revokeSession(sessionId: string): Promise<boolean> {
+    this.markEnding(sessionId);
     this.revocations++;
     this.verified.delete(sessionId);
     this.announceEnd({ sessionId });
     try {
       return await this.deps.sessions.revoke(sessionId, this.deps.now());
+    } catch (error) {
+      this.ending.delete(sessionId);
+      throw error;
     } finally {
       this.revocations++;
       this.verified.delete(sessionId);
@@ -224,6 +241,18 @@ export class OverlayAuthService implements OverlayMemberSessions {
       this.revocations++;
       this.forgetMember(discordId);
     }
+  }
+
+  private markEnding(sessionId: string): void {
+    const now = this.deps.now().getTime();
+    for (const [id, since] of this.ending) {
+      if (since <= now - ENDING_MEMORY_MS) this.ending.delete(id);
+    }
+    this.ending.set(sessionId, now);
+  }
+
+  private ended(sessionId: string, discordId: string, sessionStart: number): boolean {
+    return this.ending.has(sessionId) || this.departedSince(discordId, sessionStart);
   }
 
   private announceEnd(ended: OverlaySessionEnd): void {

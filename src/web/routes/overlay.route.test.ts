@@ -288,3 +288,53 @@ test('base injoignable pendant la vérification : 503, jamais 401 (l overlay dé
   }
   assert.equal((await get('/api/overlay/cards', token)).status, 200);
 });
+
+function gate() {
+  let open!: () => void;
+  const opened = new Promise<void>(resolve => (open = resolve));
+  return { opened, open };
+}
+
+test('révocation en cours d écriture en base : plus aucune requête ni flux accepté pour cette session', async () => {
+  const { token, sessionId } = await memberSession(h, 'membre-k');
+  assert.equal((await get('/api/overlay/cards', token)).status, 200);
+  const write = gate();
+  const revoke = h.sessions.revoke.bind(h.sessions);
+  h.sessions.revoke = async (id, at) => {
+    await write.opened;
+    return revoke(id, at);
+  };
+  const pending = h.auth.revokeSession(sessionId);
+  try {
+    assert.equal((await get('/api/overlay/cards', token)).status, 401);
+    assert.equal((await openStream(token).response).status, 401);
+  } finally {
+    write.open();
+    h.sessions.revoke = revoke;
+  }
+  assert.equal(await pending, true);
+});
+
+for (const [label, end] of [
+  ['révocation', (sessionId: string) => h.auth.revokeSession(sessionId)],
+  ['départ du serveur', () => h.auth.revokeMember('membre-l')],
+] as const) {
+  test(`session lue encore valide juste avant une ${label} : le flux est refusé`, async () => {
+    const { token, sessionId } = await memberSession(h, 'membre-l');
+    const read = gate();
+    const resume = gate();
+    const find = h.sessions.find.bind(h.sessions);
+    h.sessions.find = async id => {
+      const found = await find(id);
+      read.open();
+      await resume.opened;
+      return found;
+    };
+    const stream = openStream(token, '?view=count');
+    await read.opened;
+    h.sessions.find = find;
+    await end(sessionId);
+    resume.open();
+    assert.equal((await stream.response).status, 401);
+  });
+}

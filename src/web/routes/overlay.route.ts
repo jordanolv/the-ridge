@@ -107,9 +107,12 @@ export default function overlayRoute(client: BotClient, members: OverlayMemberSe
     const ping = setInterval(() => res.write(': ping\n\n'), limits.pingMs);
     const untilExpiry = member ? member.expiresAt.getTime() - Date.now() : Infinity;
     const lifetime = setTimeout(() => res.end(), Math.max(0, Math.min(limits.lifetimeMs, untilExpiry)));
-    const stopWatching = member ? members.onSessionEnded(ended => {
+    const stopWatching = member
+      ? members.onSessionEnded(ended => {
           if (endsSession(member, ended)) res.end();
-        }) : () => undefined;
+        })
+      : () => undefined;
+    if (member && members.isEnded(member)) res.end();
 
     res.on('close', () => {
       unsubscribe();
