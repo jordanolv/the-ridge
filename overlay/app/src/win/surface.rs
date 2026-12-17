@@ -134,7 +134,7 @@ fn colorref(Rgb(r, g, b): Rgb) -> u32 {
     r as u32 | (g as u32) << 8 | (b as u32) << 16
 }
 
-fn draw_texts(dc: HDC, fonts: &Fonts, ops: impl Iterator<Item = &Op>) {
+fn draw_texts<'a>(dc: HDC, fonts: &Fonts, ops: impl Iterator<Item = &'a Op>) {
     unsafe {
         SetBkMode(dc, TRANSPARENT as i32);
         for op in ops {
