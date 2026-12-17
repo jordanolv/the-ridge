@@ -956,9 +956,9 @@ fn games_body(content: &mut Content, w: f32, games: &Games) {
     }
     for game in &games.games {
         let (dot, state) = match game.state {
-            GameState::Live => (GREEN, "En cours"),
-            GameState::Upcoming => (ACCENT, "À venir"),
-            GameState::Idle => (MUTED, ""),
+            GameState::Live => (GREEN, Some("En cours")),
+            GameState::Upcoming => (ACCENT, Some("À venir")),
+            GameState::Idle => (MUTED, None),
         };
         content.push(Op::Circle { cx: s.f(PAD + 22.0), cy: s.f(content.y + 13.0), r: s.f(4.0), color: dot });
         content.push(text(
@@ -967,14 +967,16 @@ fn games_body(content: &mut Content, w: f32, games: &Games) {
             Font::Body,
             TEXT,
         ));
-        content.push(Op::Text {
-            rect: s.rect(w - PAD - 16.0 - 90.0, content.y, 90.0, 26.0),
-            text: state.into(),
-            font: Font::Caption,
-            color: dot,
-            align: Align::Right,
-            wrap: false,
-        });
+        if let Some(state) = state {
+            content.push(Op::Text {
+                rect: s.rect(w - PAD - 16.0 - 90.0, content.y, 90.0, 26.0),
+                text: state.into(),
+                font: Font::Caption,
+                color: dot,
+                align: Align::Right,
+                wrap: false,
+            });
+        }
         content.y += 26.0;
         if let Some(detail) = &game.detail {
             content.push(text(

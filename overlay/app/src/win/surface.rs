@@ -139,6 +139,10 @@ fn draw_texts<'a>(dc: HDC, fonts: &Fonts, ops: impl Iterator<Item = &'a Op>) {
         SetBkMode(dc, TRANSPARENT as i32);
         for op in ops {
             let Op::Text { rect, text, font, color, align, wrap } = op else { continue };
+            // DrawTextW lit le tampon même pour une longueur nulle, et celui d'un Vec vide est un pointeur factice.
+            if text.is_empty() {
+                continue;
+            }
             let mut area = RECT { left: rect.x, top: rect.y, right: rect.right(), bottom: rect.bottom() };
             let mut format = DT_NOPREFIX | DT_END_ELLIPSIS;
             format |= if *wrap { DT_WORDBREAK | DT_EDITCONTROL } else { DT_SINGLELINE | DT_VCENTER };
