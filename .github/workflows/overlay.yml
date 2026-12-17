@@ -1,0 +1,84 @@
+name: 🖥️ Overlay Windows
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'overlay/**'
+      - '.github/workflows/overlay.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Build Windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: overlay
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            overlay/target
+          key: overlay-${{ runner.os }}-${{ hashFiles('overlay/Cargo.lock') }}
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: Build release
+        run: cargo build --release -p the-ridge-overlay
+
+      - name: Smoke test (sans config, puis bot injoignable)
+        continue-on-error: true
+        run: |
+          $exe = Resolve-Path target/release/the-ridge-overlay.exe
+          $lines = @(
+            "### Overlay — smoke test sur runner GitHub (pas un PC de jeu)",
+            "",
+            "- Exe release : $([math]::Round((Get-Item $exe).Length / 1KB)) Ko"
+          )
+          $scenarios = @(
+            @{ label = "sans-config"; api = ""; token = "" },
+            @{ label = "bot-injoignable"; api = "http://127.0.0.1:9"; token = "jeton-de-test" }
+          )
+          foreach ($scenario in $scenarios) {
+            $env:RIDGE_OVERLAY_CONFIG = "$env:RUNNER_TEMP\absent.toml"
+            $env:RIDGE_OVERLAY_API_URL = $scenario.api
+            $env:RIDGE_OVERLAY_TOKEN = $scenario.token
+            $process = Start-Process $exe -PassThru
+            Start-Sleep -Seconds 5
+            $stats = .\tools\measure-overlay.ps1 -Seconds 20 -Label $scenario.label
+            Stop-Process -Id $process.Id
+            $process.WaitForExit(5000) | Out-Null
+            $stats | Format-List | Out-String | Write-Output
+            $lines += "- $($scenario.label), 20 s : CPU moy/max $($stats.cpuAvgPercent) % / $($stats.cpuMaxPercent) % ($($stats.logicalCores) cœurs) · working set $($stats.workingSetAvgMB) Mo · privé $($stats.privateAvgMB) Mo · threads $($stats.threads)"
+          }
+          $lines -join "`n" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-ridge-overlay-windows
+          path: |
+            overlay/target/release/the-ridge-overlay.exe
+            overlay/overlay.example.toml
+            overlay/README.md
+            overlay/tools/*.ps1
+          retention-days: 14

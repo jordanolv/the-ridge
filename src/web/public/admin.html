@@ -173,6 +173,19 @@
       <strong>🔥 Top activité (semaine en cours)</strong>
       <table id="ovTop"></table>
     </div>
+    <div class="card">
+      <div class="row">
+        <div>
+          <strong>🖥️ Overlay Windows</strong>
+          <div class="muted" style="margin-top:4px">Jeton en lecture seule (présence vocale), valable 180 jours. À coller dans <code>overlay.toml</code> sur le PC, jamais dans le dépôt. Pour révoquer tous les jetons : changer <code>WEB_JWT_SECRET</code>.</div>
+        </div>
+        <button class="ghost" onclick="createOverlayToken()">Générer un jeton</button>
+      </div>
+      <div id="overlayToken" class="hidden" style="margin-top:12px">
+        <input id="overlayTokenValue" readonly onclick="this.select()">
+        <div id="overlayTokenExpiry" class="muted" style="margin-top:6px"></div>
+      </div>
+    </div>
   </section>
 
   <!-- ═══════════ Quiz ═══════════ -->
@@ -837,6 +850,14 @@ async function loadHome() {
     o.topActivity.map((u, i) => `<tr><td>${i + 1}</td><td>${esc(u.name)}</td><td>${fmt(u.activityPoints)}</td><td>${fmt(u.totalMsg)}</td><td>${fmtVoice(u.voiceTime)}</td></tr>`).join('');
 }
 
+async function createOverlayToken() {
+  try {
+    const { token: overlayToken, expiresAt } = await api('/api/admin/overlay/token', { method: 'POST' });
+    $('overlayTokenValue').value = overlayToken;
+    $('overlayTokenExpiry').textContent = 'Expire le ' + new Date(expiresAt).toLocaleDateString('fr-FR') + '. Il ne sera plus affiché après fermeture de la page.';
+    $('overlayToken').classList.remove('hidden');
+  } catch (err) { toast(err.message); }
+}
 async function featClick(key, state) {
   const f = FEATURES.find((x) => x.key === key);
   if (state === null) { switchTab(f.tab); return; }
