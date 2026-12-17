@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ComponentType } from 'discord.js';
 import { StoredTournament } from '../rocket-league.types';
-import { announcementText, tournamentComponents } from './rl-views';
+import { announcementText, SESSION_LINE_MAX, tournamentComponents } from './rl-views';
 
 const START = 1_797_400_000;
 const SECOND = START + 900;
@@ -19,46 +19,71 @@ function stored(overrides: Partial<StoredTournament> = {}): StoredTournament {
   };
 }
 
-test('annonce compacte avec seconde chance : rôle, format, heure locale, puis compteurs', () => {
+const lines = (tournament: StoredTournament) => announcementText(tournament).split('\n');
+
+test('une ligne par session : horaire, compteur et inscrits de chacune', () => {
   assert.equal(
     announcementText(stored({ announcementRoleId: '999', participants: ['a', 'b', 'c'], secondChanceParticipants: ['d'] })),
-    `<@&999> · 2v2 Soccar · <t:${START}:t>\n3 inscrits · Seconde chance <t:${SECOND}:t> (1 inscrit)`,
+    [
+      '<@&999> · 2v2 Soccar',
+      `✅ Tournoi <t:${START}:t> · 3 inscrits : <@a>, <@b>, <@c>`,
+      `🔁 Seconde chance <t:${SECOND}:t> · 1 inscrit : <@d>`,
+    ].join('\n'),
   );
 });
 
-test('annonce compacte sans seconde chance ni rôle', () => {
+test('session vide : compteur à zéro et tiret', () => {
+  assert.deepEqual(lines(stored()).slice(1), [
+    `✅ Tournoi <t:${START}:t> · 0 inscrit : —`,
+    `🔁 Seconde chance <t:${SECOND}:t> · 0 inscrit : —`,
+  ]);
+});
+
+test('sans seconde chance, une seule ligne de session', () => {
   assert.equal(
     announcementText(stored({ title: '1v1 Hoops', secondChanceTime: null, participants: ['a'] })),
-    `🏆 1v1 Hoops · <t:${START}:t>\n1 inscrit`,
+    `🏆 1v1 Hoops\n✅ Tournoi <t:${START}:t> · 1 inscrit : <@a>`,
   );
 });
 
-test('horaire estimé et message de test signalés sans ajouter de ligne', () => {
-  assert.equal(
-    announcementText(stored({ estimated: true })),
-    `🏆 2v2 Soccar · <t:${START}:t> · ⚠️ horaire estimé\n0 inscrit · Seconde chance <t:${SECOND}:t> (0 inscrit)`,
-  );
-  assert.equal(
-    announcementText(stored({ title: '[TEST] 2v2 Soccar', test: true, fictiveSecondChance: true, announcementRoleId: '999' })),
-    `<@&999> · [TEST] 2v2 Soccar · <t:${START}:t>\n0 inscrit · Seconde chance fictive <t:${SECOND}:t> (0 inscrit) · 🧪 test, rôle non notifié`,
+test('horaire estimé, seconde chance fictive et message de test restent signalés', () => {
+  assert.equal(lines(stored({ estimated: true }))[0], '🏆 2v2 Soccar · ⚠️ horaire estimé');
+  assert.deepEqual(
+    lines(stored({ title: '[TEST] 2v2 Soccar', test: true, fictiveSecondChance: true, announcementRoleId: '999' })),
+    [
+      '<@&999> · [TEST] 2v2 Soccar · 🧪 test, rôle non notifié',
+      `✅ Tournoi <t:${START}:t> · 0 inscrit : —`,
+      `🔁 Seconde chance fictive <t:${SECOND}:t> · 0 inscrit : —`,
+    ],
   );
 });
 
-test('deux lignes quel que soit le nombre d inscrits : ni liste ni mention de membre', () => {
-  const crowded = announcementText(stored({
-    announcementRoleId: '999', estimated: true, participants: snowflakes(300), secondChanceParticipants: snowflakes(300, 1000),
-  }));
-  assert.equal(crowded.split('\n').length, 2);
-  assert.match(crowded, /\n300 inscrits · Seconde chance <t:\d+:t> \(300 inscrits\)$/);
-  assert.doesNotMatch(crowded, /<@\d/);
-  assert.ok(crowded.length < 160, `${crowded.length} caractères`);
+test('beaucoup d inscrits sous la limite : tous nommés sur une seule ligne, dans l ordre d inscription', () => {
+  const ids = snowflakes(20);
+  const [, main] = lines(stored({ participants: ids }));
+  assert.equal(main, `✅ Tournoi <t:${START}:t> · 20 inscrits : ${ids.map((id) => `<@${id}>`).join(', ')}`);
+  assert.ok(main.length <= SESSION_LINE_MAX);
+});
+
+test('au-delà de 1024 caractères, la ligne est coupée entre deux mentions avec « … +N »', () => {
+  const ids = snowflakes(300);
+  const text = announcementText(stored({ participants: ids, secondChanceParticipants: snowflakes(300, 1000) }));
+  const [, main, second] = text.split('\n');
+  for (const line of [main, second]) {
+    assert.ok(line.length <= SESSION_LINE_MAX, `${line.length} caractères`);
+    const match = /^.* · 300 inscrits : ((?:<@\d+>, )*<@\d+>) … \+(\d+)$/.exec(line);
+    assert.ok(match, line.slice(-60));
+    const shown = match[1].split(', ').length;
+    assert.equal(shown + Number(match[2]), 300);
+    assert.ok(line.length + ', <@1234567890123456789>'.length > SESSION_LINE_MAX, 'une mention de plus aurait tenu');
+  }
+  assert.ok(main.includes(`<@${ids[0]}>, <@${ids[1]}>`));
+  assert.ok(text.length < 4000, 'sous la limite de texte d un message Components V2');
 });
 
 test('heure fixe seulement : ni compte à rebours ni phrase de début, pas de titre ni de ligne vide', () => {
   for (const tournament of [stored(), stored({ secondChanceTime: null }), stored({ test: true, estimated: true })]) {
-    const text = announcementText(tournament);
-    assert.doesNotMatch(text, /:R>|commence|début|^#|\n\n/im);
-    assert.equal(text.split('\n').length, 2);
+    assert.doesNotMatch(announcementText(tournament), /:R>|commence|début|^#|\n\n/im);
   }
 });
 
