@@ -80,6 +80,12 @@ l'état ; `app/` ne fait que l'exécuter. Toute la mise en page se teste donc sa
 | Challenges | défis publiés | palier du jour, série, validé aujourd'hui ou non, palier collectif suivant |
 | Jeux du jour | jeu d'arcade planifié du jour + quiz | en cours / à venir / rien, nombre de joueurs |
 
+Repliée, une carte garde une pastille d'état à droite de son titre, tirée des mêmes données
+(`core/src/badges.rs`) : prochain tournoi et inscrits, heure de la soirée ou « En cours »,
+défis en cours, jeu en cours. Un point vert = en cours, bleu = aujourd'hui, ambre = défi à
+valider. Pas de donnée, pas de pastille ; aucun décompte relatif (le bot n'envoie que des
+libellés), donc rien à recalculer avec l'heure : la pastille change quand les cartes arrivent.
+
 Rocket League : l'overlay n'appelle jamais l'API Prime (quota). Il lit le cache des ranks
 (rafraîchi par la synchro quotidienne des rôles) ou, à défaut, le dernier relevé enregistré
 (liaison du compte, podium du lundi) : le plus récent des deux. Sans `PRIME_API_TOKEN`, la
@@ -138,6 +144,7 @@ Fonctionnel :
       jour en ~1 s.
 - [ ] Clic sur la bulle → panneau à droite ; salons, pseudos, avatars, pastilles vertes.
 - [ ] Onglets, repli des cartes, molette sur une longue liste, *Quitter*.
+- [ ] Cartes repliées : pastilles lisibles sur une ligne à 100 %, 150 % et 200 %, titres entiers.
 - [ ] Classement : mêmes noms et points que le récap du dashboard (Accueil → top de la semaine).
 - [ ] Rocket League : mêmes rangs que `/rl classement` ; « Relevé il y a … » cohérent.
 - [ ] Tournois RL : mêmes tournois et compteurs d'inscrits que l'annonce Discord ; cliquer

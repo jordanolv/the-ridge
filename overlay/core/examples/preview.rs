@@ -3,7 +3,7 @@ use ridge_overlay_core::layout::{self, LayoutSpec, Monitor, Rect, Shape};
 use ridge_overlay_core::presence::{Member, VoiceChannel, VoicePresence};
 use ridge_overlay_core::raster::{apply_shape, Canvas, Rgb};
 use ridge_overlay_core::status::{CardsState, Details, Link, Snapshot};
-use ridge_overlay_core::view::{self, palette, Op, PanelInput, PanelState, Scene, Tab};
+use ridge_overlay_core::view::{self, palette, Card, Op, PanelInput, PanelState, Scene, Tab};
 
 const SAMPLE_CARDS: &str = r#"{
     "leaderboard": { "status": "ok", "data": { "period": "Cette semaine", "entries": [
@@ -12,10 +12,16 @@ const SAMPLE_CARDS: &str = r#"{
     ] } },
     "rocketLeague": { "status": "ok", "data": { "linkedCount": 2, "updated": "Relevé il y a 1 h", "playlists": [
         { "label": "Doubles", "rows": [ { "rank": "Rang A", "mmr": 1, "name": "Joueur A", "avatar": null } ] }
+    ], "tournaments": [ { "name": "Tournoi", "format": "2v2", "when": "Aujourd'hui · 21:00", "open": true,
+        "status": "Inscriptions ouvertes", "estimated": false, "registeredCount": 4, "registered": [],
+        "secondChance": null } ] } },
+    "nextParty": { "status": "ok", "data": { "party": { "name": "Soirée", "game": "Jeu", "when": "Aujourd'hui · 21:00",
+        "live": false, "slotsLeft": null, "participantCount": 3, "participants": [] } } },
+    "challenges": { "status": "ok", "data": { "challenges": [
+        { "title": "Défi A", "goal": "Objectif", "streak": 2, "doneToday": false, "completed": false, "nextMilestone": null },
+        { "title": "Défi B", "goal": "Objectif", "streak": 5, "doneToday": true, "completed": false, "nextMilestone": null }
     ] } },
-    "nextParty": { "status": "ok", "data": { "party": null } },
-    "challenges": { "status": "ok", "data": { "challenges": [] } },
-    "games": { "status": "ok", "data": { "games": [ { "name": "Jeu", "state": "upcoming", "detail": "Détail" } ] } }
+    "games": { "status": "ok", "data": { "games": [ { "name": "Bingo", "state": "live", "detail": "Détail" } ] } }
 }"#;
 
 fn sample() -> Snapshot {
@@ -93,14 +99,17 @@ fn main() {
     );
 
     let panel = layout::panel(&monitor, &spec);
-    for (name, tab) in [
-        ("home", Tab::Home),
-        ("rankings", Tab::Rankings),
-        ("rocket-league", Tab::RocketLeague),
-        ("parties", Tab::Parties),
-        ("more", Tab::More),
+    let collapsed =
+        vec![Card::Voice, Card::Rankings, Card::RocketLeague, Card::NextParty, Card::Challenges, Card::Games];
+    for (name, tab, closed_cards) in [
+        ("home", Tab::Home, Vec::new()),
+        ("home-collapsed", Tab::Home, collapsed),
+        ("rankings", Tab::Rankings, Vec::new()),
+        ("rocket-league", Tab::RocketLeague, Vec::new()),
+        ("parties", Tab::Parties, Vec::new()),
+        ("more", Tab::More, Vec::new()),
     ] {
-        let state = PanelState { tab, ..PanelState::default() };
+        let state = PanelState { tab, closed_cards, ..PanelState::default() };
         let input = PanelInput {
             snapshot: &snapshot,
             server: "theridge.fr",

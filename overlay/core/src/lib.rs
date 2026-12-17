@@ -1,5 +1,6 @@
 pub mod avatar;
 pub mod backoff;
+pub mod badges;
 pub mod cards;
 pub mod config;
 pub mod details;
