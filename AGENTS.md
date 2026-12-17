@@ -34,9 +34,12 @@ concentrer sur ce qui n'aurait pas sa place en prod.
   clique a le droit d'agir (`interaction.message.interactionMetadata?.user.id`).
 - **Sécurité du serveur web.** Une route qui lit ou modifie des données de joueur ou de
   config sans authentification, un secret exposé au front. Les mécanismes en place :
-  `requireAdmin` (dashboard), `requireActivityUser` (Activity), et le JWT signé par
+  `requireAdmin` (dashboard), `requireActivityUser` (Activity), `requireOverlayReader` (jeton
+  partagé `overlay:read`), le jeton membre de l'overlay (`overlay:member`, session
+  `overlay_sessions` vérifiée à chaque requête) et le JWT signé par
   `WebService.generateMapUrl` (carte `/api/map/*`). Sont publiques par conception, ne pas les signaler :
-  `POST /api/admin/login`, `POST /api/activity/token` (l'amorçage de l'auth),
+  `POST /api/admin/login`, `POST /api/activity/token`, `GET /api/overlay/auth/start|callback` et
+  `POST /api/overlay/auth/redeem` (l'amorçage de l'auth, plafonnés en débit),
   `/api/activity/config`, et les images relayées (`brand`, `avatar`, `mountains/:id/image`,
   `parties/:id/image`, `mapbox/*`), chargées par le navigateur ou Mapbox sans jeton.
 - **Données.** Changement de modèle TypeGoose sans prise en compte des documents

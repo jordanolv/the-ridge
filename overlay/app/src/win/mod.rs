@@ -3,7 +3,9 @@ mod surface;
 
 use crate::avatars::AvatarLoader;
 use crate::config_file::LoadedConfig;
+use crate::member::MemberSync;
 use crate::sync::VoiceSync;
+use crate::system::wide;
 use ridge_overlay_core::layout::{self, LayoutSpec, Placement};
 use ridge_overlay_core::view::{self, Action, PanelInput, PanelState, Scene};
 use std::cell::RefCell;
@@ -41,6 +43,7 @@ impl WindowHandle {
 struct App {
     hwnd: HWND,
     sync: VoiceSync,
+    member: MemberSync,
     avatars: AvatarLoader,
     refresh_pending: Arc<AtomicBool>,
     server: String,
@@ -89,6 +92,7 @@ impl App {
         Self {
             hwnd,
             avatars: AvatarLoader::start(loaded.config.as_ref().ok().cloned(), notify.clone()),
+            member: MemberSync::start(loaded.config.as_ref().ok().cloned(), notify.clone()),
             sync: VoiceSync::start(loaded.config, notify),
             refresh_pending,
             server,
@@ -115,12 +119,17 @@ impl App {
 
     fn build_scene(&self, placement: Placement, scale: f32) -> Scene {
         let snapshot = self.sync.snapshot();
+        let member = self.member.snapshot();
         let (w, h) = (placement.rect.w, placement.rect.h);
         match self.mode {
             Mode::Bubble => view::bubble_scene(w, h, scale, &snapshot, self.bubble_hovered),
             Mode::Panel => {
-                let input =
-                    PanelInput { snapshot: &snapshot, server: &self.server, config_location: &self.config_location };
+                let input = PanelInput {
+                    snapshot: &snapshot,
+                    member: &member,
+                    server: &self.server,
+                    config_location: &self.config_location,
+                };
                 view::panel_scene(w, h, scale, &self.panel, &input)
             }
         }
@@ -199,12 +208,14 @@ impl App {
                 self.mode = Mode::Panel;
                 self.bubble_hovered = false;
                 self.sync.show_details();
+                self.member.panel_opened();
             }
             Action::Collapse => {
                 self.mode = Mode::Bubble;
                 self.panel.hovered = None;
                 self.panel.scroll = 0;
                 self.sync.hide_details();
+                self.member.panel_closed();
                 self.avatars.panel_closed();
             }
             Action::SelectTab(tab) => {
@@ -213,6 +224,9 @@ impl App {
             }
             Action::ToggleCard(card) => self.panel.toggle(card),
             Action::Reconnect => self.sync.reconnect_now(),
+            Action::SignIn => self.member.sign_in(),
+            Action::CancelSignIn => self.member.cancel_sign_in(),
+            Action::SignOut => self.member.sign_out(),
             Action::Quit => {
                 unsafe { DestroyWindow(self.hwnd) };
                 return;
@@ -267,10 +281,6 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
         }
         _ => DefWindowProcW(hwnd, message, wparam, lparam),
     }
-}
-
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 pub fn run(loaded: LoadedConfig) -> i32 {

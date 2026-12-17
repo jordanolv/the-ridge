@@ -1,9 +1,12 @@
 pub mod avatar;
 pub mod backoff;
+pub mod badges;
 pub mod cards;
 pub mod config;
 pub mod details;
 pub mod layout;
+pub mod login;
+pub mod member;
 pub mod presence;
 pub mod raster;
 pub mod sse;

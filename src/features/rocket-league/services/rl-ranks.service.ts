@@ -45,6 +45,8 @@ export interface KnownStandings {
   takenAt: Map<string, number>;
 }
 
+export type MemberKnownRanks = { link: RlLink; known: KnownRanks | null } | { link: null; known: null };
+
 export type StandingsLookup =
   | { outcome: 'ok'; linkedCount: number; standings: PlaylistStanding[] }
   | { outcome: 'disabled' }
@@ -171,6 +173,14 @@ export class RlRanksService {
       members.push({ discordId: link.discordId, epicName: link.epicName, ranks: known.ranks });
     }
     return { linkedCount: links.length, standings: serverStandings(members), takenAt };
+  }
+
+  async knownRanksOf(discordId: string): Promise<MemberKnownRanks | null> {
+    if (!this.enabled) return null;
+    const link = await this.deps.links.findByDiscordId(discordId);
+    if (!link) return { link: null, known: null };
+    const cached = this.deps.players?.knownRanks([link.accountId]).get(link.accountId);
+    return { link, known: freshestRanks(link.baseline, cached) };
   }
 
   async standings(): Promise<StandingsLookup> {

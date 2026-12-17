@@ -97,6 +97,22 @@ impl Config {
         format!("{}/api/overlay/avatar/{key}", self.api_url)
     }
 
+    pub fn profile_url(&self) -> String {
+        format!("{}/api/overlay/me", self.api_url)
+    }
+
+    pub fn login_start_url(&self, port: u16, challenge: &str) -> String {
+        format!("{}/api/overlay/auth/start?port={port}&challenge={challenge}", self.api_url)
+    }
+
+    pub fn redeem_url(&self) -> String {
+        format!("{}/api/overlay/auth/redeem", self.api_url)
+    }
+
+    pub fn logout_url(&self) -> String {
+        format!("{}/api/overlay/auth/logout", self.api_url)
+    }
+
     pub fn host(&self) -> &str {
         self.api_url.split_once("://").map_or(self.api_url.as_str(), |(_, rest)| rest)
     }
@@ -141,6 +157,11 @@ mod tests {
         );
         assert_eq!(config.voice_stream_url(StreamView::Full), "https://theridge.fr/api/overlay/voice/stream?view=full");
         assert_eq!(config.cards_url(), "https://theridge.fr/api/overlay/cards");
+        assert_eq!(config.profile_url(), "https://theridge.fr/api/overlay/me");
+        assert_eq!(
+            config.login_start_url(51234, "abc"),
+            "https://theridge.fr/api/overlay/auth/start?port=51234&challenge=abc"
+        );
         assert_eq!(config.avatar_url("k"), "https://theridge.fr/api/overlay/avatar/k");
         assert_eq!(config.host(), "theridge.fr");
         assert_eq!((config.screen, config.bubble_y), (1, 0.25));

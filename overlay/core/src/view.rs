@@ -1,5 +1,10 @@
+use crate::badges::{self, Badge, Tone};
 use crate::cards::{Challenges, GameState, Games, Leaderboard, NextParty, RocketLeague, Section, Tournament};
 use crate::layout::Rect;
+use crate::member::{
+    Account, MemberSnapshot, Profile, ProfileChallenges, ProfileLevel, ProfileRocketLeague, ProfileState,
+    ProfileTournaments,
+};
 use crate::presence::Member;
 use crate::raster::Rgb;
 use crate::status::{CardsState, Details, Link, Snapshot};
@@ -33,6 +38,7 @@ pub mod icon {
     pub const CHEVRON_RIGHT: &str = "\u{E76C}";
     pub const FLAG: &str = "\u{E7C1}";
     pub const PLAY: &str = "\u{E768}";
+    pub const CONTACT: &str = "\u{E77B}";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +85,7 @@ pub enum Card {
     NextParty,
     Challenges,
     Games,
+    Profile,
 }
 
 impl Card {
@@ -90,6 +97,7 @@ impl Card {
             Self::NextParty => "Prochaine soirée",
             Self::Challenges => "Challenges en cours",
             Self::Games => "Jeux du jour",
+            Self::Profile => "Mon profil",
         }
     }
 
@@ -101,6 +109,17 @@ impl Card {
             Self::NextParty => icon::CALENDAR,
             Self::Challenges => icon::FLAG,
             Self::Games => icon::PLAY,
+            Self::Profile => icon::CONTACT,
+        }
+    }
+
+    fn badged_title_width(self) -> Option<f32> {
+        match self {
+            Self::RocketLeague => Some(118.0),
+            Self::NextParty => Some(134.0),
+            Self::Challenges => Some(160.0),
+            Self::Games => Some(102.0),
+            Self::Voice | Self::Rankings | Self::Profile => None,
         }
     }
 
@@ -121,6 +140,9 @@ pub enum Action {
     SelectTab(Tab),
     ToggleCard(Card),
     Reconnect,
+    SignIn,
+    CancelSignIn,
+    SignOut,
     Quit,
 }
 
@@ -225,6 +247,7 @@ impl PanelState {
 
 pub struct PanelInput<'a> {
     pub snapshot: &'a Snapshot,
+    pub member: &'a MemberSnapshot,
     pub server: &'a str,
     pub config_location: &'a str,
 }
@@ -414,7 +437,7 @@ pub fn panel_scene(width: i32, height: i32, scale: f32, state: &PanelState, inpu
         Tab::Rankings => &[Card::Rankings, Card::Challenges],
         Tab::RocketLeague => &[Card::RocketLeague],
         Tab::Parties => &[Card::NextParty, Card::Games],
-        Tab::More => &[],
+        Tab::More => &[Card::Profile],
     };
     for &card in cards {
         card_block(&mut content, w, card, state, input);
@@ -474,7 +497,13 @@ fn card_block(content: &mut Content, w: f32, card: Card, state: &PanelState, inp
         Card::Voice => input.snapshot.voice_title(),
         _ => card.title().into(),
     };
-    body.push(text(s.rect(PAD + 46.0, top, w - 2.0 * PAD - 86.0, CARD_HEADER_H), title, Font::Heading, TEXT));
+    let badge = if open { None } else { card_badge(card, input) };
+    let title_room = badge.as_ref().and(card.badged_title_width());
+    let title_w = title_room.unwrap_or(w - 2.0 * PAD - 86.0);
+    body.push(text(s.rect(PAD + 46.0, top, title_w, CARD_HEADER_H), title, Font::Heading, TEXT));
+    if let (Some(badge), Some(room)) = (badge, title_room) {
+        badge_ops(&mut body, w, top, room, badge);
+    }
     let chevron = if open { icon::CHEVRON_DOWN } else { icon::CHEVRON_RIGHT };
     body.push(Op::Text {
         rect: s.rect(w - PAD - 36.0, top, 24.0, CARD_HEADER_H),
@@ -491,6 +520,7 @@ fn card_block(content: &mut Content, w: f32, card: Card, state: &PanelState, inp
         body.y += 8.0;
         match card {
             Card::Voice => voice_body(&mut body, w, input),
+            Card::Profile => profile_body(&mut body, w, input),
             _ => cards_body(&mut body, w, card, input, state.tab == Tab::Home),
         }
         body.y += 8.0;
@@ -500,6 +530,53 @@ fn card_block(content: &mut Content, w: f32, card: Card, state: &PanelState, inp
     card_frame(content, w, top);
     content.absorb(body);
     content.y += CARD_GAP;
+}
+
+const BADGE_GAP: f32 = 8.0;
+
+fn section_data<T>(section: &Section<T>) -> Option<&T> {
+    match section {
+        Section::Ok { data } => Some(data),
+        Section::Disabled | Section::Error => None,
+    }
+}
+
+fn card_badge(card: Card, input: &PanelInput) -> Option<Badge> {
+    if matches!(input.snapshot.link, Link::NotConfigured(_)) {
+        return None;
+    }
+    let CardsState::Ready(cards) = &input.snapshot.cards else {
+        return None;
+    };
+    match card {
+        Card::Voice | Card::Rankings | Card::Profile => None,
+        Card::RocketLeague => section_data(&cards.rocket_league).and_then(badges::rocket_league),
+        Card::NextParty => section_data(&cards.next_party).and_then(badges::next_party),
+        Card::Challenges => section_data(&cards.challenges).and_then(badges::challenges),
+        Card::Games => section_data(&cards.games).and_then(badges::games),
+    }
+}
+
+fn badge_ops(content: &mut Content, w: f32, top: f32, title_room: f32, badge: Badge) {
+    let s = content.s;
+    let left = PAD + 46.0 + title_room + BADGE_GAP;
+    let right = w - PAD - 50.0;
+    content.push(Op::Text {
+        rect: s.rect(left, top, right - left, CARD_HEADER_H),
+        text: badge.label,
+        font: Font::Caption,
+        color: MUTED,
+        align: Align::Right,
+        wrap: false,
+    });
+    if let Some(tone) = badge.tone {
+        let color = match tone {
+            Tone::Live => GREEN,
+            Tone::Soon => ACCENT,
+            Tone::ToDo => AMBER,
+        };
+        content.push(Op::Circle { cx: s.f(w - PAD - 42.0), cy: s.f(top + CARD_HEADER_H / 2.0), r: s.f(3.5), color });
+    }
 }
 
 fn note(content: &mut Content, w: f32, message: &str, color: Rgb, lines: f32) {
@@ -576,7 +653,7 @@ fn cards_body(content: &mut Content, w: f32, card: Card, input: &PanelInput, com
         CardsState::Ready(cards) => cards,
     };
     match card {
-        Card::Voice => {}
+        Card::Voice | Card::Profile => {}
         Card::Rankings => section(content, w, card, &cards.leaderboard, leaderboard_body),
         Card::RocketLeague => {
             section(content, w, card, &cards.rocket_league, |c, w, rl| rocket_league_body(c, w, rl, compact))
@@ -943,7 +1020,163 @@ fn more_block(content: &mut Content, w: f32, state: &PanelState, input: &PanelIn
     if matches!(input.snapshot.link, Link::Offline(_)) {
         button(content, w, "Reconnecter maintenant", Action::Reconnect, CARD, state);
     }
+    if !matches!(input.snapshot.link, Link::NotConfigured(_)) {
+        match input.member.account {
+            Account::SignedOut => button(content, w, "Se connecter avec Discord", Action::SignIn, ACCENT_BG, state),
+            Account::SigningIn => button(content, w, "Annuler la connexion", Action::CancelSignIn, CARD, state),
+            Account::SignedIn { .. } => button(content, w, "Se déconnecter", Action::SignOut, CARD, state),
+        }
+    }
     button(content, w, "Quitter l'overlay", Action::Quit, DANGER_BG, state);
+}
+
+fn profile_body(content: &mut Content, w: f32, input: &PanelInput) {
+    if matches!(input.snapshot.link, Link::NotConfigured(_)) {
+        return note(content, w, "Configuration manquante : voir la carte « En vocal ».", MUTED, 2.0);
+    }
+    if let Some(notice) = &input.member.notice {
+        note(content, w, notice.message(), AMBER, 2.0);
+    }
+    match &input.member.account {
+        Account::SignedOut => {
+            return note(
+                content,
+                w,
+                "Connecte-toi avec Discord pour voir ton niveau, tes ranks, tes challenges et tes inscriptions aux tournois.",
+                MUTED,
+                3.0,
+            )
+        }
+        Account::SigningIn => {
+            return note(content, w, "Termine la connexion dans ton navigateur, puis reviens ici.", MUTED, 2.0)
+        }
+        Account::SignedIn { .. } => {}
+    }
+    let profile = match &input.member.profile {
+        ProfileState::Idle | ProfileState::Loading => return note(content, w, "Chargement…", MUTED, 1.0),
+        ProfileState::NotProvided => return coming_soon_lines(content, w, NOT_PROVIDED),
+        ProfileState::Failed(reason) => return note(content, w, reason.message(), AMBER, 2.0),
+        ProfileState::Ready(profile) => profile,
+    };
+    profile_sections(content, w, profile);
+}
+
+fn profile_sections(content: &mut Content, w: f32, profile: &Profile) {
+    member_row(content, w, Row { member: &profile.member, rank: None, right: None, right_below: None });
+    separator(content, w);
+    profile_section(content, w, "Niveau", &profile.level, level_lines);
+    separator(content, w);
+    profile_section(content, w, "Rocket League", &profile.rocket_league, profile_rl_lines);
+    separator(content, w);
+    profile_section(content, w, "Mes challenges", &profile.challenges, profile_challenge_lines);
+    separator(content, w);
+    profile_section(content, w, "Mes tournois", &profile.tournaments, profile_tournament_lines);
+}
+
+fn profile_section<T>(
+    content: &mut Content,
+    w: f32,
+    label: &str,
+    section: &Section<T>,
+    body: impl FnOnce(&mut Content, f32, &T),
+) {
+    caption(content, w, label, MUTED);
+    match section {
+        Section::Ok { data } => body(content, w, data),
+        Section::Disabled => note(content, w, "Cette fonction n'est pas activée sur le bot.", MUTED, 1.0),
+        Section::Error => note(content, w, "Données indisponibles pour le moment.", AMBER, 1.0),
+    }
+}
+
+fn level_lines(content: &mut Content, w: f32, level: &ProfileLevel) {
+    let s = content.s;
+    let Some(progress) = &level.progress else {
+        return note(content, w, "Aucune activité enregistrée pour l'instant.", MUTED, 1.0);
+    };
+    content.push(text(
+        s.rect(PAD + 16.0, content.y, w - 2.0 * PAD - 32.0, 26.0),
+        format!("Niveau {}", progress.level),
+        Font::Heading,
+        TEXT,
+    ));
+    content.y += 28.0;
+    let track_w = w - 2.0 * PAD - 32.0;
+    content.fill(s.rect(PAD + 16.0, content.y, track_w, 6.0), BORDER, s.f(3.0));
+    let filled = track_w * progress.fraction();
+    if filled >= 1.0 {
+        content.fill(s.rect(PAD + 16.0, content.y, filled, 6.0), ACCENT, s.f(3.0));
+    }
+    content.y += 10.0;
+    let xp = format!("{} / {} XP", thousands(progress.xp), thousands(progress.xp_required));
+    caption(content, w, xp, MUTED);
+}
+
+fn profile_rl_lines(content: &mut Content, w: f32, rl: &ProfileRocketLeague) {
+    let s = content.s;
+    let Some(epic_name) = &rl.epic_name else {
+        return note(content, w, "Aucun compte Epic lié : /rl lier sur Discord.", MUTED, 1.0);
+    };
+    caption(content, w, format!("Compte Epic : {epic_name}"), TEXT);
+    if rl.ranks.is_empty() {
+        return note(content, w, "Aucun rank classé connu pour l'instant.", MUTED, 1.0);
+    }
+    for rank in &rl.ranks {
+        let right_x = w - PAD - 16.0 - RIGHT_COLUMN;
+        content.push(text(
+            s.rect(PAD + 16.0, content.y, right_x - PAD - 24.0, 40.0),
+            rank.playlist.clone(),
+            Font::Body,
+            TEXT,
+        ));
+        content.push(Op::Text {
+            rect: s.rect(right_x, content.y + 2.0, RIGHT_COLUMN, 18.0),
+            text: rank.rank.clone(),
+            font: Font::Caption,
+            color: TEXT,
+            align: Align::Right,
+            wrap: false,
+        });
+        content.push(Op::Text {
+            rect: s.rect(right_x, content.y + 20.0, RIGHT_COLUMN, 18.0),
+            text: format!("{} MMR", thousands(rank.mmr.into())),
+            font: Font::Caption,
+            color: MUTED,
+            align: Align::Right,
+            wrap: false,
+        });
+        content.y += 40.0;
+    }
+    if let Some(updated) = &rl.updated {
+        caption(content, w, updated.clone(), MUTED);
+    }
+}
+
+fn profile_challenge_lines(content: &mut Content, w: f32, list: &ProfileChallenges) {
+    if list.challenges.is_empty() {
+        return note(content, w, "Aucun défi en cours.", MUTED, 1.0);
+    }
+    for challenge in &list.challenges {
+        caption(content, w, challenge.title.clone(), TEXT);
+        let validated = match challenge.validated {
+            0 => "Aucune preuve validée".to_string(),
+            1 => "1 preuve validée".to_string(),
+            count => format!("{count} preuves validées"),
+        };
+        let color = if challenge.validated > 0 { GREEN } else { MUTED };
+        caption(content, w, validated, color);
+        caption(content, w, challenge.last.clone().unwrap_or_else(|| "Aucune preuve envoyée".into()), MUTED);
+    }
+}
+
+fn profile_tournament_lines(content: &mut Content, w: f32, list: &ProfileTournaments) {
+    if list.tournaments.is_empty() {
+        return note(content, w, "Aucune inscription à un tournoi à venir.", MUTED, 1.0);
+    }
+    for tournament in &list.tournaments {
+        caption(content, w, format!("{} · {}", tournament.name, tournament.format), TEXT);
+        caption(content, w, tournament.when.clone(), ACCENT);
+        caption(content, w, tournament.entry.clone(), GREEN);
+    }
 }
 
 #[cfg(test)]
@@ -978,12 +1211,22 @@ mod tests {
     }
 
     fn scene(snapshot: &Snapshot, state: &PanelState, scale: f32) -> Scene {
-        let input = PanelInput { snapshot, server: "theridge.fr", config_location: "C:\\overlay.toml" };
+        let input = PanelInput {
+            member: &MemberSnapshot::default(),
+            snapshot,
+            server: "theridge.fr",
+            config_location: "C:\\overlay.toml",
+        };
         panel_scene((380.0 * scale) as i32, (900.0 * scale) as i32, scale, state, &input)
     }
 
     fn whole_panel(snapshot: &Snapshot, state: &PanelState) -> String {
-        let input = PanelInput { snapshot, server: "theridge.fr", config_location: "C:\\overlay.toml" };
+        let input = PanelInput {
+            member: &MemberSnapshot::default(),
+            snapshot,
+            server: "theridge.fr",
+            config_location: "C:\\overlay.toml",
+        };
         panel_scene(380, 4000, 1.0, state, &input).texts().join("\n")
     }
 
@@ -1244,7 +1487,8 @@ mod tests {
     fn tabs_regroup_the_cards() {
         let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
         let cards = |tab| {
-            let input = PanelInput { snapshot: &snapshot, server: "", config_location: "" };
+            let input =
+                PanelInput { member: &MemberSnapshot::default(), snapshot: &snapshot, server: "", config_location: "" };
             let scene = panel_scene(380, 4000, 1.0, &PanelState { tab, ..PanelState::default() }, &input);
             scene
                 .hits
@@ -1259,7 +1503,201 @@ mod tests {
         assert_eq!(cards(Tab::Rankings), vec![Card::Rankings, Card::Challenges]);
         assert_eq!(cards(Tab::RocketLeague), vec![Card::RocketLeague]);
         assert_eq!(cards(Tab::Parties), vec![Card::NextParty, Card::Games]);
-        assert!(cards(Tab::More).is_empty());
+        assert_eq!(cards(Tab::More), vec![Card::Profile]);
+    }
+
+    fn more_tab(member: &MemberSnapshot, snapshot: &Snapshot) -> Scene {
+        let input = PanelInput { member, snapshot, server: "theridge.fr", config_location: "" };
+        panel_scene(380, 4000, 1.0, &PanelState { tab: Tab::More, ..PanelState::default() }, &input)
+    }
+
+    fn has_action(scene: &Scene, action: Action) -> bool {
+        scene.hits.iter().any(|h| h.action == action)
+    }
+
+    #[test]
+    fn the_more_tab_offers_sign_in_cancel_or_sign_out() {
+        let snapshot = mockup();
+        let signed_out = more_tab(&MemberSnapshot::default(), &snapshot);
+        assert!(has_action(&signed_out, Action::SignIn) && !has_action(&signed_out, Action::SignOut));
+        assert!(signed_out.texts().iter().any(|t| t.starts_with("Connecte-toi avec Discord")));
+
+        let waiting = MemberSnapshot { account: Account::SigningIn, ..MemberSnapshot::default() };
+        let waiting = more_tab(&waiting, &snapshot);
+        assert!(has_action(&waiting, Action::CancelSignIn) && !has_action(&waiting, Action::SignIn));
+
+        let signed_in =
+            MemberSnapshot { account: Account::SignedIn { name: "Joon".into() }, ..MemberSnapshot::default() };
+        let signed_in = more_tab(&signed_in, &snapshot);
+        assert!(has_action(&signed_in, Action::SignOut) && !has_action(&signed_in, Action::SignIn));
+        assert!(signed_in.texts().contains(&"Chargement…"));
+
+        let missing = Snapshot { link: Link::NotConfigured("token manquant".into()), ..Snapshot::default() };
+        let missing = more_tab(&MemberSnapshot::default(), &missing);
+        assert!(!has_action(&missing, Action::SignIn));
+    }
+
+    #[test]
+    fn the_profile_card_shows_only_what_the_bot_sent() {
+        let profile = crate::member::Profile::parse(
+            r#"{ "member": { "name": "Joon", "avatar": null },
+                "level": { "status": "ok", "data": { "progress": { "level": 12, "xp": 3400, "xpRequired": 9000 } } },
+                "rocketLeague": { "status": "ok", "data": { "epicName": null, "ranks": [], "updated": null } },
+                "challenges": { "status": "ok", "data": { "challenges": [ { "title": "Pompes", "validated": 2, "last": null } ] } },
+                "tournaments": { "status": "disabled" } }"#,
+        )
+        .unwrap();
+        let member = MemberSnapshot {
+            account: Account::SignedIn { name: "Joon".into() },
+            profile: ProfileState::Ready(Box::new(profile)),
+            notice: None,
+        };
+        let scene = more_tab(&member, &mockup());
+        let texts = scene.texts();
+        for expected in [
+            "Joon",
+            "Niveau 12",
+            "3\u{a0}400 / 9\u{a0}000 XP",
+            "Aucun compte Epic lié : /rl lier sur Discord.",
+            "Pompes",
+            "2 preuves validées",
+            "Aucune preuve envoyée",
+            "Cette fonction n'est pas activée sur le bot.",
+        ] {
+            assert!(texts.contains(&expected), "{expected}");
+        }
+        assert!(texts.iter().all(|t| !t.contains("MMR")));
+    }
+
+    #[test]
+    fn a_failed_login_is_explained_in_the_card() {
+        let member = MemberSnapshot {
+            notice: Some(crate::member::Notice::Login(crate::login::LoginFailure::NotMember)),
+            ..MemberSnapshot::default()
+        };
+        let scene = more_tab(&member, &mockup());
+        assert!(scene.texts().iter().any(|t| t.contains("pas membre du serveur")));
+        assert!(has_action(&scene, Action::SignIn));
+    }
+
+    const ALL_CARDS: [Card; 6] =
+        [Card::Voice, Card::Rankings, Card::RocketLeague, Card::NextParty, Card::Challenges, Card::Games];
+
+    fn all_closed() -> PanelState {
+        PanelState { closed_cards: ALL_CARDS.to_vec(), ..PanelState::default() }
+    }
+
+    fn header_badges(scene: &Scene) -> Vec<(Rect, &str)> {
+        scene
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Text { rect, text, font: Font::Caption, align: Align::Right, .. } => Some((*rect, text.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn dots(scene: &Scene) -> Vec<Rgb> {
+        scene
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Circle { color, .. } => Some(*color),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn collapsed_cards_show_a_status_badge_from_the_bot_data() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        let scene = scene(&snapshot, &all_closed(), 1.0);
+        let labels: Vec<&str> = header_badges(&scene).into_iter().map(|(_, label)| label).collect();
+        assert_eq!(labels, vec!["21:00 · 7 inscrits", "Ce soir 21:00", "1 en cours", "Bingo en cours"]);
+        let footer_dot = 1;
+        assert_eq!(dots(&scene).len(), 4 + footer_dot);
+        for color in [ACCENT, AMBER, GREEN] {
+            assert!(dots(&scene).contains(&color), "{color:?}");
+        }
+    }
+
+    #[test]
+    fn an_open_card_keeps_its_title_alone() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        let texts = whole_panel(&snapshot, &PanelState::default());
+        for badge in ["21:00 · 7 inscrits", "Ce soir 21:00", "1 en cours", "Bingo en cours"] {
+            assert!(!texts.lines().any(|t| t == badge), "{badge}");
+        }
+    }
+
+    #[test]
+    fn badges_sit_between_the_title_and_the_chevron_at_every_scale() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let scene = scene(&snapshot, &all_closed(), scale);
+            let headings: Vec<Rect> = scene
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Text { rect, font: Font::Heading, .. } => Some(*rect),
+                    _ => None,
+                })
+                .collect();
+            let chevrons: Vec<Rect> = scene
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Text { rect, text, .. } if text == icon::CHEVRON_RIGHT && rect.y > 0 => Some(*rect),
+                    _ => None,
+                })
+                .collect();
+            for (badge, label) in header_badges(&scene) {
+                let title = headings.iter().find(|t| t.y == badge.y).expect("titre de la carte");
+                let chevron = chevrons.iter().find(|c| c.y == badge.y).expect("chevron de la carte");
+                assert!(title.right() < badge.x, "{label} chevauche le titre à {scale}");
+                assert!(badge.right() < chevron.x, "{label} chevauche le chevron à {scale}");
+                assert!(badge.w as f32 >= 80.0 * scale, "{label} trop étroit à {scale}");
+            }
+            for op in &scene.ops {
+                let Op::Circle { cx, cy, r, .. } = op else { continue };
+                let Some(chevron) = chevrons.iter().find(|c| (c.y as f32) < *cy && *cy < c.bottom() as f32) else {
+                    continue;
+                };
+                let badge = header_badges(&scene).into_iter().find(|(b, _)| b.y == chevron.y).expect("pastille").0;
+                assert!(badge.right() as f32 <= cx - r && cx + r <= chevron.x as f32, "point mal placé à {scale}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_card_without_data_has_no_badge() {
+        let empty = Cards {
+            leaderboard: Section::Ok { data: Leaderboard { period: "Cette semaine".into(), entries: Vec::new() } },
+            rocket_league: Section::Ok {
+                data: RocketLeague { linked_count: 2, playlists: Vec::new(), updated: None, tournaments: None },
+            },
+            next_party: Section::Ok { data: NextParty { party: None } },
+            challenges: Section::Ok { data: Challenges { challenges: Vec::new() } },
+            games: Section::Ok { data: Games { games: Vec::new() } },
+        };
+        let unavailable = Cards { rocket_league: Section::Disabled, challenges: Section::Disabled, ..Cards::default() };
+        let missing_config = Snapshot {
+            link: Link::NotConfigured("token manquant".into()),
+            ..with_cards(CardsState::Ready(Box::new(real_cards())))
+        };
+        for snapshot in [
+            with_cards(CardsState::Ready(Box::new(empty))),
+            with_cards(CardsState::Ready(Box::new(unavailable))),
+            with_cards(CardsState::Loading),
+            with_cards(CardsState::NotProvided),
+            with_cards(CardsState::Failed(Offline::Network)),
+            missing_config,
+        ] {
+            let scene = scene(&snapshot, &all_closed(), 1.0);
+            assert_eq!(header_badges(&scene), Vec::new(), "{:?}", snapshot.cards);
+            assert_eq!(dots(&scene).len(), 1, "seul le point du pied de panneau");
+        }
     }
 
     #[test]
