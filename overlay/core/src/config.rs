@@ -4,6 +4,7 @@ use std::fmt;
 pub const ENV_API_URL: &str = "RIDGE_OVERLAY_API_URL";
 pub const ENV_TOKEN: &str = "RIDGE_OVERLAY_TOKEN";
 pub const ENV_CONFIG_PATH: &str = "RIDGE_OVERLAY_CONFIG";
+pub const DEFAULT_API_URL: &str = "https://theridge.fr";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamView {
@@ -23,7 +24,7 @@ impl StreamView {
 #[derive(Clone, PartialEq)]
 pub struct Config {
     pub api_url: String,
-    pub token: String,
+    pub token: Option<String>,
     pub screen: usize,
     pub bubble_y: f32,
 }
@@ -32,7 +33,7 @@ impl fmt::Debug for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Config")
             .field("api_url", &self.api_url)
-            .field("token", &"<masqué>")
+            .field("token", &self.token.as_ref().map(|_| "<masqué>"))
             .field("screen", &self.screen)
             .field("bubble_y", &self.bubble_y)
             .finish()
@@ -51,18 +52,14 @@ struct RawConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigError {
     Syntax(String),
-    MissingApiUrl,
     InvalidApiUrl,
-    MissingToken,
 }
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Syntax(detail) => write!(f, "overlay.toml illisible : {detail}"),
-            Self::MissingApiUrl => write!(f, "api_url manquant"),
             Self::InvalidApiUrl => write!(f, "api_url doit commencer par https:// (ou http://localhost)"),
-            Self::MissingToken => write!(f, "token manquant"),
         }
     }
 }
@@ -72,10 +69,11 @@ impl Config {
         let raw: RawConfig = toml::from_str(file_contents).map_err(|e| ConfigError::Syntax(e.message().to_string()))?;
         let non_empty = |value: Option<String>| value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
 
-        let api_url =
-            non_empty(env(ENV_API_URL)).or_else(|| non_empty(raw.api_url)).ok_or(ConfigError::MissingApiUrl)?;
+        let api_url = non_empty(env(ENV_API_URL))
+            .or_else(|| non_empty(raw.api_url))
+            .unwrap_or_else(|| DEFAULT_API_URL.to_string());
         let api_url = normalize_api_url(&api_url)?;
-        let token = non_empty(env(ENV_TOKEN)).or_else(|| non_empty(raw.token)).ok_or(ConfigError::MissingToken)?;
+        let token = non_empty(env(ENV_TOKEN)).or_else(|| non_empty(raw.token));
 
         Ok(Self {
             api_url,
@@ -183,7 +181,7 @@ mod tests {
         };
         let config = Config::resolve("api_url = \"https://theridge.fr\"\ntoken = \"file\"", env).unwrap();
         assert_eq!(config.api_url, "https://staging.theridge.fr");
-        assert_eq!(config.token, "env-token");
+        assert_eq!(config.token.as_deref(), Some("env-token"));
     }
 
     #[test]
@@ -197,12 +195,19 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_or_unsafe_values() {
-        assert_eq!(Config::resolve("token = \"t\"", no_env), Err(ConfigError::MissingApiUrl));
-        assert_eq!(
-            Config::resolve("api_url = \"https://a.fr\"\ntoken = \"  \"", no_env),
-            Err(ConfigError::MissingToken)
-        );
+    fn no_file_at_all_targets_the_ridge_and_waits_for_a_discord_login() {
+        let config = Config::resolve("", no_env).unwrap();
+        assert_eq!(config.api_url, DEFAULT_API_URL);
+        assert_eq!(config.token, None);
+        assert_eq!(config.host(), "theridge.fr");
+        let blank = Config::resolve("api_url = \"  \"\ntoken = \"  \"", no_env).unwrap();
+        assert_eq!((blank.api_url.as_str(), blank.token), (DEFAULT_API_URL, None));
+        let staging = Config::resolve("api_url = \"https://staging.theridge.fr\"", no_env).unwrap();
+        assert_eq!((staging.host(), staging.token.as_deref()), ("staging.theridge.fr", None));
+    }
+
+    #[test]
+    fn rejects_unsafe_values() {
         for url in ["http://theridge.fr", "ftp://a", "https://", "http://localhost.evil.fr"] {
             let text = format!("api_url = \"{url}\"\ntoken = \"t\"");
             assert_eq!(Config::resolve(&text, no_env), Err(ConfigError::InvalidApiUrl), "{url}");

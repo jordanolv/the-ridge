@@ -6,10 +6,11 @@ repliables), le chevron `›` en haut à droite le replie.
 
 Lecture seule : présence vocale en direct, classement de la semaine, ranks Rocket League,
 prochaine soirée, challenges en cours et jeux du jour, tous lus depuis les données du bot.
-Chaque membre peut aussi **se connecter avec Discord** (onglet **Plus**) pour voir sa carte
-« Mon profil » : niveau et XP, ses ranks Rocket League, ses preuves de challenges, ses
-inscriptions aux tournois. Toujours aucune écriture : participer aux jeux depuis l'overlay
-viendra plus tard, voir [`ROADMAP.md`](ROADMAP.md).
+Il suffit de **se connecter avec Discord** (un clic dans le panneau, il faut être membre du
+serveur) : tout s'affiche, plus la carte « Mon profil » (niveau et XP, ranks Rocket League,
+preuves de challenges, inscriptions aux tournois). Aucun fichier à écrire, aucun jeton à
+coller. Toujours aucune écriture : participer aux jeux depuis l'overlay viendra plus tard,
+voir [`ROADMAP.md`](ROADMAP.md).
 
 ## Stack
 
@@ -41,6 +42,9 @@ prime sur tout le reste.
 - Mon profil : `GET /api/overlay/me` une fois à l'ouverture du panneau si le membre est
   connecté, jamais replié, aucun rafraîchissement périodique. Connexion et déconnexion :
   voir [Connexion d'un membre](#connexion-dun-membre).
+- Non connecté : le thread du compteur dort sur une variable de condition jusqu'à la
+  connexion, sans requête, sans timer ni réveil ; le panneau n'ouvre ni flux ni cartes et
+  propose *Se connecter avec Discord* à la place des cartes.
 - Coupure : reconnexion avec backoff exponentiel plafonné à 60 s ; « Hors ligne » dans la
   bulle (`–`, anneau ambre) et dans le pied du panneau. Un compteur périmé n'est jamais
   affiché comme valeur en direct. Le jitter (moitié fixe, moitié aléatoire) évite que tous
@@ -61,10 +65,19 @@ l'état ; `app/` ne fait que l'exécuter. Toute la mise en page se teste donc sa
 
 ## Côté bot
 
-- `GET /api/overlay/voice/stream?view=count|full` (SSE) et `GET /api/overlay/voice` (JSON),
-  protégés par un jeton `overlay:read` (JWT signé par `WEB_JWT_SECRET`, 180 jours).
-- Le jeton se génère dans le dashboard : Accueil → **Overlay Windows** → *Générer un jeton*.
-  Il ne donne accès à rien d'autre (refusé par toutes les routes admin et Activity).
+- `GET /api/overlay/voice/stream?view=count|full` (SSE), `GET /api/overlay/voice` (JSON),
+  `/api/overlay/cards` et `/api/overlay/avatar/<clé>` acceptent deux jetons, pour **les
+  mêmes données publiques** :
+  - le jeton d'un **membre connecté avec Discord** (cas normal, voir
+    [Connexion d'un membre](#connexion-dun-membre)) ;
+  - le jeton partagé `overlay:read` (JWT signé par `WEB_JWT_SECRET`, 180 jours), généré au
+    dashboard (Accueil → **Overlay Windows** → *Générer un jeton*). Gardé pour les overlays
+    déjà installés avec un `overlay.toml` ; plus nécessaire pour un nouveau membre.
+  Aucun des deux n'ouvre autre chose (refusés par toutes les routes admin et Activity).
+- Flux SSE : 100 ouverts au plus en tout, 4 par membre connecté (un overlay en garde un
+  replié et deux panneau ouvert). Un flux ouvert avec un jeton membre est coupé dès que
+  cette session est révoquée ou que le membre quitte le serveur, et au plus tard à
+  l'expiration de la session.
 - Seuls les salons vocaux visibles par `@everyone` sont exposés ; les bots sont exclus.
 - `GET /api/overlay/cards` (JSON, même jeton) : une section par carte, chacune
   `ok` (avec ses données), `disabled` (fonction coupée sur le bot) ou `error` (lecture
@@ -106,9 +119,11 @@ Politique de cache complète : [`ROADMAP.md`](ROADMAP.md#politique-de-cache-et-d
 
 ## Connexion d'un membre
 
-Onglet **Plus** → *Se connecter avec Discord*. Le jeton partagé `overlay:read` de
-`overlay.toml` reste nécessaire et inchangé : les overlays déjà installés continuent de
-marcher sans rien faire, la connexion est un plus.
+Sans connexion, le panneau affiche *Se connecter avec Discord* à la place des cartes (le
+bouton est aussi dans l'onglet **Plus**). Une fois connecté, le jeton membre sert à **tout**
+: vocal, cartes, avatars et « Mon profil ». Un `overlay.toml` qui contient encore un jeton
+partagé reste valable : l'overlay l'utilise pour les données publiques, et la connexion
+Discord n'ajoute alors que « Mon profil ».
 
 ```
 overlay                         navigateur                    bot                         Discord
@@ -136,11 +151,18 @@ overlay                         navigateur                    bot               
   `SameSite=Lax`, `Secure`, posé par `/start` sur `/api/overlay/auth` ; un `state` falsifié,
   expiré ou sans le bon cookie donne une page d'erreur, sans appel à Discord.
 - **Jeton membre** : JWT `{ scope: 'overlay:member', sub, jti }`, 90 jours, adossé à une
-  session `overlay_sessions` vérifiée à chaque requête (cache 1 min, vidé à la révocation).
-  Refusé par les routes admin, Activity et par les cartes partagées ; le jeton partagé est
-  refusé par `/api/overlay/me`.
-- **Révocation** : *Se déconnecter* dans l'overlay (session révoquée côté bot, jeton effacé
-  du coffre Windows), dashboard → Accueil → Overlay Windows → *Membres connectés* →
+  session `overlay_sessions` vérifiée à chaque requête, avatars compris (cache 1 min, vidé à
+  la révocation : une lecture en base par session et par minute au plus). Accepté par les
+  routes publiques de l'overlay, qui renvoient exactement ce que voit le jeton partagé ;
+  refusé par les routes admin et Activity ; seul `/api/overlay/me` lit le membre, et
+  uniquement celui du jeton. Le jeton partagé est refusé par `/api/overlay/me`. Base
+  injoignable pendant la vérification : 503, jamais 401, pour ne pas déconnecter un membre
+  sur une panne.
+- **Session refusée** (401 sur n'importe quelle route) : l'overlay oublie le jeton, l'efface
+  du coffre Windows, affiche « Session terminée » et revient à *Se connecter*. Les threads
+  réseau s'arrêtent jusqu'à la prochaine connexion.
+- **Révocation** (coupe aussi le flux vocal ouvert de la session) : *Se déconnecter* dans
+  l'overlay (session révoquée côté bot, jeton effacé du coffre Windows), dashboard → Accueil → Overlay Windows → *Membres connectés* →
   *Révoquer*, ou départ / exclusion du serveur (toutes ses sessions, à l'événement Discord ;
   s'il est manqué, bot arrêté, à la vérification suivante de la session, une par minute au plus). Changer
   `WEB_JWT_SECRET` révoque toujours tout.
@@ -160,11 +182,19 @@ overlay                         navigateur                    bot               
 
 1. Récupérer `the-ridge-overlay.exe` : artefact `the-ridge-overlay-windows` du workflow
    *Overlay Windows* (onglet Actions de la PR), ou compiler (ci-dessous).
-2. Copier [`overlay.example.toml`](overlay.example.toml) en `overlay.toml` **à côté de l'exe**
-   (ou dans `%APPDATA%\TheRidgeOverlay\`), y coller l'URL du bot et le jeton.
-   Les variables `RIDGE_OVERLAY_API_URL` / `RIDGE_OVERLAY_TOKEN` priment sur le fichier ;
-   `RIDGE_OVERLAY_CONFIG` peut pointer vers un autre fichier.
-3. Lancer l'exe. Pour quitter : panneau → onglet **Plus** → *Quitter l'overlay*.
+2. Lancer l'exe et cliquer la bulle sur le bord droit de l'écran.
+3. *Se connecter avec Discord* : autoriser dans le navigateur, revenir en jeu. C'est tout ;
+   la connexion est gardée 90 jours (coffre Windows).
+
+Pour quitter : panneau → onglet **Plus** → *Quitter l'overlay*.
+
+`overlay.toml` est **facultatif** (modèle : [`overlay.example.toml`](overlay.example.toml), à
+côté de l'exe ou dans `%APPDATA%\TheRidgeOverlay\`) : sans lui, l'overlay vise
+`https://theridge.fr`. Il sert à viser un autre bot (`api_url`, par exemple le staging), à
+choisir l'écran et la hauteur de la bulle, ou à garder un ancien jeton partagé (`token`).
+Les variables `RIDGE_OVERLAY_API_URL` / `RIDGE_OVERLAY_TOKEN` priment sur le fichier ;
+`RIDGE_OVERLAY_CONFIG` peut pointer vers un autre fichier. Chaque `api_url` a sa propre
+connexion dans le coffre Windows.
 
 Compiler soi-même : installer Rust (`rustup`, toolchain MSVC), puis dans `overlay/` :
 
@@ -200,9 +230,12 @@ cargo check -p the-ridge-overlay --target x86_64-pc-windows-msvc  # rustup targe
 
 Fonctionnel :
 
-- [ ] Sans `overlay.toml` : bulle `!` ; le panneau dit quoi faire et où mettre le fichier.
-- [ ] Jeton faux : anneau ambre, « Jeton refusé » dans le panneau.
-- [ ] Jeton valide : la bulle affiche le nombre en vocal ; rejoindre/quitter un salon le met à
+- [ ] Sans `overlay.toml` et jamais connecté : bulle `?` à anneau ambre ; chaque onglet
+      propose *Se connecter avec Discord* au lieu des cartes ; pied « Non connecté · theridge.fr ».
+- [ ] `overlay.toml` avec `api_url` invalide : bulle `!`, le panneau dit quoi corriger et où.
+- [ ] Ancien `overlay.toml` avec jeton partagé valide : tout marche comme avant, sans connexion.
+- [ ] Jeton partagé faux : anneau ambre, « Jeton d'overlay.toml refusé » dans le panneau.
+- [ ] Connecté : la bulle affiche le nombre en vocal ; rejoindre/quitter un salon le met à
       jour en ~1 s.
 - [ ] Clic sur la bulle → panneau à droite ; salons, pseudos, avatars, pastilles vertes.
 - [ ] Onglets, repli des cartes, molette sur une longue liste, *Quitter*.
@@ -227,9 +260,10 @@ Fonctionnel :
 Connexion membre (**à tester sur le PC de Jordan** : navigateur et coffre Windows ne se
 testent pas sur le VPS) :
 
-- [ ] Plus → *Se connecter avec Discord* : le navigateur par défaut s'ouvre sur Discord
-      (scope « identify » seulement) ; après *Autoriser*, page « Overlay connecté » sur
-      `127.0.0.1`, et le panneau passe à « Mon profil » sans redémarrer.
+- [ ] Sans `overlay.toml` : *Se connecter avec Discord* depuis l'Accueil, le navigateur par
+      défaut s'ouvre sur Discord (scope « identify » seulement) ; après *Autoriser*, page
+      « Overlay connecté » sur `127.0.0.1`, et, panneau resté ouvert, le vocal et les cartes
+      apparaissent sans redémarrer ; la bulle passe au nombre en vocal.
 - [ ] Pas de fenêtre du pare-feu Windows (l'écoute est sur `127.0.0.1` seulement).
 - [ ] *Annuler* sur Discord : « Connexion annulée », l'overlay revient à *Se connecter*.
 - [ ] *Annuler la connexion* dans l'overlay pendant l'attente, puis relancer : ça marche.
@@ -242,7 +276,12 @@ testent pas sur le VPS) :
       (relevé possiblement plus ancien, l'âge est affiché), preuves et tournois cohérents.
 - [ ] *Se déconnecter* : retour à *Se connecter*, entrée supprimée du coffre Windows ; le
       dashboard ne liste plus la session.
-- [ ] Révoquer la session depuis le dashboard puis rouvrir le panneau : « Session terminée ».
+- [ ] Révoquer la session depuis le dashboard, panneau replié : en quelques secondes la bulle
+      passe à `?` (le bot coupe le flux), le panneau dit « Session terminée » et propose de
+      se reconnecter ; l'entrée du coffre Windows a disparu.
+- [ ] Sans `overlay.toml`, *Se déconnecter* : retour au panneau « Connecte-toi », bulle `?`,
+      plus aucune requête vers le bot (logs) tant qu'on ne se reconnecte pas.
+- [ ] Mon profil s'affiche pour un membre qui a de l'XP vocale (XP fractionnaire, cf. #174).
 - [ ] Panneau replié 10 min, connecté : aucune requête `/api/overlay/me` dans les logs.
 
 Jeu et fenêtre :
@@ -259,12 +298,17 @@ Jeu et fenêtre :
 
 Rien n'est mesuré sur un vrai PC de jeu à ce stade : les chiffres ci-dessous sont à relever.
 
-**CPU / RAM** (PowerShell, overlay lancé, jeton valide) :
+**CPU / RAM** (PowerShell, overlay lancé, connecté) :
 
 ```powershell
-.\tools\measure-overlay.ps1 -Seconds 120 -Label replie   -Csv mesures.csv   # bulle seule
-.\tools\measure-overlay.ps1 -Seconds 120 -Label ouvert   -Csv mesures.csv   # panneau ouvert, sans toucher
+.\tools\measure-overlay.ps1 -Seconds 120 -Label non-connecte -Csv mesures.csv   # jamais connecté, bulle seule
+.\tools\measure-overlay.ps1 -Seconds 120 -Label replie       -Csv mesures.csv   # bulle seule
+.\tools\measure-overlay.ps1 -Seconds 120 -Label ouvert       -Csv mesures.csv   # panneau ouvert, sans toucher
 ```
+
+Attendu, **à vérifier sur le PC** : `non-connecte` à 0 % de CPU, aucun trafic réseau ; `replie`
+connecté avec Discord identique à `replie` avec un jeton partagé (même flux, seule la
+vérification de session change, côté bot).
 
 Relever `cpuAvgPercent`, `cpuMaxPercent`, `workingSetAvgMB`, `privateAvgMB`, `threads`.
 Le passage `ouvert` inclut désormais les cartes (une requête à l'ouverture puis une par

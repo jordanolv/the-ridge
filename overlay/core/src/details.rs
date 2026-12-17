@@ -20,6 +20,10 @@ impl DetailsSlot {
         self.wanted.load(Ordering::SeqCst)
     }
 
+    pub fn release(&self) {
+        self.running.store(false, Ordering::SeqCst);
+    }
+
     pub fn reader_stopped(&self) -> bool {
         self.running.store(false, Ordering::SeqCst);
         self.wanted() && !self.running.swap(true, Ordering::SeqCst)
@@ -53,5 +57,14 @@ mod tests {
         slot.close();
         assert!(!slot.reader_stopped());
         assert!(!slot.wanted());
+    }
+
+    #[test]
+    fn a_reader_stopped_by_a_sign_out_lets_the_next_opening_start_one() {
+        let slot = DetailsSlot::default();
+        assert!(slot.open());
+        slot.release();
+        assert!(slot.wanted(), "le panneau est toujours ouvert");
+        assert!(slot.open(), "reconnecté : un nouveau lecteur démarre");
     }
 }

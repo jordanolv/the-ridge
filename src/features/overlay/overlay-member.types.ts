@@ -30,6 +30,14 @@ export interface OverlayDiscordGateway {
 export interface OverlayMemberIdentity {
   sessionId: string;
   discordId: string;
+  expiresAt: Date;
+}
+
+export type OverlaySessionEnd = { sessionId: string } | { discordId: string };
+
+export interface OverlayMemberSessions {
+  authenticate(token: string | undefined): Promise<OverlayMemberIdentity | null>;
+  onSessionEnded(listener: (ended: OverlaySessionEnd) => void): () => void;
 }
 
 export type LoginFailure = 'denied' | 'not_member' | 'discord';

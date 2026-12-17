@@ -1,3 +1,4 @@
+use ridge_overlay_core::access::Access;
 use ridge_overlay_core::backoff::Backoff;
 use ridge_overlay_core::cards::Cards;
 use ridge_overlay_core::config::{Config, StreamView};
@@ -66,36 +67,60 @@ impl Shared {
     }
 }
 
+pub enum Failure {
+    SignedOut,
+    Status(u16),
+    Network,
+}
+
+impl Failure {
+    pub fn offline(self) -> Offline {
+        match self {
+            Self::SignedOut => Offline::Rejected,
+            Self::Status(code) => Offline::from_status(code),
+            Self::Network => Offline::Network,
+        }
+    }
+}
+
+pub fn send(request: ureq::Request, access: &Access) -> Result<ureq::Response, Failure> {
+    let bearer = access.bearer().ok_or(Failure::SignedOut)?;
+    request.set("Authorization", &bearer.header()).call().map_err(|error| match error {
+        ureq::Error::Status(code, _) => {
+            if code == 401 {
+                access.refused(&bearer);
+            }
+            Failure::Status(code)
+        }
+        ureq::Error::Transport(_) => Failure::Network,
+    })
+}
+
 struct HttpTransport {
     agent: ureq::Agent,
     url: String,
-    authorization: String,
+    access: Arc<Access>,
 }
 
 impl Transport for HttpTransport {
     type Body = BufReader<Box<dyn Read + Send + Sync + 'static>>;
 
     fn open(&mut self) -> Result<Self::Body, Offline> {
-        match self
-            .agent
-            .get(&self.url)
-            .set("Authorization", &self.authorization)
-            .set("Accept", "text/event-stream")
-            .call()
-        {
-            Ok(response) => Ok(BufReader::new(response.into_reader())),
-            Err(ureq::Error::Status(code, _)) => Err(Offline::from_status(code)),
-            Err(ureq::Error::Transport(_)) => Err(Offline::Network),
-        }
+        send(self.agent.get(&self.url).set("Accept", "text/event-stream"), &self.access)
+            .map(|response| BufReader::new(response.into_reader()))
+            .map_err(Failure::offline)
     }
 }
 
-struct CountSink(Arc<Shared>);
+struct CountSink {
+    shared: Arc<Shared>,
+    access: Arc<Access>,
+}
 
 impl StreamSink for CountSink {
     fn presence(&mut self, data: &str) -> Result<(), Offline> {
         let count = VoiceCount::parse(data).map_err(|_| Offline::BadPayload)?;
-        self.0.update(|s| {
+        self.shared.update(|s| {
             s.link = Link::Live;
             s.total = Some(count.total);
         });
@@ -103,20 +128,22 @@ impl StreamSink for CountSink {
     }
 
     fn failed(&mut self, reason: Offline) {
-        self.0.update(|s| s.link = Link::Offline(reason));
+        if self.access.available() {
+            self.shared.update(|s| s.link = Link::Offline(reason));
+        }
     }
 
     fn should_stop(&self) -> bool {
-        false
+        !self.access.available()
     }
 
     fn wait(&mut self, delay: Duration) -> bool {
-        self.0.wait(delay);
+        self.shared.wait(delay);
         true
     }
 }
 
-struct DetailsSink(Arc<Shared>);
+struct DetailsSink(Arc<Shared>, Arc<Access>);
 
 impl DetailsSink {
     fn remember(&self, presence: Option<VoicePresence>) {
@@ -146,20 +173,24 @@ impl StreamSink for DetailsSink {
     }
 
     fn should_stop(&self) -> bool {
-        !self.0.details.wanted()
+        !self.0.details.wanted() || !self.1.available()
     }
 
     fn wait(&mut self, delay: Duration) -> bool {
         self.0.wait(delay);
-        self.0.details.wanted()
+        !self.should_stop()
     }
 }
 
 fn read_details(mut transport: HttpTransport, shared: Arc<Shared>) {
     loop {
-        let mut sink = DetailsSink(shared.clone());
+        let mut sink = DetailsSink(shared.clone(), transport.access.clone());
         stream::run(&mut transport, &mut sink, &mut Backoff::new(RETRY_BASE, RETRY_MAX), fastrand::f64);
         sink.remember(None);
+        if !transport.access.available() {
+            shared.details.release();
+            return;
+        }
         if !shared.details.reader_stopped() {
             return;
         }
@@ -168,12 +199,13 @@ fn read_details(mut transport: HttpTransport, shared: Arc<Shared>) {
 
 struct PanelSession {
     shared: Arc<Shared>,
+    access: Arc<Access>,
     generation: u64,
 }
 
 impl PanelSession {
     fn current(&self) -> bool {
-        self.shared.details_generation.load(Ordering::SeqCst) == self.generation
+        self.shared.details_generation.load(Ordering::SeqCst) == self.generation && self.access.available()
     }
 
     fn wait(&self, delay: Duration) -> bool {
@@ -185,16 +217,15 @@ impl PanelSession {
 struct CardsSource {
     agent: ureq::Agent,
     url: String,
-    authorization: String,
+    access: Arc<Access>,
 }
 
 impl CardsSource {
     fn fetch(&self) -> CardsFetch {
-        let response = match self.agent.get(&self.url).set("Authorization", &self.authorization).call() {
+        let response = match send(self.agent.get(&self.url), &self.access) {
             Ok(response) => response,
-            Err(ureq::Error::Status(404, _)) => return CardsFetch::NotProvided,
-            Err(ureq::Error::Status(code, _)) => return CardsFetch::Failed(Offline::from_status(code)),
-            Err(ureq::Error::Transport(_)) => return CardsFetch::Failed(Offline::Network),
+            Err(Failure::Status(404)) => return CardsFetch::NotProvided,
+            Err(failure) => return CardsFetch::Failed(failure.offline()),
         };
         let mut body = String::new();
         if response.into_reader().take(MAX_CARDS_BYTES + 1).read_to_string(&mut body).is_err() {
@@ -233,12 +264,14 @@ fn refresh_cards(source: CardsSource, panel: PanelSession) {
 pub struct VoiceSync {
     shared: Arc<Shared>,
     config: Option<Config>,
+    access: Arc<Access>,
 }
 
 impl VoiceSync {
-    pub fn start(config: Result<Config, String>, notify: Notify) -> Self {
+    pub fn start(config: Result<Config, String>, access: Arc<Access>, notify: Notify) -> Self {
         let link = match &config {
-            Ok(_) => Link::Connecting,
+            Ok(_) if access.available() => Link::Connecting,
+            Ok(_) => Link::SignedOut,
             Err(problem) => Link::NotConfigured(problem.clone()),
         };
         let shared = Arc::new(Shared {
@@ -252,13 +285,11 @@ impl VoiceSync {
         });
         let config = config.ok();
         if let Some(config) = &config {
-            let mut transport = transport(config, StreamView::Count);
-            let mut sink = CountSink(shared.clone());
-            spawn("ridge-voice-count", move || {
-                stream::run(&mut transport, &mut sink, &mut Backoff::new(RETRY_BASE, RETRY_MAX), fastrand::f64);
-            });
+            let transport = transport(config, StreamView::Count, &access);
+            let sink = CountSink { shared: shared.clone(), access: access.clone() };
+            spawn("ridge-voice-count", move || count_while_running(transport, sink));
         }
-        Self { shared, config }
+        Self { shared, config, access }
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -267,6 +298,9 @@ impl VoiceSync {
 
     pub fn show_details(&self) {
         let Some(config) = &self.config else { return };
+        if !self.access.available() {
+            return;
+        }
         let generation = self.shared.details_generation.fetch_add(1, Ordering::SeqCst) + 1;
         let start_reader = self.shared.details.open();
         let kept =
@@ -276,17 +310,14 @@ impl VoiceSync {
             s.cards = CardsState::Loading;
         });
         if start_reader {
-            let (transport, shared) = (transport(config, StreamView::Full), self.shared.clone());
+            let (transport, shared) = (transport(config, StreamView::Full, &self.access), self.shared.clone());
             spawn("ridge-voice-details", move || read_details(transport, shared));
         } else {
             self.reconnect_now();
         }
-        let cards = CardsSource {
-            agent: http_agent(CARDS_READ_TIMEOUT),
-            url: config.cards_url(),
-            authorization: bearer(config),
-        };
-        let panel = PanelSession { shared: self.shared.clone(), generation };
+        let cards =
+            CardsSource { agent: http_agent(CARDS_READ_TIMEOUT), url: config.cards_url(), access: self.access.clone() };
+        let panel = PanelSession { shared: self.shared.clone(), access: self.access.clone(), generation };
         spawn("ridge-cards", move || refresh_cards(cards, panel));
     }
 
@@ -306,16 +337,22 @@ impl VoiceSync {
     }
 }
 
-fn transport(config: &Config, view: StreamView) -> HttpTransport {
-    HttpTransport {
-        agent: http_agent(STREAM_READ_TIMEOUT),
-        url: config.voice_stream_url(view),
-        authorization: bearer(config),
-    }
+fn transport(config: &Config, view: StreamView, access: &Arc<Access>) -> HttpTransport {
+    HttpTransport { agent: http_agent(STREAM_READ_TIMEOUT), url: config.voice_stream_url(view), access: access.clone() }
 }
 
-pub fn bearer(config: &Config) -> String {
-    format!("Bearer {}", config.token)
+fn count_while_running(mut transport: HttpTransport, mut sink: CountSink) {
+    loop {
+        if !sink.access.available() {
+            sink.shared.update(|s| {
+                s.link = Link::SignedOut;
+                s.total = None;
+            });
+            sink.access.wait_until_available();
+            sink.shared.update(|s| s.link = Link::Connecting);
+        }
+        stream::run(&mut transport, &mut sink, &mut Backoff::new(RETRY_BASE, RETRY_MAX), fastrand::f64);
+    }
 }
 
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) {

@@ -4,6 +4,8 @@ import type {
   LoginFailure,
   OverlayDiscordGateway,
   OverlayMemberIdentity,
+  OverlayMemberSessions,
+  OverlaySessionEnd,
   OverlaySessionRecord,
   OverlaySessionStore,
 } from '../overlay-member.types';
@@ -83,7 +85,8 @@ const loopbackUrl = (port: number, query: Record<string, string>) =>
  * quitte pas le bot), puis l'overlay reçoit un ticket à usage unique sur son port loopback et
  * l'échange contre son jeton en prouvant qu'il détient le vérificateur dont il a envoyé le hash.
  */
-export class OverlayAuthService {
+export class OverlayAuthService implements OverlayMemberSessions {
+  private readonly endListeners = new Set<(ended: OverlaySessionEnd) => void>();
   private readonly tickets = new Map<string, PendingTicket>();
   private readonly departures = new Map<string, number>();
   private revocations = 0;
@@ -178,7 +181,12 @@ export class OverlayAuthService {
       session.lastSeenAt = now;
       this.deps.sessions.touch(session.sessionId, now).catch(() => undefined);
     }
-    return { sessionId: session.sessionId, discordId: session.discordId };
+    return { sessionId: session.sessionId, discordId: session.discordId, expiresAt: session.expiresAt };
+  }
+
+  onSessionEnded(listener: (ended: OverlaySessionEnd) => void): () => void {
+    this.endListeners.add(listener);
+    return () => this.endListeners.delete(listener);
   }
 
   async logout(identity: OverlayMemberIdentity): Promise<void> {
@@ -189,6 +197,7 @@ export class OverlayAuthService {
   async revokeSession(sessionId: string): Promise<boolean> {
     this.revocations++;
     this.verified.delete(sessionId);
+    this.announceEnd({ sessionId });
     try {
       return await this.deps.sessions.revoke(sessionId, this.deps.now());
     } finally {
@@ -208,12 +217,17 @@ export class OverlayAuthService {
     }
     this.revocations++;
     this.forgetMember(discordId);
+    this.announceEnd({ discordId });
     try {
       return (await this.deps.sessions.revokeMember(discordId, this.deps.now())).length;
     } finally {
       this.revocations++;
       this.forgetMember(discordId);
     }
+  }
+
+  private announceEnd(ended: OverlaySessionEnd): void {
+    for (const listener of this.endListeners) listener(ended);
   }
 
   private forgetMember(discordId: string): void {

@@ -1,4 +1,5 @@
-use crate::sync::{bearer, http_agent, Notify};
+use crate::sync::{http_agent, send, Notify};
+use ridge_overlay_core::access::Access;
 use ridge_overlay_core::avatar::{decode_png, is_avatar_key, Avatar, AvatarCache, RgbaImage, MAX_AVATAR_BYTES};
 use ridge_overlay_core::config::Config;
 use std::io::Read;
@@ -18,7 +19,7 @@ pub struct AvatarLoader {
 }
 
 impl AvatarLoader {
-    pub fn start(config: Option<Config>, notify: Notify) -> Self {
+    pub fn start(config: Option<Config>, access: Arc<Access>, notify: Notify) -> Self {
         let (requests, queue) = channel::<(u64, String)>();
         let finished = Arc::new(Mutex::new(Vec::new()));
         let generation = Arc::new(AtomicU64::new(0));
@@ -29,7 +30,7 @@ impl AvatarLoader {
                 if wanted_in != current.load(Ordering::SeqCst) {
                     continue;
                 }
-                let image = config.as_ref().and_then(|config| download(&agent, config, &key));
+                let image = config.as_ref().and_then(|config| download(&agent, config, &access, &key));
                 let avatar = image.map_or(Avatar::Failed, |image| Avatar::Ready(Arc::new(image)));
                 done.lock().unwrap_or_else(|p| p.into_inner()).push((key, avatar));
                 notify();
@@ -63,11 +64,11 @@ impl AvatarLoader {
     }
 }
 
-fn download(agent: &ureq::Agent, config: &Config, key: &str) -> Option<RgbaImage> {
+fn download(agent: &ureq::Agent, config: &Config, access: &Access, key: &str) -> Option<RgbaImage> {
     if !is_avatar_key(key) {
         return None;
     }
-    let response = agent.get(&config.avatar_url(key)).set("Authorization", &bearer(config)).call().ok()?;
+    let response = send(agent.get(&config.avatar_url(key)), access).ok()?;
     let mut bytes = Vec::new();
     response.into_reader().take(MAX_AVATAR_BYTES + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > MAX_AVATAR_BYTES {

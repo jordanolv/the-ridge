@@ -72,7 +72,7 @@ test('connexion complète : code échangé côté bot avec le redirect, jeton Di
   assert.equal(claims.sub, 'a');
   assert.equal(claims.admin, undefined);
   assert.equal((claims.exp as number) - (claims.iat as number), 90 * 86400);
-  assert.deepEqual(await h.auth.authenticate(token), { sessionId: h.sessions.sessions[0].sessionId, discordId: 'a' });
+  assert.deepEqual(await h.auth.authenticate(token), { sessionId: h.sessions.sessions[0].sessionId, discordId: 'a', expiresAt: h.sessions.sessions[0].expiresAt });
   assert.ok(h.logs.every(line => !line.includes(token) && !line.includes('code-a')));
 });
 
