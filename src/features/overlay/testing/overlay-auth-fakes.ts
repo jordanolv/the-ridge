@@ -44,6 +44,7 @@ export class MemorySessions implements OverlaySessionStore {
 export class FakeDiscord implements OverlayDiscordGateway {
   readonly users = new Map<string, { id: string; name: string }>();
   readonly members = new Set<string>();
+  readonly unreachable = new Set<string>();
   readonly exchanged: { code: string; redirectUri: string }[] = [];
   readonly revoked: string[] = [];
 
@@ -66,7 +67,8 @@ export class FakeDiscord implements OverlayDiscordGateway {
     this.revoked.push(accessToken);
   }
 
-  async isMember(discordId: string) {
+  async isMember(discordId: string): Promise<boolean | null> {
+    if (this.unreachable.has(discordId)) return null;
     return this.members.has(discordId);
   }
 }

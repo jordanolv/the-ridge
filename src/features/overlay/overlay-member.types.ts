@@ -23,7 +23,8 @@ export interface OverlayDiscordGateway {
   exchange(code: string, redirectUri: string): Promise<string | null>;
   identify(accessToken: string): Promise<DiscordIdentity | null>;
   revoke(accessToken: string): Promise<void>;
-  isMember(discordId: string): Promise<boolean>;
+  /** `null` : Discord n'a pas pu répondre, l'appartenance est inconnue. */
+  isMember(discordId: string): Promise<boolean | null>;
 }
 
 export interface OverlayMemberIdentity {

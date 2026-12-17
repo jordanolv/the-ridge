@@ -121,7 +121,7 @@ export class OverlayAuthService {
     this.deps.discord.revoke(accessToken).catch(() => undefined);
     if (!identity) return fail('discord');
     const checkedFrom = this.deps.now().getTime();
-    if (!(await this.deps.discord.isMember(identity.id).catch(() => false))) return fail('not_member');
+    if ((await this.deps.discord.isMember(identity.id).catch(() => null)) !== true) return fail('not_member');
     if (this.departedSince(identity.id, checkedFrom)) return fail('not_member');
 
     const ticket = this.issueTicket({ discordId: identity.id, name: identity.displayName, challenge: state.challenge, checkedFrom });
@@ -265,6 +265,10 @@ export class OverlayAuthService {
     if (cached && cached.until > now) return cached.session;
     const epoch = this.revocations;
     const session = await this.deps.sessions.find(sessionId);
+    if (session && !session.revokedAt && (await this.deps.discord.isMember(session.discordId).catch(() => null)) === false) {
+      await this.revokeMember(session.discordId);
+      return null;
+    }
     if (session && epoch === this.revocations) this.verified.set(sessionId, { session, until: now + SESSION_CACHE_MS });
     else this.verified.delete(sessionId);
     return session;

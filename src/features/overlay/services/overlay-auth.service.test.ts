@@ -240,3 +240,20 @@ test('départ pendant la vérification d appartenance : aucun ticket émis', asy
   const outcome = await h.auth.completeLogin({ code: 'code-a', state, cookieNonce: nonce });
   assert.ok(outcome.kind === 'loopback' && outcome.failure === 'not_member' && !new URL(outcome.url).searchParams.has('ticket'));
 });
+
+test('départ sans événement (bot arrêté) : session révoquée à la vérification suivante, pas si Discord ne répond pas', async () => {
+  const h = authHarness();
+  h.discord.user('code-a', 'a', 'Alpha');
+  h.discord.user('code-b', 'b', 'Bravo');
+  const tokenA = await signIn(h, 'code-a');
+  const tokenB = await signIn(h, 'code-b');
+  assert.ok(await h.auth.authenticate(tokenA));
+
+  h.discord.members.delete('a');
+  h.discord.unreachable.add('b');
+  h.clock.now = new Date(h.clock.now.getTime() + 61_000);
+
+  assert.equal(await h.auth.authenticate(tokenA), null);
+  assert.ok(h.sessions.sessions.filter(session => session.discordId === 'a').every(session => session.revokedAt));
+  assert.ok(await h.auth.authenticate(tokenB));
+});

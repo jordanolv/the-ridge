@@ -141,7 +141,8 @@ overlay                         navigateur                    bot               
   refusé par `/api/overlay/me`.
 - **Révocation** : *Se déconnecter* dans l'overlay (session révoquée côté bot, jeton effacé
   du coffre Windows), dashboard → Accueil → Overlay Windows → *Membres connectés* →
-  *Révoquer*, ou départ / exclusion du serveur (toutes ses sessions). Changer
+  *Révoquer*, ou départ / exclusion du serveur (toutes ses sessions, à l'événement Discord ;
+  s'il est manqué, bot arrêté, à la vérification suivante de la session, une par minute au plus). Changer
   `WEB_JWT_SECRET` révoque toujours tout.
 - **Stockage** : le jeton vit dans le Gestionnaire d'identification Windows (cible
   `TheRidgeOverlay/membre/<serveur>`, type générique, chiffré par DPAPI pour la session

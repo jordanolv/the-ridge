@@ -1,4 +1,4 @@
-import { Events } from 'discord.js';
+import { Events, RESTJSONErrorCodes } from 'discord.js';
 import type { BotClient } from '../../../bot/client';
 import { getGuildId } from '../../../shared/guild';
 import { jwtSecret } from '../../../shared/jwt-secret';
@@ -24,7 +24,14 @@ export function createOverlayAuthService(client: BotClient): OverlayAuthService 
       revoke: revokeDiscordToken,
       isMember: async discordId => {
         const guild = client.guilds.cache.get(getGuildId());
-        return Boolean(guild && (await guild.members.fetch(discordId).catch(() => null)));
+        if (!guild) return null;
+        if (guild.members.cache.has(discordId)) return true;
+        try {
+          await guild.members.fetch(discordId);
+          return true;
+        } catch (error) {
+          return (error as { code?: unknown }).code === RESTJSONErrorCodes.UnknownMember ? false : null;
+        }
       },
     },
     secret: jwtSecret,
