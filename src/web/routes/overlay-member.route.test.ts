@@ -52,7 +52,7 @@ before(async () => {
   app.use(express.json());
   const client = {} as BotClient;
   const avatars = new OverlayAvatars(async () => null);
-  app.use(overlayRoute(client, { avatars, hub: new VoicePresenceHub(() => ({ total: 0, channels: [], updatedAt: '' }), 5), cards: async () => cards }));
+  app.use(overlayRoute(client, h.auth, { avatars, hub: new VoicePresenceHub(() => ({ total: 0, channels: [], updatedAt: '' }), 5), cards: async () => cards }));
   app.use(
     overlayMemberRoute(client, avatars, {
       auth: h.auth,
@@ -139,11 +139,12 @@ test('/api/overlay/me ne renvoie que le membre du jeton', async () => {
   assert.deepEqual(profileRequests, ['a', 'b']);
 });
 
-test('portées séparées : jeton membre refusé par l admin et la lecture partagée, jeton partagé refusé par /me', async () => {
+test('portées séparées : jeton membre refusé par l admin, accepté sur les cartes publiques ; jeton partagé refusé par /me', async () => {
   const token = await memberToken('code-a');
-  for (const [method, path] of [['POST', '/api/admin/overlay/token'], ['GET', '/api/admin/overlay/sessions'], ['GET', '/api/overlay/cards']]) {
+  for (const [method, path] of [['POST', '/api/admin/overlay/token'], ['GET', '/api/admin/overlay/sessions'], ['POST', '/api/admin/overlay/sessions/x/revoke']]) {
     assert.equal((await call(path, { method, token })).status, 401, path);
   }
+  assert.equal((await call('/api/overlay/cards', { token })).status, 200);
   assert.equal((await call('/api/overlay/cards', { token: readToken })).status, 200);
   assert.equal((await call('/api/overlay/me', { token: readToken })).status, 401);
   assert.equal((await call('/api/overlay/me', { token: adminToken })).status, 401);

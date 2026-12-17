@@ -1,3 +1,4 @@
+pub mod access;
 pub mod avatar;
 pub mod backoff;
 pub mod badges;
@@ -13,3 +14,4 @@ pub mod sse;
 pub mod status;
 pub mod stream;
 pub mod view;
+pub mod whole;

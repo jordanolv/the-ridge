@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
+import jwt from 'jsonwebtoken';
 import type { OverlayDiscordGateway, OverlaySessionRecord, OverlaySessionStore } from '../overlay-member.types';
-import { OverlayAuthService } from '../services/overlay-auth.service';
+import { MEMBER_TOKEN_TTL_DAYS, OVERLAY_MEMBER_SCOPE, OverlayAuthService } from '../services/overlay-auth.service';
 
 export const TEST_SECRET = 'secret-de-test';
 export const REDIRECT_URI = 'https://bot.test/api/overlay/auth/callback';
@@ -8,6 +9,7 @@ export const REDIRECT_URI = 'https://bot.test/api/overlay/auth/callback';
 export class MemorySessions implements OverlaySessionStore {
   readonly sessions: OverlaySessionRecord[] = [];
   finds = 0;
+  unreachable = false;
 
   async create(session: OverlaySessionRecord) {
     this.sessions.push({ ...session });
@@ -15,6 +17,7 @@ export class MemorySessions implements OverlaySessionStore {
 
   async find(sessionId: string) {
     this.finds++;
+    if (this.unreachable) throw new Error('base injoignable');
     const found = this.sessions.find(session => session.sessionId === sessionId);
     return found ? { ...found } : null;
   }
@@ -103,4 +106,21 @@ export function authHarness(): AuthHarness {
 export function pkcePair(): { verifier: string; challenge: string } {
   const verifier = randomBytes(32).toString('base64url');
   return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
+}
+
+export async function memberSession(h: AuthHarness, discordId: string): Promise<{ token: string; sessionId: string }> {
+  const sessionId = randomBytes(18).toString('base64url');
+  const now = h.clock.now;
+  h.discord.members.add(discordId);
+  await h.sessions.create({
+    sessionId,
+    discordId,
+    name: discordId,
+    createdAt: now,
+    lastSeenAt: now,
+    expiresAt: new Date(now.getTime() + MEMBER_TOKEN_TTL_DAYS * 86_400_000),
+    revokedAt: null,
+  });
+  const token = jwt.sign({ scope: OVERLAY_MEMBER_SCOPE, sub: discordId, jti: sessionId }, TEST_SECRET, { expiresIn: `${MEMBER_TOKEN_TTL_DAYS}d` });
+  return { token, sessionId };
 }

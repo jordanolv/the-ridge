@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
-import { requireAdmin, requireOverlayReader, signOverlayToken } from '../auth';
+import { overlayViewer, requireAdmin, requireOverlayViewer, signOverlayToken } from '../auth';
 import type { BotClient } from '../../bot/client';
 import type { OverlayCards, VoiceCount, VoicePresence } from '../../features/overlay/overlay.types';
+import type { OverlayMemberIdentity, OverlayMemberSessions, OverlaySessionEnd } from '../../features/overlay/overlay-member.types';
 import { cachedFor } from '../../features/overlay/services/cached-for';
 import { OverlayAvatars } from '../../features/overlay/services/overlay-avatars';
 import { downloadDiscordAvatar } from '../../features/overlay/services/overlay-avatars.discord';
@@ -13,12 +14,14 @@ export interface OverlayStreamLimits {
   pingMs: number;
   lifetimeMs: number;
   maxStreams: number;
+  maxStreamsPerMember: number;
 }
 
 const STREAM_LIMITS: OverlayStreamLimits = {
   pingMs: 25_000,
   lifetimeMs: 30 * 60_000,
-  maxStreams: 20,
+  maxStreams: 100,
+  maxStreamsPerMember: 4,
 };
 
 const RECONNECT_HINT_MS = 5_000;
@@ -38,11 +41,16 @@ function streamView(value: unknown): StreamView {
   return value === 'count' ? 'count' : 'full';
 }
 
-export default function overlayRoute(client: BotClient, deps: Partial<OverlayRouteDeps> = {}): Router {
+const endsSession = (member: OverlayMemberIdentity, ended: OverlaySessionEnd) =>
+  'sessionId' in ended ? ended.sessionId === member.sessionId : ended.discordId === member.discordId;
+
+export default function overlayRoute(client: BotClient, members: OverlayMemberSessions, deps: Partial<OverlayRouteDeps> = {}): Router {
   const avatars = deps.avatars ?? new OverlayAvatars(downloadDiscordAvatar);
   const hub = deps.hub ?? createVoicePresenceHub(client, avatars);
   const cards = deps.cards ?? cachedFor(CARDS_TTL_MS, createOverlayCardsSource(client, avatars));
   const limits = deps.limits ?? STREAM_LIMITS;
+  const requireOverlayReader = requireOverlayViewer(members);
+  const memberStreams = new Map<string, number>();
   const router = Router();
 
   router.post('/api/admin/overlay/token', requireAdmin, (_req: Request, res: Response): void => {
@@ -71,11 +79,14 @@ export default function overlayRoute(client: BotClient, deps: Partial<OverlayRou
   });
 
   router.get('/api/overlay/voice/stream', requireOverlayReader, (req: Request, res: Response): void => {
-    if (hub.subscriberCount >= limits.maxStreams) {
+    const member = overlayViewer(res);
+    const opened = member ? (memberStreams.get(member.discordId) ?? 0) : 0;
+    if (hub.subscriberCount >= limits.maxStreams || opened >= limits.maxStreamsPerMember) {
       res.status(503).json({ error: 'Trop de connexions overlay ouvertes' });
       return;
     }
     const view = streamView(req.query.view);
+    if (member) memberStreams.set(member.discordId, opened + 1);
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -94,12 +105,24 @@ export default function overlayRoute(client: BotClient, deps: Partial<OverlayRou
     send(hub.current());
     const unsubscribe = hub.subscribe(send);
     const ping = setInterval(() => res.write(': ping\n\n'), limits.pingMs);
-    const lifetime = setTimeout(() => res.end(), limits.lifetimeMs);
+    const untilExpiry = member ? member.expiresAt.getTime() - Date.now() : Infinity;
+    const lifetime = setTimeout(() => res.end(), Math.max(0, Math.min(limits.lifetimeMs, untilExpiry)));
+    const stopWatching = member
+      ? members.onSessionEnded(ended => {
+          if (endsSession(member, ended)) res.end();
+        })
+      : () => undefined;
+    if (member && members.isEnded(member)) res.end();
 
     res.on('close', () => {
       unsubscribe();
+      stopWatching();
       clearInterval(ping);
       clearTimeout(lifetime);
+      if (!member) return;
+      const left = (memberStreams.get(member.discordId) ?? 1) - 1;
+      if (left > 0) memberStreams.set(member.discordId, left);
+      else memberStreams.delete(member.discordId);
     });
   });
 

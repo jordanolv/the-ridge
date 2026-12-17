@@ -9,6 +9,7 @@ import { VoicePresenceHub } from '../../features/overlay/services/voice-presence
 import { OverlayAvatars } from '../../features/overlay/services/overlay-avatars';
 import type { OverlayCards, VoicePresence } from '../../features/overlay/overlay.types';
 import type { BotClient } from '../../bot/client';
+import { authHarness, memberSession } from '../../features/overlay/testing/overlay-auth-fakes';
 
 process.env.WEB_JWT_SECRET = 'secret-de-test';
 
@@ -39,6 +40,9 @@ const loadCards = async () => {
 const adminToken = jwt.sign({ admin: true }, 'secret-de-test');
 const overlayToken = jwt.sign({ scope: 'overlay:read' }, 'secret-de-test');
 
+const h = authHarness();
+h.clock.now = new Date();
+
 let server: Server;
 let base: string;
 
@@ -64,6 +68,13 @@ function openStream(token: string, query = '') {
       }
       return buffer;
     },
+    async ended(): Promise<boolean> {
+      reader ??= (await ready).body!.getReader();
+      for (;;) {
+        const { done } = await reader.read();
+        if (done) return true;
+      }
+    },
     close: () => abort.abort(),
   };
 }
@@ -75,7 +86,14 @@ const presenceEvents = (raw: string) => raw
 
 before(async () => {
   const app = express();
-  app.use(overlayRoute({} as BotClient, { hub, avatars, cards: loadCards, limits: { pingMs: 20, lifetimeMs: 60_000, maxStreams: 2 } }));
+  app.use(
+    overlayRoute({} as BotClient, h.auth, {
+      hub,
+      avatars,
+      cards: loadCards,
+      limits: { pingMs: 20, lifetimeMs: 60_000, maxStreams: 2, maxStreamsPerMember: 1 },
+    }),
+  );
   server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -179,3 +197,144 @@ test('les avatars passent par le bot, seulement pour une clé qu\'il a émise', 
   assert.equal((await fetchAvatar('B'.repeat(22), overlayToken)).status, 404);
   assert.equal((await fetchAvatar(avatars.keyFor('https://cdn.discordapp.com/avatars/2/autre.png')!, overlayToken)).status, 404);
 });
+
+const fetchAvatar = (key: string, token?: string) =>
+  fetch(`${base}/api/overlay/avatar/${key}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('connecté avec Discord, le jeton membre lit exactement les mêmes données publiques que le jeton partagé', async () => {
+  state = presence('Joon');
+  const { token } = await memberSession(h, 'membre-a');
+  for (const path of ['/api/overlay/voice', '/api/overlay/cards']) {
+    const mine = await get(path, token);
+    assert.equal(mine.status, 200, path);
+    assert.deepEqual(mine.body, (await get(path, overlayToken)).body, path);
+  }
+  const key = avatars.keyFor('https://cdn.discordapp.com/avatars/1/joon.png')!;
+  assert.equal((await fetchAvatar(key, token)).status, 200);
+
+  const stream = openStream(token, '?view=count');
+  assert.equal((await stream.response).status, 200);
+  await stream.until('event: presence');
+  stream.close();
+});
+
+test('jeton membre révoqué, membre parti ou session inconnue : refusé partout', async () => {
+  const key = avatars.keyFor('https://cdn.discordapp.com/avatars/1/joon.png')!;
+  const refusedEverywhere = async (token: string, label: string) => {
+    assert.equal((await get('/api/overlay/voice', token)).status, 401, label);
+    assert.equal((await get('/api/overlay/cards', token)).status, 401, label);
+    assert.equal((await fetchAvatar(key, token)).status, 401, label);
+    assert.equal((await openStream(token).response).status, 401, label);
+  };
+
+  const revoked = await memberSession(h, 'membre-b');
+  assert.equal((await get('/api/overlay/voice', revoked.token)).status, 200);
+  await h.auth.revokeSession(revoked.sessionId);
+  await refusedEverywhere(revoked.token, 'révoqué');
+
+  const departed = await memberSession(h, 'membre-c');
+  assert.equal((await get('/api/overlay/cards', departed.token)).status, 200);
+  await h.auth.revokeMember('membre-c');
+  await refusedEverywhere(departed.token, 'parti du serveur');
+
+  await refusedEverywhere(jwt.sign({ scope: 'overlay:member', sub: 'membre-d', jti: 'inconnue' }, 'secret-de-test'), 'session inconnue');
+  const forged = jwt.sign({ scope: 'overlay:member', sub: 'membre-e', jti: (await memberSession(h, 'membre-e')).sessionId }, 'autre-secret');
+  await refusedEverywhere(forged, 'mauvaise signature');
+});
+
+test('la révocation coupe le flux vocal ouvert de cette session, pas celui des autres', async () => {
+  const kept = await memberSession(h, 'membre-f');
+  const cut = await memberSession(h, 'membre-g');
+  const keptStream = openStream(kept.token, '?view=count');
+  const cutStream = openStream(cut.token, '?view=count');
+  await Promise.all([keptStream.until('event: presence'), cutStream.until('event: presence')]);
+
+  await h.auth.revokeSession(cut.sessionId);
+  assert.equal(await cutStream.ended(), true);
+  await keptStream.until(': ping');
+
+  await h.auth.revokeMember('membre-f');
+  assert.equal(await keptStream.ended(), true);
+});
+
+test('un membre ne peut pas occuper tous les flux à lui seul', async () => {
+  const { token } = await memberSession(h, 'membre-h');
+  const first = openStream(token, '?view=count');
+  await first.until('event: presence');
+  assert.equal((await openStream(token).response).status, 503);
+  first.close();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const again = openStream(token);
+  assert.equal((await again.response).status, 200);
+  again.close();
+});
+
+test('le jeton membre ne donne aucun accès admin', async () => {
+  const { token } = await memberSession(h, 'membre-i');
+  const res = await fetch(base + '/api/admin/overlay/token', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 401);
+});
+
+test('base injoignable pendant la vérification : 503, jamais 401 (l overlay déconnecterait le membre)', async () => {
+  const { token, sessionId } = await memberSession(h, 'membre-j');
+  h.sessions.unreachable = true;
+  try {
+    const verify = await h.auth.authenticate(jwt.sign({ scope: 'overlay:member', sub: 'membre-j', jti: sessionId }, 'secret-de-test')).catch(() => 'throw');
+    assert.equal(verify, 'throw');
+    assert.equal((await get('/api/overlay/cards', token)).status, 503);
+    assert.equal((await openStream(token).response).status, 503);
+  } finally {
+    h.sessions.unreachable = false;
+  }
+  assert.equal((await get('/api/overlay/cards', token)).status, 200);
+});
+
+function gate() {
+  let open!: () => void;
+  const opened = new Promise<void>(resolve => (open = resolve));
+  return { opened, open };
+}
+
+test('révocation en cours d écriture en base : plus aucune requête ni flux accepté pour cette session', async () => {
+  const { token, sessionId } = await memberSession(h, 'membre-k');
+  assert.equal((await get('/api/overlay/cards', token)).status, 200);
+  const write = gate();
+  const revoke = h.sessions.revoke.bind(h.sessions);
+  h.sessions.revoke = async (id, at) => {
+    await write.opened;
+    return revoke(id, at);
+  };
+  const pending = h.auth.revokeSession(sessionId);
+  try {
+    assert.equal((await get('/api/overlay/cards', token)).status, 401);
+    assert.equal((await openStream(token).response).status, 401);
+  } finally {
+    write.open();
+    h.sessions.revoke = revoke;
+  }
+  assert.equal(await pending, true);
+});
+
+for (const [label, end] of [
+  ['révocation', (sessionId: string) => h.auth.revokeSession(sessionId)],
+  ['départ du serveur', () => h.auth.revokeMember('membre-l')],
+] as const) {
+  test(`session lue encore valide juste avant une ${label} : le flux est refusé`, async () => {
+    const { token, sessionId } = await memberSession(h, 'membre-l');
+    const read = gate();
+    const resume = gate();
+    const find = h.sessions.find.bind(h.sessions);
+    h.sessions.find = async id => {
+      const found = await find(id);
+      read.open();
+      await resume.opened;
+      return found;
+    };
+    const stream = openStream(token, '?view=count');
+    await read.opened;
+    h.sessions.find = find;
+    await end(sessionId);
+    resume.open();
+    assert.equal((await stream.response).status, 401);
+  });
+}

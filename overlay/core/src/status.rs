@@ -7,6 +7,7 @@ pub const CARDS_REFRESH: Duration = Duration::from_secs(60);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Link {
     NotConfigured(String),
+    SignedOut,
     Connecting,
     Live,
     Offline(Offline),
@@ -31,9 +32,11 @@ impl Offline {
     pub fn message(self) -> &'static str {
         match self {
             Self::Network => "Hors ligne : bot injoignable. Nouvelle tentative automatique.",
-            Self::Rejected => "Jeton refusé : générez-en un dans le dashboard (Accueil → Overlay Windows).",
-            Self::ServerError => "Le bot répond en erreur. Nouvelle tentative automatique.",
-            Self::BadPayload => "Réponse inattendue du bot. Nouvelle tentative automatique.",
+            Self::Rejected => "Jeton d'overlay.toml refusé : retire-le pour te connecter avec Discord.",
+            Self::ServerError => "Bot indisponible pour le moment. Nouvelle tentative automatique.",
+            Self::BadPayload => {
+                "Réponse illisible : mets l'overlay à jour si ça persiste. Nouvelle tentative automatique."
+            }
         }
     }
 }
@@ -117,6 +120,7 @@ impl Snapshot {
     pub fn bubble_label(&self) -> String {
         match (&self.link, self.live_total()) {
             (Link::NotConfigured(_), _) => "!".into(),
+            (Link::SignedOut, _) => "?".into(),
             (_, Some(total)) => total.to_string(),
             _ => "–".into(),
         }
@@ -131,7 +135,8 @@ impl Snapshot {
 
     pub fn link_label(&self) -> &'static str {
         match self.link {
-            Link::NotConfigured(_) => "Configuration manquante",
+            Link::NotConfigured(_) => "Configuration invalide",
+            Link::SignedOut => "Non connecté",
             Link::Connecting => "Connexion…",
             Link::Live => "En direct",
             Link::Offline(_) => "Hors ligne",
@@ -172,9 +177,11 @@ mod tests {
 
     #[test]
     fn missing_configuration_is_flagged() {
-        let snap = Snapshot { link: Link::NotConfigured("token manquant".into()), ..Snapshot::default() };
+        let snap = Snapshot { link: Link::NotConfigured("api_url invalide".into()), ..Snapshot::default() };
         assert_eq!(snap.bubble_label(), "!");
-        assert_eq!(snap.link_label(), "Configuration manquante");
+        assert_eq!(snap.link_label(), "Configuration invalide");
+        let signed_out = Snapshot { link: Link::SignedOut, total: Some(4), ..Snapshot::default() };
+        assert_eq!((signed_out.bubble_label().as_str(), signed_out.link_label()), ("?", "Non connecté"));
     }
 
     #[test]

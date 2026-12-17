@@ -13,6 +13,12 @@ test('niveau : progression reprise telle quelle, absent sans compte', () => {
   });
 });
 
+test('niveau : l’XP vocale (1,5 par minute) part en entier, le client Rust attend des entiers', () => {
+  assert.deepEqual(profileLevel({ level: 23, xp: 1234.5, xpRequired: 3755, percent: 0.3287 }), {
+    progress: { level: 23, xp: 1234, xpRequired: 3755, percent: 0.33 },
+  });
+});
+
 test('Rocket League : non lié, lié sans rank connu, lié avec ranks et âge du relevé', () => {
   assert.deepEqual(profileRocketLeague(null, NOW), { epicName: null, ranks: [], updated: null });
   assert.deepEqual(profileRocketLeague({ epicName: 'Alpha', ranks: [], takenAtS: null }, NOW), { epicName: 'Alpha', ranks: [], updated: null });

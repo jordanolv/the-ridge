@@ -45,6 +45,7 @@ struct App {
     sync: VoiceSync,
     member: MemberSync,
     avatars: AvatarLoader,
+    had_access: bool,
     refresh_pending: Arc<AtomicBool>,
     server: String,
     config_location: String,
@@ -89,11 +90,14 @@ impl App {
             Ok(config) => (config.host().to_string(), config.screen, config.bubble_y),
             Err(_) => ("non configuré".to_string(), 0, LayoutSpec::default().bubble_y),
         };
+        let member = MemberSync::start(loaded.config.as_ref().ok().cloned(), notify.clone());
+        let access = member.access();
         Self {
             hwnd,
-            avatars: AvatarLoader::start(loaded.config.as_ref().ok().cloned(), notify.clone()),
-            member: MemberSync::start(loaded.config.as_ref().ok().cloned(), notify.clone()),
-            sync: VoiceSync::start(loaded.config, notify),
+            avatars: AvatarLoader::start(loaded.config.as_ref().ok().cloned(), access.clone(), notify.clone()),
+            had_access: access.available(),
+            sync: VoiceSync::start(loaded.config, access, notify),
+            member,
             refresh_pending,
             server,
             config_location: loaded.location,
@@ -135,8 +139,17 @@ impl App {
         }
     }
 
+    fn follow_access(&mut self) {
+        let has_access = self.member.access().available();
+        if has_access && !self.had_access && self.mode == Mode::Panel {
+            self.sync.show_details();
+        }
+        self.had_access = has_access;
+    }
+
     fn render(&mut self) {
         self.refresh_pending.store(false, Ordering::SeqCst);
+        self.follow_access();
         self.avatars.collect();
         let Some((placement, scale)) = self.placement() else { return };
         let mut scene = self.build_scene(placement, scale);

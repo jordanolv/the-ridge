@@ -2,13 +2,17 @@ use crate::cards::Section;
 use crate::login::LoginFailure;
 use crate::presence::Member;
 use crate::status::Offline;
+use crate::whole;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LevelProgress {
+    #[serde(default, deserialize_with = "whole::u32")]
     pub level: u32,
+    #[serde(default, deserialize_with = "whole::u64")]
     pub xp: u64,
+    #[serde(default, deserialize_with = "whole::u64")]
     pub xp_required: u64,
 }
 
@@ -30,6 +34,7 @@ pub struct ProfileLevel {
 pub struct ProfileRank {
     pub playlist: String,
     pub rank: String,
+    #[serde(default, deserialize_with = "whole::u32")]
     pub mmr: u32,
 }
 
@@ -44,6 +49,7 @@ pub struct ProfileRocketLeague {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ProfileChallenge {
     pub title: String,
+    #[serde(default, deserialize_with = "whole::u32")]
     pub validated: u32,
     pub last: Option<String>,
 }
@@ -195,6 +201,45 @@ mod tests {
         assert_eq!(profile.tournaments, Section::Disabled);
         let bare = Profile::parse(r#"{ "member": { "name": "Léo" } }"#).unwrap();
         assert_eq!(bare.level, Section::Error);
+    }
+
+    #[test]
+    fn reads_a_production_profile_with_fractional_voice_xp() {
+        let profile = Profile::parse(
+            r#"{
+                "member": { "name": "Jordan", "avatar": null },
+                "level": { "status": "ok", "data": { "progress": { "level": 23, "xp": 1234.5, "xpRequired": 3755, "percent": 0.33 } } },
+                "rocketLeague": { "status": "ok", "data": { "epicName": "Jordan", "ranks": [], "updated": null } },
+                "challenges": { "status": "ok", "data": { "challenges": [] } },
+                "tournaments": { "status": "ok", "data": { "tournaments": [] } },
+                "updatedAt": "2026-12-17T20:00:00.000Z"
+            }"#,
+        )
+        .unwrap();
+        let Section::Ok { data: level } = &profile.level else { panic!("niveau") };
+        let progress = level.progress.as_ref().unwrap();
+        assert_eq!((progress.level, progress.xp, progress.xp_required), (23, 1234, 3755));
+        assert!(matches!(profile.rocket_league, Section::Ok { .. }));
+        assert!(matches!(profile.tournaments, Section::Ok { .. }));
+    }
+
+    #[test]
+    fn a_broken_section_only_hides_that_section() {
+        let profile = Profile::parse(
+            r#"{
+                "member": { "name": "Jordan" },
+                "level": { "status": "ok", "data": { "progress": null } },
+                "rocketLeague": { "status": "ok", "data": { "epicName": null, "ranks": null, "updated": null } },
+                "challenges": { "status": "ok" },
+                "tournaments": null
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(profile.level, Section::Ok { data: ProfileLevel { progress: None } });
+        assert_eq!(profile.rocket_league, Section::Error);
+        assert_eq!(profile.challenges, Section::Error);
+        assert_eq!(profile.tournaments, Section::Error);
+        assert!(Profile::parse(r#"{ "level": { "status": "disabled" } }"#).is_err(), "le membre reste obligatoire");
     }
 
     #[test]
