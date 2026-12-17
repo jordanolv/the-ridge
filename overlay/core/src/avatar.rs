@@ -98,8 +98,8 @@ impl AvatarCache {
         }
     }
 
-    pub fn forget_pending(&mut self) {
-        self.entries.retain(|(_, avatar)| !matches!(avatar, Avatar::Pending));
+    pub fn forget_unloaded(&mut self) {
+        self.entries.retain(|(_, avatar)| matches!(avatar, Avatar::Ready(_)));
     }
 }
 
@@ -153,12 +153,14 @@ mod tests {
     }
 
     #[test]
-    fn closing_the_panel_drops_pending_downloads_only() {
+    fn closing_the_panel_keeps_only_loaded_avatars() {
         let mut cache = AvatarCache::new(4);
         cache.set("pending", Avatar::Pending);
         cache.set("failed", Avatar::Failed);
-        cache.forget_pending();
+        cache.set("ready", Avatar::Ready(Arc::new(RgbaImage { width: 1, height: 1, pixels: vec![0; 4] })));
+        cache.forget_unloaded();
+        assert!(matches!(cache.get("ready"), Some(Avatar::Ready(_))));
         assert!(cache.get("pending").is_none());
-        assert!(cache.get("failed").is_some());
+        assert!(cache.get("failed").is_none(), "un échec est retenté à la prochaine ouverture");
     }
 }

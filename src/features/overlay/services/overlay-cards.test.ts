@@ -113,7 +113,7 @@ test('challenges : seulement les défis publiés, avancement du jour et palier s
 
   const [done] = challengesCard([relay({ lastValidatedDay: '2026-12-17', finalTarget: null, nextMilestone: null })], '2026-12-17').challenges;
   assert.equal(done.doneToday, true);
-  assert.equal(done.goal, "Aujourd'hui : 12 pompes");
+  assert.equal(done.goal, 'Demain : 12 pompes', 'validé aujourd\'hui : currentTarget est déjà le palier du lendemain');
   assert.equal(done.nextMilestone, null);
 
   const [completed] = challengesCard([relay({ completedDay: '2026-12-10' })], '2026-12-17').challenges;

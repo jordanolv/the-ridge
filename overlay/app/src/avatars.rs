@@ -59,7 +59,7 @@ impl AvatarLoader {
 
     pub fn panel_closed(&mut self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
-        self.cache.forget_pending();
+        self.cache.forget_unloaded();
     }
 }
 

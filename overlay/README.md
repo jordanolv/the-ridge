@@ -33,7 +33,8 @@ prime sur tout le reste.
   directement à Discord : la clé est opaque, elle ne contient pas l'identifiant Discord du
   membre. Téléchargés à l'ouverture, PNG ≤ 512 Ko. Cache LRU plafonné à 48 images (≈ 0,8 Mo
   décodés au plus) pour qu'ouvrir et fermer le panneau toute une soirée n'accumule pas
-  d'images en mémoire ; les téléchargements en attente sont abandonnés à la fermeture.
+  d'images en mémoire ; à la fermeture, les téléchargements en attente sont abandonnés et
+  les échecs oubliés (retentés à la prochaine ouverture).
 - Coupure : reconnexion avec backoff exponentiel plafonné à 60 s ; « Hors ligne » dans la
   bulle (`–`, anneau ambre) et dans le pied du panneau. Un compteur périmé n'est jamais
   affiché comme valeur en direct. Le jitter (moitié fixe, moitié aléatoire) évite que tous

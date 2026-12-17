@@ -139,21 +139,22 @@ export interface ChallengeSource {
   nextMilestone: number | null;
 }
 
-function challengeGoal(challenge: ChallengeSource): string {
+function challengeGoal(challenge: ChallengeSource, doneToday: boolean): string {
   if (challenge.completedDay) return `Objectif atteint : ${challenge.finalTarget ?? challenge.currentTarget} ${challenge.unit}`;
-  const today = `Aujourd'hui : ${challenge.currentTarget} ${challenge.unit}`;
-  return challenge.finalTarget === null ? today : `${today} · objectif ${challenge.finalTarget}`;
+  const step = `${doneToday ? 'Demain' : "Aujourd'hui"} : ${challenge.currentTarget} ${challenge.unit}`;
+  return challenge.finalTarget === null ? step : `${step} · objectif ${challenge.finalTarget}`;
 }
 
 export function challengesCard(challenges: ChallengeSource[], today: string): ChallengesCard {
   const summaries: ChallengeSummary[] = challenges
     .filter(challenge => challenge.status === 'published')
     .slice(0, CHALLENGE_ROWS)
-    .map(challenge => ({
+    .map(challenge => ({ challenge, doneToday: challenge.lastValidatedDay === today }))
+    .map(({ challenge, doneToday }) => ({
       title: challenge.title,
-      goal: challengeGoal(challenge),
+      goal: challengeGoal(challenge, doneToday),
       streak: challenge.streak,
-      doneToday: challenge.lastValidatedDay === today,
+      doneToday,
       completed: Boolean(challenge.completedDay),
       nextMilestone:
         challenge.nextMilestone === null || challenge.completedDay ? null : `Palier collectif à ${challenge.nextMilestone} ${challenge.unit}`,
