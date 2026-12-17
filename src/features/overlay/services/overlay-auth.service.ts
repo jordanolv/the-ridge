@@ -83,6 +83,7 @@ const loopbackUrl = (port: number, query: Record<string, string>) =>
  */
 export class OverlayAuthService {
   private readonly tickets = new Map<string, PendingTicket>();
+  private readonly departures = new Map<string, number>();
   private readonly verified = new Map<string, { session: OverlaySessionRecord; until: number }>();
 
   constructor(private readonly deps: OverlayAuthDeps) {}
@@ -140,6 +141,10 @@ export class OverlayAuthService {
       revokedAt: null,
     };
     await this.deps.sessions.create(session);
+    if (this.departedSince(session.discordId, pending.expiresAt - TICKET_TTL_MS)) {
+      await this.revokeSession(session.sessionId);
+      return { ok: false };
+    }
     const token = jwt.sign(
       { scope: OVERLAY_MEMBER_SCOPE, sub: session.discordId, jti: session.sessionId },
       this.deps.secret(),
@@ -182,6 +187,14 @@ export class OverlayAuthService {
   }
 
   async revokeMember(discordId: string): Promise<number> {
+    const now = this.deps.now().getTime();
+    for (const [member, at] of this.departures) {
+      if (at <= now - TICKET_TTL_MS) this.departures.delete(member);
+    }
+    this.departures.set(discordId, now);
+    for (const [ticket, pending] of this.tickets) {
+      if (pending.discordId === discordId) this.tickets.delete(ticket);
+    }
     const revoked = await this.deps.sessions.revokeMember(discordId, this.deps.now());
     for (const sessionId of revoked) this.verified.delete(sessionId);
     for (const [sessionId, entry] of this.verified) {
@@ -206,6 +219,11 @@ export class OverlayAuthService {
     } catch {
       return null;
     }
+  }
+
+  private departedSince(discordId: string, issuedAt: number): boolean {
+    const at = this.departures.get(discordId);
+    return at !== undefined && at >= issuedAt;
   }
 
   private issueTicket(entry: Omit<PendingTicket, 'expiresAt'>): string {

@@ -168,3 +168,34 @@ test('session expirée : refusée même si le JWT est encore lisible', async () 
   h.clock.now = new Date(h.clock.now.getTime() + 91 * 86_400_000);
   assert.equal(await h.auth.authenticate(token), null);
 });
+
+test('départ du serveur entre le callback et l échange : le ticket ne crée plus de session', async () => {
+  const h = authHarness();
+  h.discord.user('code-a', 'a', 'Alpha');
+  const { verifier, challenge } = pkcePair();
+  const { nonce, state } = started(h, challenge);
+  const outcome = await h.auth.completeLogin({ code: 'code-a', state, cookieNonce: nonce });
+  const ticket = outcome.kind === 'loopback' ? new URL(outcome.url).searchParams.get('ticket')! : '';
+
+  await h.auth.revokeMember('a');
+  assert.deepEqual(await h.auth.redeem({ ticket, verifier }), { ok: false });
+  assert.equal(h.sessions.sessions.length, 0);
+});
+
+test('départ pendant l écriture de la session : la session créée est aussitôt révoquée', async () => {
+  const h = authHarness();
+  h.discord.user('code-a', 'a', 'Alpha');
+  const { verifier, challenge } = pkcePair();
+  const { nonce, state } = started(h, challenge);
+  const outcome = await h.auth.completeLogin({ code: 'code-a', state, cookieNonce: nonce });
+  const ticket = outcome.kind === 'loopback' ? new URL(outcome.url).searchParams.get('ticket')! : '';
+
+  const create = h.sessions.create.bind(h.sessions);
+  h.sessions.create = async session => {
+    await create(session);
+    await h.auth.revokeMember('a');
+  };
+  assert.deepEqual(await h.auth.redeem({ ticket, verifier }), { ok: false });
+  assert.ok(h.sessions.sessions[0].revokedAt);
+  assert.deepEqual(await h.auth.listSessions(), []);
+});
