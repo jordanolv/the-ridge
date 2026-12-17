@@ -1,9 +1,21 @@
 use ridge_overlay_core::cards::Cards;
 use ridge_overlay_core::layout::{self, LayoutSpec, Monitor, Rect, Shape};
+use ridge_overlay_core::member::{Account, MemberSnapshot, Profile, ProfileState};
 use ridge_overlay_core::presence::{Member, VoiceChannel, VoicePresence};
 use ridge_overlay_core::raster::{apply_shape, Canvas, Rgb};
 use ridge_overlay_core::status::{CardsState, Details, Link, Snapshot};
 use ridge_overlay_core::view::{self, palette, Card, Op, PanelInput, PanelState, Scene, Tab};
+
+const SAMPLE_PROFILE: &str = r#"{
+    "member": { "name": "Joueur A", "avatar": null },
+    "level": { "status": "ok", "data": { "progress": { "level": 12, "xp": 340, "xpRequired": 900 } } },
+    "rocketLeague": { "status": "ok", "data": { "epicName": "JoueurA", "updated": "Relevé il y a 3 h",
+        "ranks": [ { "playlist": "Doubles", "rank": "Diamant II · Div. 1", "mmr": 1050 } ] } },
+    "challenges": { "status": "ok", "data": { "challenges": [
+        { "title": "Pompes", "validated": 2, "last": "Preuve du 17/12 en attente de revue" } ] } },
+    "tournaments": { "status": "ok", "data": { "tournaments": [
+        { "name": "2v2 Soccar", "format": "2v2", "when": "Aujourd'hui · 21:00", "entry": "Inscrit" } ] } }
+}"#;
 
 const SAMPLE_CARDS: &str = r#"{
     "leaderboard": { "status": "ok", "data": { "period": "Cette semaine", "entries": [
@@ -87,6 +99,11 @@ fn main() {
         primary: true,
     };
     let snapshot = sample();
+    let member = MemberSnapshot {
+        account: Account::SignedIn { name: "Joueur A".into() },
+        profile: ProfileState::Ready(Box::new(Profile::parse(SAMPLE_PROFILE).expect("exemple de profil"))),
+        notice: None,
+    };
     let spec = LayoutSpec::default();
 
     let bubble = layout::bubble(&monitor, &spec);
@@ -112,6 +129,7 @@ fn main() {
         let state = PanelState { tab, closed_cards, ..PanelState::default() };
         let input = PanelInput {
             snapshot: &snapshot,
+            member: &member,
             server: "theridge.fr",
             config_location: "C:\\TheRidgeOverlay\\overlay.toml",
         };

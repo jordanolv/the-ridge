@@ -6,7 +6,10 @@ repliables), le chevron `›` en haut à droite le replie.
 
 Lecture seule : présence vocale en direct, classement de la semaine, ranks Rocket League,
 prochaine soirée, challenges en cours et jeux du jour, tous lus depuis les données du bot.
-Participer aux jeux depuis l'overlay viendra plus tard : voir [`ROADMAP.md`](ROADMAP.md).
+Chaque membre peut aussi **se connecter avec Discord** (onglet **Plus**) pour voir sa carte
+« Mon profil » : niveau et XP, ses ranks Rocket League, ses preuves de challenges, ses
+inscriptions aux tournois. Toujours aucune écriture : participer aux jeux depuis l'overlay
+viendra plus tard, voir [`ROADMAP.md`](ROADMAP.md).
 
 ## Stack
 
@@ -35,6 +38,9 @@ prime sur tout le reste.
   décodés au plus) pour qu'ouvrir et fermer le panneau toute une soirée n'accumule pas
   d'images en mémoire ; à la fermeture, les téléchargements en attente sont abandonnés et
   les échecs oubliés (retentés à la prochaine ouverture).
+- Mon profil : `GET /api/overlay/me` une fois à l'ouverture du panneau si le membre est
+  connecté, jamais replié, aucun rafraîchissement périodique. Connexion et déconnexion :
+  voir [Connexion d'un membre](#connexion-dun-membre).
 - Coupure : reconnexion avec backoff exponentiel plafonné à 60 s ; « Hors ligne » dans la
   bulle (`–`, anneau ambre) et dans le pied du panneau. Un compteur périmé n'est jamais
   affiché comme valeur en direct. Le jitter (moitié fixe, moitié aléatoire) évite que tous
@@ -71,6 +77,9 @@ l'état ; `app/` ne fait que l'exécuter. Toute la mise en page se teste donc sa
   (cible du Bingo ou du Juste Prix, énigme, réponses du quiz) : seulement des pseudos, des
   clés d'avatar et des libellés déjà calculés (heures de Paris).
 
+- `GET /api/overlay/me` (jeton **membre**, voir plus bas) : le profil du seul membre du
+  jeton, gardé 30 s côté bot. Aucun paramètre : impossible de demander celui d'un autre.
+
 | Carte | Source | Ce qui est montré |
 |---|---|---|
 | Classement | `stats.activityPoints` (remis à zéro le lundi) | top 5 de la semaine, points |
@@ -79,6 +88,7 @@ l'état ; `app/` ne fait que l'exécuter. Toute la mise en page se teste donc sa
 | Prochaine soirée | soirées `pending` / `started` | celle en cours, sinon la plus proche : nom, jeu, heure, places |
 | Challenges | défis publiés | palier du jour, série, validé aujourd'hui ou non, palier collectif suivant |
 | Jeux du jour | jeu d'arcade planifié du jour + quiz | en cours / à venir / rien, nombre de joueurs |
+| Mon profil (connecté) | `profil.lvl` / `profil.exp` (même calcul que `/me` et l'Activity), lien `/rl lier` + derniers ranks connus, preuves `challenge_proofs` du membre sur les défis publiés, tournois en base où il est inscrit | niveau, barre d'XP, ranks par playlist, preuves validées et dernière preuve, inscriptions à venir (principal ou seconde chance) |
 
 Repliée, une carte garde une pastille d'état à droite de son titre, tirée des mêmes données
 (`core/src/badges.rs`) : prochain tournoi et inscrits, heure de la soirée ou « En cours »,
@@ -93,6 +103,58 @@ carte est `disabled`. Les tournois sont lus en base, jamais demandés à Prime ;
 listés que si les annonces de tournois sont activées au dashboard (sinon `tournaments: null`).
 Prime ne fournit pas de nombre de places : la carte montre les inscrits, pas une capacité.
 Politique de cache complète : [`ROADMAP.md`](ROADMAP.md#politique-de-cache-et-de-rafraîchissement).
+
+## Connexion d'un membre
+
+Onglet **Plus** → *Se connecter avec Discord*. Le jeton partagé `overlay:read` de
+`overlay.toml` reste nécessaire et inchangé : les overlays déjà installés continuent de
+marcher sans rien faire, la connexion est un plus.
+
+```
+overlay                         navigateur                    bot                         Discord
+  │ vérificateur v (32 octets aléatoires, BCryptGenRandom), écoute 127.0.0.1:<port éphémère>
+  │── ouvre ──► /api/overlay/auth/start?port&challenge=SHA256(v)
+  │                                  │◄─ cookie nonce + 302 ─────┤ state = JWT signé {nonce, port, challenge}, 10 min
+  │                                  │── authorize (scope identify) ───────────────────────► │
+  │                                  │◄──────────────────────── 302 code + state ───────────┤
+  │                                  │── /api/overlay/auth/callback ─► │ state + cookie vérifiés, code échangé
+  │                                  │                                 │ (secret client côté bot), membre du serveur ?
+  │                                  │                                 │ jeton Discord révoqué aussitôt
+  │◄── GET 127.0.0.1:<port>/callback?ticket=… (302 du bot) ───────────┤ ticket aléatoire, usage unique, 2 min
+  │── POST /api/overlay/auth/redeem {ticket, v} ──────────────────────► │ SHA256(v) == challenge ?
+  │◄────────────────────────────────── jeton membre (90 jours) ───────┤ session `overlay_sessions`
+```
+
+- **Pourquoi ce flux** : Discord n'accepte que des redirections enregistrées à l'identique,
+  donc pas de port éphémère côté Discord ; le code arrive au bot (secret client jamais sur le
+  PC). Le ticket, lui, ne part que vers le `127.0.0.1` de la machine qui a ouvert le
+  navigateur, et ne s'échange qu'avec le vérificateur resté dans l'overlay (même principe
+  que PKCE). Un sondage par code d'appairage serait plus simple mais permettrait d'envoyer
+  à quelqu'un un lien de connexion et de récupérer son jeton ; il réveillerait aussi l'overlay
+  toutes les quelques secondes pendant l'attente.
+- **Anti-CSRF** : `state` signé (portée `overlay:login`, 10 min) lié à un cookie `HttpOnly`,
+  `SameSite=Lax`, `Secure`, posé par `/start` sur `/api/overlay/auth` ; un `state` falsifié,
+  expiré ou sans le bon cookie donne une page d'erreur, sans appel à Discord.
+- **Jeton membre** : JWT `{ scope: 'overlay:member', sub, jti }`, 90 jours, adossé à une
+  session `overlay_sessions` vérifiée à chaque requête (cache 1 min, vidé à la révocation).
+  Refusé par les routes admin, Activity et par les cartes partagées ; le jeton partagé est
+  refusé par `/api/overlay/me`.
+- **Révocation** : *Se déconnecter* dans l'overlay (session révoquée côté bot, jeton effacé
+  du coffre Windows), dashboard → Accueil → Overlay Windows → *Membres connectés* →
+  *Révoquer*, ou départ / exclusion du serveur (toutes ses sessions, à l'événement Discord ;
+  s'il est manqué, bot arrêté, à la vérification suivante de la session, une par minute au plus). Changer
+  `WEB_JWT_SECRET` révoque toujours tout.
+- **Stockage** : le jeton vit dans le Gestionnaire d'identification Windows (cible
+  `TheRidgeOverlay/membre/<serveur>`, type générique, chiffré par DPAPI pour la session
+  Windows de l'utilisateur), jamais dans `overlay.toml`. Si Windows refuse de l'écrire, la
+  connexion vaut jusqu'à la fermeture et le panneau le dit.
+- **Limites** : `/start`, `/callback` et `/redeem` plafonnés à 30 requêtes par minute
+  chacun (global : derrière le proxy, le bot ne distingue pas les clients). Ni code, ni
+  ticket, ni jeton dans les logs ; le journal note seulement « <membre> s'est connecté /
+  déconnecté ».
+- Fenêtre de connexion : 5 minutes. Pendant ce temps, un thread attend sur la socket
+  loopback (bloqué, sans sondage) et un autre dort jusqu'à l'échéance ; *Annuler la connexion*
+  ou l'échéance les libèrent. Hors connexion : aucun port ouvert, aucun thread de plus.
 
 ## Installer et lancer (Windows 10/11, x64)
 
@@ -161,6 +223,27 @@ Fonctionnel :
 - [ ] Panneau replié 10 min : aucune requête `/api/overlay/cards` dans les logs du bot.
 - [ ] Bot pas encore à jour (route absente) : cartes « Bientôt disponible », aucun chiffre.
 - [ ] Wi-Fi coupé 2 min puis rétabli : « Hors ligne », puis retour seul, sans crash.
+
+Connexion membre (**à tester sur le PC de Jordan** : navigateur et coffre Windows ne se
+testent pas sur le VPS) :
+
+- [ ] Plus → *Se connecter avec Discord* : le navigateur par défaut s'ouvre sur Discord
+      (scope « identify » seulement) ; après *Autoriser*, page « Overlay connecté » sur
+      `127.0.0.1`, et le panneau passe à « Mon profil » sans redémarrer.
+- [ ] Pas de fenêtre du pare-feu Windows (l'écoute est sur `127.0.0.1` seulement).
+- [ ] *Annuler* sur Discord : « Connexion annulée », l'overlay revient à *Se connecter*.
+- [ ] *Annuler la connexion* dans l'overlay pendant l'attente, puis relancer : ça marche.
+- [ ] Ne rien faire 5 min : « Connexion abandonnée » dans le panneau.
+- [ ] Compte Discord pas membre du serveur : message clair, pas de session créée.
+- [ ] Gestionnaire d'identification → *Informations d'identification Windows* → entrée
+      `TheRidgeOverlay/membre/theridge.fr` présente ; `overlay.toml` inchangé.
+- [ ] Quitter et relancer l'overlay : toujours connecté, profil chargé à l'ouverture du panneau.
+- [ ] Mon profil : niveau et XP identiques à `/me`, ranks identiques à `/rl rank`
+      (relevé possiblement plus ancien, l'âge est affiché), preuves et tournois cohérents.
+- [ ] *Se déconnecter* : retour à *Se connecter*, entrée supprimée du coffre Windows ; le
+      dashboard ne liste plus la session.
+- [ ] Révoquer la session depuis le dashboard puis rouvrir le panneau : « Session terminée ».
+- [ ] Panneau replié 10 min, connecté : aucune requête `/api/overlay/me` dans les logs.
 
 Jeu et fenêtre :
 

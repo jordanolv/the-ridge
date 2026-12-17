@@ -43,7 +43,7 @@ import {
 
 type Loaded<T> = { ok: true; value: T } | { ok: false };
 
-async function attempt<T>(name: string, load: () => Promise<T>): Promise<Loaded<T>> {
+export async function attempt<T>(name: string, load: () => Promise<T>): Promise<Loaded<T>> {
   try {
     return { ok: true, value: await load() };
   } catch (error) {
@@ -52,7 +52,7 @@ async function attempt<T>(name: string, load: () => Promise<T>): Promise<Loaded<
   }
 }
 
-function section<T, D>(loaded: Loaded<T | null>, build: (value: T) => D): CardSection<D> {
+export function section<T, D>(loaded: Loaded<T | null>, build: (value: T) => D): CardSection<D> {
   if (!loaded.ok) return { status: 'error' };
   if (loaded.value === null) return { status: 'disabled' };
   return { status: 'ok', data: build(loaded.value) };
@@ -75,12 +75,17 @@ interface RankedServer {
 
 const TOURNAMENTS_SCANNED = 30;
 
-async function announcedTournaments(now: Date): Promise<TournamentSource[] | null> {
+export async function announcedTournamentSources(now: Date): Promise<TournamentSource[] | null> {
   const settings = await RlConfigRepository.get();
   if (!settings.enabled || !settings.channelId) return null;
   const nowS = Math.floor(now.getTime() / 1000);
   const stored = await RlTournamentRepository.findUpcoming(nowS - SECOND_CHANCE_DELAY_S, TOURNAMENTS_SCANNED);
-  return upcomingTournaments(stored.filter(tournament => matchesFilters(tournament, settings)), now);
+  return stored.filter(tournament => matchesFilters(tournament, settings));
+}
+
+async function announcedTournaments(now: Date): Promise<TournamentSource[] | null> {
+  const announced = await announcedTournamentSources(now);
+  return announced && upcomingTournaments(announced, now);
 }
 
 async function rankedServer(now: Date): Promise<RankedServer | null> {

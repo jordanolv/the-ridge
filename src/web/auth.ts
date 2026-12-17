@@ -1,15 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { jwtSecret } from '../shared/jwt-secret';
 
 export const TOKEN_TTL = '7d';
 export const OVERLAY_READ_SCOPE = 'overlay:read';
 export const OVERLAY_TOKEN_TTL_DAYS = 180;
 
-export function getSecret(): string {
-  const s = process.env.WEB_JWT_SECRET;
-  if (!s) throw new Error('WEB_JWT_SECRET manquant');
-  return s;
-}
+export const getSecret = jwtSecret;
 
 function bearerGuard(accepts: (payload: Record<string, unknown>) => boolean) {
   return (req: Request, res: Response, next: NextFunction): void => {

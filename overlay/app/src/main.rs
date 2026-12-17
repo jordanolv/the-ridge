@@ -4,7 +4,13 @@
 mod avatars;
 mod config_file;
 #[cfg(windows)]
+mod credentials;
+#[cfg(windows)]
+mod member;
+#[cfg(windows)]
 mod sync;
+#[cfg(windows)]
+mod system;
 #[cfg(windows)]
 mod win;
 
