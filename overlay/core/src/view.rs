@@ -1,3 +1,4 @@
+use crate::badges::{self, Badge, Tone};
 use crate::cards::{Challenges, GameState, Games, Leaderboard, NextParty, RocketLeague, Section, Tournament};
 use crate::layout::Rect;
 use crate::member::{
@@ -109,6 +110,16 @@ impl Card {
             Self::Challenges => icon::FLAG,
             Self::Games => icon::PLAY,
             Self::Profile => icon::CONTACT,
+        }
+    }
+
+    fn badged_title_width(self) -> Option<f32> {
+        match self {
+            Self::RocketLeague => Some(118.0),
+            Self::NextParty => Some(134.0),
+            Self::Challenges => Some(160.0),
+            Self::Games => Some(102.0),
+            Self::Voice | Self::Rankings => None,
         }
     }
 
@@ -486,7 +497,13 @@ fn card_block(content: &mut Content, w: f32, card: Card, state: &PanelState, inp
         Card::Voice => input.snapshot.voice_title(),
         _ => card.title().into(),
     };
-    body.push(text(s.rect(PAD + 46.0, top, w - 2.0 * PAD - 86.0, CARD_HEADER_H), title, Font::Heading, TEXT));
+    let badge = if open { None } else { card_badge(card, input) };
+    let title_room = badge.as_ref().and(card.badged_title_width());
+    let title_w = title_room.unwrap_or(w - 2.0 * PAD - 86.0);
+    body.push(text(s.rect(PAD + 46.0, top, title_w, CARD_HEADER_H), title, Font::Heading, TEXT));
+    if let (Some(badge), Some(room)) = (badge, title_room) {
+        badge_ops(&mut body, w, top, room, badge);
+    }
     let chevron = if open { icon::CHEVRON_DOWN } else { icon::CHEVRON_RIGHT };
     body.push(Op::Text {
         rect: s.rect(w - PAD - 36.0, top, 24.0, CARD_HEADER_H),
@@ -513,6 +530,53 @@ fn card_block(content: &mut Content, w: f32, card: Card, state: &PanelState, inp
     card_frame(content, w, top);
     content.absorb(body);
     content.y += CARD_GAP;
+}
+
+const BADGE_GAP: f32 = 8.0;
+
+fn section_data<T>(section: &Section<T>) -> Option<&T> {
+    match section {
+        Section::Ok { data } => Some(data),
+        Section::Disabled | Section::Error => None,
+    }
+}
+
+fn card_badge(card: Card, input: &PanelInput) -> Option<Badge> {
+    if matches!(input.snapshot.link, Link::NotConfigured(_)) {
+        return None;
+    }
+    let CardsState::Ready(cards) = &input.snapshot.cards else {
+        return None;
+    };
+    match card {
+        Card::Voice | Card::Rankings => None,
+        Card::RocketLeague => section_data(&cards.rocket_league).and_then(badges::rocket_league),
+        Card::NextParty => section_data(&cards.next_party).and_then(badges::next_party),
+        Card::Challenges => section_data(&cards.challenges).and_then(badges::challenges),
+        Card::Games => section_data(&cards.games).and_then(badges::games),
+    }
+}
+
+fn badge_ops(content: &mut Content, w: f32, top: f32, title_room: f32, badge: Badge) {
+    let s = content.s;
+    let left = PAD + 46.0 + title_room + BADGE_GAP;
+    let right = w - PAD - 50.0;
+    content.push(Op::Text {
+        rect: s.rect(left, top, right - left, CARD_HEADER_H),
+        text: badge.label,
+        font: Font::Caption,
+        color: MUTED,
+        align: Align::Right,
+        wrap: false,
+    });
+    if let Some(tone) = badge.tone {
+        let color = match tone {
+            Tone::Live => GREEN,
+            Tone::Soon => ACCENT,
+            Tone::ToDo => AMBER,
+        };
+        content.push(Op::Circle { cx: s.f(w - PAD - 42.0), cy: s.f(top + CARD_HEADER_H / 2.0), r: s.f(3.5), color });
+    }
 }
 
 fn note(content: &mut Content, w: f32, message: &str, color: Rgb, lines: f32) {
@@ -1514,6 +1578,126 @@ mod tests {
         let scene = more_tab(&member, &mockup());
         assert!(scene.texts().iter().any(|t| t.contains("pas membre du serveur")));
         assert!(has_action(&scene, Action::SignIn));
+    }
+
+    const ALL_CARDS: [Card; 6] =
+        [Card::Voice, Card::Rankings, Card::RocketLeague, Card::NextParty, Card::Challenges, Card::Games];
+
+    fn all_closed() -> PanelState {
+        PanelState { closed_cards: ALL_CARDS.to_vec(), ..PanelState::default() }
+    }
+
+    fn header_badges(scene: &Scene) -> Vec<(Rect, &str)> {
+        scene
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Text { rect, text, font: Font::Caption, align: Align::Right, .. } => Some((*rect, text.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn dots(scene: &Scene) -> Vec<Rgb> {
+        scene
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Circle { color, .. } => Some(*color),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn collapsed_cards_show_a_status_badge_from_the_bot_data() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        let scene = scene(&snapshot, &all_closed(), 1.0);
+        let labels: Vec<&str> = header_badges(&scene).into_iter().map(|(_, label)| label).collect();
+        assert_eq!(labels, vec!["21:00 · 7 inscrits", "Ce soir 21:00", "1 en cours", "Bingo en cours"]);
+        let footer_dot = 1;
+        assert_eq!(dots(&scene).len(), 4 + footer_dot);
+        for color in [ACCENT, AMBER, GREEN] {
+            assert!(dots(&scene).contains(&color), "{color:?}");
+        }
+    }
+
+    #[test]
+    fn an_open_card_keeps_its_title_alone() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        let texts = whole_panel(&snapshot, &PanelState::default());
+        for badge in ["21:00 · 7 inscrits", "Ce soir 21:00", "1 en cours", "Bingo en cours"] {
+            assert!(!texts.lines().any(|t| t == badge), "{badge}");
+        }
+    }
+
+    #[test]
+    fn badges_sit_between_the_title_and_the_chevron_at_every_scale() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let scene = scene(&snapshot, &all_closed(), scale);
+            let headings: Vec<Rect> = scene
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Text { rect, font: Font::Heading, .. } => Some(*rect),
+                    _ => None,
+                })
+                .collect();
+            let chevrons: Vec<Rect> = scene
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Text { rect, text, .. } if text == icon::CHEVRON_RIGHT && rect.y > 0 => Some(*rect),
+                    _ => None,
+                })
+                .collect();
+            for (badge, label) in header_badges(&scene) {
+                let title = headings.iter().find(|t| t.y == badge.y).expect("titre de la carte");
+                let chevron = chevrons.iter().find(|c| c.y == badge.y).expect("chevron de la carte");
+                assert!(title.right() < badge.x, "{label} chevauche le titre à {scale}");
+                assert!(badge.right() < chevron.x, "{label} chevauche le chevron à {scale}");
+                assert!(badge.w as f32 >= 80.0 * scale, "{label} trop étroit à {scale}");
+            }
+            for op in &scene.ops {
+                let Op::Circle { cx, cy, r, .. } = op else { continue };
+                let Some(chevron) = chevrons.iter().find(|c| (c.y as f32) < *cy && *cy < c.bottom() as f32) else {
+                    continue;
+                };
+                let badge = header_badges(&scene).into_iter().find(|(b, _)| b.y == chevron.y).expect("pastille").0;
+                assert!(badge.right() as f32 <= cx - r && cx + r <= chevron.x as f32, "point mal placé à {scale}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_card_without_data_has_no_badge() {
+        let empty = Cards {
+            leaderboard: Section::Ok { data: Leaderboard { period: "Cette semaine".into(), entries: Vec::new() } },
+            rocket_league: Section::Ok {
+                data: RocketLeague { linked_count: 2, playlists: Vec::new(), updated: None, tournaments: None },
+            },
+            next_party: Section::Ok { data: NextParty { party: None } },
+            challenges: Section::Ok { data: Challenges { challenges: Vec::new() } },
+            games: Section::Ok { data: Games { games: Vec::new() } },
+        };
+        let unavailable = Cards { rocket_league: Section::Disabled, challenges: Section::Disabled, ..Cards::default() };
+        let missing_config = Snapshot {
+            link: Link::NotConfigured("token manquant".into()),
+            ..with_cards(CardsState::Ready(Box::new(real_cards())))
+        };
+        for snapshot in [
+            with_cards(CardsState::Ready(Box::new(empty))),
+            with_cards(CardsState::Ready(Box::new(unavailable))),
+            with_cards(CardsState::Loading),
+            with_cards(CardsState::NotProvided),
+            with_cards(CardsState::Failed(Offline::Network)),
+            missing_config,
+        ] {
+            let scene = scene(&snapshot, &all_closed(), 1.0);
+            assert_eq!(header_badges(&scene), Vec::new(), "{:?}", snapshot.cards);
+            assert_eq!(dots(&scene).len(), 1, "seul le point du pied de panneau");
+        }
     }
 
     #[test]
