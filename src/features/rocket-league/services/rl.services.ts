@@ -31,6 +31,7 @@ export interface RlServiceDeps {
 
 export interface RlServices {
   enabled: boolean;
+  log: RlLogger;
   schedule: RlScheduleService;
   tournaments: RlTournamentService;
   shop: RlShopService;
@@ -42,6 +43,7 @@ export function createRlServices(deps: RlServiceDeps): RlServices {
   const shared = { config: deps.config, log: deps.log, now: deps.now };
   return {
     enabled: prime !== null,
+    log: deps.log,
     schedule: new RlScheduleService({ ...shared, prime, token: deps.token, tournaments: deps.tournaments }),
     tournaments: new RlTournamentService({
       ...shared,
