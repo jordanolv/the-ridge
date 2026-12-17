@@ -1,0 +1,188 @@
+use serde::Deserialize;
+use std::fmt;
+
+pub const ENV_API_URL: &str = "RIDGE_OVERLAY_API_URL";
+pub const ENV_TOKEN: &str = "RIDGE_OVERLAY_TOKEN";
+pub const ENV_CONFIG_PATH: &str = "RIDGE_OVERLAY_CONFIG";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamView {
+    Count,
+    Full,
+}
+
+impl StreamView {
+    pub fn as_query(self) -> &'static str {
+        match self {
+            Self::Count => "count",
+            Self::Full => "full",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Config {
+    pub api_url: String,
+    pub token: String,
+    pub screen: usize,
+    pub bubble_y: f32,
+}
+
+impl fmt::Debug for Config {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Config")
+            .field("api_url", &self.api_url)
+            .field("token", &"<masqué>")
+            .field("screen", &self.screen)
+            .field("bubble_y", &self.bubble_y)
+            .finish()
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawConfig {
+    api_url: Option<String>,
+    token: Option<String>,
+    screen: Option<usize>,
+    bubble_y: Option<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigError {
+    Syntax(String),
+    MissingApiUrl,
+    InvalidApiUrl,
+    MissingToken,
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Syntax(detail) => write!(f, "overlay.toml illisible : {detail}"),
+            Self::MissingApiUrl => write!(f, "api_url manquant"),
+            Self::InvalidApiUrl => write!(f, "api_url doit commencer par https:// (ou http://localhost)"),
+            Self::MissingToken => write!(f, "token manquant"),
+        }
+    }
+}
+
+impl Config {
+    pub fn resolve(file_contents: &str, env: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        let raw: RawConfig = toml::from_str(file_contents).map_err(|e| ConfigError::Syntax(e.message().to_string()))?;
+        let non_empty = |value: Option<String>| value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+
+        let api_url =
+            non_empty(env(ENV_API_URL)).or_else(|| non_empty(raw.api_url)).ok_or(ConfigError::MissingApiUrl)?;
+        let api_url = normalize_api_url(&api_url)?;
+        let token = non_empty(env(ENV_TOKEN)).or_else(|| non_empty(raw.token)).ok_or(ConfigError::MissingToken)?;
+
+        Ok(Self {
+            api_url,
+            token,
+            screen: raw.screen.unwrap_or(0),
+            bubble_y: raw.bubble_y.filter(|y| y.is_finite()).unwrap_or(0.4).clamp(0.0, 1.0),
+        })
+    }
+
+    pub fn voice_stream_url(&self, view: StreamView) -> String {
+        format!("{}/api/overlay/voice/stream?view={}", self.api_url, view.as_query())
+    }
+
+    pub fn host(&self) -> &str {
+        self.api_url.split_once("://").map_or(self.api_url.as_str(), |(_, rest)| rest)
+    }
+}
+
+fn normalize_api_url(url: &str) -> Result<String, ConfigError> {
+    let url = url.trim_end_matches('/');
+    let local = ["http://localhost", "http://127.0.0.1"].iter().any(|prefix| {
+        url == *prefix || url.starts_with(&format!("{prefix}:")) || url.starts_with(&format!("{prefix}/"))
+    });
+    if url.starts_with("https://") && url.len() > "https://".len() || local {
+        Ok(url.to_string())
+    } else {
+        Err(ConfigError::InvalidApiUrl)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn no_env(_: &str) -> Option<String> {
+        None
+    }
+
+    #[test]
+    fn reads_a_complete_file() {
+        let config = Config::resolve(
+            r#"
+                api_url = "https://theridge.fr/"
+                token = "abc"
+                screen = 1
+                bubble_y = 0.25
+            "#,
+            no_env,
+        )
+        .unwrap();
+        assert_eq!(config.api_url, "https://theridge.fr");
+        assert_eq!(
+            config.voice_stream_url(StreamView::Count),
+            "https://theridge.fr/api/overlay/voice/stream?view=count"
+        );
+        assert_eq!(config.voice_stream_url(StreamView::Full), "https://theridge.fr/api/overlay/voice/stream?view=full");
+        assert_eq!(config.host(), "theridge.fr");
+        assert_eq!((config.screen, config.bubble_y), (1, 0.25));
+    }
+
+    #[test]
+    fn defaults_and_clamps() {
+        let config = Config::resolve("api_url = \"https://a.fr\"\ntoken = \"t\"\nbubble_y = 3.0", no_env).unwrap();
+        assert_eq!(config.bubble_y, 1.0);
+        assert_eq!(config.screen, 0);
+    }
+
+    #[test]
+    fn environment_wins_over_the_file() {
+        let env = |key: &str| match key {
+            ENV_API_URL => Some("https://staging.theridge.fr".into()),
+            ENV_TOKEN => Some(" env-token ".into()),
+            _ => None,
+        };
+        let config = Config::resolve("api_url = \"https://theridge.fr\"\ntoken = \"file\"", env).unwrap();
+        assert_eq!(config.api_url, "https://staging.theridge.fr");
+        assert_eq!(config.token, "env-token");
+    }
+
+    #[test]
+    fn works_from_environment_alone() {
+        let env = |key: &str| match key {
+            ENV_API_URL => Some("http://localhost:3001".into()),
+            ENV_TOKEN => Some("t".into()),
+            _ => None,
+        };
+        assert!(Config::resolve("", env).is_ok());
+    }
+
+    #[test]
+    fn rejects_missing_or_unsafe_values() {
+        assert_eq!(Config::resolve("token = \"t\"", no_env), Err(ConfigError::MissingApiUrl));
+        assert_eq!(
+            Config::resolve("api_url = \"https://a.fr\"\ntoken = \"  \"", no_env),
+            Err(ConfigError::MissingToken)
+        );
+        for url in ["http://theridge.fr", "ftp://a", "https://", "http://localhost.evil.fr"] {
+            let text = format!("api_url = \"{url}\"\ntoken = \"t\"");
+            assert_eq!(Config::resolve(&text, no_env), Err(ConfigError::InvalidApiUrl), "{url}");
+        }
+        assert!(matches!(Config::resolve("api_url = ", no_env), Err(ConfigError::Syntax(_))));
+        assert!(matches!(Config::resolve("tokn = \"t\"", no_env), Err(ConfigError::Syntax(_))));
+    }
+
+    #[test]
+    fn debug_never_prints_the_token() {
+        let config = Config::resolve("api_url = \"https://a.fr\"\ntoken = \"super-secret\"", no_env).unwrap();
+        assert!(!format!("{config:?}").contains("super-secret"));
+    }
+}

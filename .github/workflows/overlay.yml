@@ -1,0 +1,76 @@
+name: 🖥️ Overlay Windows
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'overlay/**'
+      - '.github/workflows/overlay.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Build Windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: overlay
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            overlay/target
+          key: overlay-${{ runner.os }}-${{ hashFiles('overlay/Cargo.lock') }}
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: Build release
+        run: cargo build --release -p the-ridge-overlay
+
+      - name: Smoke test (sans configuration)
+        continue-on-error: true
+        run: |
+          $exe = Resolve-Path target/release/the-ridge-overlay.exe
+          $size = [math]::Round((Get-Item $exe).Length / 1KB)
+          $env:RIDGE_OVERLAY_CONFIG = "$env:RUNNER_TEMP\absent.toml"
+          $process = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 5
+          $stats = .\tools\measure-overlay.ps1 -Seconds 20 -Label "ci-sans-config"
+          Stop-Process -Id $process.Id
+          @(
+            "### Overlay — smoke test sur runner GitHub (pas un PC de jeu)",
+            "",
+            "- Exe release : $size Ko",
+            "- Lancé sans configuration (bulle « ! »), 20 s, session du runner",
+            "- CPU moyen / max : $($stats.cpuAvgPercent) % / $($stats.cpuMaxPercent) % ($($stats.logicalCores) cœurs logiques)",
+            "- Working set moyen : $($stats.workingSetAvgMB) Mo · privé : $($stats.privateAvgMB) Mo · threads : $($stats.threads)"
+          ) -join "`n" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-ridge-overlay-windows
+          path: |
+            overlay/target/release/the-ridge-overlay.exe
+            overlay/overlay.example.toml
+            overlay/README.md
+            overlay/tools/*.ps1
+          retention-days: 14

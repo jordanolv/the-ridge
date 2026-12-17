@@ -1,0 +1,134 @@
+use crate::presence::VoicePresence;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Link {
+    NotConfigured(String),
+    Connecting,
+    Live,
+    Offline(Offline),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offline {
+    Network,
+    Rejected,
+    ServerError,
+    BadPayload,
+}
+
+impl Offline {
+    pub fn from_status(code: u16) -> Self {
+        match code {
+            401 | 403 => Self::Rejected,
+            _ => Self::ServerError,
+        }
+    }
+
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Network => "Hors ligne : bot injoignable. Nouvelle tentative automatique.",
+            Self::Rejected => "Jeton refusé : générez-en un dans le dashboard (Accueil → Overlay Windows).",
+            Self::ServerError => "Le bot répond en erreur. Nouvelle tentative automatique.",
+            Self::BadPayload => "Réponse inattendue du bot. Nouvelle tentative automatique.",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Details {
+    #[default]
+    Idle,
+    Loading,
+    Ready(VoicePresence),
+    Failed(Offline),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    pub link: Link,
+    pub total: Option<u32>,
+    pub details: Details,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self { link: Link::Connecting, total: None, details: Details::Idle }
+    }
+}
+
+impl Snapshot {
+    pub fn live_total(&self) -> Option<u32> {
+        match self.link {
+            Link::Live => self.total,
+            _ => None,
+        }
+    }
+
+    pub fn bubble_label(&self) -> String {
+        match (&self.link, self.live_total()) {
+            (Link::NotConfigured(_), _) => "!".into(),
+            (_, Some(total)) => total.to_string(),
+            _ => "–".into(),
+        }
+    }
+
+    pub fn voice_title(&self) -> String {
+        match &self.details {
+            Details::Ready(presence) => format!("En vocal · {}", presence.total),
+            _ => "En vocal".into(),
+        }
+    }
+
+    pub fn link_label(&self) -> &'static str {
+        match self.link {
+            Link::NotConfigured(_) => "Configuration manquante",
+            Link::Connecting => "Connexion…",
+            Link::Live => "En direct",
+            Link::Offline(_) => "Hors ligne",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn presence(total: u32) -> VoicePresence {
+        VoicePresence { total, channels: vec![], updated_at: String::new() }
+    }
+
+    #[test]
+    fn live_count_drives_the_bubble() {
+        let snap = Snapshot { link: Link::Live, total: Some(4), details: Details::Idle };
+        assert_eq!(snap.bubble_label(), "4");
+        assert_eq!(snap.voice_title(), "En vocal");
+    }
+
+    #[test]
+    fn the_title_counts_the_listed_members() {
+        let snap = Snapshot { link: Link::Live, total: Some(4), details: Details::Ready(presence(3)) };
+        assert_eq!(snap.voice_title(), "En vocal · 3");
+    }
+
+    #[test]
+    fn a_stale_count_is_never_shown_as_live() {
+        for link in [Link::Connecting, Link::Offline(Offline::Network)] {
+            let snap = Snapshot { link, total: Some(4), details: Details::Idle };
+            assert_eq!(snap.bubble_label(), "–");
+            assert_eq!(snap.live_total(), None);
+        }
+    }
+
+    #[test]
+    fn missing_configuration_is_flagged() {
+        let snap = Snapshot { link: Link::NotConfigured("token manquant".into()), ..Snapshot::default() };
+        assert_eq!(snap.bubble_label(), "!");
+        assert_eq!(snap.link_label(), "Configuration manquante");
+    }
+
+    #[test]
+    fn http_status_maps_to_a_reason() {
+        assert_eq!(Offline::from_status(401), Offline::Rejected);
+        assert_eq!(Offline::from_status(503), Offline::ServerError);
+    }
+}
