@@ -1,6 +1,6 @@
 import { PermissionFlagsBits } from 'discord.js';
 
-export type RlChannelUse = 'reminders' | 'shop';
+export type RlChannelUse = 'reminders' | 'shop' | 'podium';
 export type RlChannelKind = 'text' | 'thread' | 'forum' | 'other';
 export type RlPermission = keyof typeof PermissionFlagsBits;
 
@@ -26,7 +26,7 @@ function requiredPermissions(facts: Pick<RlChannelFacts, 'kind' | 'locked'>, use
     'ViewChannel',
     thread ? 'SendMessagesInThreads' : 'SendMessages',
     ...(thread && facts.locked ? ['ManageThreads' as const] : []),
-    ...(use === 'shop' ? ['AttachFiles' as const, 'EmbedLinks' as const] : []),
+    ...(use !== 'reminders' ? ['AttachFiles' as const, 'EmbedLinks' as const] : []),
   ];
 }
 

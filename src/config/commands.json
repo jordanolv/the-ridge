@@ -68,6 +68,11 @@
           "name": "group",
           "description": "Créez un groupe pour trouver des coéquipiers pour une session de jeu",
           "usage": ""
+        },
+        {
+          "name": "rl",
+          "description": "Rocket League : tes ranks en image, le classement du serveur et la liaison de ton compte Epic",
+          "usage": "rank membre:@user · classement · lier pseudo:<Epic> · delier"
         }
       ]
     },

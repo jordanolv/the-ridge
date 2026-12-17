@@ -157,8 +157,8 @@ test('la boutique part en un embed : titre daté, fourchette de prix, expiration
   assert.equal(embed.color, SHOP_COLOR);
   assert.deepEqual(embed.fields, [
     { name: 'Fourchette de prix', value: `300 - ${credits(1100)} crédits`, inline: true },
-    { name: 'Objets à la une : expiration', value: `<t:${ROTATION + 86400}:f>`, inline: true },
-    { name: 'Objets du jour : expiration', value: `<t:${ROTATION}:f>`, inline: true },
+    { name: 'Expiration des objets à la une', value: `<t:${ROTATION + 86400}:f>`, inline: true },
+    { name: 'Expiration des objets du jour', value: `<t:${ROTATION}:f>`, inline: true },
   ]);
   assert.equal(embed.image?.url, 'attachment://boutique-rl-1-1.png');
   assert.equal(embed.thumbnail?.url, 'attachment://the-ridge.png');
@@ -189,7 +189,7 @@ test('changer de vitrine change le titre, la fourchette, les expirations, l imag
   assert.equal(embed.title, 'SUPERSONIC CUSTOMS (2026-12-16)');
   assert.deepEqual(embed.fields, [
     { name: 'Fourchette de prix', value: '700 crédits', inline: true },
-    { name: 'Objets de la vitrine : expiration', value: `<t:${ROTATION}:f>`, inline: true },
+    { name: 'Expiration de la vitrine', value: `<t:${ROTATION}:f>`, inline: true },
   ]);
   assert.equal(embed.image?.url, 'attachment://boutique-rl-2-1.png');
   assert.deepEqual(message.files.map((file) => file.name), ['boutique-rl-2-1.png', 'the-ridge.png']);
@@ -217,9 +217,9 @@ test('fourchette de prix : prix unique, prix inconnus et autres devises ignorés
 
 test('expirations : seulement les groupes présents, l objet qui part le plus tôt fait foi', () => {
   const daily = { title: 'Boutique du jour', lines: [{ ...LINE, endDate: ROTATION + 60 }, { ...LINE, endDate: ROTATION }] };
-  assert.deepEqual(expirationFields(daily), [{ name: 'Objets du jour : expiration', value: `<t:${ROTATION}:f>`, inline: true }]);
+  assert.deepEqual(expirationFields(daily), [{ name: 'Expiration des objets du jour', value: `<t:${ROTATION}:f>`, inline: true }]);
   const featuredOnly = { title: 'Boutique du jour', lines: [{ ...LINE, featured: true, endDate: ROTATION }] };
-  assert.deepEqual(expirationFields(featuredOnly).map((field) => field.name), ['Objets à la une : expiration']);
+  assert.deepEqual(expirationFields(featuredOnly).map((field) => field.name), ['Expiration des objets à la une']);
   assert.deepEqual(expirationFields({ title: 'Vitrine', lines: [LINE] }), []);
 });
 
@@ -237,7 +237,7 @@ test('si l image ne se rend pas, la boutique part quand même : même embed d en
   assert.equal(header.title, 'Boutique du jour (2026-12-16)');
   assert.equal(header.image, undefined);
   assert.equal(header.thumbnail?.url, 'attachment://the-ridge.png');
-  assert.deepEqual(header.fields?.map((field) => field.name), ['Fourchette de prix', 'Objets à la une : expiration', 'Objets du jour : expiration']);
+  assert.deepEqual(header.fields?.map((field) => field.name), ['Fourchette de prix', 'Expiration des objets à la une', 'Expiration des objets du jour']);
   assert.equal(extra, undefined);
   assert.equal(items.color, SHOP_COLOR);
   assert.equal(items.fields?.[0].name, '⭐ Nouveauté');

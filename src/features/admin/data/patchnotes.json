@@ -775,5 +775,55 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.14.0",
+    "timestamp": 1797534000,
+    "sections": [
+      {
+        "type": "new",
+        "blocks": [
+          {
+            "title": "🏆 Rocket League — tes ranks sur le serveur",
+            "items": [
+              "**/rl lier** avec ton **pseudo Epic** exact relie ton compte Rocket League à ton profil, **/rl delier** retire le lien. Un compte Epic ne peut être lié qu'à un seul membre",
+              "**/rl rank** affiche ta carte, ou celle d'un membre : en **Duel**, **Doubles** et **Standard**, ton rank, ta division, ton MMR et ta série de victoires en cours, avec ton meilleur rank et tes totaux de victoires et de MVP",
+              "**/rl classement** : les **5 meilleurs** membres liés dans chaque mode"
+            ]
+          },
+          {
+            "title": "🥇 Rocket League — le podium du lundi",
+            "items": [
+              "Chaque **lundi à 10 h**, le podium de la semaine classe les membres liés dans trois catégories : les **plus actifs** (victoires), la **plus grosse montée de MMR** et le **meilleur taux de MVP** (MVP ÷ victoires, avec un minimum de victoires dans la semaine)",
+              "Les **3 premiers** de chaque catégorie gagnent des 💰. **Une seule récompense par semaine** : sur plusieurs podiums, tu gardes tes places mais tu ne touches que la plus grosse prime",
+              "Ta première semaine compte à partir du moment où tu lies ton compte"
+            ]
+          },
+          {
+            "title": "🎖️ Rocket League — les rôles de rank",
+            "items": [
+              "Compte lié, tu reçois le **rôle de ton meilleur rank** sur les trois modes. Il est mis à jour **chaque jour** et dès la liaison ; **/rl delier** le retire"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "fix",
+        "blocks": [
+          {
+            "title": "🛍️ Rocket League — la boutique du jour",
+            "items": [
+              "Sur téléphone, « Objets du jour : expiration » se lisait comme un objet nommé « expiration ». Les heures de fin s'intitulent maintenant **« Expiration des objets à la une »**, **« Expiration des objets du jour »** et **« Expiration de la vitrine »**"
+            ]
+          },
+          {
+            "title": "🏁 #challenges",
+            "items": [
+              "Une preuve en retard (postée avant minuit, examinée après la remise à zéro) n'annule plus la remise à zéro si elle ne peut pas compter elle-même, par exemple quand son auteur était encore dans son délai avant de recontribuer"
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]

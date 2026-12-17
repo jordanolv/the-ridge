@@ -40,6 +40,7 @@ import { TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants
 import { parseShopTime } from '../../features/rocket-league/services/shop.rules';
 import { rlChannels } from '../../features/rocket-league/services/rl-discord.gateway';
 import { channelChoiceProblem } from '../../features/rocket-league/services/rl-channels';
+import { rankSettingsPatch } from '../../features/rocket-league/services/rank-settings.rules';
 
 const ARCADE_GAMES = ['shifumi', 'puissance4', 'morpion', 'battle', 'bingo', 'justePrix', 'avalanche', 'enigme'] as const;
 
@@ -411,12 +412,13 @@ export default function adminRoute(client: BotClient): Router {
   });
 
   router.get('/api/admin/config', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
-    const [app, ph, ptest, quiz, rl] = await Promise.all([
+    const [app, ph, ptest, quiz, rl, rlRanks] = await Promise.all([
       AppConfigService.getOrCreateConfig(),
       PeakHuntersConfigRepository.getOrCreate(),
       PersonalityTestConfigRepository.getOrCreate(),
       QuizConfigRepository.getOrCreate(),
       RlConfigRepository.get(),
+      RlConfigRepository.getRankSettings(),
     ]);
     const f = (app.features ?? {}) as any;
     const generalChannels = (app.config.channels ?? {}) as Record<string, string>;
@@ -450,6 +452,7 @@ export default function adminRoute(client: BotClient): Router {
         shopEnabled: rl.shopEnabled,
         shopChannelId: rl.shopChannelId,
         shopPostTime: rl.shopPostTime,
+        ...rlRanks,
       },
     });
   });
@@ -484,6 +487,13 @@ export default function adminRoute(client: BotClient): Router {
         await RlConfigRepository.get(),
       );
       if (channelProblem) { res.status(400).json({ error: channelProblem }); return; }
+      const rankSettings = await RlConfigRepository.getRankSettings();
+      const rankPatch = rankSettingsPatch(body, rankSettings);
+      if (rankPatch.podiumChannelId && rankPatch.podiumChannelId !== rankSettings.podiumChannelId) {
+        const podiumProblem = await rlChannels.problemWith(rankPatch.podiumChannelId, 'podium');
+        if (podiumProblem) { res.status(400).json({ error: `Salon du podium : ${podiumProblem}` }); return; }
+      }
+      await RlConfigRepository.update(rankPatch);
       await RlConfigRepository.update({
         ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
         ...(typeof body.shopEnabled === 'boolean' ? { shopEnabled: body.shopEnabled } : {}),
