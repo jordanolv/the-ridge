@@ -4,9 +4,9 @@ Petite app Windows qui reste au-dessus du jeu : une bulle à moitié visible sur
 de l'écran affiche le nombre de membres en vocal ; un clic ouvre le panneau (onglets, cartes
 repliables), le chevron `›` en haut à droite le replie.
 
-V1 : bulle, panneau, présence vocale en direct. Les cartes Classement, Rocket League et
-Prochaine soirée existent mais affichent « Bientôt disponible » : le bot ne les expose pas
-encore à l'overlay (suite dans [`ROADMAP.md`](ROADMAP.md)).
+Lecture seule : présence vocale en direct, classement de la semaine, ranks Rocket League,
+prochaine soirée, challenges en cours et jeux du jour, tous lus depuis les données du bot.
+Participer aux jeux depuis l'overlay viendra plus tard : voir [`ROADMAP.md`](ROADMAP.md).
 
 ## Stack
 
@@ -24,10 +24,16 @@ prime sur tout le reste.
   seulement quand le total change, un ping serveur toutes les 25 s) ; le thread reste bloqué
   sur la socket. Le détail (salons, pseudos, avatars) n'est demandé qu'à l'ouverture du
   panneau (`?view=full`) et lâché à la fermeture.
-- Avatars : téléchargés à l'ouverture, seulement depuis `cdn.discordapp.com`, PNG ≤ 512 Ko.
-  Cache LRU plafonné à 48 images (≈ 0,8 Mo décodés au plus) pour qu'ouvrir et fermer le
-  panneau toute une soirée n'accumule pas d'images en mémoire ; les téléchargements en
-  attente sont abandonnés à la fermeture.
+- Cartes : `GET /api/overlay/cards` est appelé à l'ouverture du panneau, puis toutes les 60 s
+  tant qu'il reste ouvert ; à la fermeture le thread s'arrête. Replié, aucune requête de
+  cartes. Un rafraîchissement raté garde les dernières données reçues (le pied du panneau dit
+  si le bot est joignable) ; un bot trop ancien (404) laisse les cartes en « Bientôt
+  disponible » sans réessayer avant la prochaine ouverture.
+- Avatars : relayés par le bot (`/api/overlay/avatar/<clé>`, même jeton), jamais demandés
+  directement à Discord : la clé est opaque, elle ne contient pas l'identifiant Discord du
+  membre. Téléchargés à l'ouverture, PNG ≤ 512 Ko. Cache LRU plafonné à 48 images (≈ 0,8 Mo
+  décodés au plus) pour qu'ouvrir et fermer le panneau toute une soirée n'accumule pas
+  d'images en mémoire ; les téléchargements en attente sont abandonnés à la fermeture.
 - Coupure : reconnexion avec backoff exponentiel plafonné à 60 s ; « Hors ligne » dans la
   bulle (`–`, anneau ambre) et dans le pied du panneau. Un compteur périmé n'est jamais
   affiché comme valeur en direct. Le jitter (moitié fixe, moitié aléatoire) évite que tous
@@ -53,6 +59,33 @@ l'état ; `app/` ne fait que l'exécuter. Toute la mise en page se teste donc sa
 - Le jeton se génère dans le dashboard : Accueil → **Overlay Windows** → *Générer un jeton*.
   Il ne donne accès à rien d'autre (refusé par toutes les routes admin et Activity).
 - Seuls les salons vocaux visibles par `@everyone` sont exposés ; les bots sont exclus.
+- `GET /api/overlay/cards` (JSON, même jeton) : une section par carte, chacune
+  `ok` (avec ses données), `disabled` (fonction coupée sur le bot) ou `error` (lecture
+  ratée) ; une carte en panne n'empêche pas les autres de s'afficher. Résultat gardé 30 s
+  côté bot : dix overlays ouverts font une lecture en base toutes les 30 s, pas dix.
+- `GET /api/overlay/avatar/<clé>` : avatar 64 px en PNG, seulement pour une clé que le bot
+  a lui-même émise dans une réponse récente. Clé = HMAC de l'URL de l'avatar avec un secret
+  tiré au démarrage : elle change à chaque redémarrage du bot.
+- Les réponses ne contiennent ni identifiant Discord, ni salon, ni message, ni réponse de jeu
+  (cible du Bingo ou du Juste Prix, énigme, réponses du quiz) : seulement des pseudos, des
+  clés d'avatar et des libellés déjà calculés (heures de Paris).
+
+| Carte | Source | Ce qui est montré |
+|---|---|---|
+| Classement | `stats.activityPoints` (remis à zéro le lundi) | top 5 de la semaine, points |
+| Rocket League | liens `/rl lier`, derniers ranks connus | top 5 par playlist (rang, MMR), date du relevé |
+| Tournois RL | tournois en base (synchro Prime existante), filtres des annonces | les 3 prochains : nom, format, heure, statut, inscrits, seconde chance |
+| Prochaine soirée | soirées `pending` / `started` | celle en cours, sinon la plus proche : nom, jeu, heure, places |
+| Challenges | défis publiés | palier du jour, série, validé aujourd'hui ou non, palier collectif suivant |
+| Jeux du jour | jeu d'arcade planifié du jour + quiz | en cours / à venir / rien, nombre de joueurs |
+
+Rocket League : l'overlay n'appelle jamais l'API Prime (quota). Il lit le cache des ranks
+(rafraîchi par la synchro quotidienne des rôles) ou, à défaut, le dernier relevé enregistré
+(liaison du compte, podium du lundi) : le plus récent des deux. Sans `PRIME_API_TOKEN`, la
+carte est `disabled`. Les tournois sont lus en base, jamais demandés à Prime ; ils ne sont
+listés que si les annonces de tournois sont activées au dashboard (sinon `tournaments: null`).
+Prime ne fournit pas de nombre de places : la carte montre les inscrits, pas une capacité.
+Politique de cache complète : [`ROADMAP.md`](ROADMAP.md#politique-de-cache-et-de-rafraîchissement).
 
 ## Installer et lancer (Windows 10/11, x64)
 
@@ -101,7 +134,21 @@ Fonctionnel :
       jour en ~1 s.
 - [ ] Clic sur la bulle → panneau à droite ; salons, pseudos, avatars, pastilles vertes.
 - [ ] Onglets, repli des cartes, molette sur une longue liste, *Quitter*.
-- [ ] Cartes Classement / Rocket League / Soirée : « Bientôt disponible », aucun chiffre.
+- [ ] Classement : mêmes noms et points que le récap du dashboard (Accueil → top de la semaine).
+- [ ] Rocket League : mêmes rangs que `/rl classement` ; « Relevé il y a … » cohérent.
+- [ ] Tournois RL : mêmes tournois et compteurs d'inscrits que l'annonce Discord ; cliquer
+      « Je participe » sur Discord puis rouvrir le panneau (ou attendre 60 s) : le pseudo apparaît.
+- [ ] Ouvrir le panneau 20 fois de suite : aucun appel Prime de plus dans les logs du bot
+      (seuls `/rl`, la synchro des tournois et les crons en font).
+- [ ] Prochaine soirée : nom, jeu, heure de Paris, places restantes conformes au post Discord.
+- [ ] Challenges : palier du jour et série conformes au fil `#challenges` ; « Validé
+      aujourd'hui » après une preuve validée.
+- [ ] Jeux du jour : le jeu d'arcade du planning, « En cours » pendant la partie ; le quiz
+      « En cours » pendant qu'il est ouvert. Jamais de réponse ni de cible affichée.
+- [ ] Avatars des cartes et du vocal affichés ; aucune requête vers `cdn.discordapp.com`
+      depuis le PC (tout passe par le domaine du bot).
+- [ ] Panneau replié 10 min : aucune requête `/api/overlay/cards` dans les logs du bot.
+- [ ] Bot pas encore à jour (route absente) : cartes « Bientôt disponible », aucun chiffre.
 - [ ] Wi-Fi coupé 2 min puis rétabli : « Hors ligne », puis retour seul, sans crash.
 
 Jeu et fenêtre :
@@ -126,6 +173,8 @@ Rien n'est mesuré sur un vrai PC de jeu à ce stade : les chiffres ci-dessous s
 ```
 
 Relever `cpuAvgPercent`, `cpuMaxPercent`, `workingSetAvgMB`, `privateAvgMB`, `threads`.
+Le passage `ouvert` inclut désormais les cartes (une requête à l'ouverture puis une par
+minute) : le comparer au passage `replie`, qui ne doit pas avoir bougé par rapport à la V1.
 
 **Temps par image** (même jeu, même scène, avec et sans overlay) :
 
