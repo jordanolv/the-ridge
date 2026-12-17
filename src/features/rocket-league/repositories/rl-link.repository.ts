@@ -58,7 +58,7 @@ export const RlLinkRepository: RlLinkStore = {
     return doc ? toLink(doc) : null;
   },
 
-  async saveBaseline(discordId, snapshot) {
-    await RlLinkModel.updateOne({ discordId }, { $set: { baseline: toSnapshotDoc(snapshot) } });
+  async saveBaseline(discordId, accountId, snapshot) {
+    await RlLinkModel.updateOne({ discordId, accountId }, { $set: { baseline: toSnapshotDoc(snapshot) } });
   },
 };

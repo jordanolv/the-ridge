@@ -93,7 +93,7 @@ export class RlPodiumService {
     const byAccount = new Map(snapshots.map((s) => [s.accountId, s.snapshot]));
     for (const link of await this.deps.links.findAll()) {
       const snapshot = byAccount.get(link.accountId);
-      if (snapshot) await this.deps.links.saveBaseline(link.discordId, snapshot);
+      if (snapshot) await this.deps.links.saveBaseline(link.discordId, link.accountId, snapshot);
     }
   }
 
@@ -116,17 +116,20 @@ export class RlPodiumService {
     return (await this.deps.podiums.find(week)) ?? 'failed';
   }
 
-  private async pay(podium: StoredPodium): Promise<void> {
+  private async pay(podium: StoredPodium): Promise<boolean> {
     const titles = Object.fromEntries(PODIUM_CATEGORIES.map((c) => [c.id, c.title]));
+    let complete = true;
     for (const payout of podiumPayouts(podium.categories)) {
       if (!(await this.deps.rewards.claim(podium.week, payout.discordId, payout.category, payout.amount))) continue;
       try {
         await this.deps.mint(payout.discordId, payout.amount, `Podium Rocket League ${podium.week} — ${titles[payout.category]}`);
       } catch (error) {
+        complete = false;
         await this.deps.rewards.release(podium.week, payout.discordId);
-        this.deps.log('error', 'Récompense RL non versée', `<@${payout.discordId}> : ${error instanceof Error ? error.message : String(error)}`);
+        this.deps.log('error', 'Récompense RL non versée', `<@${payout.discordId}> : ${error instanceof Error ? error.message : String(error)} (nouvel essai au prochain passage)`);
       }
     }
+    return complete;
   }
 
   private async post(channelId: string, podium: WeeklyPodium, test: boolean): Promise<void> {
@@ -153,10 +156,10 @@ export class RlPodiumService {
       await this.saveBaselines(stored.snapshots);
       await this.deps.podiums.markBaselinesSaved(week);
     }
+    if (!stored.rewardsPaid && await this.pay(stored)) await this.deps.podiums.markRewardsPaid(week);
     if (stored.postedAt !== null) return 'already-done';
     if (stored.postAttempts >= PODIUM_MAX_POST_ATTEMPTS) return 'gave-up';
 
-    await this.pay(stored);
     if (!(await this.deps.podiums.claimPost(week, this.nowS()))) return 'already-done';
     if (isEmpty(stored)) {
       this.deps.log('info', 'Podium RL vide', `Semaine ${week} : aucun membre lié n'a joué, rien n'est publié.`);

@@ -91,8 +91,8 @@ export class FakeLinks implements RlLinkStore {
     return link;
   }
 
-  async saveBaseline(discordId: string, snapshot: PlayerSnapshot) {
-    const link = this.links.find((l) => l.discordId === discordId);
+  async saveBaseline(discordId: string, accountId: string, snapshot: PlayerSnapshot) {
+    const link = this.links.find((l) => l.discordId === discordId && l.accountId === accountId);
     if (link) link.baseline = snapshot;
   }
 
@@ -140,13 +140,18 @@ export class FakePodiums implements RlPodiumStore {
 
   async create(podium: FrozenPodium) {
     if (this.podiums.has(podium.week)) return false;
-    this.podiums.set(podium.week, { ...structuredClone(podium), baselinesSaved: false, postedAt: null, postAttempts: 0 });
+    this.podiums.set(podium.week, { ...structuredClone(podium), baselinesSaved: false, rewardsPaid: false, postedAt: null, postAttempts: 0 });
     return true;
   }
 
   async markBaselinesSaved(week: string) {
     const podium = this.podiums.get(week);
     if (podium) podium.baselinesSaved = true;
+  }
+
+  async markRewardsPaid(week: string) {
+    const podium = this.podiums.get(week);
+    if (podium) podium.rewardsPaid = true;
   }
 
   async claimPost(week: string, nowS: number) {

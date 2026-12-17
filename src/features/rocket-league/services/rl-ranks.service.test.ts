@@ -39,6 +39,13 @@ test('relier le même compte garde son relevé, en changer le remplace', async (
   assert.equal(h.links.links[0].baseline?.wins, 10);
 });
 
+test('un relevé tardif d un ancien compte n écrase pas celui du compte lié depuis', async () => {
+  const h = rankHarness();
+  h.links.add('a', 'acc-b', null);
+  await h.links.saveBaseline('a', 'acc-a', baseline(NOW_S, 600, 999, 99));
+  assert.equal(h.links.links[0].baseline, null);
+});
+
 test('Prime en panne pendant la liaison : échec propre, sans le jeton', async () => {
   const h = rankHarness();
   h.prime.failWith = new PrimeError('Resolver/ResolveUser', null, 'TimedOut secret-token');

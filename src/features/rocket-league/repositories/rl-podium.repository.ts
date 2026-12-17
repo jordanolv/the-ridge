@@ -22,6 +22,7 @@ function toPodium(doc: IRlPodium): StoredPodium {
       return snapshot ? [{ accountId: s.accountId, snapshot }] : [];
     }),
     baselinesSaved: Boolean(doc.baselinesSaved),
+    rewardsPaid: Boolean(doc.rewardsPaid),
     postedAt: doc.postedAt ? Math.floor(doc.postedAt.getTime() / 1000) : null,
     postAttempts: doc.postAttempts ?? 0,
   };
@@ -44,6 +45,7 @@ export const RlPodiumRepository: RlPodiumStore & { latest(): Promise<StoredPodiu
         ...podium,
         snapshots: podium.snapshots.map((s) => ({ accountId: s.accountId, snapshot: toSnapshotDoc(s.snapshot) })),
         baselinesSaved: false,
+        rewardsPaid: false,
         postedAt: null,
         postAttempts: 0,
       });
@@ -56,6 +58,10 @@ export const RlPodiumRepository: RlPodiumStore & { latest(): Promise<StoredPodiu
 
   async markBaselinesSaved(week) {
     await RlPodiumModel.updateOne({ week }, { $set: { baselinesSaved: true } });
+  },
+
+  async markRewardsPaid(week) {
+    await RlPodiumModel.updateOne({ week }, { $set: { rewardsPaid: true } });
   },
 
   async claimPost(week, nowS) {

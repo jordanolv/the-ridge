@@ -321,7 +321,11 @@ Ne paie jamais deux fois :
 
 - chaque versement réserve d'abord `(semaine, membre)` dans `rocket_league_podium_rewards`
   (index unique) ; un redémarrage ou une deuxième instance ne repaie pas ;
-- un versement refusé (compte joueur inconnu) libère la réservation et part au journal ;
+- un versement refusé libère la réservation, part au journal et est repris au passage suivant
+  (10 min), même si le podium est déjà publié : l'état des versements (`rewardsPaid`) est
+  indépendant de la publication ;
+- un relevé n'est écrit sur un lien que si le compte Epic est toujours celui du relevé
+  (filtre `discordId` + `accountId`) : deux `/rl lier` qui se chevauchent ne mélangent pas deux comptes ;
 - la publication est réservée par une écriture atomique (`postedAt`) **avant** l'envoi : deux
   instances ne publient pas deux fois. Si Discord refuse, la réservation est levée et le podium
   déjà figé est republié au passage suivant (10 min), sans rappeler Prime ni repayer ; au bout de

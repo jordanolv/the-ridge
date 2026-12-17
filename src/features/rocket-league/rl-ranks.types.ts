@@ -61,7 +61,7 @@ export interface RlLinkStore {
   findAll(): Promise<RlLink[]>;
   link(link: Omit<RlLink, 'baseline'>): Promise<LinkOutcome>;
   unlink(discordId: string): Promise<RlLink | null>;
-  saveBaseline(discordId: string, snapshot: PlayerSnapshot): Promise<void>;
+  saveBaseline(discordId: string, accountId: string, snapshot: PlayerSnapshot): Promise<void>;
 }
 
 export type PodiumCategory = 'wins' | 'mmr' | 'mvp';
@@ -101,6 +101,7 @@ export interface FrozenPodium extends WeeklyPodium {
 
 export interface StoredPodium extends FrozenPodium {
   baselinesSaved: boolean;
+  rewardsPaid: boolean;
   postedAt: number | null;
   postAttempts: number;
 }
@@ -109,6 +110,7 @@ export interface RlPodiumStore {
   find(week: string): Promise<StoredPodium | null>;
   create(podium: FrozenPodium): Promise<boolean>;
   markBaselinesSaved(week: string): Promise<void>;
+  markRewardsPaid(week: string): Promise<void>;
   claimPost(week: string, nowS: number): Promise<boolean>;
   releasePost(week: string): Promise<void>;
 }

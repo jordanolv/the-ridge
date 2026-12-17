@@ -117,12 +117,20 @@ test('deux instances du bot ne publient le podium qu une fois et ne paient qu un
   assert.deepEqual(first.minted.map((m) => m.discordId).sort(), ['a', 'b', 'c']);
 });
 
-test('un versement refusé libère la réservation et part au journal', async () => {
+test('un versement refusé libère la réservation et est repris au passage suivant, même après publication', async () => {
   const h = weekWithThreePlayers();
   h.failMintFor.add('a');
   assert.equal(await h.services.podium.tick(), 'posted');
   assert.equal(h.rewards.claims.has('2026-W51:a'), false);
   assert.ok(h.logs.some((l) => l.title === 'Récompense RL non versée'));
+  assert.equal(h.podiums.podiums.get('2026-W51')?.rewardsPaid, false);
+
+  h.failMintFor.clear();
+  assert.equal(await h.services.podium.tick(), 'already-done');
+  assert.deepEqual(h.minted.filter((m) => m.discordId === 'a').map((m) => m.amount), [20]);
+  assert.equal(h.podiums.podiums.get('2026-W51')?.rewardsPaid, true);
+  assert.equal(await h.services.podium.tick(), 'already-done');
+  assert.equal(h.minted.filter((m) => m.discordId === 'a').length, 1);
 });
 
 test('sans relevé de base récent, un membre n entre pas au podium ; personne ne joue : rien n est publié', async () => {

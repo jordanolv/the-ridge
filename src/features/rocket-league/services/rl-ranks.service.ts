@@ -95,7 +95,7 @@ export class RlRanksService {
       const link = await this.deps.links.findByDiscordId(discordId);
       const snapshot = (await players.snapshots([accountId])).get(accountId);
       if (!snapshot) return;
-      if (!link?.baseline) await this.deps.links.saveBaseline(discordId, snapshot);
+      if (!link?.baseline) await this.deps.links.saveBaseline(discordId, accountId, snapshot);
       await this.syncMembers([{ discordId, epicName: link?.epicName ?? '', ranks: snapshot.ranks }], ONLY_LISTED);
     } catch (error) {
       this.deps.log('warning', 'Liaison RL incomplète', `Relevé initial impossible pour <@${discordId}> : ${this.describe(error)}`);
