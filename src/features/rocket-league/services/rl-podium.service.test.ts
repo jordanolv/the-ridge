@@ -86,6 +86,45 @@ test('une statistique en échec empêche de figer un podium partiel et garde les
   assert.ok(h.links.links.every((l) => l.baseline?.takenAt === WEEK_AGO));
 });
 
+test('un versement en cours sur une autre instance n est pas compté comme fait ; réservation abandonnée : pas de second versement', async () => {
+  const h = weekWithThreePlayers();
+  const claim = h.rewards.claim.bind(h.rewards);
+  h.rewards.claim = async (week, discordId, category, amount, nowS) => {
+    if (discordId !== 'b') return claim(week, discordId, category, amount, nowS);
+    await claim(week, discordId, category, amount, nowS);
+    return false;
+  };
+  assert.equal(await h.services.podium.tick(), 'posted');
+  assert.equal(h.podiums.podiums.get('2026-W51')?.rewardsPaid, false);
+  assert.equal(h.minted.some((m) => m.discordId === 'b'), false);
+
+  h.clock.now = new Date(MONDAY_10H_PARIS.getTime() + 16 * 60_000);
+  assert.equal(await h.services.podium.tick(), 'already-done');
+  assert.equal(h.podiums.podiums.get('2026-W51')?.rewardsPaid, true);
+  assert.equal(h.minted.some((m) => m.discordId === 'b'), false);
+  assert.ok(h.logs.some((l) => l.title === 'Récompense RL incertaine'));
+});
+
+test('un podium figé le lundi est terminé le mardi si le bot était arrêté', async () => {
+  const h = weekWithThreePlayers();
+  h.discord.failPost = new Error('Bot arrêté');
+  assert.equal(await h.services.podium.tick(), 'post-failed');
+  h.discord.failPost = null;
+  h.clock.now = new Date('2026-12-15T15:00:00Z');
+  assert.equal(await h.services.podium.tick(), 'posted');
+  h.clock.now = new Date('2026-12-16T15:00:00Z');
+  assert.equal(await h.services.podium.tick(), 'not-due');
+});
+
+test('des versements toujours refusés sont abandonnés après six passages', async () => {
+  const h = weekWithThreePlayers();
+  h.failMintFor.add('a');
+  for (let i = 0; i < 6; i++) await h.services.podium.tick();
+  assert.equal(h.podiums.podiums.get('2026-W51')?.rewardsPaid, true);
+  assert.ok(h.logs.some((l) => l.title === 'Récompenses RL abandonnées'));
+  assert.equal(await h.services.podium.tick(), 'already-done');
+});
+
 test('un membre lié absent de la réponse Skills empêche aussi de figer le podium', async () => {
   const h = weekWithThreePlayers();
   h.prime.skills.delete('acc-c');

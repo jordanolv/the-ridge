@@ -23,6 +23,7 @@ import {
   StoredPodium,
 } from '../rl-ranks.types';
 import { RlLogger } from '../rocket-league.types';
+import { PODIUM_MAX_ATTEMPTS } from '../rocket-league.constants';
 import { RlRankServices, createRlRankServices } from '../services/rl-ranks.services';
 
 export const MONDAY_10H_PARIS = new Date('2026-12-14T09:05:00Z');
@@ -140,7 +141,7 @@ export class FakePodiums implements RlPodiumStore {
 
   async create(podium: FrozenPodium) {
     if (this.podiums.has(podium.week)) return false;
-    this.podiums.set(podium.week, { ...structuredClone(podium), baselinesSaved: false, rewardsPaid: false, postedAt: null, postAttempts: 0 });
+    this.podiums.set(podium.week, { ...structuredClone(podium), baselinesSaved: false, rewardsPaid: false, payAttempts: 0, postedAt: null, postAttempts: 0 });
     return true;
   }
 
@@ -149,9 +150,21 @@ export class FakePodiums implements RlPodiumStore {
     if (podium) podium.baselinesSaved = true;
   }
 
+  async findUnfinished(sinceS: number) {
+    const open = [...this.podiums.values()]
+      .filter((p) => p.toS >= sinceS && (!p.baselinesSaved || !p.rewardsPaid || (p.postedAt === null && p.postAttempts < PODIUM_MAX_ATTEMPTS)))
+      .sort((a, b) => b.toS - a.toS);
+    return open[0] ? structuredClone(open[0]) : null;
+  }
+
   async markRewardsPaid(week: string) {
     const podium = this.podiums.get(week);
     if (podium) podium.rewardsPaid = true;
+  }
+
+  async recordPayFailure(week: string) {
+    const podium = this.podiums.get(week);
+    if (podium) podium.payAttempts++;
   }
 
   async claimPost(week: string, nowS: number) {
@@ -170,21 +183,31 @@ export class FakePodiums implements RlPodiumStore {
 }
 
 export class FakeRewards implements RlRewardStore {
-  claims = new Map<string, { category: PodiumCategory; amount: number }>();
+  claims = new Map<string, { category: PodiumCategory; amount: number; paid: boolean; claimedAt: number }>();
 
   async rewardedIn(week: string) {
     return [...this.claims.keys()].filter((k) => k.startsWith(`${week}:`)).map((k) => k.split(':')[1]);
   }
 
-  async claim(week: string, discordId: string, category: PodiumCategory, amount: number) {
+  async claim(week: string, discordId: string, category: PodiumCategory, amount: number, nowS: number) {
     const key = `${week}:${discordId}`;
     if (this.claims.has(key)) return false;
-    this.claims.set(key, { category, amount });
+    this.claims.set(key, { category, amount, paid: false, claimedAt: nowS });
     return true;
   }
 
+  async confirm(week: string, discordId: string) {
+    const claim = this.claims.get(`${week}:${discordId}`);
+    if (claim) claim.paid = true;
+  }
+
   async release(week: string, discordId: string) {
-    this.claims.delete(`${week}:${discordId}`);
+    if (!this.claims.get(`${week}:${discordId}`)?.paid) this.claims.delete(`${week}:${discordId}`);
+  }
+
+  async find(week: string, discordId: string) {
+    const claim = this.claims.get(`${week}:${discordId}`);
+    return claim ? { paid: claim.paid, claimedAt: claim.claimedAt } : null;
   }
 }
 

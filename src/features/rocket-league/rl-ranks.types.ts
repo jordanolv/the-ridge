@@ -102,23 +102,33 @@ export interface FrozenPodium extends WeeklyPodium {
 export interface StoredPodium extends FrozenPodium {
   baselinesSaved: boolean;
   rewardsPaid: boolean;
+  payAttempts: number;
   postedAt: number | null;
   postAttempts: number;
 }
 
 export interface RlPodiumStore {
   find(week: string): Promise<StoredPodium | null>;
+  findUnfinished(sinceS: number): Promise<StoredPodium | null>;
   create(podium: FrozenPodium): Promise<boolean>;
   markBaselinesSaved(week: string): Promise<void>;
   markRewardsPaid(week: string): Promise<void>;
+  recordPayFailure(week: string): Promise<void>;
   claimPost(week: string, nowS: number): Promise<boolean>;
   releasePost(week: string): Promise<void>;
 }
 
+export interface RewardClaim {
+  paid: boolean;
+  claimedAt: number;
+}
+
 export interface RlRewardStore {
   rewardedIn(week: string): Promise<string[]>;
-  claim(week: string, discordId: string, category: PodiumCategory, amount: number): Promise<boolean>;
+  claim(week: string, discordId: string, category: PodiumCategory, amount: number, nowS: number): Promise<boolean>;
+  confirm(week: string, discordId: string): Promise<void>;
   release(week: string, discordId: string): Promise<void>;
+  find(week: string, discordId: string): Promise<RewardClaim | null>;
 }
 
 export const RANK_GROUP_IDS = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'champion', 'grand-champion', 'supersonic-legend'] as const;

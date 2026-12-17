@@ -1,5 +1,6 @@
 import RlPodiumModel, { IRlPodium } from '../models/rl-podium.model';
 import RlPodiumRewardModel from '../models/rl-podium-reward.model';
+import { PODIUM_MAX_ATTEMPTS } from '../rocket-league.constants';
 import { RlPodiumStore, RlRewardStore, StoredPodium } from '../rl-ranks.types';
 import { toSnapshot, toSnapshotDoc } from './rl-link.repository';
 
@@ -23,6 +24,7 @@ function toPodium(doc: IRlPodium): StoredPodium {
     }),
     baselinesSaved: Boolean(doc.baselinesSaved),
     rewardsPaid: Boolean(doc.rewardsPaid),
+    payAttempts: doc.payAttempts ?? 0,
     postedAt: doc.postedAt ? Math.floor(doc.postedAt.getTime() / 1000) : null,
     postAttempts: doc.postAttempts ?? 0,
   };
@@ -31,6 +33,18 @@ function toPodium(doc: IRlPodium): StoredPodium {
 export const RlPodiumRepository: RlPodiumStore & { latest(): Promise<StoredPodium | null> } = {
   async find(week) {
     const doc = await RlPodiumModel.findOne({ week });
+    return doc ? toPodium(doc) : null;
+  },
+
+  async findUnfinished(sinceS) {
+    const doc = await RlPodiumModel.findOne({
+      toS: { $gte: sinceS },
+      $or: [
+        { baselinesSaved: false },
+        { rewardsPaid: false },
+        { postedAt: null, postAttempts: { $lt: PODIUM_MAX_ATTEMPTS } },
+      ],
+    }).sort({ toS: -1 });
     return doc ? toPodium(doc) : null;
   },
 
@@ -46,6 +60,7 @@ export const RlPodiumRepository: RlPodiumStore & { latest(): Promise<StoredPodiu
         snapshots: podium.snapshots.map((s) => ({ accountId: s.accountId, snapshot: toSnapshotDoc(s.snapshot) })),
         baselinesSaved: false,
         rewardsPaid: false,
+        payAttempts: 0,
         postedAt: null,
         postAttempts: 0,
       });
@@ -64,6 +79,10 @@ export const RlPodiumRepository: RlPodiumStore & { latest(): Promise<StoredPodiu
     await RlPodiumModel.updateOne({ week }, { $set: { rewardsPaid: true } });
   },
 
+  async recordPayFailure(week) {
+    await RlPodiumModel.updateOne({ week }, { $inc: { payAttempts: 1 } });
+  },
+
   async claimPost(week, nowS) {
     const claimed = await RlPodiumModel.findOneAndUpdate({ week, postedAt: null }, { $set: { postedAt: new Date(nowS * 1000) } });
     return claimed !== null;
@@ -79,9 +98,9 @@ export const RlRewardRepository: RlRewardStore = {
     return (await RlPodiumRewardModel.find({ week }, { discordId: 1 })).map((r) => r.discordId);
   },
 
-  async claim(week, discordId, category, amount) {
+  async claim(week, discordId, category, amount, nowS) {
     try {
-      await RlPodiumRewardModel.create({ week, discordId, category, amount, at: new Date() });
+      await RlPodiumRewardModel.create({ week, discordId, category, amount, at: new Date(nowS * 1000), paid: false });
       return true;
     } catch (error) {
       if (isDuplicateKey(error)) return false;
@@ -89,7 +108,16 @@ export const RlRewardRepository: RlRewardStore = {
     }
   },
 
+  async confirm(week, discordId) {
+    await RlPodiumRewardModel.updateOne({ week, discordId }, { $set: { paid: true } });
+  },
+
   async release(week, discordId) {
-    await RlPodiumRewardModel.deleteOne({ week, discordId });
+    await RlPodiumRewardModel.deleteOne({ week, discordId, paid: false });
+  },
+
+  async find(week, discordId) {
+    const doc = await RlPodiumRewardModel.findOne({ week, discordId });
+    return doc ? { paid: Boolean(doc.paid), claimedAt: Math.floor(doc.at.getTime() / 1000) } : null;
   },
 };

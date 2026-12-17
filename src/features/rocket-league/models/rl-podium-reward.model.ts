@@ -8,6 +8,7 @@ export class RlPodiumRewardDoc {
   @prop({ required: true, type: String }) category!: PodiumCategory;
   @prop({ required: true }) amount!: number;
   @prop({ required: true, type: Date }) at!: Date;
+  @prop({ default: false }) paid!: boolean;
 }
 
 const RlPodiumRewardModel = getModelForClass(RlPodiumRewardDoc, { schemaOptions: { collection: 'rocket_league_podium_rewards' } });

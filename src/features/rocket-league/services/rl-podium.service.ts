@@ -1,9 +1,12 @@
 import { parisWeekKey } from '../../../shared/time/week-key';
-import { DAY_S, HOUR_S, PODIUM_MAX_POST_ATTEMPTS, RL_RANKS_TIME } from '../rocket-league.constants';
+import {
+  DAY_S, HOUR_S, PODIUM_MAX_ATTEMPTS, PODIUM_RESUME_WINDOW_S, REWARD_PENDING_STALE_S, RL_RANKS_TIME,
+} from '../rocket-league.constants';
 import { RlLogger } from '../rocket-league.types';
 import {
   AccountSnapshot,
   FrozenPodium,
+  PodiumCategory,
   RlLinkStore,
   RlPodiumStore,
   RlRankConfigStore,
@@ -38,6 +41,7 @@ export type PodiumTickOutcome = 'disabled' | 'not-due' | 'posted' | 'empty' | 'a
 export type PodiumTestOutcome = { outcome: 'posted'; participants: number } | { outcome: 'disabled' | 'no-channel' } | { outcome: 'failed'; error: string };
 
 const MONDAY = 1;
+const CATEGORY_TITLES = Object.fromEntries(PODIUM_CATEGORIES.map((c) => [c.id, c.title])) as Record<PodiumCategory, string>;
 const RETRY_BASE_S = 10 * 60;
 const RETRY_MAX_S = 2 * HOUR_S;
 const parisWeekday = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', weekday: 'short' });
@@ -116,20 +120,42 @@ export class RlPodiumService {
     return (await this.deps.podiums.find(week)) ?? 'failed';
   }
 
-  private async pay(podium: StoredPodium): Promise<boolean> {
-    const titles = Object.fromEntries(PODIUM_CATEGORIES.map((c) => [c.id, c.title]));
+  private async payOne(week: string, payout: { discordId: string; category: PodiumCategory; amount: number }): Promise<boolean> {
+    const { rewards } = this.deps;
+    if (!(await rewards.claim(week, payout.discordId, payout.category, payout.amount, this.nowS()))) {
+      const existing = await rewards.find(week, payout.discordId);
+      if (!existing) return false;
+      if (existing.paid) return true;
+      if (this.nowS() - existing.claimedAt < REWARD_PENDING_STALE_S) return false;
+      this.deps.log('warning', 'Récompense RL incertaine', `<@${payout.discordId}> (${week}) : versement interrompu, non relancé pour ne pas payer deux fois.`);
+      return true;
+    }
+    try {
+      await this.deps.mint(payout.discordId, payout.amount, `Podium Rocket League ${week} — ${CATEGORY_TITLES[payout.category]}`);
+    } catch (error) {
+      await rewards.release(week, payout.discordId);
+      this.deps.log('error', 'Récompense RL non versée', `<@${payout.discordId}> : ${error instanceof Error ? error.message : String(error)} (nouvel essai au prochain passage)`);
+      return false;
+    }
+    await rewards.confirm(week, payout.discordId).catch((error) => {
+      this.deps.log('warning', 'Récompense RL versée mais non confirmée', `<@${payout.discordId}> (${week}) : ${String(error)}`);
+    });
+    return true;
+  }
+
+  private async pay(podium: StoredPodium): Promise<void> {
     let complete = true;
     for (const payout of podiumPayouts(podium.categories)) {
-      if (!(await this.deps.rewards.claim(podium.week, payout.discordId, payout.category, payout.amount))) continue;
-      try {
-        await this.deps.mint(payout.discordId, payout.amount, `Podium Rocket League ${podium.week} — ${titles[payout.category]}`);
-      } catch (error) {
-        complete = false;
-        await this.deps.rewards.release(podium.week, payout.discordId);
-        this.deps.log('error', 'Récompense RL non versée', `<@${payout.discordId}> : ${error instanceof Error ? error.message : String(error)} (nouvel essai au prochain passage)`);
-      }
+      if (!(await this.payOne(podium.week, payout))) complete = false;
     }
-    return complete;
+    if (complete) {
+      await this.deps.podiums.markRewardsPaid(podium.week);
+    } else if (podium.payAttempts + 1 >= PODIUM_MAX_ATTEMPTS) {
+      await this.deps.podiums.markRewardsPaid(podium.week);
+      this.deps.log('error', 'Récompenses RL abandonnées', `Semaine ${podium.week} : versements encore en échec après ${PODIUM_MAX_ATTEMPTS} passages, voir le journal.`);
+    } else {
+      await this.deps.podiums.recordPayFailure(podium.week);
+    }
   }
 
   private async post(channelId: string, podium: WeeklyPodium, test: boolean): Promise<void> {
@@ -147,18 +173,25 @@ export class RlPodiumService {
     const settings = await this.deps.config.getRankSettings();
     if (!settings.podiumEnabled || !settings.podiumChannelId) return 'disabled';
     const now = this.deps.now();
+
+    const unfinished = await this.deps.podiums.findUnfinished(this.nowS() - PODIUM_RESUME_WINDOW_S);
+    if (unfinished) return this.finish(unfinished, settings.podiumChannelId);
     if (!podiumDue(now)) return 'not-due';
     const week = parisWeekKey(now);
-
     const stored = (await this.deps.podiums.find(week)) ?? await this.freeze(week);
     if (typeof stored === 'string') return stored;
+    return this.finish(stored, settings.podiumChannelId);
+  }
+
+  private async finish(stored: StoredPodium, channelId: string): Promise<PodiumTickOutcome> {
+    const { week } = stored;
     if (!stored.baselinesSaved) {
       await this.saveBaselines(stored.snapshots);
       await this.deps.podiums.markBaselinesSaved(week);
     }
-    if (!stored.rewardsPaid && await this.pay(stored)) await this.deps.podiums.markRewardsPaid(week);
+    if (!stored.rewardsPaid) await this.pay(stored);
     if (stored.postedAt !== null) return 'already-done';
-    if (stored.postAttempts >= PODIUM_MAX_POST_ATTEMPTS) return 'gave-up';
+    if (stored.postAttempts >= PODIUM_MAX_ATTEMPTS) return 'gave-up';
 
     if (!(await this.deps.podiums.claimPost(week, this.nowS()))) return 'already-done';
     if (isEmpty(stored)) {
@@ -166,7 +199,7 @@ export class RlPodiumService {
       return 'empty';
     }
     try {
-      await this.post(settings.podiumChannelId, stored, false);
+      await this.post(channelId, stored, false);
       this.deps.log('info', 'Podium RL publié', `Semaine ${week}, ${stored.participants} participant(s).`);
       return 'posted';
     } catch (error) {

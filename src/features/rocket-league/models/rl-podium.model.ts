@@ -31,6 +31,7 @@ export class RlPodiumDoc {
   @prop({ type: () => [RlAccountSnapshotDoc], _id: false, default: [] }) snapshots!: RlAccountSnapshotDoc[];
   @prop({ default: false }) baselinesSaved!: boolean;
   @prop({ default: false }) rewardsPaid!: boolean;
+  @prop({ default: 0 }) payAttempts!: number;
   @prop({ type: Date, default: null }) postedAt!: Date | null;
   @prop({ default: 0 }) postAttempts!: number;
 }

@@ -320,10 +320,16 @@ donc pas cumuler, et deux catégories sur trois ne dépendent pas du volume.
 Ne paie jamais deux fois :
 
 - chaque versement réserve d'abord `(semaine, membre)` dans `rocket_league_podium_rewards`
-  (index unique) ; un redémarrage ou une deuxième instance ne repaie pas ;
+  (index unique, `paid: false`), puis passe `paid: true` une fois versé ; un redémarrage ou une
+  deuxième instance ne repaie pas. Une réservation encore en cours ailleurs laisse le podium « à
+  payer » ; restée en cours plus de 15 min (bot tombé pendant le versement), elle est tenue pour
+  faite : perdue plutôt que doublée, avec un avertissement au journal ;
 - un versement refusé libère la réservation, part au journal et est repris au passage suivant
   (10 min), même si le podium est déjà publié : l'état des versements (`rewardsPaid`) est
-  indépendant de la publication ;
+  indépendant de la publication. Après 6 passages en échec, les versements restants sont abandonnés
+  (journal) ;
+- un podium figé mais inachevé (relevés, versements ou publication) est repris à chaque passage,
+  **quel que soit le jour**, pendant 7 jours : un bot arrêté du lundi au mardi termine le mardi ;
 - un relevé n'est écrit sur un lien que si le compte Epic est toujours celui du relevé
   (filtre `discordId` + `accountId`) : deux `/rl lier` qui se chevauchent ne mélangent pas deux comptes ;
 - la publication est réservée par une écriture atomique (`postedAt`) **avant** l'envoi : deux
