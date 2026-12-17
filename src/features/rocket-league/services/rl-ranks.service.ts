@@ -54,6 +54,8 @@ export function cleanEpicName(raw: string): string | null {
 }
 
 export class RlRanksService {
+  private readonly memberQueues = new Map<string, Promise<unknown>>();
+
   constructor(private readonly deps: RlRanksDeps) {}
 
   get enabled(): boolean {
@@ -80,11 +82,24 @@ export class RlRanksService {
       return { outcome: 'failed', error: this.describe(error) };
     }
     if (!resolved) return { outcome: 'not-found' };
+    const { AccountID: accountId } = resolved;
     const epicName = resolved.DisplayName || name;
-    const outcome = await this.deps.links.link({ discordId, accountId: resolved.AccountID, epicName, linkedAt: this.nowS() });
-    if (outcome === 'taken') return { outcome: 'taken' };
-    await this.afterLink(discordId, resolved.AccountID);
-    return { outcome: 'linked', epicName };
+    return this.oneAtATimeFor(discordId, async (): Promise<LinkResult> => {
+      const outcome = await this.deps.links.link({ discordId, accountId, epicName, linkedAt: this.nowS() });
+      if (outcome === 'taken') return { outcome: 'taken' };
+      await this.afterLink(discordId, accountId);
+      return { outcome: 'linked', epicName };
+    });
+  }
+
+  private oneAtATimeFor<T>(discordId: string, task: () => Promise<T>): Promise<T> {
+    const run = (this.memberQueues.get(discordId) ?? Promise.resolve()).then(task);
+    const settled = run.catch(() => undefined);
+    this.memberQueues.set(discordId, settled);
+    void settled.then(() => {
+      if (this.memberQueues.get(discordId) === settled) this.memberQueues.delete(discordId);
+    });
+    return run;
   }
 
   private async afterLink(discordId: string, accountId: string): Promise<void> {
@@ -102,14 +117,16 @@ export class RlRanksService {
     }
   }
 
-  async unlink(discordId: string): Promise<boolean> {
-    const removed = await this.deps.links.unlink(discordId);
-    if (!removed) return false;
-    this.deps.players?.forget(removed.accountId);
-    await this.syncMembers([{ discordId, epicName: removed.epicName, ranks: [] }], ONLY_LISTED).catch((error) => {
-      this.deps.log('warning', 'Rôle de rank non retiré', `<@${discordId}> : ${this.describe(error)}`);
+  unlink(discordId: string): Promise<boolean> {
+    return this.oneAtATimeFor(discordId, async () => {
+      const removed = await this.deps.links.unlink(discordId);
+      if (!removed) return false;
+      this.deps.players?.forget(removed.accountId);
+      await this.syncMembers([{ discordId, epicName: removed.epicName, ranks: [] }], ONLY_LISTED).catch((error) => {
+        this.deps.log('warning', 'Rôle de rank non retiré', `<@${discordId}> : ${this.describe(error)}`);
+      });
+      return true;
     });
-    return true;
   }
 
   async rankOf(discordId: string): Promise<RankLookup> {
