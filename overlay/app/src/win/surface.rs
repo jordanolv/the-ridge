@@ -134,6 +134,28 @@ fn colorref(Rgb(r, g, b): Rgb) -> u32 {
     r as u32 | (g as u32) << 8 | (b as u32) << 16
 }
 
+fn draw_texts(dc: HDC, fonts: &Fonts, ops: impl Iterator<Item = &Op>) {
+    unsafe {
+        SetBkMode(dc, TRANSPARENT as i32);
+        for op in ops {
+            let Op::Text { rect, text, font, color, align, wrap } = op else { continue };
+            let mut area = RECT { left: rect.x, top: rect.y, right: rect.right(), bottom: rect.bottom() };
+            let mut format = DT_NOPREFIX | DT_END_ELLIPSIS;
+            format |= if *wrap { DT_WORDBREAK | DT_EDITCONTROL } else { DT_SINGLELINE | DT_VCENTER };
+            format |= match align {
+                Align::Left => DT_LEFT,
+                Align::Center => DT_CENTER,
+                Align::Right => DT_RIGHT,
+            };
+            let text: Vec<u16> = text.encode_utf16().collect();
+            SelectObject(dc, fonts.get(*font));
+            SetTextColor(dc, colorref(*color));
+            DrawTextW(dc, text.as_ptr(), text.len() as i32, &mut area, format);
+        }
+        GdiFlush();
+    }
+}
+
 impl Surface {
     pub fn present(
         &mut self,
@@ -184,25 +206,7 @@ impl Surface {
             }
         }
 
-        unsafe {
-            SetBkMode(dib.dc, TRANSPARENT as i32);
-            for op in scene.ops.iter().chain(initials.iter()) {
-                let Op::Text { rect, text, font, color, align, wrap } = op else { continue };
-                let mut area = RECT { left: rect.x, top: rect.y, right: rect.right(), bottom: rect.bottom() };
-                let mut format = DT_NOPREFIX | DT_END_ELLIPSIS;
-                format |= if *wrap { DT_WORDBREAK | DT_EDITCONTROL } else { DT_SINGLELINE | DT_VCENTER };
-                format |= match align {
-                    Align::Left => DT_LEFT,
-                    Align::Center => DT_CENTER,
-                    Align::Right => DT_RIGHT,
-                };
-                let text: Vec<u16> = text.encode_utf16().collect();
-                SelectObject(dib.dc, fonts.get(*font));
-                SetTextColor(dib.dc, colorref(*color));
-                DrawTextW(dib.dc, text.as_ptr(), text.len() as i32, &mut area, format);
-            }
-            GdiFlush();
-        }
+        draw_texts(dib.dc, fonts, scene.ops.iter().chain(initials.iter()));
 
         apply_shape(dib.pixels(), w, h, placement.shape);
 
@@ -216,5 +220,35 @@ impl Surface {
         let position = POINT { x, y };
         let size = SIZE { cx: w, cy: h };
         unsafe { UpdateLayeredWindow(hwnd, null_mut(), &position, &size, dib.dc, &origin, 0, &blend, ULW_ALPHA) != 0 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(content: &str, align: Align, wrap: bool) -> Op {
+        Op::Text {
+            rect: Rect { x: 4, y: 4, w: 90, h: 24 },
+            text: content.into(),
+            font: Font::Caption,
+            color: palette::TEXT,
+            align,
+            wrap,
+        }
+    }
+
+    #[test]
+    fn empty_texts_are_drawn_without_reading_their_buffer() {
+        let dib = Dib::new(120, 40).expect("DIB de test");
+        let fonts = Fonts::new(1.0);
+        let mut ops = Vec::new();
+        for align in [Align::Left, Align::Center, Align::Right] {
+            for wrap in [false, true] {
+                ops.push(text("", align, wrap));
+                ops.push(text("En cours", align, wrap));
+            }
+        }
+        draw_texts(dib.dc, &fonts, ops.iter());
     }
 }
