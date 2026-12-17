@@ -122,7 +122,10 @@ cargo check -p the-ridge-overlay --target x86_64-pc-windows-msvc  # rustup targe
 - Un jeu qui se remet lui-même en *topmost* peut passer devant ; l'overlay se remet au
   premier plan à chaque rendu (donnée reçue, survol, clic).
 - Un flux qui meurt sans fermer la connexion est détecté en 60 s au plus (délai de lecture).
-- Replié, le flux détaillé encore ouvert se ferme au plus tard au ping suivant (≤ 25 s).
+- Replié, le flux détaillé encore ouvert se ferme au plus tard au ping suivant (≤ 25 s) : une
+  lecture réseau bloquée ne s'interrompt pas. Rouvrir le panneau avant reprend cette connexion
+  (et affiche aussitôt son dernier état) au lieu d'en ouvrir une autre : jamais plus d'un flux
+  détaillé par overlay, quel que soit le nombre d'ouvertures.
 
 ## Tester sur le PC (checklist)
 

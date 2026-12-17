@@ -1,6 +1,7 @@
 use ridge_overlay_core::backoff::Backoff;
 use ridge_overlay_core::cards::Cards;
 use ridge_overlay_core::config::{Config, StreamView};
+use ridge_overlay_core::details::DetailsSlot;
 use ridge_overlay_core::presence::{VoiceCount, VoicePresence};
 use ridge_overlay_core::status::{CardsFetch, CardsState, Details, Link, NextFetch, Offline, Snapshot};
 use ridge_overlay_core::stream::{self, StreamSink, Transport};
@@ -33,6 +34,8 @@ pub fn http_agent(read_timeout: Duration) -> ureq::Agent {
 
 struct Shared {
     snapshot: Mutex<Snapshot>,
+    details: DetailsSlot,
+    last_full: Mutex<Option<VoicePresence>>,
     details_generation: AtomicU64,
     nudged: Mutex<u64>,
     nudge: Condvar,
@@ -113,22 +116,20 @@ impl StreamSink for CountSink {
     }
 }
 
-struct DetailsSink {
-    shared: Arc<Shared>,
-    generation: u64,
-}
+struct DetailsSink(Arc<Shared>);
 
 impl DetailsSink {
-    fn current(&self) -> bool {
-        self.shared.details_generation.load(Ordering::SeqCst) == self.generation
+    fn remember(&self, presence: Option<VoicePresence>) {
+        *self.0.last_full.lock().unwrap_or_else(|p| p.into_inner()) = presence;
     }
 }
 
 impl StreamSink for DetailsSink {
     fn presence(&mut self, data: &str) -> Result<(), Offline> {
         let presence = VoicePresence::parse(data).map_err(|_| Offline::BadPayload)?;
-        if self.current() {
-            self.shared.update(|s| {
+        self.remember(Some(presence.clone()));
+        if self.0.details.wanted() {
+            self.0.update(|s| {
                 s.link = Link::Live;
                 s.total = Some(presence.total);
                 s.details = Details::Ready(presence);
@@ -138,16 +139,44 @@ impl StreamSink for DetailsSink {
     }
 
     fn failed(&mut self, reason: Offline) {
-        if self.current() {
-            self.shared.update(|s| s.details = Details::Failed(reason));
+        self.remember(None);
+        if self.0.details.wanted() {
+            self.0.update(|s| s.details = Details::Failed(reason));
         }
     }
 
     fn should_stop(&self) -> bool {
-        !self.current()
+        !self.0.details.wanted()
     }
 
     fn wait(&mut self, delay: Duration) -> bool {
+        self.0.wait(delay);
+        self.0.details.wanted()
+    }
+}
+
+fn read_details(mut transport: HttpTransport, shared: Arc<Shared>) {
+    loop {
+        let mut sink = DetailsSink(shared.clone());
+        stream::run(&mut transport, &mut sink, &mut Backoff::new(RETRY_BASE, RETRY_MAX), fastrand::f64);
+        sink.remember(None);
+        if !shared.details.reader_stopped() {
+            return;
+        }
+    }
+}
+
+struct PanelSession {
+    shared: Arc<Shared>,
+    generation: u64,
+}
+
+impl PanelSession {
+    fn current(&self) -> bool {
+        self.shared.details_generation.load(Ordering::SeqCst) == self.generation
+    }
+
+    fn wait(&self, delay: Duration) -> bool {
         self.shared.wait(delay);
         self.current()
     }
@@ -178,7 +207,7 @@ impl CardsSource {
     }
 }
 
-fn refresh_cards(source: CardsSource, mut panel: DetailsSink) {
+fn refresh_cards(source: CardsSource, panel: PanelSession) {
     let mut backoff = Backoff::new(RETRY_BASE, RETRY_MAX);
     while panel.current() {
         let fetched = source.fetch();
@@ -214,6 +243,8 @@ impl VoiceSync {
         };
         let shared = Arc::new(Shared {
             snapshot: Mutex::new(Snapshot { link, ..Snapshot::default() }),
+            details: DetailsSlot::default(),
+            last_full: Mutex::new(None),
             details_generation: AtomicU64::new(0),
             nudged: Mutex::new(0),
             nudge: Condvar::new(),
@@ -237,25 +268,30 @@ impl VoiceSync {
     pub fn show_details(&self) {
         let Some(config) = &self.config else { return };
         let generation = self.shared.details_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let start_reader = self.shared.details.open();
+        let kept =
+            if start_reader { None } else { self.shared.last_full.lock().unwrap_or_else(|p| p.into_inner()).clone() };
         self.shared.update(|s| {
-            s.details = Details::Loading;
+            s.details = kept.map_or(Details::Loading, Details::Ready);
             s.cards = CardsState::Loading;
         });
-        let mut transport = transport(config, StreamView::Full);
-        let mut sink = DetailsSink { shared: self.shared.clone(), generation };
-        spawn("ridge-voice-details", move || {
-            stream::run(&mut transport, &mut sink, &mut Backoff::new(RETRY_BASE, RETRY_MAX), fastrand::f64);
-        });
+        if start_reader {
+            let (transport, shared) = (transport(config, StreamView::Full), self.shared.clone());
+            spawn("ridge-voice-details", move || read_details(transport, shared));
+        } else {
+            self.reconnect_now();
+        }
         let cards = CardsSource {
             agent: http_agent(CARDS_READ_TIMEOUT),
             url: config.cards_url(),
             authorization: bearer(config),
         };
-        let panel = DetailsSink { shared: self.shared.clone(), generation };
+        let panel = PanelSession { shared: self.shared.clone(), generation };
         spawn("ridge-cards", move || refresh_cards(cards, panel));
     }
 
     pub fn hide_details(&self) {
+        self.shared.details.close();
         self.shared.details_generation.fetch_add(1, Ordering::SeqCst);
         self.shared.update(|s| {
             s.details = Details::Idle;

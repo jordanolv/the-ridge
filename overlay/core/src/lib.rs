@@ -2,6 +2,7 @@ pub mod avatar;
 pub mod backoff;
 pub mod cards;
 pub mod config;
+pub mod details;
 pub mod layout;
 pub mod presence;
 pub mod raster;
