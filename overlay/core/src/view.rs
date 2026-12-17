@@ -119,7 +119,7 @@ impl Card {
             Self::NextParty => Some(134.0),
             Self::Challenges => Some(160.0),
             Self::Games => Some(102.0),
-            Self::Voice | Self::Rankings => None,
+            Self::Voice | Self::Rankings | Self::Profile => None,
         }
     }
 
@@ -549,7 +549,7 @@ fn card_badge(card: Card, input: &PanelInput) -> Option<Badge> {
         return None;
     };
     match card {
-        Card::Voice | Card::Rankings => None,
+        Card::Voice | Card::Rankings | Card::Profile => None,
         Card::RocketLeague => section_data(&cards.rocket_league).and_then(badges::rocket_league),
         Card::NextParty => section_data(&cards.next_party).and_then(badges::next_party),
         Card::Challenges => section_data(&cards.challenges).and_then(badges::challenges),

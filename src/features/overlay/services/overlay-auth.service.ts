@@ -13,6 +13,7 @@ export const OVERLAY_LOGIN_SCOPE = 'overlay:login';
 export const MEMBER_TOKEN_TTL_DAYS = 90;
 export const LOGIN_STATE_TTL_S = 10 * 60;
 const TICKET_TTL_MS = 2 * 60_000;
+const DEPARTURE_MEMORY_MS = TICKET_TTL_MS + 60_000;
 const MAX_PENDING_TICKETS = 200;
 const SESSION_CACHE_MS = 60_000;
 const TOUCH_EVERY_MS = 10 * 60_000;
@@ -56,6 +57,7 @@ interface PendingTicket {
   discordId: string;
   name: string;
   challenge: string;
+  checkedFrom: number;
   expiresAt: number;
 }
 
@@ -118,9 +120,11 @@ export class OverlayAuthService {
     const identity = await this.deps.discord.identify(accessToken).catch(() => null);
     this.deps.discord.revoke(accessToken).catch(() => undefined);
     if (!identity) return fail('discord');
+    const checkedFrom = this.deps.now().getTime();
     if (!(await this.deps.discord.isMember(identity.id).catch(() => false))) return fail('not_member');
+    if (this.departedSince(identity.id, checkedFrom)) return fail('not_member');
 
-    const ticket = this.issueTicket({ discordId: identity.id, name: identity.displayName, challenge: state.challenge });
+    const ticket = this.issueTicket({ discordId: identity.id, name: identity.displayName, challenge: state.challenge, checkedFrom });
     return { kind: 'loopback', url: loopbackUrl(state.port, { ticket }), failure: null };
   }
 
@@ -142,7 +146,7 @@ export class OverlayAuthService {
       revokedAt: null,
     };
     await this.deps.sessions.create(session);
-    if (this.departedSince(session.discordId, pending.expiresAt - TICKET_TTL_MS)) {
+    if (this.departedSince(session.discordId, pending.checkedFrom)) {
       await this.revokeSession(session.sessionId);
       return { ok: false };
     }
@@ -196,7 +200,7 @@ export class OverlayAuthService {
   async revokeMember(discordId: string): Promise<number> {
     const now = this.deps.now().getTime();
     for (const [member, at] of this.departures) {
-      if (at <= now - TICKET_TTL_MS) this.departures.delete(member);
+      if (at <= now - DEPARTURE_MEMORY_MS) this.departures.delete(member);
     }
     this.departures.set(discordId, now);
     for (const [ticket, pending] of this.tickets) {

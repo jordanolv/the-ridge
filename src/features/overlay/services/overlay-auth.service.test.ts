@@ -226,3 +226,17 @@ test('une lecture concurrente d une révocation ne remet pas la session en cache
   await h.auth.revokeMember('a');
   assert.equal(await h.auth.authenticate(other), null);
 });
+
+test('départ pendant la vérification d appartenance : aucun ticket émis', async () => {
+  const h = authHarness();
+  h.discord.user('code-a', 'a', 'Alpha');
+  const { nonce, state } = started(h, pkcePair().challenge);
+  const isMember = h.discord.isMember.bind(h.discord);
+  h.discord.isMember = async id => {
+    const member = await isMember(id);
+    await h.auth.revokeMember(id);
+    return member;
+  };
+  const outcome = await h.auth.completeLogin({ code: 'code-a', state, cookieNonce: nonce });
+  assert.ok(outcome.kind === 'loopback' && outcome.failure === 'not_member' && !new URL(outcome.url).searchParams.has('ticket'));
+});
