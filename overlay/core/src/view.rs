@@ -1,6 +1,8 @@
+use crate::cards::{Challenges, GameState, Games, Leaderboard, NextParty, RocketLeague, Section, Tournament};
 use crate::layout::Rect;
+use crate::presence::Member;
 use crate::raster::Rgb;
-use crate::status::{Details, Link, Snapshot};
+use crate::status::{CardsState, Details, Link, Snapshot};
 
 pub mod palette {
     use crate::raster::Rgb;
@@ -29,6 +31,8 @@ pub mod icon {
     pub const MIC: &str = "\u{E720}";
     pub const CHEVRON_DOWN: &str = "\u{E70D}";
     pub const CHEVRON_RIGHT: &str = "\u{E76C}";
+    pub const FLAG: &str = "\u{E7C1}";
+    pub const PLAY: &str = "\u{E768}";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +77,8 @@ pub enum Card {
     Rankings,
     RocketLeague,
     NextParty,
+    Challenges,
+    Games,
 }
 
 impl Card {
@@ -82,6 +88,8 @@ impl Card {
             Self::Rankings => "Classement The Ridge",
             Self::RocketLeague => "Rocket League",
             Self::NextParty => "Prochaine soirée",
+            Self::Challenges => "Challenges en cours",
+            Self::Games => "Jeux du jour",
         }
     }
 
@@ -91,18 +99,20 @@ impl Card {
             Self::Rankings => icon::STAR,
             Self::RocketLeague => icon::GAME,
             Self::NextParty => icon::CALENDAR,
+            Self::Challenges => icon::FLAG,
+            Self::Games => icon::PLAY,
         }
     }
 
-    fn coming_soon(self) -> &'static str {
+    fn disabled(self) -> &'static str {
         match self {
-            Self::Voice => "",
-            Self::Rankings => "Le classement n'est pas encore exposé à l'overlay par le bot.",
-            Self::RocketLeague => "Les ranks Rocket League ne sont pas encore exposés à l'overlay.",
-            Self::NextParty => "La prochaine soirée n'est pas encore exposée à l'overlay.",
+            Self::RocketLeague => "Le suivi des ranks Rocket League n'est pas activé sur le bot.",
+            _ => "Cette fonction n'est pas activée sur le bot.",
         }
     }
 }
+
+const NOT_PROVIDED: &str = "Le bot connecté ne fournit pas encore cette carte : il doit être mis à jour.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -129,13 +139,14 @@ pub enum Font {
 pub enum Align {
     Left,
     Center,
+    Right,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Op {
     Fill { rect: Rect, color: Rgb, radius: f32 },
     Circle { cx: f32, cy: f32, r: f32, color: Rgb },
-    Avatar { rect: Rect, url: String, initial: String },
+    Avatar { rect: Rect, key: Option<String>, initial: String },
     Text { rect: Rect, text: String, font: Font, color: Rgb, align: Align, wrap: bool },
 }
 
@@ -166,9 +177,9 @@ impl Scene {
         (self.content_height - self.viewport_height).max(0)
     }
 
-    pub fn avatar_urls(&self) -> impl Iterator<Item = &str> {
+    pub fn avatar_keys(&self) -> impl Iterator<Item = &str> {
         self.ops.iter().filter_map(|op| match op {
-            Op::Avatar { url, .. } => Some(url.as_str()),
+            Op::Avatar { key: Some(key), .. } => Some(key.as_str()),
             _ => None,
         })
     }
@@ -322,7 +333,7 @@ impl Content {
             Op::Text { rect, text, font, color, align, wrap } => {
                 Op::Text { rect: self.place(rect), text, font, color, align, wrap }
             }
-            Op::Avatar { rect, url, initial } => Op::Avatar { rect: self.place(rect), url, initial },
+            Op::Avatar { rect, key, initial } => Op::Avatar { rect: self.place(rect), key, initial },
             Op::Circle { cx, cy, r, color } => Op::Circle { cx, cy: cy - self.offset as f32, r, color },
             fill @ Op::Fill { .. } => fill,
         };
@@ -398,16 +409,18 @@ pub fn panel_scene(width: i32, height: i32, scale: f32, state: &PanelState, inpu
 
     let viewport = Rect { x: 0, y: s.px(CONTENT_TOP), w: width, h: s.px(h - FOOTER_H) - s.px(CONTENT_TOP) };
     let mut content = Content { s, viewport, offset: state.scroll, y: CONTENT_TOP, ops: Vec::new(), hits: Vec::new() };
-    match state.tab {
-        Tab::Home => {
-            for card in [Card::Voice, Card::Rankings, Card::RocketLeague, Card::NextParty] {
-                card_block(&mut content, w, card, state, input);
-            }
-        }
-        Tab::Rankings => coming_soon_block(&mut content, w, Card::Rankings),
-        Tab::RocketLeague => coming_soon_block(&mut content, w, Card::RocketLeague),
-        Tab::Parties => coming_soon_block(&mut content, w, Card::NextParty),
-        Tab::More => more_block(&mut content, w, state, input),
+    let cards: &[Card] = match state.tab {
+        Tab::Home => &[Card::Voice, Card::Rankings, Card::RocketLeague, Card::NextParty, Card::Challenges, Card::Games],
+        Tab::Rankings => &[Card::Rankings, Card::Challenges],
+        Tab::RocketLeague => &[Card::RocketLeague],
+        Tab::Parties => &[Card::NextParty, Card::Games],
+        Tab::More => &[],
+    };
+    for &card in cards {
+        card_block(&mut content, w, card, state, input);
+    }
+    if state.tab == Tab::More {
+        more_block(&mut content, w, state, input);
     }
     let content_height = s.px(content.y) - s.px(CONTENT_TOP);
     ops.append(&mut content.ops);
@@ -478,7 +491,7 @@ fn card_block(content: &mut Content, w: f32, card: Card, state: &PanelState, inp
         body.y += 8.0;
         match card {
             Card::Voice => voice_body(&mut body, w, input),
-            _ => coming_soon_lines(&mut body, w, card),
+            _ => cards_body(&mut body, w, card, input, state.tab == Tab::Home),
         }
         body.y += 8.0;
     }
@@ -532,7 +545,7 @@ fn voice_body(content: &mut Content, w: f32, input: &PanelInput) {
         content.y += 24.0;
         for member in &channel.members {
             let avatar = s.rect(PAD + 30.0, content.y + 5.0, 24.0, 24.0);
-            content.push(Op::Avatar { rect: avatar, url: member.avatar_url.clone(), initial: initial(&member.name) });
+            content.push(Op::Avatar { rect: avatar, key: member.avatar.clone(), initial: initial(&member.name) });
             let (dot_x, dot_y) = (s.f(PAD + 50.0), s.f(content.y + 25.0));
             content.push(Op::Circle { cx: dot_x, cy: dot_y, r: s.f(5.5), color: CARD });
             content.push(Op::Circle { cx: dot_x, cy: dot_y, r: s.f(3.8), color: GREEN });
@@ -547,39 +560,352 @@ fn voice_body(content: &mut Content, w: f32, input: &PanelInput) {
     }
 }
 
-fn coming_soon_lines(content: &mut Content, w: f32, card: Card) {
+fn coming_soon_lines(content: &mut Content, w: f32, caption: &str) {
     note(content, w, "Bientôt disponible", MUTED, 1.0);
-    note(content, w, card.coming_soon(), MUTED, 2.0);
+    note(content, w, caption, MUTED, 2.0);
 }
 
-fn coming_soon_block(content: &mut Content, w: f32, card: Card) {
+fn cards_body(content: &mut Content, w: f32, card: Card, input: &PanelInput, compact: bool) {
+    if matches!(input.snapshot.link, Link::NotConfigured(_)) {
+        return note(content, w, "Configuration manquante : voir la carte « En vocal ».", MUTED, 2.0);
+    }
+    let cards = match &input.snapshot.cards {
+        CardsState::Idle | CardsState::Loading => return note(content, w, "Chargement…", MUTED, 1.0),
+        CardsState::NotProvided => return coming_soon_lines(content, w, NOT_PROVIDED),
+        CardsState::Failed(reason) => return note(content, w, reason.message(), AMBER, 2.0),
+        CardsState::Ready(cards) => cards,
+    };
+    match card {
+        Card::Voice => {}
+        Card::Rankings => section(content, w, card, &cards.leaderboard, leaderboard_body),
+        Card::RocketLeague => {
+            section(content, w, card, &cards.rocket_league, |c, w, rl| rocket_league_body(c, w, rl, compact))
+        }
+        Card::NextParty => section(content, w, card, &cards.next_party, next_party_body),
+        Card::Challenges => section(content, w, card, &cards.challenges, challenges_body),
+        Card::Games => section(content, w, card, &cards.games, games_body),
+    }
+}
+
+fn section<T>(
+    content: &mut Content,
+    w: f32,
+    card: Card,
+    section: &Section<T>,
+    body: impl FnOnce(&mut Content, f32, &T),
+) {
+    match section {
+        Section::Ok { data } => body(content, w, data),
+        Section::Disabled => coming_soon_lines(content, w, card.disabled()),
+        Section::Error => note(content, w, "Données indisponibles pour le moment.", AMBER, 1.0),
+    }
+}
+
+fn caption(content: &mut Content, w: f32, label: impl Into<String>, color: Rgb) {
     let s = content.s;
-    let top = content.y;
-    let mut body = content.child(top + 12.0);
-    body.push(Op::Text {
-        rect: s.rect(PAD, body.y, w - 2.0 * PAD, 40.0),
-        text: card.icon().into(),
-        font: Font::Icon,
-        color: MUTED,
-        align: Align::Center,
-        wrap: false,
-    });
-    body.y += 40.0;
-    body.push(Op::Text {
-        rect: s.rect(PAD, body.y, w - 2.0 * PAD, 26.0),
-        text: card.title().into(),
-        font: Font::Heading,
-        color: TEXT,
-        align: Align::Center,
-        wrap: false,
-    });
-    body.y += 26.0;
-    coming_soon_lines(&mut body, w, card);
-    body.y += 8.0;
-    content.y = body.y;
-    card_frame(content, w, top);
-    content.absorb(body);
-    content.y += CARD_GAP;
+    content.push(text(s.rect(PAD + 16.0, content.y, w - 2.0 * PAD - 32.0, 22.0), label, Font::Caption, color));
+    content.y += 22.0;
+}
+
+fn separator(content: &mut Content, w: f32) {
+    let s = content.s;
+    content.fill(s.rect(PAD + 14.0, content.y + 4.0, w - 2.0 * PAD - 28.0, 1.0), BORDER, 0.0);
+    content.y += 10.0;
+}
+
+const RIGHT_COLUMN: f32 = 150.0;
+
+struct Row<'a> {
+    member: &'a Member,
+    rank: Option<u32>,
+    right: Option<(String, Rgb)>,
+    right_below: Option<String>,
+}
+
+fn member_row(content: &mut Content, w: f32, row: Row) {
+    let s = content.s;
+    let height = if row.right_below.is_some() { 40.0 } else { 34.0 };
+    let mut x = PAD + 16.0;
+    if let Some(rank) = row.rank {
+        content.push(Op::Text {
+            rect: s.rect(x, content.y, 18.0, height),
+            text: rank.to_string(),
+            font: Font::Caption,
+            color: MUTED,
+            align: Align::Center,
+            wrap: false,
+        });
+        x += 22.0;
+    }
+    let avatar = s.rect(x, content.y + (height - 24.0) / 2.0, 24.0, 24.0);
+    content.push(Op::Avatar { rect: avatar, key: row.member.avatar.clone(), initial: initial(&row.member.name) });
+    let name_x = x + 34.0;
+    let right_x = w - PAD - 16.0 - RIGHT_COLUMN;
+    let name_w = if row.right.is_some() { right_x - name_x - 8.0 } else { w - PAD - 16.0 - name_x };
+    content.push(text(s.rect(name_x, content.y, name_w, height), row.member.name.clone(), Font::Body, TEXT));
+    if let Some((label, color)) = row.right {
+        let (top_h, below) = match row.right_below {
+            Some(below) => (height / 2.0, Some(below)),
+            None => (height, None),
+        };
+        let top = if below.is_some() { content.y + 2.0 } else { content.y };
+        content.push(Op::Text {
+            rect: s.rect(right_x, top, RIGHT_COLUMN, top_h - 2.0),
+            text: label,
+            font: Font::Caption,
+            color,
+            align: Align::Right,
+            wrap: false,
+        });
+        if let Some(below) = below {
+            content.push(Op::Text {
+                rect: s.rect(right_x, content.y + top_h, RIGHT_COLUMN, top_h - 2.0),
+                text: below,
+                font: Font::Caption,
+                color: MUTED,
+                align: Align::Right,
+                wrap: false,
+            });
+        }
+    }
+    content.y += height;
+}
+
+pub fn thousands(value: u64) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push('\u{a0}');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+fn plural(count: u32, one: &str, many: &str) -> String {
+    format!("{count} {}", if count > 1 { many } else { one })
+}
+
+fn leaderboard_body(content: &mut Content, w: f32, leaderboard: &Leaderboard) {
+    caption(content, w, format!("{} · points d'activité", leaderboard.period), MUTED);
+    if leaderboard.entries.is_empty() {
+        return note(content, w, "Aucun point d'activité pour l'instant.", MUTED, 1.0);
+    }
+    for entry in &leaderboard.entries {
+        let points = format!("{} pts", thousands(entry.points));
+        member_row(
+            content,
+            w,
+            Row { member: &entry.member, rank: Some(entry.rank), right: Some((points, TEXT)), right_below: None },
+        );
+    }
+}
+
+const COMPACT_RANK_ROWS: usize = 3;
+
+fn rocket_league_body(content: &mut Content, w: f32, rl: &RocketLeague, compact: bool) {
+    if rl.linked_count == 0 {
+        return note(content, w, "Aucun compte Epic lié pour l'instant : /rl lier sur Discord.", MUTED, 2.0);
+    }
+    let ranked: Vec<_> = rl.playlists.iter().filter(|p| !p.rows.is_empty()).collect();
+    if ranked.is_empty() {
+        note(content, w, "Aucun rank classé connu pour l'instant.", MUTED, 1.0);
+    }
+    for (index, playlist) in ranked.iter().enumerate() {
+        if index > 0 {
+            separator(content, w);
+        }
+        caption(content, w, playlist.label.clone(), MUTED);
+        let limit = if compact { COMPACT_RANK_ROWS } else { playlist.rows.len() };
+        for row in playlist.rows.iter().take(limit) {
+            let mmr = (!compact).then(|| format!("{} MMR", thousands(row.mmr.into())));
+            member_row(
+                content,
+                w,
+                Row { member: &row.member, rank: None, right: Some((row.rank.clone(), TEXT)), right_below: mmr },
+            );
+        }
+    }
+    let linked = plural(rl.linked_count, "compte lié", "comptes liés");
+    let footer = match &rl.updated {
+        Some(updated) => format!("{updated} · {linked}"),
+        None => linked,
+    };
+    caption(content, w, footer, MUTED);
+    if let Some(tournaments) = &rl.tournaments {
+        tournaments_block(content, w, tournaments, compact);
+    }
+}
+
+const NAMES_SHOWN: usize = 3;
+
+pub fn registered_label(tournament: &Tournament) -> String {
+    let count = plural(tournament.registered_count, "inscrit", "inscrits");
+    if tournament.registered.is_empty() {
+        return count;
+    }
+    let names: Vec<&str> = tournament.registered.iter().take(NAMES_SHOWN).map(|m| m.name.as_str()).collect();
+    let hidden = tournament.registered_count.saturating_sub(names.len() as u32);
+    let more = if hidden > 0 { format!(" +{hidden}") } else { String::new() };
+    format!("{count} : {}{more}", names.join(", "))
+}
+
+fn tournaments_block(content: &mut Content, w: f32, tournaments: &[Tournament], compact: bool) {
+    let s = content.s;
+    separator(content, w);
+    caption(content, w, "Tournois", MUTED);
+    if tournaments.is_empty() {
+        return note(content, w, "Aucun tournoi à venir.", MUTED, 1.0);
+    }
+    let shown = if compact { 1 } else { tournaments.len() };
+    for (index, tournament) in tournaments.iter().take(shown).enumerate() {
+        if index > 0 {
+            content.y += 6.0;
+        }
+        let name_w = w - 2.0 * PAD - 32.0 - 50.0;
+        content.push(text(s.rect(PAD + 16.0, content.y, name_w, 26.0), tournament.name.clone(), Font::Body, TEXT));
+        content.push(Op::Text {
+            rect: s.rect(w - PAD - 16.0 - 50.0, content.y, 50.0, 26.0),
+            text: tournament.format.clone(),
+            font: Font::Caption,
+            color: MUTED,
+            align: Align::Right,
+            wrap: false,
+        });
+        content.y += 26.0;
+        let when = if tournament.estimated {
+            format!("{} · horaire estimé", tournament.when)
+        } else {
+            tournament.when.clone()
+        };
+        caption(content, w, when, ACCENT);
+        caption(content, w, tournament.status.clone(), if tournament.open { GREEN } else { AMBER });
+        caption(content, w, registered_label(tournament), MUTED);
+        if let Some(second) = &tournament.second_chance {
+            caption(content, w, second.clone(), MUTED);
+        }
+    }
+    let hidden = tournaments.len().saturating_sub(shown);
+    if hidden > 0 {
+        caption(content, w, format!("+{hidden} dans l'onglet Rocket League"), MUTED);
+    }
+}
+
+const PARTY_AVATARS: usize = 5;
+
+fn next_party_body(content: &mut Content, w: f32, next: &NextParty) {
+    let s = content.s;
+    let Some(party) = &next.party else {
+        return note(content, w, "Aucune soirée prévue pour l'instant.", MUTED, 1.0);
+    };
+    content.push(text(
+        s.rect(PAD + 16.0, content.y, w - 2.0 * PAD - 32.0, 26.0),
+        party.name.clone(),
+        Font::Heading,
+        TEXT,
+    ));
+    content.y += 26.0;
+    caption(content, w, party.game.clone(), MUTED);
+    caption(content, w, party.when.clone(), if party.live { GREEN } else { ACCENT });
+    let slots = match party.slots_left {
+        Some(0) => "Complet".to_string(),
+        Some(left) => plural(left, "place restante", "places restantes"),
+        None => String::new(),
+    };
+    let registered = plural(party.participant_count, "inscrit", "inscrits");
+    caption(content, w, if slots.is_empty() { registered } else { format!("{registered} · {slots}") }, MUTED);
+    if party.participants.is_empty() {
+        return;
+    }
+    content.y += 4.0;
+    let mut x = PAD + 16.0;
+    for member in party.participants.iter().take(PARTY_AVATARS) {
+        content.push(Op::Avatar {
+            rect: s.rect(x, content.y, 26.0, 26.0),
+            key: member.avatar.clone(),
+            initial: initial(&member.name),
+        });
+        x += 30.0;
+    }
+    let shown = party.participants.len().min(PARTY_AVATARS) as u32;
+    if party.participant_count > shown {
+        let more = format!("+{}", party.participant_count - shown);
+        content.push(text(s.rect(x + 4.0, content.y, 60.0, 26.0), more, Font::Caption, MUTED));
+    }
+    content.y += 30.0;
+}
+
+fn challenges_body(content: &mut Content, w: f32, list: &Challenges) {
+    let s = content.s;
+    if list.challenges.is_empty() {
+        return note(content, w, "Aucun défi en cours.", MUTED, 1.0);
+    }
+    for (index, challenge) in list.challenges.iter().enumerate() {
+        if index > 0 {
+            separator(content, w);
+        }
+        content.push(text(
+            s.rect(PAD + 16.0, content.y, w - 2.0 * PAD - 32.0, 26.0),
+            challenge.title.clone(),
+            Font::Body,
+            TEXT,
+        ));
+        content.y += 26.0;
+        caption(content, w, challenge.goal.clone(), MUTED);
+        let streak = plural(challenge.streak, "jour", "jours");
+        let (status, color) = if challenge.completed {
+            ("Défi terminé".to_string(), GREEN)
+        } else if challenge.done_today {
+            (format!("\u{2713} Validé aujourd'hui · série de {streak}"), GREEN)
+        } else {
+            (format!("À valider aujourd'hui · série de {streak}"), AMBER)
+        };
+        caption(content, w, status, color);
+        if let Some(milestone) = &challenge.next_milestone {
+            caption(content, w, milestone.clone(), MUTED);
+        }
+    }
+}
+
+fn games_body(content: &mut Content, w: f32, games: &Games) {
+    let s = content.s;
+    if games.games.is_empty() {
+        return note(content, w, "Aucun jeu programmé aujourd'hui.", MUTED, 1.0);
+    }
+    for game in &games.games {
+        let (dot, state) = match game.state {
+            GameState::Live => (GREEN, "En cours"),
+            GameState::Upcoming => (ACCENT, "À venir"),
+            GameState::Idle => (MUTED, ""),
+        };
+        content.push(Op::Circle { cx: s.f(PAD + 22.0), cy: s.f(content.y + 13.0), r: s.f(4.0), color: dot });
+        content.push(text(
+            s.rect(PAD + 34.0, content.y, w - 2.0 * PAD - 50.0 - 90.0, 26.0),
+            game.name.clone(),
+            Font::Body,
+            TEXT,
+        ));
+        content.push(Op::Text {
+            rect: s.rect(w - PAD - 16.0 - 90.0, content.y, 90.0, 26.0),
+            text: state.into(),
+            font: Font::Caption,
+            color: dot,
+            align: Align::Right,
+            wrap: false,
+        });
+        content.y += 26.0;
+        if let Some(detail) = &game.detail {
+            content.push(text(
+                s.rect(PAD + 34.0, content.y, w - 2.0 * PAD - 50.0, 20.0),
+                detail.clone(),
+                Font::Caption,
+                MUTED,
+            ));
+            content.y += 22.0;
+        }
+        content.y += 4.0;
+    }
 }
 
 fn button(content: &mut Content, w: f32, label: &str, action: Action, color: Rgb, state: &PanelState) {
@@ -623,15 +949,12 @@ fn more_block(content: &mut Content, w: f32, state: &PanelState, input: &PanelIn
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::presence::{VoiceChannel, VoiceMember, VoicePresence};
+    use crate::cards::{Cards, Challenge, Game, LeaderboardEntry, Party, Playlist, RankRow};
+    use crate::presence::{VoiceChannel, VoicePresence};
     use crate::status::Offline;
 
-    fn member(id: &str, name: &str) -> VoiceMember {
-        VoiceMember {
-            id: id.into(),
-            name: name.into(),
-            avatar_url: format!("https://cdn.discordapp.com/avatars/{id}.png"),
-        }
+    fn member(key: &str, name: &str) -> Member {
+        Member { name: name.into(), avatar: Some(format!("{key:_>22}")) }
     }
 
     fn live(channels: Vec<VoiceChannel>) -> Snapshot {
@@ -640,23 +963,28 @@ mod tests {
             link: Link::Live,
             total: Some(total),
             details: Details::Ready(VoicePresence { total, channels, updated_at: String::new() }),
+            cards: CardsState::NotProvided,
         }
     }
 
     fn mockup() -> Snapshot {
         live(vec![
             VoiceChannel {
-                id: "1".into(),
                 name: "Salon Chill".into(),
                 members: vec![member("1", "Joon"), member("2", "Nox"), member("3", "Léo")],
             },
-            VoiceChannel { id: "2".into(), name: "Salon Duo".into(), members: vec![member("4", "Max")] },
+            VoiceChannel { name: "Salon Duo".into(), members: vec![member("4", "Max")] },
         ])
     }
 
     fn scene(snapshot: &Snapshot, state: &PanelState, scale: f32) -> Scene {
         let input = PanelInput { snapshot, server: "theridge.fr", config_location: "C:\\overlay.toml" };
         panel_scene((380.0 * scale) as i32, (900.0 * scale) as i32, scale, state, &input)
+    }
+
+    fn whole_panel(snapshot: &Snapshot, state: &PanelState) -> String {
+        let input = PanelInput { snapshot, server: "theridge.fr", config_location: "C:\\overlay.toml" };
+        panel_scene(380, 4000, 1.0, state, &input).texts().join("\n")
     }
 
     fn center(scene: &Scene, action: Action) -> (i32, i32) {
@@ -672,17 +1000,19 @@ mod tests {
         {
             assert!(texts.contains(&expected), "{expected} absent de {texts:?}");
         }
-        assert_eq!(scene.avatar_urls().count(), 4);
+        assert_eq!(scene.avatar_keys().count(), 4);
     }
 
     #[test]
-    fn cards_without_an_endpoint_show_no_invented_values() {
-        let scene = scene(&mockup(), &PanelState::default(), 1.0);
-        let texts = scene.texts();
-        for title in ["Classement The Ridge", "Rocket League", "Prochaine soirée"] {
+    fn cards_from_an_older_bot_show_no_invented_values() {
+        let joined = whole_panel(&mockup(), &PanelState::default());
+        let texts: Vec<&str> = joined.lines().collect();
+        for title in
+            ["Classement The Ridge", "Rocket League", "Prochaine soirée", "Challenges en cours", "Jeux du jour"]
+        {
             assert!(texts.contains(&title));
         }
-        assert_eq!(texts.iter().filter(|t| **t == "Bientôt disponible").count(), 3);
+        assert_eq!(texts.iter().filter(|t| **t == "Bientôt disponible").count(), 5);
         for invented in ["2 840", "Diamant", "Champion", "Arcade Night", "places restantes"] {
             assert!(texts.iter().all(|t| !t.contains(invented)), "{invented}");
         }
@@ -705,7 +1035,7 @@ mod tests {
         state.toggle(Card::Voice);
         let scene = scene(&mockup(), &state, 1.0);
         assert!(!scene.texts().contains(&"Joon"));
-        assert_eq!(scene.avatar_urls().count(), 0);
+        assert_eq!(scene.avatar_keys().count(), 0);
         state.toggle(Card::Voice);
         assert!(state.closed_cards.is_empty());
     }
@@ -716,6 +1046,7 @@ mod tests {
             link: Link::Offline(Offline::Rejected),
             total: None,
             details: Details::Failed(Offline::Rejected),
+            cards: CardsState::Idle,
         };
         assert!(scene(&offline, &PanelState::default(), 1.0).texts().iter().any(|t| t.contains("Jeton refusé")));
 
@@ -727,11 +1058,15 @@ mod tests {
     #[test]
     fn long_lists_scroll_and_never_draw_outside_the_viewport() {
         let crowd = (0..30).map(|i| member(&i.to_string(), &format!("Joueur {i}"))).collect();
-        let snapshot = live(vec![VoiceChannel { id: "1".into(), name: "Salon".into(), members: crowd }]);
-        let top = scene(&snapshot, &PanelState::default(), 1.5);
+        let snapshot = live(vec![VoiceChannel { name: "Salon".into(), members: crowd }]);
+        let only_voice = PanelState {
+            closed_cards: vec![Card::Rankings, Card::RocketLeague, Card::NextParty, Card::Challenges, Card::Games],
+            ..PanelState::default()
+        };
+        let top = scene(&snapshot, &only_voice, 1.5);
         assert!(top.max_scroll() > 0);
 
-        let state = PanelState { scroll: top.max_scroll(), ..PanelState::default() };
+        let state = PanelState { scroll: top.max_scroll(), ..only_voice };
         let bottom = scene(&snapshot, &state, 1.5);
         assert!(bottom.texts().contains(&"Joueur 29"));
         assert!(!bottom.texts().contains(&"Joueur 0"));
@@ -760,8 +1095,178 @@ mod tests {
         let bubble = bubble_scene(28, 56, 1.0, &snapshot, false);
         assert_eq!(bubble.texts(), vec!["4"]);
         assert_eq!(bubble.hit(14, 28), Some(Action::Expand));
-        let offline = Snapshot { link: Link::Offline(Offline::Network), total: Some(4), details: Details::Idle };
+        let offline = Snapshot { link: Link::Offline(Offline::Network), total: Some(4), ..Snapshot::default() };
         assert_eq!(bubble_scene(28, 56, 1.0, &offline, false).texts(), vec!["–"]);
+    }
+
+    fn real_cards() -> Cards {
+        Cards {
+            leaderboard: Section::Ok {
+                data: Leaderboard {
+                    period: "Cette semaine".into(),
+                    entries: vec![LeaderboardEntry { rank: 1, points: 2840, member: member("1", "Joon") }],
+                },
+            },
+            rocket_league: Section::Ok {
+                data: RocketLeague {
+                    linked_count: 4,
+                    updated: Some("Relevé il y a 3 h".into()),
+                    tournaments: Some(vec![tournament("2v2 Soccar", 7, true), tournament("3v3 Hoops", 0, false)]),
+                    playlists: (0..2)
+                        .map(|p| Playlist {
+                            label: ["Duel", "Doubles"][p].into(),
+                            rows: (0..5)
+                                .map(|i| RankRow {
+                                    rank: format!("Diamant {i}"),
+                                    mmr: 1000 + i,
+                                    member: member(&i.to_string(), &format!("Pilote {p}{i}")),
+                                })
+                                .collect(),
+                        })
+                        .collect(),
+                },
+            },
+            next_party: Section::Ok {
+                data: NextParty {
+                    party: Some(Party {
+                        name: "Soirée Valo".into(),
+                        game: "Valorant".into(),
+                        when: "Aujourd'hui · 21:00".into(),
+                        live: false,
+                        slots_left: Some(3),
+                        participant_count: 7,
+                        participants: (0..5).map(|i| member(&i.to_string(), "Léo")).collect(),
+                    }),
+                },
+            },
+            challenges: Section::Ok {
+                data: Challenges {
+                    challenges: vec![Challenge {
+                        title: "Pompes".into(),
+                        goal: "Aujourd'hui : 12 pompes".into(),
+                        streak: 4,
+                        done_today: false,
+                        completed: false,
+                        next_milestone: None,
+                    }],
+                },
+            },
+            games: Section::Ok {
+                data: Games {
+                    games: vec![Game {
+                        name: "Bingo".into(),
+                        state: GameState::Live,
+                        detail: Some("4 joueurs".into()),
+                    }],
+                },
+            },
+        }
+    }
+
+    fn tournament(name: &str, registered: u32, open: bool) -> Tournament {
+        Tournament {
+            name: name.into(),
+            format: "2v2".into(),
+            when: "Aujourd'hui · 21:00".into(),
+            open,
+            status: if open { "Inscriptions ouvertes" } else { "Commencé · seconde chance à 21:15" }.into(),
+            estimated: !open,
+            registered_count: registered,
+            registered: (0..registered.min(5)).map(|i| member(&i.to_string(), &format!("Pilote {i}"))).collect(),
+            second_chance: Some("Seconde chance 21:15 · 2 inscrits".into()),
+        }
+    }
+
+    fn with_cards(cards: CardsState) -> Snapshot {
+        Snapshot { cards, ..mockup() }
+    }
+
+    #[test]
+    fn real_cards_show_the_bot_values_only() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        let texts = whole_panel(&snapshot, &PanelState::default());
+        for expected in [
+            "Cette semaine · points d'activité",
+            "2\u{a0}840 pts",
+            "Diamant 2",
+            "Relevé il y a 3 h · 4 comptes liés",
+            "Soirée Valo",
+            "Aujourd'hui · 21:00",
+            "7 inscrits · 3 places restantes",
+            "+2",
+            "Pompes",
+            "À valider aujourd'hui · série de 4 jours",
+            "Bingo",
+            "4 joueurs",
+            "Tournois",
+            "2v2 Soccar",
+            "Inscriptions ouvertes",
+            "7 inscrits : Pilote 0, Pilote 1, Pilote 2 +4",
+            "Seconde chance 21:15 · 2 inscrits",
+            "+1 dans l'onglet Rocket League",
+        ] {
+            assert!(texts.contains(expected), "{expected} absent de {texts}");
+        }
+        assert!(!texts.contains("Bientôt disponible"));
+        assert!(!texts.contains("Diamant 3"), "l'accueil garde 3 lignes par playlist");
+    }
+
+    #[test]
+    fn the_rocket_league_tab_shows_every_row_with_its_mmr() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        let state = PanelState { tab: Tab::RocketLeague, ..PanelState::default() };
+        let texts = whole_panel(&snapshot, &state);
+        assert!(texts.contains("Diamant 4") && texts.contains("1\u{a0}004 MMR"));
+        assert!(texts.contains("3v3 Hoops") && texts.contains("Aujourd'hui · 21:00 · horaire estimé"));
+        assert!(texts.contains("0 inscrit") && !texts.contains("dans l'onglet"));
+    }
+
+    #[test]
+    fn each_section_state_is_explained() {
+        let cards = Cards {
+            rocket_league: Section::Disabled,
+            leaderboard: Section::Error,
+            next_party: Section::Ok { data: NextParty { party: None } },
+            ..Cards::default()
+        };
+        let texts = whole_panel(&with_cards(CardsState::Ready(Box::new(cards))), &PanelState::default());
+        assert!(texts.contains("n'est pas activé sur le bot"));
+        assert!(texts.contains("Données indisponibles pour le moment."));
+        assert!(texts.contains("Aucune soirée prévue pour l'instant."));
+
+        let loading = whole_panel(&with_cards(CardsState::Loading), &PanelState::default());
+        assert_eq!(loading.lines().filter(|t| *t == "Chargement…").count(), 5);
+        let failed = whole_panel(&with_cards(CardsState::Failed(Offline::Network)), &PanelState::default());
+        assert!(failed.contains("bot injoignable"));
+    }
+
+    #[test]
+    fn tabs_regroup_the_cards() {
+        let snapshot = with_cards(CardsState::Ready(Box::new(real_cards())));
+        let cards = |tab| {
+            let input = PanelInput { snapshot: &snapshot, server: "", config_location: "" };
+            let scene = panel_scene(380, 4000, 1.0, &PanelState { tab, ..PanelState::default() }, &input);
+            scene
+                .hits
+                .iter()
+                .filter_map(|hit| match hit.action {
+                    Action::ToggleCard(card) => Some(card),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(cards(Tab::Home).len(), 6);
+        assert_eq!(cards(Tab::Rankings), vec![Card::Rankings, Card::Challenges]);
+        assert_eq!(cards(Tab::RocketLeague), vec![Card::RocketLeague]);
+        assert_eq!(cards(Tab::Parties), vec![Card::NextParty, Card::Games]);
+        assert!(cards(Tab::More).is_empty());
+    }
+
+    #[test]
+    fn thousands_use_a_non_breaking_space() {
+        assert_eq!(thousands(7), "7");
+        assert_eq!(thousands(2840), "2\u{a0}840");
+        assert_eq!(thousands(1_234_567), "1\u{a0}234\u{a0}567");
     }
 
     #[test]

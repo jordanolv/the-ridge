@@ -89,6 +89,14 @@ impl Config {
         format!("{}/api/overlay/voice/stream?view={}", self.api_url, view.as_query())
     }
 
+    pub fn cards_url(&self) -> String {
+        format!("{}/api/overlay/cards", self.api_url)
+    }
+
+    pub fn avatar_url(&self, key: &str) -> String {
+        format!("{}/api/overlay/avatar/{key}", self.api_url)
+    }
+
     pub fn host(&self) -> &str {
         self.api_url.split_once("://").map_or(self.api_url.as_str(), |(_, rest)| rest)
     }
@@ -132,6 +140,8 @@ mod tests {
             "https://theridge.fr/api/overlay/voice/stream?view=count"
         );
         assert_eq!(config.voice_stream_url(StreamView::Full), "https://theridge.fr/api/overlay/voice/stream?view=full");
+        assert_eq!(config.cards_url(), "https://theridge.fr/api/overlay/cards");
+        assert_eq!(config.avatar_url("k"), "https://theridge.fr/api/overlay/avatar/k");
         assert_eq!(config.host(), "theridge.fr");
         assert_eq!((config.screen, config.bubble_y), (1, 0.25));
     }

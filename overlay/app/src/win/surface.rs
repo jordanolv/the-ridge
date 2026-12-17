@@ -167,7 +167,7 @@ impl Surface {
                 match op {
                     Op::Fill { rect, color, radius } => canvas.fill_round_rect(*rect, *radius, *color),
                     Op::Circle { cx, cy, r, color } => canvas.fill_circle(*cx, *cy, *r, *color),
-                    Op::Avatar { rect, url, initial } => match avatars.image(url) {
+                    Op::Avatar { rect, key, initial } => match key.as_deref().and_then(|key| avatars.image(key)) {
                         Some(image) => canvas.draw_round_image(*rect, &image),
                         None => {
                             let r = rect.w as f32 / 2.0;
@@ -194,7 +194,11 @@ impl Surface {
                 let mut area = RECT { left: rect.x, top: rect.y, right: rect.right(), bottom: rect.bottom() };
                 let mut format = DT_NOPREFIX | DT_END_ELLIPSIS;
                 format |= if *wrap { DT_WORDBREAK | DT_EDITCONTROL } else { DT_SINGLELINE | DT_VCENTER };
-                format |= if *align == Align::Center { DT_CENTER } else { DT_LEFT };
+                format |= match align {
+                    Align::Left => DT_LEFT,
+                    Align::Center => DT_CENTER,
+                    Align::Right => DT_RIGHT,
+                };
                 let text: Vec<u16> = text.encode_utf16().collect();
                 SelectObject(dib.dc, fonts.get(*font));
                 SetTextColor(dib.dc, colorref(*color));

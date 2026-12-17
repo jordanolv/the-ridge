@@ -1,7 +1,8 @@
 use ridge_overlay_core::backoff::Backoff;
+use ridge_overlay_core::cards::Cards;
 use ridge_overlay_core::config::{Config, StreamView};
 use ridge_overlay_core::presence::{VoiceCount, VoicePresence};
-use ridge_overlay_core::status::{Details, Link, Offline, Snapshot};
+use ridge_overlay_core::status::{CardsFetch, CardsState, Details, Link, NextFetch, Offline, Snapshot};
 use ridge_overlay_core::stream::{self, StreamSink, Transport};
 use std::io::{BufReader, Read};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,6 +12,8 @@ use std::time::Duration;
 const STREAM_READ_TIMEOUT: Duration = Duration::from_secs(60);
 const RETRY_BASE: Duration = Duration::from_secs(2);
 const RETRY_MAX: Duration = Duration::from_secs(60);
+const CARDS_READ_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_CARDS_BYTES: u64 = 256 * 1024;
 
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
@@ -150,6 +153,54 @@ impl StreamSink for DetailsSink {
     }
 }
 
+struct CardsSource {
+    agent: ureq::Agent,
+    url: String,
+    authorization: String,
+}
+
+impl CardsSource {
+    fn fetch(&self) -> CardsFetch {
+        let response = match self.agent.get(&self.url).set("Authorization", &self.authorization).call() {
+            Ok(response) => response,
+            Err(ureq::Error::Status(404, _)) => return CardsFetch::NotProvided,
+            Err(ureq::Error::Status(code, _)) => return CardsFetch::Failed(Offline::from_status(code)),
+            Err(ureq::Error::Transport(_)) => return CardsFetch::Failed(Offline::Network),
+        };
+        let mut body = String::new();
+        if response.into_reader().take(MAX_CARDS_BYTES + 1).read_to_string(&mut body).is_err() {
+            return CardsFetch::Failed(Offline::Network);
+        }
+        if body.len() as u64 > MAX_CARDS_BYTES {
+            return CardsFetch::Failed(Offline::BadPayload);
+        }
+        Cards::parse(&body).map_or(CardsFetch::Failed(Offline::BadPayload), |cards| CardsFetch::Loaded(Box::new(cards)))
+    }
+}
+
+fn refresh_cards(source: CardsSource, mut panel: DetailsSink) {
+    let mut backoff = Backoff::new(RETRY_BASE, RETRY_MAX);
+    while panel.current() {
+        let fetched = source.fetch();
+        if !panel.current() {
+            return;
+        }
+        let mut next = NextFetch::Stop;
+        panel.shared.update(|s| next = s.cards.apply(fetched));
+        let delay = match next {
+            NextFetch::In(delay) => {
+                backoff.reset();
+                delay
+            }
+            NextFetch::Backoff => backoff.next_delay(fastrand::f64()),
+            NextFetch::Stop => return,
+        };
+        if !panel.wait(delay) {
+            return;
+        }
+    }
+}
+
 pub struct VoiceSync {
     shared: Arc<Shared>,
     config: Option<Config>,
@@ -186,17 +237,30 @@ impl VoiceSync {
     pub fn show_details(&self) {
         let Some(config) = &self.config else { return };
         let generation = self.shared.details_generation.fetch_add(1, Ordering::SeqCst) + 1;
-        self.shared.update(|s| s.details = Details::Loading);
+        self.shared.update(|s| {
+            s.details = Details::Loading;
+            s.cards = CardsState::Loading;
+        });
         let mut transport = transport(config, StreamView::Full);
         let mut sink = DetailsSink { shared: self.shared.clone(), generation };
         spawn("ridge-voice-details", move || {
             stream::run(&mut transport, &mut sink, &mut Backoff::new(RETRY_BASE, RETRY_MAX), fastrand::f64);
         });
+        let cards = CardsSource {
+            agent: http_agent(CARDS_READ_TIMEOUT),
+            url: config.cards_url(),
+            authorization: bearer(config),
+        };
+        let panel = DetailsSink { shared: self.shared.clone(), generation };
+        spawn("ridge-cards", move || refresh_cards(cards, panel));
     }
 
     pub fn hide_details(&self) {
         self.shared.details_generation.fetch_add(1, Ordering::SeqCst);
-        self.shared.update(|s| s.details = Details::Idle);
+        self.shared.update(|s| {
+            s.details = Details::Idle;
+            s.cards = CardsState::Idle;
+        });
         self.reconnect_now();
     }
 
@@ -210,8 +274,12 @@ fn transport(config: &Config, view: StreamView) -> HttpTransport {
     HttpTransport {
         agent: http_agent(STREAM_READ_TIMEOUT),
         url: config.voice_stream_url(view),
-        authorization: format!("Bearer {}", config.token),
+        authorization: bearer(config),
     }
+}
+
+pub fn bearer(config: &Config) -> String {
+    format!("Bearer {}", config.token)
 }
 
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) {

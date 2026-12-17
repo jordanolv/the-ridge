@@ -1,18 +1,16 @@
 use serde::Deserialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VoiceMember {
-    pub id: String,
+pub struct Member {
     pub name: String,
-    pub avatar_url: String,
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct VoiceChannel {
-    pub id: String,
     pub name: String,
-    pub members: Vec<VoiceMember>,
+    pub members: Vec<Member>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -38,10 +36,6 @@ impl VoicePresence {
     pub fn parse(json: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(json)
     }
-
-    pub fn avatar_urls(&self) -> impl Iterator<Item = &str> {
-        self.channels.iter().flat_map(|c| c.members.iter().map(|m| m.avatar_url.as_str()))
-    }
 }
 
 #[cfg(test)]
@@ -51,9 +45,9 @@ mod tests {
     const SAMPLE: &str = r#"{
         "total": 2,
         "channels": [
-            { "id": "c1", "name": "Salon Chill", "members": [
-                { "id": "1", "name": "Joon", "avatarUrl": "https://cdn.discordapp.com/avatars/1/a.png?size=64" },
-                { "id": "2", "name": "Léo", "avatarUrl": "https://cdn.discordapp.com/embed/avatars/2.png" }
+            { "name": "Salon Chill", "members": [
+                { "name": "Joon", "avatar": "Ab3_-Ab3_-Ab3_-Ab3_-Ab" },
+                { "name": "Léo", "avatar": null }
             ] }
         ],
         "updatedAt": "2026-12-17T20:00:00.000Z",
@@ -65,7 +59,8 @@ mod tests {
         let presence = VoicePresence::parse(SAMPLE).unwrap();
         assert_eq!(presence.total, 2);
         assert_eq!(presence.channels[0].members[1].name, "Léo");
-        assert_eq!(presence.avatar_urls().count(), 2);
+        assert_eq!(presence.channels[0].members[0].avatar.as_deref(), Some("Ab3_-Ab3_-Ab3_-Ab3_-Ab"));
+        assert_eq!(presence.channels[0].members[1].avatar, None);
     }
 
     #[test]

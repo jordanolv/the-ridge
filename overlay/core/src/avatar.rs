@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-pub const AVATAR_URL_PREFIX: &str = "https://cdn.discordapp.com/";
+pub const AVATAR_KEY_LEN: usize = 22;
 pub const MAX_AVATAR_BYTES: u64 = 512 * 1024;
 const MAX_SIDE: u32 = 256;
 
@@ -17,8 +17,8 @@ impl RgbaImage {
     }
 }
 
-pub fn is_allowed_url(url: &str) -> bool {
-    url.starts_with(AVATAR_URL_PREFIX) && !url[AVATAR_URL_PREFIX.len()..].contains("..")
+pub fn is_avatar_key(key: &str) -> bool {
+    key.len() == AVATAR_KEY_LEN && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 pub fn decode_png(bytes: &[u8]) -> Option<RgbaImage> {
@@ -131,11 +131,12 @@ mod tests {
     }
 
     #[test]
-    fn only_fetches_from_the_discord_cdn() {
-        assert!(is_allowed_url("https://cdn.discordapp.com/avatars/1/a.png?size=64"));
-        assert!(!is_allowed_url("http://cdn.discordapp.com/avatars/1/a.png"));
-        assert!(!is_allowed_url("https://cdn.discordapp.com.evil.fr/a.png"));
-        assert!(!is_allowed_url("https://evil.fr/a.png"));
+    fn only_opaque_keys_from_the_bot_are_fetched() {
+        assert!(is_avatar_key("Ab3_-Ab3_-Ab3_-Ab3_-Ab"));
+        assert!(!is_avatar_key("https://evil.fr/a.png"));
+        assert!(!is_avatar_key("../../api/admin/xxxxxxxx"));
+        assert!(!is_avatar_key("Ab3_-Ab3_-Ab3_-Ab3_-A"));
+        assert!(!is_avatar_key("Ab3_-Ab3_-Ab3_-Ab3_-Ab/"));
     }
 
     #[test]

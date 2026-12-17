@@ -1,4 +1,8 @@
+use crate::cards::Cards;
 use crate::presence::VoicePresence;
+use std::time::Duration;
+
+pub const CARDS_REFRESH: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Link {
@@ -43,16 +47,62 @@ pub enum Details {
     Failed(Offline),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum CardsState {
+    #[default]
+    Idle,
+    Loading,
+    Ready(Box<Cards>),
+    NotProvided,
+    Failed(Offline),
+}
+
+#[derive(Debug)]
+pub enum CardsFetch {
+    Loaded(Box<Cards>),
+    NotProvided,
+    Failed(Offline),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NextFetch {
+    In(Duration),
+    Backoff,
+    Stop,
+}
+
+impl CardsState {
+    pub fn apply(&mut self, fetch: CardsFetch) -> NextFetch {
+        match fetch {
+            CardsFetch::Loaded(cards) => {
+                *self = Self::Ready(cards);
+                NextFetch::In(CARDS_REFRESH)
+            }
+            CardsFetch::NotProvided => {
+                *self = Self::NotProvided;
+                NextFetch::Stop
+            }
+            CardsFetch::Failed(reason) => {
+                if !matches!(self, Self::Ready(_)) {
+                    *self = Self::Failed(reason);
+                }
+                NextFetch::Backoff
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     pub link: Link,
     pub total: Option<u32>,
     pub details: Details,
+    pub cards: CardsState,
 }
 
 impl Default for Snapshot {
     fn default() -> Self {
-        Self { link: Link::Connecting, total: None, details: Details::Idle }
+        Self { link: Link::Connecting, total: None, details: Details::Idle, cards: CardsState::Idle }
     }
 }
 
@@ -99,21 +149,22 @@ mod tests {
 
     #[test]
     fn live_count_drives_the_bubble() {
-        let snap = Snapshot { link: Link::Live, total: Some(4), details: Details::Idle };
+        let snap = Snapshot { link: Link::Live, total: Some(4), ..Snapshot::default() };
         assert_eq!(snap.bubble_label(), "4");
         assert_eq!(snap.voice_title(), "En vocal");
     }
 
     #[test]
     fn the_title_counts_the_listed_members() {
-        let snap = Snapshot { link: Link::Live, total: Some(4), details: Details::Ready(presence(3)) };
+        let snap =
+            Snapshot { link: Link::Live, total: Some(4), details: Details::Ready(presence(3)), ..Snapshot::default() };
         assert_eq!(snap.voice_title(), "En vocal · 3");
     }
 
     #[test]
     fn a_stale_count_is_never_shown_as_live() {
         for link in [Link::Connecting, Link::Offline(Offline::Network)] {
-            let snap = Snapshot { link, total: Some(4), details: Details::Idle };
+            let snap = Snapshot { link, total: Some(4), ..Snapshot::default() };
             assert_eq!(snap.bubble_label(), "–");
             assert_eq!(snap.live_total(), None);
         }
@@ -124,6 +175,22 @@ mod tests {
         let snap = Snapshot { link: Link::NotConfigured("token manquant".into()), ..Snapshot::default() };
         assert_eq!(snap.bubble_label(), "!");
         assert_eq!(snap.link_label(), "Configuration manquante");
+    }
+
+    #[test]
+    fn cards_refresh_while_open_and_stop_on_an_older_bot() {
+        let mut state = CardsState::Loading;
+        assert_eq!(state.apply(CardsFetch::Failed(Offline::Network)), NextFetch::Backoff);
+        assert_eq!(state, CardsState::Failed(Offline::Network));
+
+        assert_eq!(state.apply(CardsFetch::Loaded(Box::default())), NextFetch::In(CARDS_REFRESH));
+        assert!(matches!(state, CardsState::Ready(_)));
+
+        assert_eq!(state.apply(CardsFetch::Failed(Offline::ServerError)), NextFetch::Backoff);
+        assert!(matches!(state, CardsState::Ready(_)), "un rafraîchissement raté garde les dernières données reçues");
+
+        assert_eq!(state.apply(CardsFetch::NotProvided), NextFetch::Stop);
+        assert_eq!(state, CardsState::NotProvided);
     }
 
     #[test]

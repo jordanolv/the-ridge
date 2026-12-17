@@ -88,8 +88,8 @@ impl App {
         };
         Self {
             hwnd,
-            sync: VoiceSync::start(loaded.config, notify.clone()),
-            avatars: AvatarLoader::start(notify),
+            avatars: AvatarLoader::start(loaded.config.as_ref().ok().cloned(), notify.clone()),
+            sync: VoiceSync::start(loaded.config, notify),
             refresh_pending,
             server,
             config_location: loaded.location,

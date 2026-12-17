@@ -1,23 +1,34 @@
+use ridge_overlay_core::cards::Cards;
 use ridge_overlay_core::layout::{self, LayoutSpec, Monitor, Rect, Shape};
-use ridge_overlay_core::presence::{VoiceChannel, VoiceMember, VoicePresence};
+use ridge_overlay_core::presence::{Member, VoiceChannel, VoicePresence};
 use ridge_overlay_core::raster::{apply_shape, Canvas, Rgb};
-use ridge_overlay_core::status::{Details, Link, Snapshot};
+use ridge_overlay_core::status::{CardsState, Details, Link, Snapshot};
 use ridge_overlay_core::view::{self, palette, Op, PanelInput, PanelState, Scene, Tab};
 
+const SAMPLE_CARDS: &str = r#"{
+    "leaderboard": { "status": "ok", "data": { "period": "Cette semaine", "entries": [
+        { "rank": 1, "name": "Joueur A", "avatar": null, "points": 1200 },
+        { "rank": 2, "name": "Joueur B", "avatar": null, "points": 900 }
+    ] } },
+    "rocketLeague": { "status": "ok", "data": { "linkedCount": 2, "updated": "Relevé il y a 1 h", "playlists": [
+        { "label": "Doubles", "rows": [ { "rank": "Rang A", "mmr": 1, "name": "Joueur A", "avatar": null } ] }
+    ] } },
+    "nextParty": { "status": "ok", "data": { "party": null } },
+    "challenges": { "status": "ok", "data": { "challenges": [] } },
+    "games": { "status": "ok", "data": { "games": [ { "name": "Jeu", "state": "upcoming", "detail": "Détail" } ] } }
+}"#;
+
 fn sample() -> Snapshot {
-    let member = |id: &str, name: &str| VoiceMember { id: id.into(), name: name.into(), avatar_url: String::new() };
+    let member = |name: &str| Member { name: name.into(), avatar: None };
     let channels = vec![
-        VoiceChannel {
-            id: "1".into(),
-            name: "Salon Chill".into(),
-            members: vec![member("1", "Joon"), member("2", "Nox"), member("3", "Léo")],
-        },
-        VoiceChannel { id: "2".into(), name: "Salon Duo".into(), members: vec![member("4", "Max")] },
+        VoiceChannel { name: "Salon Chill".into(), members: vec![member("Joon"), member("Nox"), member("Léo")] },
+        VoiceChannel { name: "Salon Duo".into(), members: vec![member("Max")] },
     ];
     Snapshot {
         link: Link::Live,
         total: Some(4),
         details: Details::Ready(VoicePresence { total: 4, channels, updated_at: String::new() }),
+        cards: CardsState::Ready(Box::new(Cards::parse(SAMPLE_CARDS).expect("exemple de cartes"))),
     }
 }
 
@@ -82,7 +93,13 @@ fn main() {
     );
 
     let panel = layout::panel(&monitor, &spec);
-    for (name, tab) in [("home", Tab::Home), ("more", Tab::More)] {
+    for (name, tab) in [
+        ("home", Tab::Home),
+        ("rankings", Tab::Rankings),
+        ("rocket-league", Tab::RocketLeague),
+        ("parties", Tab::Parties),
+        ("more", Tab::More),
+    ] {
         let state = PanelState { tab, ..PanelState::default() };
         let input = PanelInput {
             snapshot: &snapshot,
