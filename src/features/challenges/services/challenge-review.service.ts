@@ -370,7 +370,6 @@ export class ChallengeReviewService {
   }
 }
 
-/** Seule une preuve qui resterait examinable une fois la remise à zéro annulée la fait annuler. */
 function rescuesReset(challenge: ChallengeRecord, proof: ProofRecord): boolean {
   return revertibleReset(challenge.state, proof.day)
     && !closureFor(challenge, undoReset(challenge.state), challenge.contributions, proof);
