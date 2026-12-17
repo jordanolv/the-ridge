@@ -81,7 +81,7 @@ export class FakeLinks implements RlLinkStore {
     const owner = this.links.find((l) => l.accountId === link.accountId);
     if (owner && owner.discordId !== link.discordId) return 'taken';
     const existing = this.links.find((l) => l.discordId === link.discordId);
-    if (existing) Object.assign(existing, link, owner ? {} : { baseline: null });
+    if (existing) Object.assign(existing, link, existing.accountId === link.accountId ? {} : { baseline: null });
     else this.links.push({ ...link, baseline: null });
     return 'linked';
   }

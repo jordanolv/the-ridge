@@ -40,10 +40,14 @@ export const RlLinkRepository: RlLinkStore = {
     try {
       await RlLinkModel.updateOne(
         { discordId: link.discordId },
-        {
-          $set: { accountId: link.accountId, epicName: link.epicName, linkedAt: new Date(link.linkedAt * 1000) },
-          ...(owner ? {} : { $unset: { baseline: 1 } }),
-        },
+        [{
+          $set: {
+            baseline: { $cond: [{ $eq: ['$accountId', { $literal: link.accountId }] }, '$baseline', null] },
+            accountId: { $literal: link.accountId },
+            epicName: { $literal: link.epicName },
+            linkedAt: new Date(link.linkedAt * 1000),
+          },
+        }],
         { upsert: true },
       );
       return 'linked';

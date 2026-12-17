@@ -269,7 +269,9 @@ arrondie. Seuls Duel (10), Doubles (11) et Standard (13) sont suivis.
   n'est lié qu'à un seul membre). Les requêtes utilisent toujours `Epic|<AccountID>|0`.
 - La liaison prend aussitôt un premier relevé (ranks, victoires, MVP), qui sert de base au
   podium suivant, et pose le rôle de rank si les rôles sont activés. Relier le même compte garde
-  son relevé ; en lier un autre le remplace.
+  son relevé ; en lier un autre l'efface. Ce choix est fait dans la même écriture que la liaison,
+  d'après le compte stocké à cet instant : deux `/rl lier` simultanés ne gardent jamais le relevé
+  d'un autre compte.
 - `/rl delier` supprime le lien et retire le rôle de rank.
 
 ### `/rl rank [membre]` et `/rl classement`
