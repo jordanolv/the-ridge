@@ -199,3 +199,30 @@ test('départ pendant l écriture de la session : la session créée est aussit�
   assert.ok(h.sessions.sessions[0].revokedAt);
   assert.deepEqual(await h.auth.listSessions(), []);
 });
+
+test('une lecture concurrente d une révocation ne remet pas la session en cache', async () => {
+  const h = authHarness();
+  h.discord.user('code-a', 'a', 'Alpha');
+  const token = await signIn(h, 'code-a');
+  const sessionId = h.sessions.sessions[0].sessionId;
+
+  const revoke = h.sessions.revoke.bind(h.sessions);
+  let concurrent: Promise<unknown> = Promise.resolve();
+  h.sessions.revoke = async (id, at) => {
+    concurrent = h.auth.authenticate(token);
+    await concurrent;
+    return revoke(id, at);
+  };
+  assert.equal(await h.auth.revokeSession(sessionId), true);
+  await concurrent;
+  assert.equal(await h.auth.authenticate(token), null);
+
+  const other = await signIn(h, 'code-a');
+  const revokeMember = h.sessions.revokeMember.bind(h.sessions);
+  h.sessions.revokeMember = async (id, at) => {
+    await h.auth.authenticate(other);
+    return revokeMember(id, at);
+  };
+  await h.auth.revokeMember('a');
+  assert.equal(await h.auth.authenticate(other), null);
+});

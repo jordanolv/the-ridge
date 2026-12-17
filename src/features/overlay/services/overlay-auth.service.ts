@@ -84,6 +84,7 @@ const loopbackUrl = (port: number, query: Record<string, string>) =>
 export class OverlayAuthService {
   private readonly tickets = new Map<string, PendingTicket>();
   private readonly departures = new Map<string, number>();
+  private revocations = 0;
   private readonly verified = new Map<string, { session: OverlaySessionRecord; until: number }>();
 
   constructor(private readonly deps: OverlayAuthDeps) {}
@@ -182,8 +183,14 @@ export class OverlayAuthService {
   }
 
   async revokeSession(sessionId: string): Promise<boolean> {
+    this.revocations++;
     this.verified.delete(sessionId);
-    return this.deps.sessions.revoke(sessionId, this.deps.now());
+    try {
+      return await this.deps.sessions.revoke(sessionId, this.deps.now());
+    } finally {
+      this.revocations++;
+      this.verified.delete(sessionId);
+    }
   }
 
   async revokeMember(discordId: string): Promise<number> {
@@ -195,12 +202,20 @@ export class OverlayAuthService {
     for (const [ticket, pending] of this.tickets) {
       if (pending.discordId === discordId) this.tickets.delete(ticket);
     }
-    const revoked = await this.deps.sessions.revokeMember(discordId, this.deps.now());
-    for (const sessionId of revoked) this.verified.delete(sessionId);
+    this.revocations++;
+    this.forgetMember(discordId);
+    try {
+      return (await this.deps.sessions.revokeMember(discordId, this.deps.now())).length;
+    } finally {
+      this.revocations++;
+      this.forgetMember(discordId);
+    }
+  }
+
+  private forgetMember(discordId: string): void {
     for (const [sessionId, entry] of this.verified) {
       if (entry.session.discordId === discordId) this.verified.delete(sessionId);
     }
-    return revoked.length;
   }
 
   listSessions(): Promise<OverlaySessionRecord[]> {
@@ -244,8 +259,9 @@ export class OverlayAuthService {
     const now = this.deps.now().getTime();
     const cached = this.verified.get(sessionId);
     if (cached && cached.until > now) return cached.session;
+    const epoch = this.revocations;
     const session = await this.deps.sessions.find(sessionId);
-    if (session) this.verified.set(sessionId, { session, until: now + SESSION_CACHE_MS });
+    if (session && epoch === this.revocations) this.verified.set(sessionId, { session, until: now + SESSION_CACHE_MS });
     else this.verified.delete(sessionId);
     return session;
   }
