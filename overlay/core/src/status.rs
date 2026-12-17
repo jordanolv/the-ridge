@@ -32,8 +32,10 @@ impl Offline {
         match self {
             Self::Network => "Hors ligne : bot injoignable. Nouvelle tentative automatique.",
             Self::Rejected => "Jeton refusé : générez-en un dans le dashboard (Accueil → Overlay Windows).",
-            Self::ServerError => "Le bot répond en erreur. Nouvelle tentative automatique.",
-            Self::BadPayload => "Réponse inattendue du bot. Nouvelle tentative automatique.",
+            Self::ServerError => "Bot indisponible pour le moment. Nouvelle tentative automatique.",
+            Self::BadPayload => {
+                "Réponse illisible : mets l'overlay à jour si ça persiste. Nouvelle tentative automatique."
+            }
         }
     }
 }

@@ -20,7 +20,14 @@ export interface LevelSource {
 
 export function profileLevel(progress: LevelSource | null): ProfileLevel {
   if (!progress) return { progress: null };
-  return { progress: { ...progress, percent: Math.round(progress.percent * 100) / 100 } };
+  return {
+    progress: {
+      level: Math.floor(progress.level),
+      xp: Math.floor(progress.xp),
+      xpRequired: Math.floor(progress.xpRequired),
+      percent: Math.round(progress.percent * 100) / 100,
+    },
+  };
 }
 
 export interface RankSource {

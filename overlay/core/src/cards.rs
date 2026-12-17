@@ -1,21 +1,40 @@
 use crate::presence::Member;
-use serde::Deserialize;
+use crate::whole;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Default)]
-#[serde(tag = "status", rename_all = "lowercase")]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Section<T> {
     Ok {
         data: T,
     },
     Disabled,
     #[default]
-    #[serde(other)]
     Error,
+}
+
+/// Une section illisible devient `Error` au lieu de faire échouer la réponse entière : les autres
+/// cartes restent affichées quand le bot ajoute ou change un champ d'une seule d'entre elles.
+impl<'de, T: DeserializeOwned> Deserialize<'de> for Section<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        Ok(match value.get("status").and_then(Value::as_str) {
+            Some("ok") => value
+                .get("data")
+                .and_then(|data| T::deserialize(data).ok())
+                .map_or(Self::Error, |data| Self::Ok { data }),
+            Some("disabled") => Self::Disabled,
+            _ => Self::Error,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct LeaderboardEntry {
+    #[serde(default, deserialize_with = "whole::u32")]
     pub rank: u32,
+    #[serde(default, deserialize_with = "whole::u64")]
     pub points: u64,
     #[serde(flatten)]
     pub member: Member,
@@ -30,6 +49,7 @@ pub struct Leaderboard {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct RankRow {
     pub rank: String,
+    #[serde(default, deserialize_with = "whole::u32")]
     pub mmr: u32,
     #[serde(flatten)]
     pub member: Member,
@@ -50,6 +70,7 @@ pub struct Tournament {
     pub open: bool,
     pub status: String,
     pub estimated: bool,
+    #[serde(default, deserialize_with = "whole::u32")]
     pub registered_count: u32,
     pub registered: Vec<Member>,
     pub second_chance: Option<String>,
@@ -58,6 +79,7 @@ pub struct Tournament {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RocketLeague {
+    #[serde(default, deserialize_with = "whole::u32")]
     pub linked_count: u32,
     pub playlists: Vec<Playlist>,
     pub updated: Option<String>,
@@ -72,7 +94,9 @@ pub struct Party {
     pub game: String,
     pub when: String,
     pub live: bool,
+    #[serde(default, deserialize_with = "whole::optional_u32")]
     pub slots_left: Option<u32>,
+    #[serde(default, deserialize_with = "whole::u32")]
     pub participant_count: u32,
     pub participants: Vec<Member>,
 }
@@ -87,6 +111,7 @@ pub struct NextParty {
 pub struct Challenge {
     pub title: String,
     pub goal: String,
+    #[serde(default, deserialize_with = "whole::u32")]
     pub streak: u32,
     pub done_today: bool,
     pub completed: bool,
@@ -190,5 +215,24 @@ mod tests {
             r#"{ "rocketLeague": { "status": "ok", "data": { "linkedCount": 0, "playlists": [], "updated": null } } }"#;
         let Section::Ok { data } = Cards::parse(without).unwrap().rocket_league else { panic!("rl") };
         assert_eq!(data.tournaments, None);
+    }
+
+    #[test]
+    fn fractional_counts_and_a_broken_card_keep_the_others() {
+        let cards = Cards::parse(
+            r#"{
+                "leaderboard": { "status": "ok", "data": { "period": "Cette semaine",
+                    "entries": [ { "rank": 1, "points": 2840.5, "name": "Joon", "avatar": null } ] } },
+                "nextParty": { "status": "ok", "data": { "party": { "name": "Soirée", "game": "RL", "when": "Demain",
+                    "live": false, "slotsLeft": null, "participantCount": 2, "participants": [] } } },
+                "games": { "status": "ok", "data": { "games": null } }
+            }"#,
+        )
+        .unwrap();
+        let Section::Ok { data: leaderboard } = &cards.leaderboard else { panic!("classement") };
+        assert_eq!(leaderboard.entries[0].points, 2840);
+        let Section::Ok { data: NextParty { party: Some(party) } } = &cards.next_party else { panic!("soirée") };
+        assert_eq!(party.slots_left, None);
+        assert_eq!(cards.games, Section::Error);
     }
 }

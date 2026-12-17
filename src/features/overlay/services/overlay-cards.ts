@@ -27,7 +27,7 @@ export function leaderboardCard(scores: ActivityScore[], member: MemberLookup): 
     .filter(score => score.points > 0)
     .sort((a, b) => b.points - a.points)
     .slice(0, CARD_ROWS)
-    .map((score, index) => ({ rank: index + 1, points: score.points, ...member(score.discordId, score.name) }));
+    .map((score, index) => ({ rank: index + 1, points: Math.floor(score.points), ...member(score.discordId, score.name) }));
   return { period: 'Cette semaine', entries };
 }
 
