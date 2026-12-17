@@ -128,8 +128,12 @@ export default function overlayMemberRoute(client: BotClient, avatars: OverlayAv
   });
 
   router.post('/api/overlay/auth/logout', requireOverlayMember, async (_req: Request, res: Response): Promise<void> => {
-    await auth.logout(member(res)).catch(() => undefined);
-    res.status(204).end();
+    try {
+      await auth.logout(member(res));
+      res.status(204).end();
+    } catch {
+      res.status(503).json({ error: 'Déconnexion non enregistrée, réessaie' });
+    }
   });
 
   router.get('/api/overlay/me', requireOverlayMember, async (_req: Request, res: Response): Promise<void> => {

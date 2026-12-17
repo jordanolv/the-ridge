@@ -24,7 +24,7 @@ struct Shared {
     token: Mutex<Option<String>>,
     login: AtomicU64,
     panel_open: AtomicBool,
-    profile_in_flight: AtomicBool,
+    profile_in_flight: Mutex<Option<String>>,
     notify: Notify,
 }
 
@@ -85,7 +85,7 @@ impl MemberSync {
             token: Mutex::new(saved.map(|s| s.token)),
             login: AtomicU64::new(0),
             panel_open: AtomicBool::new(false),
-            profile_in_flight: AtomicBool::new(false),
+            profile_in_flight: Mutex::new(None),
             notify,
         });
         Self { shared, config, store, attempt: Mutex::new(None) }
@@ -194,10 +194,18 @@ impl MemberSync {
         }
         self.shared.update(|s| *s = MemberSnapshot::default());
         if let (Some(config), Some(token)) = (&self.config, token) {
-            let url = config.logout_url();
+            let (url, shared) = (config.logout_url(), self.shared.clone());
             spawn("ridge-logout", move || {
-                let _ =
+                let response =
                     http_agent(PROFILE_READ_TIMEOUT).post(&url).set("Authorization", &format!("Bearer {token}")).call();
+                let revoked = matches!(response, Ok(_) | Err(ureq::Error::Status(401, _)));
+                if !revoked {
+                    shared.update(|s| {
+                        if s.account == Account::SignedOut {
+                            s.notice = Some(Notice::LogoutUnconfirmed);
+                        }
+                    });
+                }
             });
         }
     }
@@ -331,8 +339,12 @@ fn html_escape(text: &str) -> String {
 
 fn fetch_profile(config: Config, shared: Arc<Shared>, store: Option<Arc<CredentialStore>>) {
     let Some(token) = shared.token() else { return };
-    if shared.profile_in_flight.swap(true, Ordering::SeqCst) {
-        return;
+    {
+        let mut in_flight = lock(&shared.profile_in_flight);
+        if in_flight.as_deref() == Some(token.as_str()) {
+            return;
+        }
+        *in_flight = Some(token.clone());
     }
     shared.update(|s| {
         if !matches!(s.profile, ProfileState::Ready(_)) {
@@ -341,7 +353,12 @@ fn fetch_profile(config: Config, shared: Arc<Shared>, store: Option<Arc<Credenti
     });
     spawn("ridge-profile", move || {
         let fetched = profile_request(&config, &token);
-        shared.profile_in_flight.store(false, Ordering::SeqCst);
+        {
+            let mut in_flight = lock(&shared.profile_in_flight);
+            if in_flight.as_deref() == Some(token.as_str()) {
+                *in_flight = None;
+            }
+        }
         if shared.token().as_deref() != Some(token.as_str()) {
             return;
         }

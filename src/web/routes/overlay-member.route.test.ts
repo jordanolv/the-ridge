@@ -165,6 +165,19 @@ test('déconnexion depuis l overlay et révocation depuis le dashboard', async (
   assert.equal((await call('/api/overlay/me', { token: other })).status, 401);
 });
 
+test('déconnexion non écrite en base : 503, la session reste et peut être révoquée au nouvel essai', async () => {
+  const token = await memberToken('code-a');
+  const revoke = h.sessions.revoke.bind(h.sessions);
+  h.sessions.revoke = async () => {
+    throw new Error('mongo indisponible');
+  };
+  assert.equal((await call('/api/overlay/auth/logout', { method: 'POST', token })).status, 503);
+  h.sessions.revoke = revoke;
+  assert.equal((await call('/api/overlay/me', { token })).status, 200);
+  assert.equal((await call('/api/overlay/auth/logout', { method: 'POST', token })).status, 204);
+  assert.equal((await call('/api/overlay/me', { token })).status, 401);
+});
+
 test('le callback est plafonné : au-delà, 429 avec Retry-After', async () => {
   let status = 0;
   let retryAfter: string | null = null;

@@ -111,6 +111,7 @@ pub enum Notice {
     Login(LoginFailure),
     SessionEnded,
     StorageFailed,
+    LogoutUnconfirmed,
 }
 
 impl Notice {
@@ -118,6 +119,9 @@ impl Notice {
         match self {
             Self::Login(failure) => failure.message(),
             Self::SessionEnded => "Session terminée (déconnexion ailleurs ou expiration) : reconnecte-toi.",
+            Self::LogoutUnconfirmed => {
+                "Déconnecté sur ce PC, mais le bot n'a pas confirmé la fin de la session : demande à un admin de la révoquer (dashboard)."
+            }
             Self::StorageFailed => {
                 "Connexion réussie, mais Windows n'a pas pu la mémoriser : elle sera perdue à la fermeture."
             }
