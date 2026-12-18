@@ -26,8 +26,8 @@ function Row({ entry, board, mine }: { entry: LeaderboardEntry; board: Leaderboa
   );
 }
 
-export function LeaderboardCard({ boards, myId, delay }: { boards: Leaderboard[]; myId: string; delay: number }) {
-  const [active, setActive] = useState<LeaderboardId>(boards[0].id);
+export function LeaderboardCard({ boards, myId, delay, initial }: { boards: Leaderboard[]; myId: string; delay: number; initial?: string }) {
+  const [active, setActive] = useState<LeaderboardId>(boards.find(b => b.id === initial)?.id ?? boards[0].id);
   const board = boards.find(b => b.id === active) ?? boards[0];
   const meOutside = board.me && !board.entries.some(e => e.userId === myId) ? board.me : null;
 
