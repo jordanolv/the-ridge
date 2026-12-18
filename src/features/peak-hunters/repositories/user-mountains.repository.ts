@@ -1,6 +1,7 @@
-import UserMountainsModel, { IUserMountainsDoc } from '../models/user-mountains.model';
+import UserMountainsModel, { IUserMountainsDoc, type PackOpeningReceipt } from '../models/user-mountains.model';
 import type { MountainRarity, ExpeditionTier } from '../types/peak-hunters.types';
 import { FRAGMENTS_PER_EXPEDITION } from '../constants/peak-hunters.constants';
+import { commitPackOpeningWith, type CommitPackResult, type RolledPackCard } from '../services/pack-commit';
 
 export interface UnlockedMountainEntry {
   mountainId: string;
@@ -50,6 +51,47 @@ export class UserMountainsRepository {
       { $inc: { [`${tier}Packs`]: -1 } },
     );
     return res.modifiedCount === 1;
+  }
+
+  /** Débit du pack, déblocage, fragments, bonus et reçu dans une seule écriture atomique sur `user_mountains`. */
+  static async commitPackOpening(
+    userId: string,
+    tier: ExpeditionTier,
+    rolled: RolledPackCard[],
+    idempotency: { openingId: string; requestId: string } | null = null,
+  ): Promise<CommitPackResult> {
+    return commitPackOpeningWith(
+      {
+        findUser: id => UserMountainsModel.findOne({ userId: id }).lean(),
+        updateUser: async (filter, update) => {
+          const res = await UserMountainsModel.updateOne(filter, update);
+          return res.modifiedCount === 1;
+        },
+      },
+      { userId, tier, rolled, idempotency },
+    );
+  }
+
+  static async findPackOpeningReceipt(userId: string, requestId: string): Promise<PackOpeningReceipt | null> {
+    const doc = await UserMountainsModel.findOne(
+      { userId, 'packOpenings.requestId': requestId },
+      { packOpenings: { $elemMatch: { requestId } } },
+    ).lean();
+    const entry = doc?.packOpenings?.[0];
+    if (!entry) return null;
+    return {
+      openingId: entry.openingId,
+      requestId: entry.requestId,
+      tier: entry.tier,
+      cards: entry.cards.map(({ mountainId, rarity, isDuplicate, fragmentsGained, expeditionsAwarded }) => ({
+        mountainId,
+        rarity,
+        isDuplicate,
+        fragmentsGained,
+        expeditionsAwarded,
+      })),
+      openedAt: new Date(entry.openedAt),
+    };
   }
 
   static async isUnlocked(userId: string, mountainId: string): Promise<boolean> {

@@ -1,15 +1,15 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } from 'discord.js';
-import { EXPEDITION_TIER_CONFIG, RARITY_CONFIG } from '../../peak-hunters/constants/peak-hunters.constants';
-import { highestRarity } from '../../peak-hunters/services/card-render';
-import type { CardDraw } from '../../peak-hunters/services/mountain.service';
+import { peakHuntersGateway, type PeakHuntersCardDraw } from '../../../shared/peak-hunters';
 import { launchButtonId } from '../activity-views';
 import { openedCards } from './opening-cards';
 import type { PackOpeningRecord } from './pack-opening.store';
 
+const OTHER_PACK_STRIP = /^pack-[\w-]+\.webp$/;
+
 export const publicationFileName = (opening: Pick<PackOpeningRecord, 'openingId'>) => `pack-${opening.openingId}.webp`;
 
-function cardLine(card: CardDraw): string {
-  const { emoji, label } = RARITY_CONFIG[card.rarity];
+function cardLine(card: PeakHuntersCardDraw): string {
+  const { emoji, label } = peakHuntersGateway.rarityMeta(card.rarity);
   const flags = card.mountain.flags?.length ? ` ${card.mountain.flags.join(' ')}` : '';
   const status = card.isDuplicate ? `🔁 Doublon · +${card.fragmentsGained} 🧩` : '✨ Nouvelle';
   const bonus = card.expeditionsAwarded > 0 ? ` · 🗺️ +${card.expeditionsAwarded} expédition${card.expeditionsAwarded > 1 ? 's' : ''}` : '';
@@ -30,11 +30,13 @@ export interface PostedMessage {
 /** L'image porte l'identifiant de l'ouverture ; sans image, le message est reconnu à son auteur, son membre et ses cartes. */
 export function isPublicationOf(message: PostedMessage, opening: PackOpeningRecord, botId: string): boolean {
   if (message.authorId !== botId || message.createdAt < opening.createdAt.getTime()) return false;
-  if (message.attachmentNames.includes(publicationFileName(opening))) return true;
+  const expectedFile = publicationFileName(opening);
+  if (message.attachmentNames.includes(expectedFile)) return true;
+  if (message.attachmentNames.some(name => OTHER_PACK_STRIP.test(name))) return false;
   return message.text.includes(`<@${opening.userId}>`) && message.text.includes(publicationSignature(opening));
 }
 
-function totalsLine(cards: CardDraw[]): string {
+function totalsLine(cards: PeakHuntersCardDraw[]): string {
   const fresh = cards.filter(card => !card.isDuplicate).length;
   const fragments = cards.reduce((sum, card) => sum + card.fragmentsGained, 0);
   const expeditions = cards.reduce((sum, card) => sum + card.expeditionsAwarded, 0);
@@ -46,10 +48,11 @@ function totalsLine(cards: CardDraw[]): string {
 
 export function packPublication(opening: PackOpeningRecord, withStrip: boolean): ContainerBuilder {
   const cards = openedCards(opening);
-  const { emoji, label } = EXPEDITION_TIER_CONFIG[opening.tier];
+  const { emoji, label } = peakHuntersGateway.tierMeta(opening.tier);
+  const accent = peakHuntersGateway.rarityMeta(peakHuntersGateway.highestRarity(cards.map(card => card.rarity))).color;
 
   const container = new ContainerBuilder()
-    .setAccentColor(RARITY_CONFIG[highestRarity(cards)].color)
+    .setAccentColor(accent)
     .addTextDisplayComponents(text => text.setContent(`## ${emoji} Pack ${label}\n-# <@${opening.userId}> a ouvert un pack dans le camp de base`));
 
   if (withStrip) {

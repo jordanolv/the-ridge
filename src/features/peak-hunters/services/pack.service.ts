@@ -14,17 +14,17 @@ import {
 } from 'discord.js';
 import { EXPEDITION_TIER_CONFIG, FRAGMENTS_PER_EXPEDITION, RARITY_CONFIG, packTiers } from '../constants/peak-hunters.constants';
 import { UserMountainsRepository } from '../repositories/user-mountains.repository';
-import type { IUserMountainsDoc } from '../models/user-mountains.model';
-import { MountainService, drawCards, type CardDraw } from './mountain.service';
+import type { IUserMountainsDoc, PackOpeningReceipt } from '../models/user-mountains.model';
+import { MountainService, type CardDraw } from './mountain.service';
 import {
   buildBlurredImageUrl,
   buildProgressBar,
   buildRarityImageUrl,
   buildRarityTally,
   highestRarity,
-  withRarestLast,
 } from './card-render';
 import { formatExpeditionsLine } from './expedition.service';
+import type { RolledPackCard } from './pack-commit';
 import { renderPackStrip } from './pack-strip.service';
 import { REVEAL_ANIMATION_MS, ensureRevealAnimation } from './reveal-animation.service';
 import { LogService } from '../../../shared/logs/logs.service';
@@ -286,18 +286,50 @@ async function packMessage(interaction: ButtonInteraction, tier: ExpeditionTier,
   return options => interaction.webhook.editMessage(message, options);
 }
 
-export type PackOpening = { ok: true; cards: CardDraw[] } | { ok: false; reason: 'no-pack' | 'draw-failed' };
+export type PackOpening =
+  | { ok: true; cards: CardDraw[]; alreadyCommitted?: boolean }
+  | { ok: false; reason: 'no-pack' | 'draw-failed' };
+
+export interface OpenPackOptions {
+  origin?: PackOrigin;
+  idempotency?: { openingId: string; requestId: string };
+}
+
+function rollPackCards(tier: ExpeditionTier): RolledPackCard[] {
+  const rolled: RolledPackCard[] = [];
+  for (const cardTier of packTiers(tier)) {
+    const mountain = MountainService.getRandomByTier(cardTier);
+    if (mountain) rolled.push({ mountain, rarity: MountainService.getRarity(mountain) });
+  }
+  return rolled;
+}
+
+function receiptToCards(receipt: PackOpeningReceipt): CardDraw[] {
+  return receipt.cards.flatMap(card => {
+    const mountain = MountainService.getById(card.mountainId);
+    return mountain ? [{ ...card, mountain, expeditionsSummary: '' }] : [];
+  });
+}
 
 /** Dépense le pack, tire ses cartes et l'annonce : la même ouverture pour Discord et l'Activity. */
-export async function openPack(userId: string, tier: ExpeditionTier, origin: PackOrigin = 'discord'): Promise<PackOpening> {
-  if (!(await UserMountainsRepository.spendPack(userId, tier))) return { ok: false, reason: 'no-pack' };
+export async function openPack(
+  userId: string,
+  tier: ExpeditionTier,
+  originOrOptions: PackOrigin | OpenPackOptions = 'discord',
+): Promise<PackOpening> {
+  const options: OpenPackOptions = typeof originOrOptions === 'string' ? { origin: originOrOptions } : originOrOptions;
+  const origin = options.origin ?? 'discord';
+  const rolled = rollPackCards(tier);
+  if (rolled.length === 0) return { ok: false, reason: 'draw-failed' };
 
-  const cards = withRarestLast(await drawCards(userId, packTiers(tier)));
-  if (cards.length === 0) {
-    await UserMountainsRepository.addPacks(userId, tier, 1);
-    return { ok: false, reason: 'draw-failed' };
+  const committed = await UserMountainsRepository.commitPackOpening(userId, tier, rolled, options.idempotency ?? null);
+  if ('reason' in committed) return { ok: false, reason: committed.reason };
+
+  if (!('cards' in committed)) {
+    return { ok: true, cards: receiptToCards(committed.receipt), alreadyCommitted: true };
   }
 
+  const { cards } = committed;
   BotEventBus.emit('peak-hunters:pack:opened', { userId, tier, cards, origin });
 
   const { label, emoji } = EXPEDITION_TIER_CONFIG[tier];
@@ -305,9 +337,9 @@ export async function openPack(userId: string, tier: ExpeditionTier, origin: Pac
   await LogService.info(`<@${userId}> a ouvert un **pack ${label}** ${emoji}\n${list}`, {
     feature: LOG_FEATURE,
     title: `${emoji} Pack ${label} ouvert`,
-  });
+  }).catch(error => console.error('[Peak Hunters] log ouverture pack impossible :', error));
 
-  return { ok: true, cards };
+  return { ok: true, cards, alreadyCommitted: false };
 }
 
 /**

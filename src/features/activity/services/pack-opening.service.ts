@@ -1,12 +1,23 @@
 import { randomBytes } from 'node:crypto';
-import type { PackOpening } from '../../peak-hunters/services/pack.service';
+import type { PeakHuntersPackOpening, PeakHuntersPackReceipt } from '../../../shared/peak-hunters';
 import type { ExpeditionTierName } from '../activity.types';
 import { revealOffset } from '../pack-show.timeline';
-import { reservedRecord, type PackOpeningCard, type PackOpeningRecord, type PackOpeningStore, type PackRefusal } from './pack-opening.store';
+import {
+  reservedRecord,
+  type NewPackOpening,
+  type OpeningSettlement,
+  type PackOpeningCard,
+  type PackOpeningRecord,
+  type PackOpeningStore,
+  type PackRefusal,
+} from './pack-opening.store';
 
 const REQUEST_ID = /^[\w-]{8,64}$/;
 const WAIT_STEP_MS = 200;
 const WAIT_MAX_MS = 6_000;
+const SETTLE_ATTEMPTS = 3;
+const SETTLE_RETRY_MS = 200;
+const RECOVER_BATCH = 20;
 /** Une réservation sans tirage au-delà : le processus est tombé pendant l'ouverture. */
 const STALE_RESERVATION_MS = 60_000;
 /** Marge laissée à l'écran du joueur pour signaler la fin de l'animation avant que le serveur publie seul. */
@@ -33,14 +44,26 @@ export type PackOpeningResult =
 
 export interface PackOpeningDeps {
   store: PackOpeningStore;
-  draw(userId: string, tier: ExpeditionTierName): Promise<PackOpening>;
+  draw(userId: string, tier: ExpeditionTierName, meta: { openingId: string; requestId: string }): Promise<PeakHuntersPackOpening>;
+  findCommitted(userId: string, requestId: string): Promise<PeakHuntersPackReceipt | null>;
   now(): number;
   sleep(ms: number): Promise<void>;
   newOpeningId(): string;
 }
 
-const toOpeningCard = ({ mountain, rarity, isDuplicate, fragmentsGained, expeditionsAwarded }: Extract<PackOpening, { ok: true }>['cards'][number]): PackOpeningCard => ({
-  mountainId: mountain.id,
+type RecoveryOutcome =
+  | { status: 'recovered'; opening: PackOpeningRecord; persisted: boolean }
+  | { status: 'absent' }
+  | { status: 'unavailable' };
+
+const toOpeningCard = ({
+  mountainId,
+  rarity,
+  isDuplicate,
+  fragmentsGained,
+  expeditionsAwarded,
+}: Extract<PeakHuntersPackOpening, { ok: true }>['cards'][number]): PackOpeningCard => ({
+  mountainId,
   rarity,
   isDuplicate,
   fragmentsGained,
@@ -55,22 +78,29 @@ export class PackOpeningService {
     const existing = await this.deps.store.reserve(reservation);
     if (existing) return this.replay(existing);
 
-    let drawn: PackOpening;
+    let drawn: PeakHuntersPackOpening;
     try {
-      drawn = await this.deps.draw(request.userId, request.tier);
+      drawn = await this.deps.draw(request.userId, request.tier, {
+        openingId: reservation.openingId,
+        requestId: request.requestId,
+      });
     } catch (error) {
       console.error('[Activity] tirage de pack interrompu :', error);
-      return this.refuse(reservation.openingId, 'interrupted');
+      return this.recoverAfterDrawError(reservation);
     }
     if ('reason' in drawn) return this.refuse(reservation.openingId, drawn.reason);
 
     const cards = drawn.cards.map(toOpeningCard);
     const publishDeadlineAt = publishDeadline(this.deps.now() + revealOffset(cards.length));
-    await this.deps.store
-      .settle(reservation.openingId, { state: 'opened', cards, publishDeadlineAt })
-      .catch(error => console.error('[Activity] ouverture de pack non enregistrée :', error));
+    await this.settleWithRetries(reservation.openingId, { state: 'opened', cards, publishDeadlineAt });
 
-    const opening: PackOpeningRecord = { ...reservedRecord(reservation), state: 'opened', cards, publishStatus: 'pending', publishDeadlineAt };
+    const opening: PackOpeningRecord = {
+      ...reservedRecord(reservation),
+      state: 'opened',
+      cards,
+      publishStatus: 'pending',
+      publishDeadlineAt,
+    };
     return { status: 'opened', opening, replayed: false };
   }
 
@@ -79,8 +109,32 @@ export class PackOpeningService {
     return this.deps.store.postponeDeadline(openingId, publishDeadline(revealAt));
   }
 
-  find(openingId: string): Promise<PackOpeningRecord | null> {
-    return this.deps.store.find(openingId);
+  async find(openingId: string): Promise<PackOpeningRecord | null> {
+    const record = await this.deps.store.find(openingId);
+    if (!record) return null;
+    if (record.state === 'opening' || (record.state === 'refused' && record.refusal === 'interrupted')) {
+      const recovery = await this.tryRecover(record);
+      return recovery.status === 'recovered' && recovery.persisted ? recovery.opening : record;
+    }
+    return record;
+  }
+
+  /**
+   * Reconcilie les réservations restées en `opening` après un crash ou un échec transitoire de `settle` :
+   * si le reçu durable existe côté Peak Hunters, l'ouverture passe en `opened` sans second tirage.
+   */
+  async recoverPending(limit = RECOVER_BATCH): Promise<number> {
+    const pending = await this.deps.store.pendingOpenings(limit);
+    let recovered = 0;
+    for (const record of pending) {
+      const outcome = await this.tryRecover(record);
+      if (outcome.status === 'recovered') {
+        if (outcome.persisted) recovered++;
+      } else if (outcome.status === 'absent' && this.deps.now() - record.createdAt.getTime() > STALE_RESERVATION_MS) {
+        await this.deps.store.settle(record.openingId, { state: 'refused', refusal: 'interrupted' }).catch(() => undefined);
+      }
+    }
+    return recovered;
   }
 
   private async refuse(openingId: string, reason: PackRefusal): Promise<PackOpeningResult> {
@@ -88,16 +142,78 @@ export class PackOpeningService {
     return { status: 'refused', reason };
   }
 
+  private async settleWithRetries(openingId: string, settlement: OpeningSettlement): Promise<boolean> {
+    for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt++) {
+      try {
+        await this.deps.store.settle(openingId, settlement);
+        return true;
+      } catch (error) {
+        if (attempt + 1 >= SETTLE_ATTEMPTS) {
+          console.error('[Activity] ouverture de pack non enregistrée :', error);
+          return false;
+        }
+        await this.deps.sleep(SETTLE_RETRY_MS * (attempt + 1));
+      }
+    }
+    return false;
+  }
+
+  private async settleCommitted(
+    record: PackOpeningRecord,
+    receipt: PeakHuntersPackReceipt,
+  ): Promise<{ opening: PackOpeningRecord; persisted: boolean }> {
+    const cards = receipt.cards.map(card => ({ ...card }));
+    const publishDeadlineAt = publishDeadline(receipt.openedAt.getTime() + revealOffset(cards.length));
+    const persisted = await this.settleWithRetries(record.openingId, { state: 'opened', cards, publishDeadlineAt });
+    const latest = persisted ? await this.deps.store.find(record.openingId).catch(() => null) : null;
+    const opening: PackOpeningRecord =
+      latest && latest.state === 'opened'
+        ? latest
+        : { ...record, state: 'opened', cards, publishStatus: 'pending', publishDeadlineAt };
+    return { opening, persisted };
+  }
+
+  private async tryRecover(record: PackOpeningRecord): Promise<RecoveryOutcome> {
+    let receipt: PeakHuntersPackReceipt | null;
+    try {
+      receipt = await this.deps.findCommitted(record.userId, record.requestId);
+    } catch (error) {
+      console.error('[Activity] lecture du reçu de pack impossible :', error);
+      return { status: 'unavailable' };
+    }
+    if (!receipt) return { status: 'absent' };
+    const { opening, persisted } = await this.settleCommitted(record, receipt);
+    return { status: 'recovered', opening, persisted };
+  }
+
+  private async recoverAfterDrawError(reservation: NewPackOpening): Promise<PackOpeningResult> {
+    const recovery = await this.tryRecover(reservedRecord(reservation));
+    if (recovery.status === 'recovered') return { status: 'opened', opening: recovery.opening, replayed: false };
+    if (recovery.status === 'unavailable') return { status: 'busy' };
+    return this.refuse(reservation.openingId, 'interrupted');
+  }
+
   private async replay(existing: PackOpeningRecord): Promise<PackOpeningResult> {
     const waitUntil = this.deps.now() + WAIT_MAX_MS;
     let current = existing;
     while (current.state === 'opening') {
-      if (this.deps.now() - current.createdAt.getTime() > STALE_RESERVATION_MS) return { status: 'refused', reason: 'interrupted' };
+      const recovery = await this.tryRecover(current);
+      if (recovery.status === 'recovered') return { status: 'opened', opening: recovery.opening, replayed: true };
+      if (recovery.status === 'absent' && this.deps.now() - current.createdAt.getTime() > STALE_RESERVATION_MS) {
+        return this.refuse(current.openingId, 'interrupted');
+      }
       if (this.deps.now() >= waitUntil) return { status: 'busy' };
       await this.deps.sleep(WAIT_STEP_MS);
       current = (await this.deps.store.find(current.openingId)) ?? current;
     }
-    if (current.state === 'refused') return { status: 'refused', reason: current.refusal ?? 'interrupted' };
+    if (current.state === 'refused') {
+      if (current.refusal === 'interrupted') {
+        const recovery = await this.tryRecover(current);
+        if (recovery.status === 'recovered') return { status: 'opened', opening: recovery.opening, replayed: true };
+        if (recovery.status === 'unavailable') return { status: 'busy' };
+      }
+      return { status: 'refused', reason: current.refusal ?? 'interrupted' };
+    }
     return { status: 'opened', opening: current, replayed: true };
   }
 }

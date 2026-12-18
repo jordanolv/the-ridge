@@ -1,5 +1,6 @@
 import { CronJob } from 'cron';
 import type { Client } from 'discord.js';
+import { packOpenings } from '../services/pack-opening.runtime';
 import { packPublications } from '../services/pack-publication.runtime';
 
 const TZ = 'Europe/Paris';
@@ -27,6 +28,7 @@ export class PackPublicationCron {
     if (this.running || !this.client.isReady()) return;
     this.running = true;
     try {
+      await packOpenings().recoverPending();
       await packPublications(this.client).sweep();
     } catch (error) {
       console.error('[Activity] Passage du cron de publication échoué :', error);

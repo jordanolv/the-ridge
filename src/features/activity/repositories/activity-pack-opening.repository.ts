@@ -32,11 +32,25 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
   },
 
   async settle(openingId, settlement) {
-    const patch =
-      settlement.state === 'opened'
-        ? { state: 'opened', cards: settlement.cards, publishStatus: 'pending', publishDeadlineAt: settlement.publishDeadlineAt }
-        : { state: 'refused', refusal: settlement.refusal };
-    await ActivityPackOpeningModel.updateOne({ openingId, state: 'opening' }, { $set: patch });
+    if (settlement.state === 'opened') {
+      await ActivityPackOpeningModel.updateOne(
+        { openingId, $or: [{ state: 'opening' }, { state: 'refused', refusal: 'interrupted' }] },
+        {
+          $set: {
+            state: 'opened',
+            refusal: null,
+            cards: settlement.cards,
+            publishStatus: 'pending',
+            publishDeadlineAt: settlement.publishDeadlineAt,
+          },
+        },
+      );
+      return;
+    }
+    await ActivityPackOpeningModel.updateOne(
+      { openingId, state: 'opening' },
+      { $set: { state: 'refused', refusal: settlement.refusal } },
+    );
   },
 
   async postponeDeadline(openingId, at) {
@@ -59,6 +73,14 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
       { new: true },
     ).lean();
     return doc ? toRecord(doc) : null;
+  },
+
+  async bindPublicationChannel(openingId, leaseUntil, channelId) {
+    const res = await ActivityPackOpeningModel.updateOne(
+      { openingId, publishStatus: 'publishing', publishLeaseUntil: leaseUntil, publishChannelId: null },
+      { $set: { publishChannelId: channelId } },
+    );
+    return res.modifiedCount === 1;
   },
 
   async completePublication(openingId, leaseUntil, outcome) {
@@ -89,5 +111,10 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
       .limit(limit)
       .lean();
     return docs.map(doc => doc.openingId);
+  },
+
+  async pendingOpenings(limit) {
+    const docs = await ActivityPackOpeningModel.find({ state: 'opening' }).sort({ createdAt: 1 }).limit(limit).lean();
+    return docs.map(toRecord);
   },
 };

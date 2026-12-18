@@ -1,6 +1,6 @@
-export type MountainRarity = 'common' | 'rare' | 'epic' | 'legendary';
+import type { ExpeditionTier, MountainRarity, PackOpenedEvent, PackOrigin } from '../../../shared/peak-hunters/peak-hunters.types';
 
-export type ExpeditionTier = 'sentier' | 'falaise' | 'sommet';
+export type { ExpeditionTier, MountainRarity, PackOpenedEvent, PackOrigin };
 
 export interface RarityConfig {
   label: string;
@@ -26,20 +26,4 @@ export interface RaidRarityConfig {
   durationDaysMax: number;
   baseXp: number;
   baseCoins: number;
-}
-
-/** `activity` : ouverture privée, révélée au reste du serveur seulement à la fin de son animation. */
-export type PackOrigin = 'discord' | 'activity';
-
-export interface PackOpenedEvent {
-  userId: string;
-  tier: ExpeditionTier;
-  cards: { mountain: { id: string; mountainLabel: string }; rarity: MountainRarity; isDuplicate: boolean }[];
-  origin: PackOrigin;
-}
-
-declare module '../../../shared/events/bot-event-bus' {
-  interface BotEventMap {
-    'peak-hunters:pack:opened': PackOpenedEvent;
-  }
 }

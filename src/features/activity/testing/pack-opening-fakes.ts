@@ -27,9 +27,20 @@ export function memoryPackOpeningStore() {
     async settle(openingId, settlement) {
       await tick();
       const record = records.get(openingId);
-      if (!record || record.state !== 'opening') return;
-      if (settlement.state === 'opened') Object.assign(record, { state: 'opened', cards: settlement.cards, publishStatus: 'pending', publishDeadlineAt: settlement.publishDeadlineAt });
-      else Object.assign(record, { state: 'refused', refusal: settlement.refusal });
+      if (!record) return;
+      if (settlement.state === 'opened') {
+        if (record.state !== 'opening' && !(record.state === 'refused' && record.refusal === 'interrupted')) return;
+        Object.assign(record, {
+          state: 'opened',
+          refusal: null,
+          cards: settlement.cards,
+          publishStatus: 'pending',
+          publishDeadlineAt: settlement.publishDeadlineAt,
+        });
+        return;
+      }
+      if (record.state !== 'opening') return;
+      Object.assign(record, { state: 'refused', refusal: settlement.refusal });
     },
     async postponeDeadline(openingId, at) {
       await tick();
@@ -51,6 +62,15 @@ export function memoryPackOpeningStore() {
       if (!claimable) return null;
       Object.assign(record, { publishStatus: 'publishing', publishLeaseUntil: leaseUntil, publishAttempts: record.publishAttempts + 1 });
       return copy(record);
+    },
+    async bindPublicationChannel(openingId, leaseUntil, channelId) {
+      await tick();
+      const record = records.get(openingId);
+      if (!record || record.publishStatus !== 'publishing' || record.publishLeaseUntil?.getTime() !== leaseUntil.getTime() || record.publishChannelId !== null) {
+        return false;
+      }
+      record.publishChannelId = channelId;
+      return true;
     },
     async completePublication(openingId, leaseUntil, outcome) {
       await tick();
@@ -77,6 +97,14 @@ export function memoryPackOpeningStore() {
         )
         .slice(0, limit)
         .map(r => r.openingId);
+    },
+    async pendingOpenings(limit) {
+      await tick();
+      return [...records.values()]
+        .filter(r => r.state === 'opening')
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .slice(0, limit)
+        .map(copy);
     },
   };
 

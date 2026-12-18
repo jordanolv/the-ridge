@@ -1,4 +1,4 @@
-import type { MountainRarity } from '../../peak-hunters/types/peak-hunters.types';
+import type { MountainRarity } from '../../../shared/peak-hunters';
 import type { ExpeditionTierName } from '../activity.types';
 
 export type PackRefusal = 'no-pack' | 'draw-failed' | 'interrupted';
@@ -71,7 +71,10 @@ export interface PackOpeningStore {
   markRevealed(openingId: string, at: Date): Promise<PackOpeningRecord | null>;
   /** Prend la publication si elle attend, ou si le bail de la tentative précédente a expiré. */
   claimPublication(openingId: string, now: Date, leaseUntil: Date): Promise<PackOpeningRecord | null>;
+  /** Fige le salon de publication avant le premier envoi Discord, tant que le bail est actif. */
+  bindPublicationChannel(openingId: string, leaseUntil: Date, channelId: string): Promise<boolean>;
   /** N'écrit que si le bail est toujours celui de cette tentative. */
   completePublication(openingId: string, leaseUntil: Date, outcome: PublicationOutcome): Promise<boolean>;
   duePublications(now: Date, limit: number): Promise<string[]>;
+  pendingOpenings(limit: number): Promise<PackOpeningRecord[]>;
 }

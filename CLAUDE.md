@@ -301,22 +301,28 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   ouverture de l'Activity (`origin: 'activity'`) n'y entre qu'une fois révélée à son auteur.
 - **Ouverture de packs** (`pack-opening.service.ts`, collection `activity_pack_openings`) : chaque
   clic envoie une clé `requestId` ; la paire membre + clé est unique en base, donc un double clic ou
-  un renvoi réseau retrouve la même ouverture au lieu de dépenser un second pack. Le tirage reste
-  celui de `openPack` (`peak-hunters`).
+  un renvoi réseau retrouve la même ouverture au lieu de dépenser un second pack. Le débit du pack,
+  les cartes débloquées, les fragments, les expéditions bonus et un reçu durable (`user_mountains.packOpenings`)
+  sont écrits atomiquement en un seul document MongoDB via `src/shared/peak-hunters/` : un crash ou
+  un échec transitoire de `settle` est réconcilié au rejeu, à la révélation ou par le cron sans
+  nouveau tirage ni double débit.
 - **Publication dans Discord** (`pack-publication.service.ts`) : à la fin de l'animation (récap,
   « Passer »), le front appelle `POST /api/activity/packs/openings/:id/revealed` ; sans signal,
-  `PackPublicationCron` (toutes les 5 s) publie seul après l'échéance `publishDeadlineAt`, y compris
-  au redémarrage. Statuts `pending → publishing → published | skipped | failed` : chaque tentative
-  prend un bail en base, envoie avec `nonce` + `enforceNonce`, et une tentative dont l'issue est
-  inconnue cherche d'abord son message (image `pack-<openingId>.webp`) avant de renvoyer. Salon
-  réglé dans le dashboard (Peak Hunters → *Channel des packs ouverts dans l'Activity*) ; le bot y
-  a besoin de *Voir*, *Envoyer*, *Joindre des fichiers* et *Lire l'historique*. Sans salon ou sans
-  permission : l'ouverture réussit, l'échec est journalisé une fois. Boutons du message :
-  « Ouvrir mes packs » (`packs`) et « Voir sa collection » (`collection?user=<id>`).
+  `PackPublicationCron` (toutes les 5 s) réconcilie d'abord les ouvertures en attente puis publie
+  seul après l'échéance `publishDeadlineAt`, y compris au redémarrage. Statuts
+  `pending → publishing → published | skipped | failed` : chaque tentative prend un bail en base,
+  fige le salon avant d'envoyer avec `nonce` + `enforceNonce`, et une tentative dont l'issue est
+  inconnue pagine l'historique Discord (jusqu'à 1 000 messages) avant de renvoyer — si la
+  vérification est incertaine ou si l'ouverture a dépassé 24 h sans publication confirmée, aucun
+  renvoi aveugle n'est fait et l'échec est journalisé en `warning`. Salon réglé dans le dashboard
+  (Peak Hunters → *Channel des packs ouverts dans l'Activity*) ; le bot y a besoin de *Voir*,
+  *Envoyer*, *Joindre des fichiers* et *Lire l'historique*. Sans salon ou sans permission :
+  l'ouverture réussit, l'échec est journalisé une fois. Boutons du message : « Ouvrir mes packs »
+  (`packs`) et « Voir sa collection » (`collection?user=<id>`).
 - **Collection d'un autre membre** : `GET /api/activity/collection?userId=<id>`, en lecture seule.
   Le membre visé et celui qui consulte doivent être sur le serveur (`GUILD_ID`), sinon la réponse
   est la collection du joueur avec `notice: 'member-unavailable'`. La source des cartes est un
-  `CollectionProvider` (`services/collections/`), aujourd'hui seulement Peak Hunters.
+  `CollectionProvider` (`services/collections/`), branché sur Peak Hunters via `src/shared/peak-hunters/`.
 - **Mapbox** : la cinématique vole vers chaque sommet. Styles et tuiles passent par
   `/api/activity/mapbox/*` (CSP) ; `MAPBOX_TOKEN` (jeton public `pk.`) dans l'env, sans lui
   l'ouverture se joue sur un fond étoilé.

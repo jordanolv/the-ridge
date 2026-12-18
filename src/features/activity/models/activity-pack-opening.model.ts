@@ -12,6 +12,7 @@ export class PackOpeningCardDoc {
 
 @index({ openingId: 1 }, { unique: true })
 @index({ userId: 1, requestId: 1 }, { unique: true })
+@index({ state: 1, createdAt: 1 })
 @index({ publishStatus: 1, publishDeadlineAt: 1 })
 @index({ createdAt: 1 }, { expireAfterSeconds: RETENTION_SECONDS })
 export class ActivityPackOpeningDoc {

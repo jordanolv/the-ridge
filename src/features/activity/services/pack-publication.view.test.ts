@@ -64,6 +64,7 @@ test('un message déjà posté se reconnaît à son image, ou à défaut à son 
 
   assert.equal(isPublicationOf(posted, opening, 'bot'), true);
   assert.equal(isPublicationOf({ ...posted, attachmentNames: [], text }, opening, 'bot'), true);
+  assert.equal(isPublicationOf({ ...posted, attachmentNames: ['pack-autre.webp'], text }, opening, 'bot'), false);
   assert.equal(isPublicationOf({ ...posted, authorId: 'quelqu-un' }, opening, 'bot'), false);
   assert.equal(isPublicationOf({ ...posted, createdAt: 500 }, opening, 'bot'), false);
   assert.equal(isPublicationOf({ ...posted, attachmentNames: ['pack-autre.webp'], text: text.replace('Everest', 'K2') }, opening, 'bot'), false);

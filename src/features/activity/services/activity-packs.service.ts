@@ -1,33 +1,32 @@
 import { getGuildId } from '../../../shared/guild';
-import { EXPEDITION_TIER_CONFIG, PACK_CARDS, RARITY_CONFIG } from '../../peak-hunters/constants/peak-hunters.constants';
-import { UserMountainsRepository } from '../../peak-hunters/repositories/user-mountains.repository';
-import { MountainService, type CardDraw } from '../../peak-hunters/services/mountain.service';
+import { peakHuntersGateway, type PeakHuntersCardDraw } from '../../../shared/peak-hunters';
 import type { ActivityUser, ExpeditionTierName, OpenPackResult, PackShow, PackTierInfo, ShowCard } from '../activity.types';
 import { ActivityLiveService } from './activity-live.service';
 import { hexColor } from './hex-color';
 import { mountainImagePath } from './mountain-image';
+import { openedCards } from './opening-cards';
 import { packOpenings } from './pack-opening.runtime';
 import type { PackOpeningRecord } from './pack-opening.store';
-import { openedCards } from './opening-cards';
 
 const TIERS: ExpeditionTierName[] = ['sentier', 'falaise', 'sommet'];
 
 export const isPackTier = (value: unknown): value is ExpeditionTierName => TIERS.includes(value as ExpeditionTierName);
 
-function toShowCard(card: CardDraw): ShowCard {
+function toShowCard(card: PeakHuntersCardDraw): ShowCard {
   const { mountain, rarity } = card;
+  const meta = peakHuntersGateway.rarityMeta(rarity);
   return {
     id: mountain.id,
     label: mountain.mountainLabel,
     countries: mountain.countries,
-    altitude: MountainService.getAltitude(mountain),
-    elevation: Number.parseFloat(mountain.elevation) || 0,
+    altitude: mountain.altitude,
+    elevation: mountain.elevation,
     rarity,
-    rarityLabel: RARITY_CONFIG[rarity].label,
-    color: hexColor(RARITY_CONFIG[rarity].color),
+    rarityLabel: meta.label,
+    color: hexColor(meta.color),
     image: mountainImagePath(mountain.id),
-    lat: mountain.lat ?? null,
-    lng: mountain.lng ?? null,
+    lat: mountain.lat,
+    lng: mountain.lng,
     isDuplicate: card.isDuplicate,
     fragmentsGained: card.fragmentsGained,
     expeditionsAwarded: card.expeditionsAwarded,
@@ -35,12 +34,13 @@ function toShowCard(card: CardDraw): ShowCard {
 }
 
 function showOf(user: ActivityUser, opening: PackOpeningRecord): Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'> {
+  const tierMeta = peakHuntersGateway.tierMeta(opening.tier);
   return {
     id: opening.openingId,
     opener: user,
     tier: opening.tier,
-    tierLabel: EXPEDITION_TIER_CONFIG[opening.tier].label,
-    tierColor: hexColor(EXPEDITION_TIER_CONFIG[opening.tier].color),
+    tierLabel: tierMeta.label,
+    tierColor: hexColor(tierMeta.color),
     cards: openedCards(opening).map(toShowCard),
     skippedAt: null,
   };
@@ -48,14 +48,14 @@ function showOf(user: ActivityUser, opening: PackOpeningRecord): Omit<PackShow, 
 
 export class ActivityPacksService {
   static async tiers(userId: string): Promise<PackTierInfo[]> {
-    const doc = await UserMountainsRepository.getByUserId(userId);
-    return TIERS.map(tier => ({
-      id: tier,
-      label: EXPEDITION_TIER_CONFIG[tier].label,
-      description: EXPEDITION_TIER_CONFIG[tier].description,
-      color: hexColor(EXPEDITION_TIER_CONFIG[tier].color),
-      cards: PACK_CARDS[tier],
-      owned: doc ? UserMountainsRepository.packsOf(doc, tier) : 0,
+    const stock = await peakHuntersGateway.packStock(userId);
+    return peakHuntersGateway.tiers().map(tier => ({
+      id: tier.id,
+      label: tier.label,
+      description: tier.description,
+      color: hexColor(tier.color),
+      cards: tier.cards,
+      owned: stock[tier.id],
     }));
   }
 

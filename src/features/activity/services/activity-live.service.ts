@@ -3,8 +3,7 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import type { BotClient } from '../../../bot/client';
 import { BotEventBus } from '../../../shared/events/bot-event-bus';
-import { EXPEDITION_TIER_CONFIG, RARITY_CONFIG } from '../../peak-hunters/constants/peak-hunters.constants';
-import type { PackOpenedEvent } from '../../peak-hunters/types/peak-hunters.types';
+import { peakHuntersGateway, type PackOpenedEvent } from '../../../shared/peak-hunters';
 import { REACTIONS, SHOW_SPEEDS, type ActivityUser, type FeedEntry, type LiveClientMessage, type LiveServerMessage, type PackShow, type ShowSpeed } from '../activity.types';
 import { revealOffset, SHOW_TIMING, segmentAt, showEnd, withSpeed } from '../pack-show.timeline';
 import { ActivityAuthService } from './activity-auth.service';
@@ -156,6 +155,8 @@ function accept(client: BotClient, ws: WebSocket): void {
 async function toFeedEntry(client: BotClient, event: PackOpenedEvent): Promise<FeedEntry> {
   const discordUser = await client.users.fetch(event.userId).catch(() => null);
   const best = event.cards.reduce((a, b) => (RARITY_RANK.indexOf(b.rarity) > RARITY_RANK.indexOf(a.rarity) ? b : a));
+  const tierMeta = peakHuntersGateway.tierMeta(event.tier);
+  const bestMeta = peakHuntersGateway.rarityMeta(best.rarity);
   return {
     id: randomUUID(),
     at: Date.now(),
@@ -164,9 +165,9 @@ async function toFeedEntry(client: BotClient, event: PackOpenedEvent): Promise<F
       username: discordUser?.username ?? 'inconnu',
       displayName: discordUser?.globalName ?? discordUser?.username ?? 'Un grimpeur',
     },
-    tierLabel: EXPEDITION_TIER_CONFIG[event.tier].label,
-    tierColor: hexColor(EXPEDITION_TIER_CONFIG[event.tier].color),
-    best: { label: best.mountain.mountainLabel, rarityLabel: RARITY_CONFIG[best.rarity].label, color: hexColor(RARITY_CONFIG[best.rarity].color) },
+    tierLabel: tierMeta.label,
+    tierColor: hexColor(tierMeta.color),
+    best: { label: best.mountain.mountainLabel, rarityLabel: bestMeta.label, color: hexColor(bestMeta.color) },
     fresh: event.cards.filter(card => !card.isDuplicate).length,
     cards: event.cards.length,
   };

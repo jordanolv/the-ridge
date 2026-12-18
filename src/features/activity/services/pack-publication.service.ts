@@ -10,9 +10,14 @@ const SWEEP_BATCH = 20;
 /** Refus définitif : réessayer ne changerait rien (salon introuvable, permission manquante…). */
 export class PublicationRefusedError extends Error {}
 
+export type ExistingPublicationCheck =
+  | { status: 'found'; messageId: string }
+  | { status: 'absent' }
+  | { status: 'uncertain'; scanned: number };
+
 export interface PackPublicationGateway {
-  /** Le message d'une tentative précédente dont on n'a pas eu la réponse, s'il a bien été posté. */
-  findExisting(channelId: string, opening: PackOpeningRecord): Promise<string | null>;
+  /** Recherche paginée du message d'une tentative précédente dont l'issue est inconnue. */
+  findExisting(channelId: string, opening: PackOpeningRecord): Promise<ExistingPublicationCheck>;
   send(channelId: string, opening: PackOpeningRecord): Promise<string>;
 }
 
@@ -49,7 +54,8 @@ export class PackPublicationService {
     const opening = await this.deps.store.claimPublication(openingId, new Date(now), leaseUntil);
     if (!opening) return null;
 
-    const outcome = await this.attempt(opening, now);
+    const outcome = await this.attempt(opening, now, leaseUntil);
+    if (!outcome) return null;
     const recorded = await this.deps.store.completePublication(openingId, leaseUntil, outcome);
     if (recorded && (outcome.status === 'failed' || outcome.status === 'skipped')) {
       await this.deps.report(opening, outcome).catch(() => undefined);
@@ -57,20 +63,53 @@ export class PackPublicationService {
     return outcome.status;
   }
 
-  private async attempt(opening: PackOpeningRecord, now: number): Promise<PublicationOutcome> {
-    const channelId = opening.publishChannelId ?? (await this.deps.channelId());
-    if (now - opening.createdAt.getTime() > MAX_AGE_MS) return { status: 'skipped', channelId, error: 'Ouverture trop ancienne pour être publiée' };
-    if (!channelId) return { status: 'skipped', channelId: null, error: 'Aucun salon de publication configuré' };
+  private retryOrFail(opening: PackOpeningRecord, channelId: string | null, now: number, error: unknown): PublicationOutcome {
+    if (error instanceof PublicationRefusedError || opening.publishAttempts >= MAX_ATTEMPTS) {
+      return { status: 'failed', channelId, error: describe(error) };
+    }
+    const nextAttemptAt = new Date(now + RETRY_BASE_MS * 2 ** (opening.publishAttempts - 1));
+    return { status: 'pending', channelId, nextAttemptAt, error: describe(error) };
+  }
+
+  private async attempt(opening: PackOpeningRecord, now: number, leaseUntil: Date): Promise<PublicationOutcome | null> {
+    let channelId = opening.publishChannelId;
+    if (!channelId) {
+      try {
+        channelId = await this.deps.channelId();
+      } catch (error) {
+        return this.retryOrFail(opening, null, now, error);
+      }
+      if (!channelId) return { status: 'skipped', channelId: null, error: 'Aucun salon de publication configuré' };
+    }
+
+    const expired = now - opening.createdAt.getTime() > MAX_AGE_MS;
 
     try {
-      const existing = opening.publishAttempts > 1 ? await this.deps.gateway.findExisting(channelId, opening) : null;
-      return { status: 'published', channelId, messageId: existing ?? (await this.deps.gateway.send(channelId, opening)) };
-    } catch (error) {
-      if (error instanceof PublicationRefusedError || opening.publishAttempts >= MAX_ATTEMPTS) {
-        return { status: 'failed', channelId, error: describe(error) };
+      if (opening.publishAttempts > 1) {
+        const existing = await this.deps.gateway.findExisting(channelId, opening);
+        if (existing.status === 'found') return { status: 'published', channelId, messageId: existing.messageId };
+        if (existing.status === 'uncertain') {
+          return {
+            status: 'failed',
+            channelId,
+            error: `Envoi précédent invérifiable après ${existing.scanned} messages : aucun renvoi automatique`,
+          };
+        }
+        if (expired) {
+          return { status: 'failed', channelId, error: 'Ouverture expirée (> 24 h) : absente du salon, non publiée' };
+        }
+      } else if (expired) {
+        return { status: 'failed', channelId, error: 'Ouverture expirée (> 24 h) avant publication' };
       }
-      const nextAttemptAt = new Date(now + RETRY_BASE_MS * 2 ** (opening.publishAttempts - 1));
-      return { status: 'pending', channelId, nextAttemptAt, error: describe(error) };
+
+      if (opening.publishChannelId === null) {
+        const bound = await this.deps.store.bindPublicationChannel(opening.openingId, leaseUntil, channelId);
+        if (!bound) return null;
+      }
+
+      return { status: 'published', channelId, messageId: await this.deps.gateway.send(channelId, opening) };
+    } catch (error) {
+      return this.retryOrFail(opening, channelId, now, error);
     }
   }
 }
