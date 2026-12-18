@@ -12,6 +12,7 @@ import {
   readMemberRentals,
   readMemberStock,
   renderMemberThemePreview,
+  replaceMemberCardThemeIf,
   revokeMemberColorRole,
   supportsGradient,
   updateMemberRentalVariant,
@@ -49,6 +50,7 @@ export function inventoryDeps(client: BotClient): ActivityInventoryDeps {
     updateRentalVariant: (userId, itemId, variantId, now) => updateMemberRentalVariant(userId, itemId, variantId, now),
     readCardTheme: userId => readMemberCardTheme(userId),
     writeCardTheme: (userId, themeId) => writeMemberCardTheme(userId, themeId),
+    replaceCardThemeIf: (userId, expectedThemeId, nextThemeId) => replaceMemberCardThemeIf(userId, expectedThemeId, nextThemeId),
     listThemes,
     defaultThemeId: () => defaultTheme().id,
     async renderThemePreview(activityUser, theme) {

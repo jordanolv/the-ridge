@@ -38,6 +38,7 @@ export interface ActivityInventoryDeps {
   updateRentalVariant: (userId: string, itemId: string, variantId: string, now: Date) => Promise<boolean>;
   readCardTheme: (userId: string) => Promise<{ hasAccount: boolean; cardTheme: string | null }>;
   writeCardTheme: (userId: string, themeId: string | null) => Promise<boolean>;
+  replaceCardThemeIf: (userId: string, expectedThemeId: string, nextThemeId: string | null) => Promise<void>;
   listThemes: () => ProfileTheme[];
   defaultThemeId: () => string;
   renderThemePreview: (user: ActivityUser, theme: ProfileTheme) => Promise<Buffer>;
@@ -203,6 +204,18 @@ export async function equipInventoryTheme(userId: string, themeId: string, deps:
 
   const written = await deps.writeCardTheme(userId, isDefault ? null : theme.id);
   if (!written) return { ok: false, reason: 'no-account' };
+
+  if (!isDefault) {
+    const stillActive = await deps.findActiveRental(userId, PROFILE_THEME_ITEM_ID, deps.now());
+    if (!stillActive || stillActive.variantId !== theme.id) {
+      const replacement =
+        stillActive?.variantId && deps.listThemes().some(candidate => candidate.id === stillActive.variantId)
+          ? stillActive.variantId
+          : null;
+      await deps.replaceCardThemeIf(userId, theme.id, replacement);
+      return { ok: false, reason: 'not-owned' };
+    }
+  }
 
   return { ok: true, activeThemeId: theme.id };
 }

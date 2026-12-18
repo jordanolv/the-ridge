@@ -79,6 +79,33 @@ test('équiper un thème possédé met à jour profil.cardTheme immédiatement ;
   assert.deepEqual(unknown, { ok: false, reason: 'unknown-theme' });
 });
 
+test('équiper un thème : si la location expire ou change pendant l’écriture, profil.cardTheme est rétabli', async () => {
+  const expiresAt = new Date('2026-06-09T10:00:00Z');
+  const expired = fakeInventoryFixture({
+    accounts: {
+      alice: { money: 100, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: null },
+    },
+    rentals: [{ userId: 'alice', itemId: PROFILE_THEME_ITEM_ID, variantId: 'crepuscule', expiresAt }],
+    expireThemeDuringWrite: true,
+  });
+
+  const expiredResult = await equipInventoryTheme('alice', 'crepuscule', expired.deps);
+  assert.deepEqual(expiredResult, { ok: false, reason: 'not-owned' });
+  assert.equal(expired.accounts.get('alice')?.cardTheme, null);
+
+  const replaced = fakeInventoryFixture({
+    accounts: {
+      alice: { money: 100, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: null },
+    },
+    rentals: [{ userId: 'alice', itemId: PROFILE_THEME_ITEM_ID, variantId: 'crepuscule', expiresAt }],
+    replaceThemeDuringWrite: 'aurore',
+  });
+
+  const replacedResult = await equipInventoryTheme('alice', 'crepuscule', replaced.deps);
+  assert.deepEqual(replacedResult, { ok: false, reason: 'not-owned' });
+  assert.equal(replaced.accounts.get('alice')?.cardTheme, 'aurore');
+});
+
 test('l’aperçu /me n’est rendu que pour un thème possédé ou le thème classique', async () => {
   const { deps, previewCalls } = fakeInventoryFixture({
     accounts: {

@@ -64,6 +64,8 @@ export function fakeInventoryFixture(options: {
   supportsGradient?: boolean;
   failDiscordApply?: boolean;
   expireRoleDuringApply?: boolean;
+  expireThemeDuringWrite?: boolean;
+  replaceThemeDuringWrite?: string;
 } = {}) {
   const nowRef = { current: options.now ?? new Date('2026-05-10T10:00:00Z') };
   const accounts = new Map<string, FakeInventoryAccount>(
@@ -221,8 +223,26 @@ export function fakeInventoryFixture(options: {
     async writeCardTheme(userId, themeId) {
       const account = accounts.get(userId);
       if (!account) return false;
+      if (options.expireThemeDuringWrite) {
+        for (const rental of rentals) {
+          if (rental.userId === userId && rental.itemId === PROFILE_THEME_ITEM_ID) {
+            rental.expiresAt = new Date(nowRef.current.getTime() - 1000);
+          }
+        }
+      }
+      if (options.replaceThemeDuringWrite) {
+        for (const rental of rentals) {
+          if (rental.userId === userId && rental.itemId === PROFILE_THEME_ITEM_ID) {
+            rental.variantId = options.replaceThemeDuringWrite;
+          }
+        }
+      }
       account.cardTheme = themeId;
       return true;
+    },
+    async replaceCardThemeIf(userId, expectedThemeId, nextThemeId) {
+      const account = accounts.get(userId);
+      if (account && account.cardTheme === expectedThemeId) account.cardTheme = nextThemeId;
     },
     listThemes: () => FAKE_THEMES,
     defaultThemeId: () => 'classique',

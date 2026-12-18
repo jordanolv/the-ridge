@@ -124,6 +124,15 @@ export async function writeMemberCardTheme(userId: string, themeId: string | nul
   return result.matchedCount > 0;
 }
 
+export async function replaceMemberCardThemeIf(
+  userId: string,
+  expectedThemeId: string,
+  nextThemeId: string | null,
+): Promise<void> {
+  const update = nextThemeId ? { $set: { 'profil.cardTheme': nextThemeId } } : { $unset: { 'profil.cardTheme': '' } };
+  await UserModel.updateOne({ discordId: userId, 'profil.cardTheme': expectedThemeId }, update);
+}
+
 export function readMemberDailyStatus(userId: string, now = new Date()): Promise<DailyStatusSnapshot> {
   return DailyService.status(userId, now);
 }
