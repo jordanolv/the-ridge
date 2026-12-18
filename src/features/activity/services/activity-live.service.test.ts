@@ -135,6 +135,9 @@ test('une ouverture rejouée après la perte de la salle y est réinscrite : « 
   const replayed = ActivityLiveService.replay('i-rejeu', show, false);
   await alice.next('shows');
   assert.equal(ActivityLiveService.replay('i-rejeu', show, false), replayed);
+  assert.equal(ActivityLiveService.schedule('i-rejeu', show), replayed);
+  const showsUpdates = alice.messages.filter((m): m is Extract<LiveServerMessage, { type: 'shows' }> => m.type === 'shows');
+  assert.deepEqual(showsUpdates.at(-1)!.shows.map(s => s.id), ['rejouee']);
 
   await pause(800);
   alice.socket.send(JSON.stringify({ type: 'skip', showId: 'rejouee' }));

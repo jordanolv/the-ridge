@@ -219,12 +219,16 @@ export class ActivityLiveService {
   }
 
   /**
-   * Place l'ouverture à la suite de celles du même joueur et l'envoie à ses seuls écrans. Un pack
-   * ouvert depuis le récap du précédent part tout de suite, le récap s'efface. Hors salle (joueur pas
-   * connecté au direct), elle part tout de suite. `revealed` : déjà vue, elle s'ouvre sur le récap.
+   * Place l'ouverture à la suite de celles du même joueur (idempotent par identifiant d'ouverture)
+   * et l'envoie à ses seuls écrans. Un pack ouvert depuis le récap du précédent part tout de suite,
+   * le récap s'efface. Hors salle (joueur pas connecté au direct), elle part tout de suite.
+   * `revealed` : déjà vue, elle s'ouvre sur le récap.
    */
   static schedule(instanceId: string | null, show: Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'>, revealed = false): PackShow {
     const room = instanceId ? rooms.get(instanceId) : undefined;
+    const existing = room && pendingShows(room).find(candidate => candidate.id === show.id && candidate.opener.id === show.opener.id);
+    if (existing) return existing;
+
     const inRoom = room && [...room.members].some(member => member.user.id === show.opener.id);
     if (!room || !inRoom) {
       const startsAt = Date.now() + SHOW_LEAD_MS;
@@ -250,9 +254,7 @@ export class ActivityLiveService {
 
   /** Une demande d'ouverture rejouée : la même mise en scène si elle tourne encore, sinon une nouvelle, sur le récap si elle a déjà été vue. */
   static replay(instanceId: string | null, show: Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'>, alreadyRevealed: boolean): PackShow {
-    const room = instanceId ? rooms.get(instanceId) : undefined;
-    const running = room && pendingShows(room).find(candidate => candidate.id === show.id && candidate.opener.id === show.opener.id);
-    return running || this.schedule(instanceId, show, alreadyRevealed);
+    return this.schedule(instanceId, show, alreadyRevealed);
   }
 
   /**
