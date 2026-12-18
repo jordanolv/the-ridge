@@ -49,40 +49,50 @@ export class PartyService {
 
   static async handleReactionAdd(client: BotClient, messageId: string, userId: string): Promise<void> {
     const event = await this.repo.findByMessageId(messageId);
-    if (!event || event.status === 'ended' ||
-        event.participants.length >= event.eventInfo.maxSlots ||
-        event.participants.includes(userId)) return;
-
-    try {
-      await DiscordPartyService.addUserToThread(client, event, userId);
-      const updated = await this.repo.addParticipant(event._id.toString(), userId);
-      const embed = DiscordPartyService.createEventContainer(updated, updated.discord.roleId);
-      await DiscordPartyService.updateEventMessage(client, updated, embed);
-
-      const logMessage = `**${event.eventInfo.name}** — ${event.eventInfo.game}\n` +
-        `<@${userId}> a rejoint · ${updated.participants.length}/${event.eventInfo.maxSlots} places`;
-      await LogService.info(logMessage, { feature: 'party', title: 'Participant ajouté' });
-    } catch (err) {
-      console.error('[Party] Erreur réaction add:', err);
-    }
+    if (!event) return;
+    await this.join(client, event._id.toString(), userId).catch(err => console.error('[Party] Erreur réaction add:', err));
   }
 
   static async handleReactionRemove(client: BotClient, messageId: string, userId: string): Promise<void> {
     const event = await this.repo.findByMessageId(messageId);
-    if (!event || event.status === 'ended' || !event.participants.includes(userId)) return;
+    if (!event) return;
+    await this.leave(client, event._id.toString(), userId).catch(err => console.error('[Party] Erreur réaction remove:', err));
+  }
 
-    try {
-      await DiscordPartyService.removeUserFromThread(client, event, userId);
-      const updated = await this.repo.removeParticipant(event._id.toString(), userId);
-      const embed = DiscordPartyService.createEventContainer(updated, updated.discord.roleId);
-      await DiscordPartyService.updateEventMessage(client, updated, embed);
+  /** Null si rien n'a changé : soirée terminée ou complète, membre déjà inscrit. */
+  static async join(client: BotClient, eventId: string, userId: string): Promise<PartyEvent | null> {
+    const updated = await this.repo.joinIfOpen(eventId, userId);
+    if (!updated) return null;
 
-      const logMessage = `**${event.eventInfo.name}** — ${event.eventInfo.game}\n` +
-        `<@${userId}> a quitté · ${updated.participants.length}/${event.eventInfo.maxSlots} places`;
-      await LogService.info(logMessage, { feature: 'party', title: 'Participant retiré' });
-    } catch (err) {
-      console.error('[Party] Erreur réaction remove:', err);
-    }
+    await DiscordPartyService.addUserToThread(client, updated, userId);
+    await this.refreshAnnouncement(client, updated);
+    await this.logParticipants(updated, userId, 'a rejoint', 'Participant ajouté');
+    return updated;
+  }
+
+  /**
+   * Null si le membre n'était pas inscrit ou si la soirée est terminée. `withdrawReaction` retire
+   * aussi son 🎉 de l'annonce quand il part sans passer par la réaction (depuis l'Activity).
+   */
+  static async leave(client: BotClient, eventId: string, userId: string, { withdrawReaction = false } = {}): Promise<PartyEvent | null> {
+    const updated = await this.repo.leaveIfOpen(eventId, userId);
+    if (!updated) return null;
+
+    await DiscordPartyService.removeUserFromThread(client, updated, userId);
+    if (withdrawReaction) await DiscordPartyService.removeUserReaction(client, updated, userId);
+    await this.refreshAnnouncement(client, updated);
+    await this.logParticipants(updated, userId, 'a quitté', 'Participant retiré');
+    return updated;
+  }
+
+  private static async refreshAnnouncement(client: BotClient, event: PartyEvent): Promise<void> {
+    await DiscordPartyService.updateEventMessage(client, event, DiscordPartyService.createEventContainer(event, event.discord.roleId));
+  }
+
+  private static async logParticipants(event: PartyEvent, userId: string, action: string, title: string): Promise<void> {
+    const message = `**${event.eventInfo.name}** — ${event.eventInfo.game}\n` +
+      `<@${userId}> ${action} · ${event.participants.length}/${event.eventInfo.maxSlots} places`;
+    await LogService.info(message, { feature: 'party', title });
   }
 
   static async isPartyChannel(channelId: string): Promise<{ isParty: boolean; event?: PartyEvent }> {
