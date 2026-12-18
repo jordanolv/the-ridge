@@ -40,6 +40,7 @@ interface Room {
 /** Une salle par Activity lancée (`instanceId` du SDK) : les joueurs d'un même salon vocal. */
 const rooms = new Map<string, Room>();
 const feed: FeedEntry[] = [];
+let liveClient: BotClient | null = null;
 
 function send(ws: WebSocket, message: LiveServerMessage): boolean {
   if (ws.readyState !== WebSocket.OPEN) return false;
@@ -64,6 +65,11 @@ function pendingShows(room: Room): PackShow[] {
 }
 
 const showsOf = (room: Room, openerId: string) => pendingShows(room).filter(show => show.opener.id === openerId);
+
+function sendShowsToOpener(room: Room, openerId: string): void {
+  const shows = showsOf(room, openerId);
+  for (const member of room.members) if (member.user.id === openerId) send(member.ws, { type: 'shows', shows });
+}
 
 function reschedule(room: Room, openerId: string): void {
   let cursor = Date.now() + SHOW_LEAD_MS;
@@ -104,7 +110,7 @@ function handleMessage(room: Room, member: Member, message: LiveClientMessage): 
     } else return;
 
     reschedule(room, member.user.id);
-    broadcast(room, { type: 'shows', shows: room.shows });
+    sendShowsToOpener(room, member.user.id);
   }
 }
 
@@ -114,7 +120,7 @@ function join(ws: WebSocket, user: ActivityUser, scope: ActivityScope, instanceI
 
   const member: Member = { ws, user, scope, alive: true, lastReactionAt: 0 };
   room.members.add(member);
-  send(ws, { type: 'welcome', serverNow: Date.now(), participants: participants(room), shows: pendingShows(room), feed });
+  send(ws, { type: 'welcome', serverNow: Date.now(), participants: participants(room), shows: showsOf(room, user.id), feed });
   broadcast(room, { type: 'participants', participants: participants(room) });
 
   ws.on('pong', () => (member.alive = true));
@@ -185,12 +191,19 @@ export class ActivityLiveService {
       }
     }, HEARTBEAT_MS).unref();
 
-    BotEventBus.on('peak-hunters:pack:opened', async event => {
-      const entry = await toFeedEntry(client, event);
-      feed.unshift(entry);
-      feed.length = Math.min(feed.length, FEED_SIZE);
-      for (const room of rooms.values()) broadcast(room, { type: 'feed', entry });
+    liveClient = client;
+    BotEventBus.on('peak-hunters:pack:opened', event => {
+      if (event.origin !== 'activity') void ActivityLiveService.announce(event);
     });
+  }
+
+  /** Celles de l'Activity n'arrivent au fil qu'une fois révélées à leur auteur. */
+  static async announce(event: PackOpenedEvent): Promise<void> {
+    if (!liveClient || event.cards.length === 0) return;
+    const entry = await toFeedEntry(liveClient, event);
+    feed.unshift(entry);
+    feed.length = Math.min(feed.length, FEED_SIZE);
+    for (const room of rooms.values()) broadcast(room, { type: 'feed', entry });
   }
 
   static notifyLaunch(userId: string, scope: ActivityScope): boolean {
@@ -205,9 +218,9 @@ export class ActivityLiveService {
   }
 
   /**
-   * Place l'ouverture à la suite de celles du même joueur et la diffuse à la salle. Un pack ouvert
-   * depuis le récap du précédent part tout de suite, le récap s'efface. Hors salle (joueur pas
-   * connecté au direct), elle part tout de suite et seul l'ouvreur la verra.
+   * Place l'ouverture à la suite de celles du même joueur et l'envoie à ses seuls écrans. Un pack
+   * ouvert depuis le récap du précédent part tout de suite, le récap s'efface. Hors salle (joueur pas
+   * connecté au direct), elle part tout de suite.
    */
   static schedule(instanceId: string | null, show: Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'>): PackShow {
     const room = instanceId ? rooms.get(instanceId) : undefined;
@@ -225,7 +238,16 @@ export class ActivityLiveService {
       paceAnchor: null,
     };
     room.shows.push(scheduled);
-    broadcast(room, { type: 'shows', shows: room.shows });
+    sendShowsToOpener(room, show.opener.id);
     return scheduled;
+  }
+
+  /** Une demande d'ouverture rejouée : la même mise en scène si elle tourne encore, sinon directement le récap si elle a déjà été vue. */
+  static replay(instanceId: string | null, show: Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'>, alreadyRevealed: boolean): PackShow {
+    const room = instanceId ? rooms.get(instanceId) : undefined;
+    const running = room && pendingShows(room).find(candidate => candidate.id === show.id && candidate.opener.id === show.opener.id);
+    if (running) return running;
+    const startsAt = Date.now() + SHOW_LEAD_MS;
+    return { ...show, startsAt, skippedAt: alreadyRevealed ? startsAt : null, speed: 1, paceAnchor: null };
   }
 }
