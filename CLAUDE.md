@@ -292,14 +292,31 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
 - Images relayées : sommets (`/api/activity/mountains/:id/image`, `?size=thumb` pour la
   grille, redimensionnée par Cloudinary) et affiches de soirées (`/api/activity/parties/:id/image`).
 - **Direct** (`activity-live.service.ts`, WebSocket sur `/api/activity/live`) : une salle par
-  Activity lancée (`instanceId` du SDK). Une ouverture de pack est tirée côté serveur puis
-  diffusée avec une heure de départ ; chaque écran la joue au même instant d'après
-  `pack-show.timeline.ts`, partagé avec le front. Les ouvertures d'un même joueur passent en file ;
-  celles de joueurs différents se jouent en même temps, la sienne en plein écran, les autres en bandeau.
-  Celui qui ouvre peut passer en ×2 / ×4 (`speed` + `paceAnchor` sur le `PackShow`, repris pour ses
-  packs suivants) ; le récap reste toujours à vitesse normale.
-  Le fil du camp écoute `peak-hunters:pack:opened` sur le bus : il voit aussi les packs
-  ouverts depuis Discord.
+  Activity lancée (`instanceId` du SDK). Une ouverture de pack est tirée côté serveur puis envoyée
+  **aux seuls écrans de son auteur** avec une heure de départ, d'après `pack-show.timeline.ts`,
+  partagé avec le front : les autres membres de la salle ne voient ni bandeau ni aperçu. Les
+  ouvertures d'un même joueur passent en file. Il peut passer en ×2 / ×4 (`speed` + `paceAnchor`
+  sur le `PackShow`, repris pour ses packs suivants) ; le récap reste toujours à vitesse normale.
+  Le fil du camp écoute `peak-hunters:pack:opened` sur le bus (packs ouverts depuis Discord) ; une
+  ouverture de l'Activity (`origin: 'activity'`) n'y entre qu'une fois révélée à son auteur.
+- **Ouverture de packs** (`pack-opening.service.ts`, collection `activity_pack_openings`) : chaque
+  clic envoie une clé `requestId` ; la paire membre + clé est unique en base, donc un double clic ou
+  un renvoi réseau retrouve la même ouverture au lieu de dépenser un second pack. Le tirage reste
+  celui de `openPack` (`peak-hunters`).
+- **Publication dans Discord** (`pack-publication.service.ts`) : à la fin de l'animation (récap,
+  « Passer »), le front appelle `POST /api/activity/packs/openings/:id/revealed` ; sans signal,
+  `PackPublicationCron` (toutes les 5 s) publie seul après l'échéance `publishDeadlineAt`, y compris
+  au redémarrage. Statuts `pending → publishing → published | skipped | failed` : chaque tentative
+  prend un bail en base, envoie avec `nonce` + `enforceNonce`, et une tentative dont l'issue est
+  inconnue cherche d'abord son message (image `pack-<openingId>.webp`) avant de renvoyer. Salon
+  réglé dans le dashboard (Peak Hunters → *Channel des packs ouverts dans l'Activity*) ; le bot y
+  a besoin de *Voir*, *Envoyer*, *Joindre des fichiers* et *Lire l'historique*. Sans salon ou sans
+  permission : l'ouverture réussit, l'échec est journalisé une fois. Boutons du message :
+  « Ouvrir mes packs » (`packs`) et « Voir sa collection » (`collection?user=<id>`).
+- **Collection d'un autre membre** : `GET /api/activity/collection?userId=<id>`, en lecture seule.
+  Le membre visé et celui qui consulte doivent être sur le serveur (`GUILD_ID`), sinon la réponse
+  est la collection du joueur avec `notice: 'member-unavailable'`. La source des cartes est un
+  `CollectionProvider` (`services/collections/`), aujourd'hui seulement Peak Hunters.
 - **Mapbox** : la cinématique vole vers chaque sommet. Styles et tuiles passent par
   `/api/activity/mapbox/*` (CSP) ; `MAPBOX_TOKEN` (jeton public `pk.`) dans l'env, sans lui
   l'ouverture se joue sur un fond étoilé.
