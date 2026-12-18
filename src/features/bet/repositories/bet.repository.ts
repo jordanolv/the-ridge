@@ -44,7 +44,6 @@ export class BetRepository {
     return BetModel.findOneAndUpdate({ _id: betId, status: { $in: from } }, { $set }, { new: true });
   }
 
-  /** Paris ouverts ou en attente du résultat, plus ceux tranchés depuis `settledSince`. */
   static async listCurrentAndSettledSince(settledSince: Date, limit: number): Promise<(Bet & { _id: unknown; updatedAt?: Date })[]> {
     const [active, settled] = await Promise.all([
       BetModel.find({ status: { $in: ['open', 'locked'] } })
