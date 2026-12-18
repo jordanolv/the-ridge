@@ -31,6 +31,8 @@ export interface PackOpeningRecord {
   publishChannelId: string | null;
   publishedMessageId: string | null;
   publishError: string | null;
+  recoveryChecks: number;
+  nextRecoveryCheckAt: Date | null;
 }
 
 export type NewPackOpening = Pick<PackOpeningRecord, 'openingId' | 'userId' | 'guildId' | 'requestId' | 'tier' | 'createdAt'>;
@@ -49,11 +51,13 @@ export const reservedRecord = (opening: NewPackOpening): PackOpeningRecord => ({
   publishChannelId: null,
   publishedMessageId: null,
   publishError: null,
+  recoveryChecks: 0,
+  nextRecoveryCheckAt: null,
 });
 
 export type OpeningSettlement =
   | { state: 'opened'; cards: PackOpeningCard[]; publishDeadlineAt: Date }
-  | { state: 'refused'; refusal: PackRefusal };
+  | { state: 'refused'; refusal: PackRefusal; nextRecoveryCheckAt?: Date | null };
 
 export type PublicationOutcome =
   | { status: 'published'; channelId: string; messageId: string }
@@ -76,5 +80,6 @@ export interface PackOpeningStore {
   /** N'écrit que si le bail est toujours celui de cette tentative. */
   completePublication(openingId: string, leaseUntil: Date, outcome: PublicationOutcome): Promise<boolean>;
   duePublications(now: Date, limit: number): Promise<string[]>;
-  pendingOpenings(limit: number): Promise<PackOpeningRecord[]>;
+  pendingOpenings(now: Date, limit: number): Promise<PackOpeningRecord[]>;
+  scheduleRecoveryCheck(openingId: string, nextCheckAt: Date | null): Promise<void>;
 }

@@ -13,6 +13,7 @@ export class PackOpeningCardDoc {
 @index({ openingId: 1 }, { unique: true })
 @index({ userId: 1, requestId: 1 }, { unique: true })
 @index({ state: 1, createdAt: 1 })
+@index({ state: 1, refusal: 1, nextRecoveryCheckAt: 1 })
 @index({ publishStatus: 1, publishDeadlineAt: 1 })
 @index({ createdAt: 1 }, { expireAfterSeconds: RETENTION_SECONDS })
 export class ActivityPackOpeningDoc {
@@ -35,6 +36,8 @@ export class ActivityPackOpeningDoc {
   @prop({ type: String, default: null }) publishChannelId!: string | null;
   @prop({ type: String, default: null }) publishedMessageId!: string | null;
   @prop({ type: String, default: null }) publishError!: string | null;
+  @prop({ default: 0 }) recoveryChecks?: number;
+  @prop({ type: Date, default: null }) nextRecoveryCheckAt?: Date | null;
 }
 
 const ActivityPackOpeningModel = getModelForClass(ActivityPackOpeningDoc, {

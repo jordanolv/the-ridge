@@ -18,6 +18,8 @@ const WAIT_MAX_MS = 6_000;
 const SETTLE_ATTEMPTS = 3;
 const SETTLE_RETRY_MS = 200;
 const RECOVER_BATCH = 20;
+const INTERRUPTED_RECOVERY_CHECKS = 5;
+const INTERRUPTED_RECOVERY_BASE_MS = 10_000;
 /** Une réservation sans tirage au-delà : le processus est tombé pendant l'ouverture. */
 const STALE_RESERVATION_MS = 60_000;
 /** Marge laissée à l'écran du joueur pour signaler la fin de l'animation avant que le serveur publie seul. */
@@ -120,25 +122,45 @@ export class PackOpeningService {
   }
 
   /**
-   * Reconcilie les réservations restées en `opening` après un crash ou un échec transitoire de `settle` :
-   * si le reçu durable existe côté Peak Hunters, l'ouverture passe en `opened` sans second tirage.
+   * Réconcilie les réservations restées en `opening` (et les `interrupted` récentes susceptibles
+   * d'un commit tardif) : si le reçu durable existe côté Peak Hunters, l'ouverture passe en
+   * `opened` sans second tirage.
    */
   async recoverPending(limit = RECOVER_BATCH): Promise<number> {
-    const pending = await this.deps.store.pendingOpenings(limit);
+    const now = this.deps.now();
+    const pending = await this.deps.store.pendingOpenings(new Date(now), limit);
     let recovered = 0;
     for (const record of pending) {
       const outcome = await this.tryRecover(record);
       if (outcome.status === 'recovered') {
         if (outcome.persisted) recovered++;
-      } else if (outcome.status === 'absent' && this.deps.now() - record.createdAt.getTime() > STALE_RESERVATION_MS) {
-        await this.deps.store.settle(record.openingId, { state: 'refused', refusal: 'interrupted' }).catch(() => undefined);
+        continue;
+      }
+      if (outcome.status !== 'absent') continue;
+      if (record.state === 'opening') {
+        if (now - record.createdAt.getTime() > STALE_RESERVATION_MS) {
+          await this.deps.store
+            .settle(record.openingId, {
+              state: 'refused',
+              refusal: 'interrupted',
+              nextRecoveryCheckAt: new Date(now + INTERRUPTED_RECOVERY_BASE_MS),
+            })
+            .catch(() => undefined);
+        }
+      } else if (record.state === 'refused' && record.refusal === 'interrupted') {
+        const nextCheck =
+          record.recoveryChecks + 1 >= INTERRUPTED_RECOVERY_CHECKS
+            ? null
+            : new Date(now + INTERRUPTED_RECOVERY_BASE_MS * 2 ** record.recoveryChecks);
+        await this.deps.store.scheduleRecoveryCheck(record.openingId, nextCheck).catch(() => undefined);
       }
     }
     return recovered;
   }
 
   private async refuse(openingId: string, reason: PackRefusal): Promise<PackOpeningResult> {
-    await this.deps.store.settle(openingId, { state: 'refused', refusal: reason }).catch(() => undefined);
+    const nextRecoveryCheckAt = reason === 'interrupted' ? new Date(this.deps.now() + INTERRUPTED_RECOVERY_BASE_MS) : null;
+    await this.deps.store.settle(openingId, { state: 'refused', refusal: reason, nextRecoveryCheckAt }).catch(() => undefined);
     return { status: 'refused', reason };
   }
 

@@ -392,3 +392,66 @@ test('échéance repoussée sur une réservation non réglée : conservée lors 
   assert.equal(h.records.get(id)!.state, 'opened');
   assert.equal(h.records.get(id)!.publishDeadlineAt!.getTime(), publishDeadline(queuedRevealAt).getTime());
 });
+
+test('commit tardif après marquage interrupted sans retour du joueur : recoverPending réconcilie puis sweep publie une fois', async () => {
+  const h = harness();
+  h.failWith(new Error('timeout avant visibilité du commit'));
+  const first = await silentConsoleError(() => h.open('clic-late-cron'));
+  assert.deepEqual(first, { status: 'refused', reason: 'interrupted' });
+  const record = h.records.get('opening-1')!;
+  assert.equal(record.state, 'refused');
+  assert.equal(record.refusal, 'interrupted');
+  assert.ok(record.nextRecoveryCheckAt !== null);
+
+  // Le commit MongoDB devient visible après le marquage interrupted ; le joueur a fermé l'Activity.
+  h.receipts.set('alice:clic-late-cron', {
+    openingId: 'opening-1',
+    requestId: 'clic-late-cron',
+    tier: 'sentier',
+    cards: [{ mountainId: everest.id, rarity: 'legendary', isDuplicate: false, fragmentsGained: 0, expeditionsAwarded: 0 }],
+    openedAt: new Date(h.clock.now()),
+  });
+
+  assert.equal(await h.service.recoverPending(), 0, 'attend le délai avant de revérifier');
+  h.clock.advance(15_000);
+  assert.equal(await h.service.recoverPending(), 1);
+  assert.equal(record.state, 'opened');
+  assert.equal(record.refusal, null);
+  assert.equal(record.nextRecoveryCheckAt, null);
+
+  const published: string[] = [];
+  const publications = new PackPublicationService({
+    store: h.store,
+    gateway: {
+      findExisting: async () => ({ status: 'absent' }),
+      send: async (_channelId, opening) => {
+        published.push(opening.openingId);
+        return 'msg-late';
+      },
+    },
+    channelId: async () => 'salon-packs',
+    announce: () => undefined,
+    report: async () => undefined,
+    now: h.clock.now,
+  });
+
+  h.clock.advance(120_000);
+  await publications.sweep();
+  assert.deepEqual(published, ['opening-1']);
+  assert.equal(record.publishStatus, 'published');
+});
+
+test('réservation réellement interrompue sans reçu : recoverPending cesse les vérifications après le plafond', async () => {
+  const h = harness();
+  h.failWith(new Error('panne avant commit'));
+  await silentConsoleError(() => h.open('clic-vraiment-interrompu'));
+  const record = h.records.get('opening-1')!;
+  assert.equal(record.state, 'refused');
+
+  for (let i = 0; i < 6; i++) {
+    h.clock.advance(600_000);
+    assert.equal(await h.service.recoverPending(), 0);
+  }
+  assert.equal(record.recoveryChecks, 5);
+  assert.equal(record.nextRecoveryCheckAt, null);
+});

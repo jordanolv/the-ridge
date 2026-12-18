@@ -5,7 +5,12 @@ const DUPLICATE_KEY = 11000;
 
 const toRecord = (doc: unknown): PackOpeningRecord => {
   const { _id, __v, ...record } = doc as PackOpeningRecord & { _id?: unknown; __v?: unknown };
-  return { ...record, cards: record.cards.map(({ mountainId, rarity, isDuplicate, fragmentsGained, expeditionsAwarded }) => ({ mountainId, rarity, isDuplicate, fragmentsGained, expeditionsAwarded })) };
+  return {
+    ...record,
+    recoveryChecks: record.recoveryChecks ?? 0,
+    nextRecoveryCheckAt: record.nextRecoveryCheckAt ?? null,
+    cards: record.cards.map(({ mountainId, rarity, isDuplicate, fragmentsGained, expeditionsAwarded }) => ({ mountainId, rarity, isDuplicate, fragmentsGained, expeditionsAwarded })),
+  };
 };
 
 const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === DUPLICATE_KEY;
@@ -41,6 +46,7 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
             refusal: null,
             cards: settlement.cards,
             publishStatus: 'pending',
+            nextRecoveryCheckAt: null,
           },
           $max: { publishDeadlineAt: settlement.publishDeadlineAt },
         },
@@ -49,7 +55,7 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
     }
     await ActivityPackOpeningModel.updateOne(
       { openingId, state: 'opening' },
-      { $set: { state: 'refused', refusal: settlement.refusal } },
+      { $set: { state: 'refused', refusal: settlement.refusal, nextRecoveryCheckAt: settlement.nextRecoveryCheckAt ?? null } },
     );
   },
 
@@ -116,8 +122,21 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
     return docs.map(doc => doc.openingId);
   },
 
-  async pendingOpenings(limit) {
-    const docs = await ActivityPackOpeningModel.find({ state: 'opening' }).sort({ createdAt: 1 }).limit(limit).lean();
-    return docs.map(toRecord);
+  async pendingOpenings(now, limit) {
+    const [opening, interrupted] = await Promise.all([
+      ActivityPackOpeningModel.find({ state: 'opening' }).sort({ createdAt: 1 }).limit(limit).lean(),
+      ActivityPackOpeningModel.find({ state: 'refused', refusal: 'interrupted', nextRecoveryCheckAt: { $lte: now } })
+        .sort({ nextRecoveryCheckAt: 1 })
+        .limit(limit)
+        .lean(),
+    ]);
+    return [...opening, ...interrupted].map(toRecord);
+  },
+
+  async scheduleRecoveryCheck(openingId, nextCheckAt) {
+    await ActivityPackOpeningModel.updateOne(
+      { openingId, state: 'refused', refusal: 'interrupted' },
+      { $inc: { recoveryChecks: 1 }, $set: { nextRecoveryCheckAt: nextCheckAt } },
+    );
   },
 };

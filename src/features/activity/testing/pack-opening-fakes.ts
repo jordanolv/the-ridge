@@ -40,11 +40,16 @@ export function memoryPackOpeningStore() {
           cards: settlement.cards,
           publishStatus: 'pending',
           publishDeadlineAt,
+          nextRecoveryCheckAt: null,
         });
         return;
       }
       if (record.state !== 'opening') return;
-      Object.assign(record, { state: 'refused', refusal: settlement.refusal });
+      Object.assign(record, {
+        state: 'refused',
+        refusal: settlement.refusal,
+        nextRecoveryCheckAt: settlement.nextRecoveryCheckAt ?? null,
+      });
     },
     async postponeDeadline(openingId, at) {
       await tick();
@@ -108,13 +113,30 @@ export function memoryPackOpeningStore() {
         .slice(0, limit)
         .map(r => r.openingId);
     },
-    async pendingOpenings(limit) {
+    async pendingOpenings(now, limit) {
       await tick();
-      return [...records.values()]
+      const opening = [...records.values()]
         .filter(r => r.state === 'opening')
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .slice(0, limit)
-        .map(copy);
+        .slice(0, limit);
+      const interrupted = [...records.values()]
+        .filter(
+          r =>
+            r.state === 'refused' &&
+            r.refusal === 'interrupted' &&
+            r.nextRecoveryCheckAt !== null &&
+            r.nextRecoveryCheckAt <= now,
+        )
+        .sort((a, b) => a.nextRecoveryCheckAt!.getTime() - b.nextRecoveryCheckAt!.getTime())
+        .slice(0, limit);
+      return [...opening, ...interrupted].map(copy);
+    },
+    async scheduleRecoveryCheck(openingId, nextCheckAt) {
+      await tick();
+      const record = records.get(openingId);
+      if (!record || record.state !== 'refused' || record.refusal !== 'interrupted') return;
+      record.recoveryChecks += 1;
+      record.nextRecoveryCheckAt = nextCheckAt;
     },
   };
 
