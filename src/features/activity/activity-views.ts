@@ -23,7 +23,6 @@ export function defineActivityView<const T extends ActivityViewDefinition>(view:
   return view;
 }
 
-/** Tout ce qui vient d'un bouton, d'une URL ou du réseau repasse par ici : vue connue, paramètres prévus par la vue. */
 export function normalizeLaunchTarget(raw: unknown, views: readonly ActivityViewDefinition[]): ActivityLaunchTarget | null {
   if (!raw || typeof raw !== 'object') return null;
   const { view, params } = raw as { view?: unknown; params?: unknown };

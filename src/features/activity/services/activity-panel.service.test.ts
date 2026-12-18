@@ -93,6 +93,22 @@ test('au démarrage, seuls les panneaux dont les vues ont changé sont édités 
   assert.ok(h.messages.get(h.records.get('c1')!.messageId)!.includes('activity:open:stats'));
 });
 
+test('un panneau republié pendant le rafraîchissement du démarrage n’est pas oublié', async () => {
+  const h = harness();
+  await h.service.publish('g1', 'c1');
+  h.messages.clear();
+  h.setViews([view('home', 0), view('stats', 30)]);
+
+  const listed = h.service.refreshAll();
+  const republished = h.service.publish('g1', 'c1');
+  await Promise.all([listed, republished]);
+
+  const record = h.records.get('c1');
+  assert.ok(record, 'le panneau republié doit rester enregistré');
+  assert.ok(h.messages.has(record.messageId));
+  assert.equal(h.messages.size, 1);
+});
+
 test('un bouton par vue, cinq par rangée', () => {
   const views = Array.from({ length: 7 }, (_, i) => view(`vue-${String.fromCharCode(97 + i)}`, i));
   const panel = activityPanel(views).toJSON();

@@ -65,11 +65,13 @@ export class ActivityPanelService {
   async refreshAll(): Promise<void> {
     const panel = this.deps.panel();
     const signature = signatureOf(panel);
-    for (const record of await this.deps.store.all()) {
-      if (record.signature === signature) continue;
-      await this.oneAtATime(record.channelId, async () => {
-        if (await this.deps.messages.edit(record.channelId, record.messageId, panel)) await this.deps.store.save({ ...record, signature });
-        else await this.deps.store.remove(record.channelId);
+    for (const { channelId, signature: previous } of await this.deps.store.all()) {
+      if (previous === signature) continue;
+      await this.oneAtATime(channelId, async () => {
+        const record = await this.deps.store.find(channelId);
+        if (!record || record.signature === signature) return;
+        if (await this.deps.messages.edit(channelId, record.messageId, panel)) await this.deps.store.save({ ...record, signature });
+        else await this.deps.store.remove(channelId);
       });
     }
   }
