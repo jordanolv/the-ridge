@@ -95,7 +95,7 @@ function betOverview(bet: IBet & { _id: unknown; updatedAt?: Date }, now: Date):
 
 async function betsFor(now: Date, canView: ChannelAccess): Promise<BetOverview[]> {
   const since = new Date(now.getTime() - BETS_SETTLED_DAYS * 86_400_000);
-  const bets = await BetRepository.listCurrentAndSettledSince(since, BETS_LIMIT);
+  const bets = await BetRepository.listCurrentAndSettledSince(since);
   const allowed = await visible(bets, bet => bet.channelId, canView);
   const active = allowed.filter(bet => bet.status === 'open' || bet.status === 'locked');
   const settled = allowed.filter(bet => bet.status !== 'open' && bet.status !== 'locked').slice(0, Math.max(0, BETS_LIMIT - active.length));

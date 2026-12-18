@@ -105,6 +105,29 @@ function stubDatabase(): void {
         updatedAt: new Date(),
       },
       { _id: 'b2', title: 'Pari du staff', status: 'open', channelId: STAFF, messageId: '2', options: [], entries: [], rakePercent: 5, updatedAt: new Date() },
+      ...Array.from({ length: 12 }, (_, i) => ({
+        _id: `staff-closed-${i}`,
+        title: `Pari staff ${i}`,
+        status: 'closed',
+        channelId: STAFF,
+        messageId: String(100 + i),
+        options: [],
+        entries: [],
+        rakePercent: 5,
+        updatedAt: new Date(Date.now() - i * 60_000),
+      })),
+      {
+        _id: 'b3',
+        title: 'Ancien pari public',
+        status: 'closed',
+        channelId: PUBLIC_BETS,
+        messageId: '3',
+        options: [{ name: 'Oui', totalAmount: 100, entryCount: 1 }],
+        entries: [],
+        winnerIndex: 0,
+        rakePercent: 5,
+        updatedAt: new Date(Date.now() - 86_400_000),
+      },
     ] as never;
   GameResultRepository.latest = async () => [];
   UserService.getUserByDiscordId = async () => null;
@@ -180,12 +203,13 @@ test('droits : un pari, un quiz ou un jeu d’un salon que le membre ne voit pas
   const { games, close } = await server();
   try {
     const alice = (await games('jeton-alice')).body!;
-    assert.deepEqual(alice.bets.map(bet => bet.title), ['Finale']);
+    assert.deepEqual(alice.bets.map(bet => bet.title), ['Finale', 'Ancien pari public']);
     assert.equal(alice.quiz, null);
     assert.equal(alice.challenges.length, 1);
 
     const bob = (await games('jeton-bob')).body!;
-    assert.deepEqual(bob.bets.map(bet => bet.title), ['Finale', 'Pari du staff']);
+    assert.deepEqual(bob.bets.slice(0, 2).map(bet => bet.title), ['Finale', 'Pari du staff']);
+    assert.equal(bob.bets.length, 12);
     assert.equal(bob.quiz?.live, true);
     assert.equal(bob.quiz?.thread?.url, `https://discord.com/channels/${GUILD_ID}/${STAFF}`);
     assert.deepEqual(bob.challenges[0].me.status.kind, 'pending');
