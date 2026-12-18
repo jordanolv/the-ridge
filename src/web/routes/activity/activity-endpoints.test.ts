@@ -14,6 +14,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
 
   assert.deepEqual(routes, [
     'get /api/activity/collection',
+    'get /api/activity/games',
     'get /api/activity/home',
     'get /api/activity/launch-context',
     'get /api/activity/mountains/:id/image',
