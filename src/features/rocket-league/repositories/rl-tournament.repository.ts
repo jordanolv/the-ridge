@@ -46,8 +46,8 @@ const freeDeletionClaim = (staleClaimS: number) => ({
   $or: [{ announcementDeletionClaimedAt: null }, { announcementDeletionClaimedAt: { $lte: toDate(staleClaimS) } }],
 });
 
-export const startedAnnouncementsQuery = (nowS: number, staleClaimS: number) => ({
-  startsAt: { $lte: toDate(nowS) },
+export const startedAnnouncementsQuery = (started: { fromS: number; toS: number }, staleClaimS: number) => ({
+  startsAt: { $gte: toDate(started.fromS), $lte: toDate(started.toS) },
   announcementChannelId: { $ne: null },
   announcementMessageId: { $ne: null },
   ...freeDeletionClaim(staleClaimS),
@@ -141,8 +141,8 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
     await RlTournamentModel.updateOne({ _id: id, announcementMessageId: null }, { $set: { announcedAt: null } });
   },
 
-  async findStartedAnnouncements(nowS, staleClaimS, limit) {
-    const docs = await RlTournamentModel.find(startedAnnouncementsQuery(nowS, staleClaimS)).sort({ startsAt: -1 }).limit(limit);
+  async findStartedAnnouncements(started, staleClaimS, limit) {
+    const docs = await RlTournamentModel.find(startedAnnouncementsQuery(started, staleClaimS)).sort({ startsAt: -1 }).limit(limit);
     return docs.map(toPostedAnnouncement);
   },
 

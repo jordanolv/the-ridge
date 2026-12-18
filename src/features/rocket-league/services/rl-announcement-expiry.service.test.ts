@@ -15,6 +15,7 @@ function slot(startTime: number, mode = 'Soccar'): TournamentSlot {
 }
 
 async function announced(h: RlHarness, ...startTimes: number[]) {
+  await h.services.announcementExpiry.tick();
   await h.tournaments.upsertObserved(startTimes.map((startTime) => slot(startTime)));
   for (const startTime of [...startTimes].sort((a, b) => a - b)) {
     h.clock.nowS = startTime - 30 * MIN;
@@ -190,13 +191,84 @@ test('un arriéré se résorbe par lots, les tournois les plus récents d abord'
   assert.deepEqual(await expire(h, resumeAt + 2 * MIN), { removed: 0 });
 });
 
-test('la requête Mongo ne vise que les annonces publiées, pas encore retirées ni réservées, dont le tournoi a commencé', () => {
+test('la requête Mongo ne vise que les annonces publiées, pas encore retirées ni réservées, dont le tournoi a commencé depuis l activation', () => {
   const staleClaimS = START - ANNOUNCEMENT_DELETION_CLAIM_S;
-  assert.deepEqual(startedAnnouncementsQuery(START, staleClaimS), {
-    startsAt: { $lte: toDate(START) },
+  assert.deepEqual(startedAnnouncementsQuery({ fromS: NOW, toS: START }, staleClaimS), {
+    startsAt: { $gte: toDate(NOW), $lte: toDate(START) },
     announcementChannelId: { $ne: null },
     announcementMessageId: { $ne: null },
     announcementDeletedAt: null,
     $or: [{ announcementDeletionClaimedAt: null }, { announcementDeletionClaimedAt: { $lte: toDate(staleClaimS) } }],
   });
+});
+
+async function publishedBeforeActivation(h: RlHarness, startTime: number, messageId: string) {
+  await h.tournaments.upsertObserved([slot(startTime, `Mode ${messageId}`)]);
+  const doc = h.tournaments.docs[h.tournaments.docs.length - 1];
+  await h.tournaments.claimAnnouncement(doc.id, startTime - 30 * MIN, null);
+  await h.tournaments.saveAnnouncement(doc.id, 'tournaments-channel', messageId);
+  return doc.id;
+}
+
+test('à la première activation, les annonces des tournois déjà commencés restent en place, pour toujours', async () => {
+  const h = rlHarness({ nowS: NOW });
+  await publishedBeforeActivation(h, NOW - 3 * 24 * 60 * MIN, 'ancienne');
+  await publishedBeforeActivation(h, NOW - 1, 'juste-avant');
+
+  for (const nowS of [NOW, NOW + MIN, NOW + 24 * 60 * MIN]) {
+    assert.deepEqual(await expire(h, nowS), { removed: 0 });
+    assert.deepEqual(await anotherInstance(h).announcementExpiry.tick(), { removed: 0 });
+  }
+  assert.equal(h.config.announcementExpirySinceS, NOW);
+  assert.deepEqual(h.discord.deletions, []);
+});
+
+test('une annonce publiée avant l activation pour un tournoi à venir est retirée à son début, la seconde même de l activation comprise', async () => {
+  const h = rlHarness({ nowS: NOW });
+  await publishedBeforeActivation(h, NOW, 'pile');
+  await publishedBeforeActivation(h, START, 'a-venir');
+
+  assert.deepEqual(await expire(h, NOW), { removed: 1 });
+  assert.deepEqual(await expire(h, START - 1), { removed: 0 });
+  assert.deepEqual(await expire(h, START), { removed: 1 });
+  assert.deepEqual(h.discord.deletions.map((deletion) => deletion.messageId), ['pile', 'a-venir']);
+});
+
+test('l activation est mémorisée : un redémarrage rattrape les tournois commencés depuis, pas les plus anciens', async () => {
+  const h = rlHarness({ nowS: NOW });
+  await publishedBeforeActivation(h, NOW - MIN, 'avant');
+  await expire(h, NOW);
+  await publishedBeforeActivation(h, START, 'pendant-l-arret');
+
+  h.clock.nowS = START + 6 * 60 * MIN;
+  assert.deepEqual(await anotherInstance(h).announcementExpiry.tick(), { removed: 1 });
+  assert.deepEqual(h.discord.deletions.map((deletion) => deletion.messageId), ['pendant-l-arret']);
+  assert.equal(h.config.announcementExpirySinceS, NOW);
+});
+
+test('le retrait ne republie rien : ni l annonce du tournoi commencé, ni une autre', async () => {
+  const h = rlHarness({ nowS: NOW });
+  await announced(h, START);
+  const [doc] = h.tournaments.docs;
+
+  for (let nowS = START; nowS <= doc.secondChanceTime! + 60 * MIN; nowS += MIN) {
+    h.clock.nowS = nowS;
+    await h.services.announcementExpiry.tick();
+    assert.deepEqual(await h.services.tournaments.tick(), { announced: 0 });
+    assert.deepEqual(await anotherInstance(h).tournaments.tick(), { announced: 0 });
+  }
+  assert.equal(h.discord.posts.length, 1);
+  assert.equal(h.discord.deletions.length, 1);
+  assert.equal(doc.announcementMessageId, 'msg-1');
+  assert.equal(doc.announcedAt, START - 30 * MIN);
+});
+
+test('le retrait suit l heure du tournoi principal, pas celle de la seconde chance', async () => {
+  const h = rlHarness({ nowS: NOW });
+  await announced(h, START);
+  const [{ secondChanceTime }] = h.tournaments.docs;
+
+  assert.deepEqual(await expire(h, START), { removed: 1 });
+  assert.ok(secondChanceTime! > START);
+  assert.deepEqual(await expire(h, secondChanceTime!), { removed: 0 });
 });

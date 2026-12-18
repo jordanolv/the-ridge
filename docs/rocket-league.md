@@ -48,9 +48,9 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
   du `GameMode` numérique.
 - Les tournois sont gardés 21 jours (index TTL sur `startsAt`), assez pour le repli.
 - On ne s'inscrit plus une fois le tournoi commencé : l'annonce et ses boutons sont retirés à
-  cette heure-là (voir « Retrait de l'annonce »). Les règles d'inscription gardent la seconde
-  chance ouverte jusqu'à sa propre heure et la désinscription jusqu'à la dernière des deux, pour
-  un clic parti juste avant le retrait.
+  cette heure-là, seconde chance comprise (voir « Retrait de l'annonce »). Les règles
+  d'inscription gardent la seconde chance ouverte jusqu'à sa propre heure et la désinscription
+  jusqu'à la dernière des deux, pour un clic parti juste avant le retrait.
 
 ### Seconde chance
 
@@ -113,14 +113,25 @@ inscrits. Sans seconde chance dans les données Prime, ni bouton ni ligne.
 
 ### Retrait de l'annonce au début du tournoi
 
-- L'annonce est **supprimée à l'heure du tournoi principal**, jamais avant : le cron
-  « Retrait des annonces » passe chaque minute et ne retient que les tournois dont `startsAt`
-  est passé ou atteint. Ses boutons partent avec elle, seconde chance comprise : on ne s'inscrit
-  plus depuis Discord une fois le tournoi commencé.
+- L'annonce est **supprimée à l'heure du tournoi principal** (`startsAt`), jamais avant : le
+  cron « Retrait des annonces » passe chaque minute et ne retient que les tournois dont
+  `startsAt` est passé ou atteint. L'heure de la seconde chance n'entre pas en compte.
+- **Seconde chance** : elle n'a pas de message à elle, elle vit dans l'annonce du principal. Son
+  heure, son compteur et son bouton disparaissent donc avec l'annonce au début du principal,
+  environ 15 min avant elle : on ne s'y inscrit plus depuis Discord une fois le principal
+  commencé, et les inscrits qui y figuraient ne sont plus affichés nulle part. Les inscriptions
+  restent en base ; un clic parti juste avant le retrait est encore accepté.
+- Pas de purge de l'historique : à la première activation, `rocket_league_config.announcementExpirySince`
+  reçoit l'heure du premier passage (écriture conditionnelle, une seule fois). Seuls les tournois
+  qui commencent à cette heure ou après sont retirés ; les annonces des tournois déjà commencés
+  restent en place. Une annonce déjà publiée pour un tournoi encore à venir est retirée à son
+  début, comme les autres.
 - Un contrôle manqué (bot arrêté, redémarrage) est rattrapé au premier passage suivant, quel
-  que soit le retard, tant que le tournoi est en base (21 jours). Au plus
-  `ANNOUNCEMENT_DELETIONS_PER_TICK` (10) suppressions par minute, les plus récentes d'abord :
-  au premier déploiement, les annonces déjà passées encore en base sont retirées par lots.
+  que soit le retard, tant que le tournoi est en base (21 jours) : l'heure d'activation est en
+  base, pas en mémoire. Au plus `ANNOUNCEMENT_DELETIONS_PER_TICK` (10) suppressions par minute,
+  les plus récentes d'abord.
+- Le retrait ne republie rien : `announcedAt` et `announcementMessageId` restent remplis, et le
+  cron des annonces ne regarde que les tournois qui n'ont pas commencé.
 - Le message est supprimé dans le salon où il a été publié (`announcementChannelId`), même si
   le salon des annonces a changé depuis, et même si les annonces sont coupées au dashboard. Un
   post archivé est rouvert avant la suppression.

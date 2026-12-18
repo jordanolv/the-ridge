@@ -69,6 +69,13 @@ export class FakeConfig implements RlConfigStore {
     this.lastShopPostDay = null;
     this.shopRetryAfter = retryAfterS;
   }
+
+  announcementExpirySinceS: number | null = null;
+
+  async announcementExpirySince(nowS: number) {
+    this.announcementExpirySinceS ??= nowS;
+    return this.announcementExpirySinceS;
+  }
 }
 
 export class FakeTournaments implements RlTournamentStore {
@@ -155,9 +162,9 @@ export class FakeTournaments implements RlTournamentStore {
     return !this.announcementDeletedAt.has(id) && (claimedAt === undefined || claimedAt <= staleClaimS);
   }
 
-  async findStartedAnnouncements(nowS: number, staleClaimS: number, limit: number) {
+  async findStartedAnnouncements(started: { fromS: number; toS: number }, staleClaimS: number, limit: number) {
     return this.docs
-      .filter((doc) => doc.startTime <= nowS && doc.announcementChannelId && doc.announcementMessageId && this.deletionClaimFree(doc.id, staleClaimS))
+      .filter((doc) => doc.startTime >= started.fromS && doc.startTime <= started.toS && doc.announcementChannelId && doc.announcementMessageId && this.deletionClaimFree(doc.id, staleClaimS))
       .sort((a, b) => b.startTime - a.startTime)
       .slice(0, limit)
       .map((doc) => ({ tournamentId: doc.id, title: doc.title, channelId: doc.announcementChannelId!, messageId: doc.announcementMessageId! }));

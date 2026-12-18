@@ -121,6 +121,7 @@ export interface RlConfigStore {
   saveScheduleStatus(status: ScheduleSyncStatus): Promise<void>;
   claimShopDay(day: string, nowS: number): Promise<boolean>;
   releaseShopDay(retryAfterS: number): Promise<void>;
+  announcementExpirySince(nowS: number): Promise<number>;
 }
 
 export type RlRegistrationStore = Pick<RlTournamentStore, 'findById' | 'addParticipant' | 'removeParticipant'>;
@@ -147,7 +148,7 @@ export interface RlTournamentStore {
   claimAnnouncement(id: string, nowS: number, roleId: string | null): Promise<boolean>;
   saveAnnouncement(id: string, channelId: string, messageId: string): Promise<void>;
   releaseAnnouncement(id: string): Promise<void>;
-  findStartedAnnouncements(nowS: number, staleClaimS: number, limit: number): Promise<PostedAnnouncement[]>;
+  findStartedAnnouncements(started: { fromS: number; toS: number }, staleClaimS: number, limit: number): Promise<PostedAnnouncement[]>;
   claimAnnouncementDeletion(id: string, nowS: number, staleClaimS: number): Promise<boolean>;
   confirmAnnouncementDeletion(id: string, nowS: number): Promise<void>;
   releaseAnnouncementDeletion(id: string, claimedAtS: number): Promise<void>;

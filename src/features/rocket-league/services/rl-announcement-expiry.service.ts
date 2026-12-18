@@ -1,11 +1,14 @@
-import { PostedAnnouncement, RlDiscordGateway, RlLogger, RlTournamentStore } from '../rocket-league.types';
+import { PostedAnnouncement, RlConfigStore, RlDiscordGateway, RlLogger, RlTournamentStore } from '../rocket-league.types';
 import { ANNOUNCEMENT_DELETION_CLAIM_S, ANNOUNCEMENT_DELETIONS_PER_TICK } from '../rocket-league.constants';
+
+type ExpiryConfig = Pick<RlConfigStore, 'announcementExpirySince'>;
 
 type DeletionStore = Pick<RlTournamentStore,
   'findStartedAnnouncements' | 'claimAnnouncementDeletion' | 'confirmAnnouncementDeletion' | 'releaseAnnouncementDeletion'>;
 
 export interface AnnouncementExpiryDeps {
   enabled: boolean;
+  config: ExpiryConfig;
   tournaments: DeletionStore;
   discord: Pick<RlDiscordGateway, 'deleteMessage'>;
   log: RlLogger;
@@ -17,14 +20,18 @@ export interface ExpiryResult {
 }
 
 export class RlAnnouncementExpiryService {
+  private sinceS: number | null = null;
+
   constructor(private readonly deps: AnnouncementExpiryDeps) {}
 
   async tick(): Promise<ExpiryResult> {
     const result: ExpiryResult = { removed: 0 };
     if (!this.deps.enabled) return result;
     const nowS = Math.floor(this.deps.now().getTime() / 1000);
+    this.sinceS ??= await this.deps.config.announcementExpirySince(nowS);
     const staleClaimS = nowS - ANNOUNCEMENT_DELETION_CLAIM_S;
-    for (const announcement of await this.deps.tournaments.findStartedAnnouncements(nowS, staleClaimS, ANNOUNCEMENT_DELETIONS_PER_TICK)) {
+    const started = { fromS: this.sinceS, toS: nowS };
+    for (const announcement of await this.deps.tournaments.findStartedAnnouncements(started, staleClaimS, ANNOUNCEMENT_DELETIONS_PER_TICK)) {
       if (await this.remove(announcement, nowS, staleClaimS)) result.removed++;
     }
     return result;

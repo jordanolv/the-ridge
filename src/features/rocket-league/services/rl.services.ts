@@ -56,6 +56,7 @@ export function createRlServices(deps: RlServiceDeps): RlServices {
     }),
     announcementExpiry: new RlAnnouncementExpiryService({
       enabled: prime !== null,
+      config: deps.config,
       tournaments: deps.tournaments,
       discord: deps.discord,
       log: deps.log,
