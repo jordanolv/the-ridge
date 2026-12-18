@@ -266,10 +266,29 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   la même image sert staging et prod.
 - Ouverte hors Discord (pas de `frame_id` dans l'URL), elle passe en aperçu avec
   `activity/src/lib/sample.ts`.
-- Onglets : une page par section (`activity/src/pages/`), chacune charge son endpoint
+- Vues : une page par section (`activity/src/pages/`), chacune charge son endpoint
   (`/api/activity/home|packs|collection|stats|parties`) via `useResource`, avec ses données
-  d'aperçu dans `sample.ts`. Ajouter un onglet = une entrée dans `navigation.ts`, une page,
-  un endpoint + son service dans `src/features/activity/services/`.
+  d'aperçu dans `sample.ts`. **Ajouter une vue = des fichiers neufs, aucun fichier partagé à
+  modifier** :
+  - `src/features/activity/views/<id>.view.ts` : id, libellé, emoji, ordre, paramètres acceptés
+    (`params`, ex. `['user']`). Lu par le bot (boutons du panneau, validation) et par le front ;
+  - `activity/src/views/<id>.view.tsx` : icône + rendu de la page (`ViewContext` : session,
+    accueil, `params`, `navigate`). Un test vérifie que chaque vue a sa page ;
+  - `src/web/routes/activity/<section>.endpoints.ts` (`defineActivityEndpoints`, protégé par
+    `requireActivityUser`) + son service dans `src/features/activity/services/`.
+  Navigation (barre latérale, barre du bas avec « Plus » au-delà de 5 vues) et panneau suivent seuls.
+- **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
+  message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*
+  (`LaunchIntentStore`, en mémoire, 2 min) puis répond `LAUNCH_ACTIVITY` — en toute première
+  réponse, rien n'est différé avant. Au démarrage, l'Activity lit `GET /api/activity/launch-context`,
+  qui rend la vue une seule fois. Le salon vient de Discord (`/applications/:id/activity-instances/:id`,
+  le membre doit être dans l'instance), sinon de ce qu'annonce le SDK ; dans les deux cas le membre doit
+  voir le salon (`activity-context.ts`). Le direct refuse la même chose. Activity déjà ouverte par ce
+  membre dans ce salon : le direct lui envoie `launch` et elle change de page. Sans intention (lanceur
+  natif, délai dépassé, cible inconnue) : Accueil, sans erreur. Hors Discord : `?view=packs`.
+- Panneau persistant : `/panneau-activite publier|retirer [salon]` (*Gérer le serveur*). Un panneau
+  par salon (`activity_panels`), toujours édité en place ; au démarrage, les panneaux dont les vues
+  ont changé sont réédités.
 - Images relayées : sommets (`/api/activity/mountains/:id/image`, `?size=thumb` pour la
   grille, redimensionnée par Cloudinary) et affiches de soirées (`/api/activity/parties/:id/image`).
 - **Direct** (`activity-live.service.ts`, WebSocket sur `/api/activity/live`) : une salle par
