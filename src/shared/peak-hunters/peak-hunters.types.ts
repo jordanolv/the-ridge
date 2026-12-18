@@ -60,6 +60,53 @@ export type PeakHuntersPackOpening =
   | { ok: false; reason: 'no-pack' | 'draw-failed' };
 
 export type PeakHuntersPackStock = Record<ExpeditionTier, number>;
+export type PeakHuntersTicketStock = Record<ExpeditionTier, number>;
+
+export interface PeakHuntersDailyMountain {
+  date: string;
+  mountain: PeakHuntersMountain;
+  unlocked: boolean;
+  voiceSecondsToday: number;
+  unlockSecondsRequired: number;
+}
+
+export interface PeakHuntersActiveRaid {
+  mountain: PeakHuntersMountain;
+  currentHp: number;
+  maxHp: number;
+  endsAt: Date;
+  participants: number;
+  userContribution: number;
+}
+
+export interface PeakHuntersExpeditionStatus {
+  tickets: PeakHuntersTicketStock;
+  opened: PeakHuntersTicketStock;
+  fragments: number;
+  fragmentsPerExpedition: number;
+  totalUnlocked: number;
+  totalMountains: number;
+  dailyMountain: PeakHuntersDailyMountain | null;
+  activeRaid: PeakHuntersActiveRaid | null;
+}
+
+export interface PeakHuntersLaunchExpeditionOptions {
+  count?: number;
+  origin?: PackOrigin;
+  requestId?: string;
+}
+
+export type PeakHuntersExpeditionLaunch =
+  | {
+      ok: true;
+      alreadyCommitted: boolean;
+      tier: ExpeditionTier;
+      cards: PeakHuntersCardDraw[];
+      tickets: PeakHuntersTicketStock;
+      fragments: number;
+      totalUnlocked: number;
+    }
+  | { ok: false; reason: 'no-ticket' | 'draw-failed' };
 
 export interface PeakHuntersCollectionEntry {
   mountain: PeakHuntersMountain;
@@ -90,11 +137,22 @@ export interface PeakHuntersGateway {
   highestRarity(rarities: MountainRarity[]): MountainRarity;
   tiers(): PeakHuntersTierMeta[];
   tierMeta(tier: ExpeditionTier): PeakHuntersTierMeta;
+  rarityOdds(tier: ExpeditionTier): Record<MountainRarity, number>;
+  fragmentsPerExpedition(): number;
+  dailyUnlockSeconds(): number;
+  totalMountains(): number;
   mountainById(id: string): PeakHuntersMountain | undefined;
   userCollection(userId: string): Promise<PeakHuntersCollectionEntry[]>;
   packStock(userId: string): Promise<PeakHuntersPackStock>;
+  grantPacks(userId: string, tier: ExpeditionTier, quantity: number): Promise<void>;
   openPack(userId: string, tier: ExpeditionTier, options?: PeakHuntersOpenPackOptions): Promise<PeakHuntersPackOpening>;
   findCommittedPackOpening(userId: string, requestId: string): Promise<PeakHuntersPackReceipt | null>;
+  expeditionStatus(userId: string): Promise<PeakHuntersExpeditionStatus>;
+  launchExpedition(
+    userId: string,
+    tier: ExpeditionTier,
+    options?: PeakHuntersLaunchExpeditionOptions,
+  ): Promise<PeakHuntersExpeditionLaunch>;
   renderPackStrip(cards: PeakHuntersCardDraw[]): Promise<Buffer>;
   activityPacksChannelId(): Promise<string | null>;
 }

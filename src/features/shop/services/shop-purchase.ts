@@ -1,0 +1,200 @@
+import {
+  PACK_WEEKLY_BUDGET,
+  clampQuantity,
+  findVariant,
+  packTierOf,
+  quantityLabel,
+  type ShopItem,
+  type ShopVariant,
+  type ShopWallet,
+} from '../catalog';
+import type { ShopPurchaseRecord, ShopPurchaseStore } from '../repositories/shop-purchase.repository';
+
+const WAIT_STEP_MS = 100;
+const WAIT_MAX_MS = 5_000;
+
+export type ShopPurchaseFailure = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy';
+
+export type ShopPurchaseResult =
+  | {
+      ok: true;
+      replayed: boolean;
+      item: ShopItem;
+      variant?: ShopVariant;
+      quantity: number;
+      total: number;
+      expiresAt?: Date;
+      wallet: ShopWallet;
+    }
+  | { ok: false; reason: ShopPurchaseFailure };
+
+export interface ShopPurchaseDeps {
+  isOpen(): Promise<boolean>;
+  store: ShopPurchaseStore;
+  reservePackBudget(userId: string, weekKey: string, amount: number, cap: number): Promise<boolean>;
+  releasePackBudget(userId: string, weekKey: string, amount: number): Promise<void>;
+  tryDebit(userId: string, amount: number): Promise<boolean>;
+  refund(userId: string, amount: number): Promise<void>;
+  canGrant?(userId: string, item: ShopItem, variant: ShopVariant | undefined): Promise<boolean>;
+  grant(userId: string, item: ShopItem, variant: ShopVariant | undefined, qty: number): Promise<void>;
+  extendRental(userId: string, itemId: string, variantId: string | undefined, days: number): Promise<Date>;
+  logBurn(userId: string, amount: number, reason: string): Promise<void>;
+  getWallet(userId: string): Promise<ShopWallet>;
+  weekKey(now: Date): string;
+  now?: () => Date;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export interface ShopPurchaseInput {
+  userId: string;
+  item: ShopItem;
+  variantId?: string;
+  quantity?: number;
+  requestId?: string;
+}
+
+const defaultSleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+const isFailureReason = (value: string | null): value is ShopPurchaseFailure =>
+  value === 'closed' ||
+  value === 'soon' ||
+  value === 'item' ||
+  value === 'variant' ||
+  value === 'limit' ||
+  value === 'funds' ||
+  value === 'grant' ||
+  value === 'busy';
+
+async function replayExisting(
+  deps: ShopPurchaseDeps,
+  existing: ShopPurchaseRecord,
+  item: ShopItem,
+  variant: ShopVariant | undefined,
+  qty: number,
+  now: () => Date,
+  sleep: (ms: number) => Promise<void>,
+): Promise<ShopPurchaseResult> {
+  if (
+    existing.itemId !== item.id ||
+    (existing.variantId ?? null) !== (variant?.id ?? null) ||
+    existing.quantity !== qty
+  ) {
+    return { ok: false, reason: 'busy' };
+  }
+
+  let current = existing;
+  const deadline = now().getTime() + WAIT_MAX_MS;
+  const maxAttempts = Math.ceil(WAIT_MAX_MS / WAIT_STEP_MS);
+  for (let attempt = 0; current.state === 'pending'; attempt++) {
+    if (attempt >= maxAttempts || now().getTime() >= deadline) return { ok: false, reason: 'busy' };
+    await sleep(WAIT_STEP_MS);
+    current = (await deps.store.find(existing.userId, existing.requestId)) ?? current;
+  }
+
+  if (current.state === 'completed') {
+    return {
+      ok: true,
+      replayed: true,
+      item,
+      variant,
+      quantity: current.quantity,
+      total: current.total,
+      expiresAt: current.expiresAt ?? undefined,
+      wallet: await deps.getWallet(existing.userId),
+    };
+  }
+
+  return { ok: false, reason: isFailureReason(current.failureReason) ? current.failureReason : 'grant' };
+}
+
+export async function executeShopPurchase(
+  deps: ShopPurchaseDeps,
+  input: ShopPurchaseInput,
+): Promise<ShopPurchaseResult> {
+  const { userId, item, variantId, requestId } = input;
+  const now = deps.now ?? (() => new Date());
+  const sleep = deps.sleep ?? defaultSleep;
+
+  if (!(await deps.isOpen())) return { ok: false, reason: 'closed' };
+  if (item.soon) return { ok: false, reason: 'soon' };
+
+  const variant = variantId ? findVariant(item, variantId) : undefined;
+  if ((item.variants || item.colorPicker) && !variant) return { ok: false, reason: 'variant' };
+
+  const qty = clampQuantity(input.quantity ?? 1);
+  const total = Math.round(item.price * qty);
+  const currentNow = now();
+
+  if (requestId) {
+    const existing = await deps.store.reserve({
+      userId,
+      requestId,
+      itemId: item.id,
+      variantId: variant?.id ?? null,
+      quantity: qty,
+      total,
+      createdAt: currentNow,
+    });
+    if (existing) {
+      return replayExisting(deps, existing, item, variant, qty, now, sleep);
+    }
+  }
+
+  const settleFail = async (reason: ShopPurchaseFailure): Promise<ShopPurchaseResult> => {
+    if (requestId) {
+      await deps.store.fail(userId, requestId, reason).catch(() => undefined);
+    }
+    return { ok: false, reason };
+  };
+
+  if (deps.canGrant && !(await deps.canGrant(userId, item, variant))) {
+    return settleFail('grant');
+  }
+
+  const weekKey = deps.weekKey(currentNow);
+  const isPack = packTierOf(item) !== undefined;
+  const releaseBudget = () => (isPack ? deps.releasePackBudget(userId, weekKey, total) : Promise.resolve());
+
+  if (isPack && !(await deps.reservePackBudget(userId, weekKey, total, PACK_WEEKLY_BUDGET))) {
+    return settleFail('limit');
+  }
+
+  if (!(await deps.tryDebit(userId, total))) {
+    await releaseBudget();
+    return settleFail('funds');
+  }
+
+  let expiresAt: Date | undefined;
+  try {
+    await deps.grant(userId, item, variant, qty);
+    if (item.durationDays) {
+      expiresAt = await deps.extendRental(userId, item.id, variant?.id, item.durationDays * qty);
+    }
+  } catch (err) {
+    await deps.refund(userId, total);
+    await releaseBudget();
+    console.error(`[Shop] Livraison échouée pour ${item.id}, achat remboursé:`, err);
+    return settleFail('grant');
+  }
+
+  const label = variant ? `${item.label} — ${variant.label}` : item.label;
+  const suffix = qty > 1 ? ` (${quantityLabel(item, qty)})` : '';
+  await deps.logBurn(userId, -total, `Boutique — ${label}${suffix}`);
+
+  if (requestId) {
+    await deps.store
+      .complete(userId, requestId, expiresAt ?? null)
+      .catch(err => console.error(`[Shop] Reçu d'achat non enregistré pour ${requestId}:`, err));
+  }
+
+  return {
+    ok: true,
+    replayed: false,
+    item,
+    variant,
+    quantity: qty,
+    total,
+    expiresAt,
+    wallet: await deps.getWallet(userId),
+  };
+}

@@ -14,14 +14,18 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
 
   assert.deepEqual(routes, [
     'get /api/activity/collection',
+    'get /api/activity/expeditions',
     'get /api/activity/home',
     'get /api/activity/launch-context',
     'get /api/activity/mountains/:id/image',
     'get /api/activity/packs',
     'get /api/activity/parties',
     'get /api/activity/parties/:id/image',
+    'get /api/activity/shop',
     'get /api/activity/stats',
+    'post /api/activity/expeditions/launch',
     'post /api/activity/packs/open',
     'post /api/activity/packs/openings/:openingId/revealed',
+    'post /api/activity/shop/buy',
   ]);
 });

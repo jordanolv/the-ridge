@@ -1,16 +1,31 @@
 import type {
   ActivityLaunchContext,
   CollectionSummary,
+  ExpeditionsSummary,
   ExpeditionTierName,
   HomeSummary,
+  LaunchExpeditionResult,
   OpenPackResult,
   PackTierInfo,
   PartiesSummary,
+  ShopBuyResult,
+  ShopSummary,
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
 import { getJson, postJson } from './http';
-import { sampleCollection, SAMPLE_HOME, SAMPLE_PACKS, SAMPLE_PARTIES, SAMPLE_STATS, samplePackShow } from './sample';
+import {
+  sampleBuyShopItem,
+  sampleCollection,
+  sampleExpeditions,
+  SAMPLE_HOME,
+  sampleLaunchExpedition,
+  SAMPLE_PACKS,
+  SAMPLE_PARTIES,
+  sampleShop,
+  SAMPLE_STATS,
+  samplePackShow,
+} from './sample';
 import type { Session } from './session';
 
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
@@ -64,4 +79,31 @@ export async function fetchStats(session: Session): Promise<StatsSummary> {
 export async function fetchParties(session: Session): Promise<PartiesSummary> {
   if (session.mode === 'preview') return SAMPLE_PARTIES;
   return getJson<PartiesSummary>('/api/activity/parties', session.accessToken);
+}
+
+export async function fetchShop(session: Session): Promise<ShopSummary> {
+  if (session.mode === 'preview') return sampleShop();
+  return getJson<ShopSummary>('/api/activity/shop', session.accessToken);
+}
+
+export async function buyShopItem(
+  session: Session,
+  input: { itemId: string; variantId?: string; quantity: number; requestId: string },
+): Promise<ShopBuyResult> {
+  if (session.mode === 'preview') return sampleBuyShopItem(input);
+  return postJson<ShopBuyResult>('/api/activity/shop/buy', input, session.accessToken);
+}
+
+export async function fetchExpeditions(session: Session): Promise<ExpeditionsSummary> {
+  if (session.mode === 'preview') return sampleExpeditions();
+  return getJson<ExpeditionsSummary>('/api/activity/expeditions', session.accessToken);
+}
+
+export async function launchExpedition(
+  session: Session,
+  tier: ExpeditionTierName,
+  requestId: string,
+): Promise<LaunchExpeditionResult> {
+  if (session.mode === 'preview') return sampleLaunchExpedition(tier);
+  return postJson<LaunchExpeditionResult>('/api/activity/expeditions/launch', { tier, requestId }, session.accessToken);
 }

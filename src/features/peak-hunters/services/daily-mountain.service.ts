@@ -47,4 +47,17 @@ export class DailyMountainService {
     if (!this.cached || this.cached.date !== today) return null;
     return this.cached.mountain;
   }
+
+  static async getOrLoadTodayMountain(): Promise<{ date: string; mountain: MountainInfo } | null> {
+    const today = toParisDayYMD(new Date());
+    if (this.cached && this.cached.date === today) {
+      return { date: today, mountain: this.cached.mountain };
+    }
+    const stored = await PeakHuntersConfigRepository.getDailyMountain();
+    if (!stored || stored.date !== today) return null;
+    const mountain = MountainService.getById(stored.mountainId);
+    if (!mountain) return null;
+    this.cached = { date: today, mountain };
+    return { date: today, mountain };
+  }
 }

@@ -1,13 +1,17 @@
 import type {
   CollectionMountain,
   CollectionSummary,
+  ExpeditionsSummary,
   ExpeditionTierName,
   FeedEntry,
   HomeSummary,
+  LaunchExpeditionResult,
   PackShow,
   PackTierInfo,
   PartiesSummary,
   PartyCard,
+  ShopBuyResult,
+  ShopSummary,
   ShowCard,
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
@@ -302,3 +306,327 @@ export const SAMPLE_HOME: HomeSummary = {
   },
   nextParty: LIVE_PARTY,
 };
+
+const SAMPLE_SHOP_PRESETS = [
+  { id: 'e74c3c', label: 'Écarlate', color: '#e74c3c' },
+  { id: 'f39c12', label: 'Ambre', color: '#f39c12' },
+  { id: 'f1c40f', label: 'Soleil', color: '#f1c40f' },
+  { id: '2ecc71', label: 'Émeraude', color: '#2ecc71' },
+  { id: '3498db', label: 'Océan', color: '#3498db' },
+  { id: '9b59b6', label: 'Améthyste', color: '#9b59b6' },
+  { id: 'ff6fb5', label: 'Rose', color: '#ff6fb5' },
+  { id: 'f5f6fa', label: 'Neige', color: '#f5f6fa' },
+];
+
+const nextMondayTimestamp = () => {
+  const now = new Date();
+  const days = (8 - now.getDay()) % 7 || 7;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 0, 0, 0).getTime();
+};
+
+const sampleShopState: ShopSummary = {
+  open: true,
+  wallet: {
+    balance: 185,
+    packBudget: {
+      spent: 70,
+      remaining: 130,
+      limit: 200,
+      resetAt: nextMondayTimestamp(),
+    },
+  },
+  maxQuantity: 6,
+  supportsGradient: true,
+  categories: [
+    { id: 'packs', label: 'Packs' },
+    { id: 'cosmetics', label: 'Cosmétiques' },
+  ],
+  items: [
+    {
+      id: 'pack-sentier',
+      category: 'packs',
+      label: 'Pack Sentier',
+      description: '3 cartes au tirage normal.',
+      price: 15,
+      durationDays: null,
+      soon: false,
+      packTier: 'sentier',
+      packCards: 3,
+      ownedPacks: 2,
+      colorPicker: false,
+      variants: [],
+      activeRental: null,
+    },
+    {
+      id: 'pack-falaise',
+      category: 'packs',
+      label: 'Pack Falaise',
+      description: '5 cartes, la dernière avec de meilleures chances de Rare et d’Épique.',
+      price: 25,
+      durationDays: null,
+      soon: false,
+      packTier: 'falaise',
+      packCards: 5,
+      ownedPacks: 1,
+      colorPicker: false,
+      variants: [],
+      activeRental: null,
+    },
+    {
+      id: 'pack-sommet',
+      category: 'packs',
+      label: 'Pack Sommet',
+      description: '5 cartes, la dernière Épique ou Légendaire garantie.',
+      price: 45,
+      durationDays: null,
+      soon: false,
+      packTier: 'sommet',
+      packCards: 5,
+      ownedPacks: 1,
+      colorPicker: false,
+      variants: [],
+      activeRental: null,
+    },
+    {
+      id: 'role-color',
+      category: 'cosmetics',
+      label: 'Rôle coloré',
+      description: 'Ton rôle perso, à la couleur de ton choix.',
+      price: 40,
+      durationDays: 30,
+      soon: false,
+      packTier: null,
+      packCards: null,
+      ownedPacks: null,
+      colorPicker: true,
+      variants: [],
+      activeRental: {
+        variantId: '3498db',
+        variantLabel: 'Océan',
+        expiresAt: Date.now() + 18 * DAY,
+      },
+    },
+    {
+      id: 'profile-theme',
+      category: 'cosmetics',
+      label: 'Design de carte',
+      description: 'Un autre design pour ta carte /me, visible par tout le salon.',
+      price: 50,
+      durationDays: 30,
+      soon: false,
+      packTier: null,
+      packCards: null,
+      ownedPacks: null,
+      colorPicker: false,
+      variants: [
+        { id: 'crepuscule', label: 'Crépuscule', color: '#e67e22' },
+        { id: 'aurore', label: 'Aurore boréale', color: '#1abc9c' },
+      ],
+      activeRental: null,
+    },
+  ],
+  colorPresets: SAMPLE_SHOP_PRESETS,
+  packStock: { sentier: 2, falaise: 1, sommet: 1 },
+  activeCardTheme: null,
+};
+
+export function sampleShop(): ShopSummary {
+  return structuredClone(sampleShopState);
+}
+
+export function sampleBuyShopItem(input: { itemId: string; variantId?: string; quantity?: number }): ShopBuyResult {
+  const item = sampleShopState.items.find(candidate => candidate.id === input.itemId);
+  if (!item) return { ok: false, reason: 'item' };
+  if (item.soon) return { ok: false, reason: 'soon' };
+  const qty = Math.min(sampleShopState.maxQuantity, Math.max(1, Math.trunc(input.quantity ?? 1)));
+  const total = item.price * qty;
+
+  if ((item.colorPicker || item.variants.length > 0) && !input.variantId) {
+    return { ok: false, reason: 'variant', wallet: structuredClone(sampleShopState.wallet) };
+  }
+  if (item.packTier && sampleShopState.wallet.packBudget.remaining < total) {
+    return { ok: false, reason: 'limit', wallet: structuredClone(sampleShopState.wallet) };
+  }
+  if (sampleShopState.wallet.balance < total) {
+    return { ok: false, reason: 'funds', wallet: structuredClone(sampleShopState.wallet) };
+  }
+
+  sampleShopState.wallet.balance -= total;
+  if (item.packTier) {
+    sampleShopState.wallet.packBudget.spent += total;
+    sampleShopState.wallet.packBudget.remaining -= total;
+    sampleShopState.packStock[item.packTier] += qty;
+    item.ownedPacks = sampleShopState.packStock[item.packTier];
+  }
+
+  let expiresAt: number | null = null;
+  const variantLabel =
+    item.variants.find(v => v.id === input.variantId)?.label ??
+    SAMPLE_SHOP_PRESETS.find(p => p.id === input.variantId)?.label ??
+    (input.variantId ? `#${input.variantId.toUpperCase()}` : null);
+
+  if (item.durationDays) {
+    const base = item.activeRental && item.activeRental.expiresAt > Date.now() ? item.activeRental.expiresAt : Date.now();
+    expiresAt = base + item.durationDays * qty * DAY;
+    item.activeRental = { variantId: input.variantId ?? null, variantLabel, expiresAt };
+    if (item.id === 'profile-theme' && input.variantId) {
+      sampleShopState.activeCardTheme = input.variantId;
+    }
+  }
+
+  return {
+    ok: true,
+    replayed: false,
+    itemId: item.id,
+    itemLabel: item.label,
+    category: item.category,
+    variantId: input.variantId ?? null,
+    variantLabel,
+    quantity: qty,
+    total,
+    expiresAt,
+    packTier: item.packTier,
+    wallet: structuredClone(sampleShopState.wallet),
+    packStock: { ...sampleShopState.packStock },
+  };
+}
+
+const sampleExpeditionsState: ExpeditionsSummary = {
+  tiers: [
+    {
+      id: 'sentier',
+      label: 'Sentier',
+      description: 'Probabilités normales',
+      color: '#e67e22',
+      tickets: 3,
+      opened: 24,
+      odds: [
+        { rarity: 'legendary', label: 'Légendaire', color: '#f1c40f', chance: 3 },
+        { rarity: 'epic', label: 'Épique', color: '#9b59b6', chance: 12 },
+        { rarity: 'rare', label: 'Rare', color: '#3498db', chance: 25 },
+        { rarity: 'common', label: 'Commune', color: '#95a5a6', chance: 60 },
+      ],
+    },
+    {
+      id: 'falaise',
+      label: 'Falaise',
+      description: 'Meilleures chances de rare et épique',
+      color: '#3498db',
+      tickets: 2,
+      opened: 9,
+      odds: [
+        { rarity: 'legendary', label: 'Légendaire', color: '#f1c40f', chance: 5 },
+        { rarity: 'epic', label: 'Épique', color: '#9b59b6', chance: 20 },
+        { rarity: 'rare', label: 'Rare', color: '#3498db', chance: 35 },
+        { rarity: 'common', label: 'Commune', color: '#95a5a6', chance: 40 },
+      ],
+    },
+    {
+      id: 'sommet',
+      label: 'Sommet',
+      description: 'Garantit une montagne Épique ou Légendaire',
+      color: '#9b59b6',
+      tickets: 1,
+      opened: 3,
+      odds: [
+        { rarity: 'legendary', label: 'Légendaire', color: '#f1c40f', chance: 25 },
+        { rarity: 'epic', label: 'Épique', color: '#9b59b6', chance: 65 },
+        { rarity: 'rare', label: 'Rare', color: '#3498db', chance: 10 },
+      ],
+    },
+  ],
+  fragments: 14,
+  fragmentsPerExpedition: 20,
+  totalUnlocked: 142,
+  totalMountains: 289,
+  dailyMountain: {
+    date: new Date().toISOString().slice(0, 10),
+    id: 'Cervin',
+    label: 'Cervin',
+    altitude: '4 478 m',
+    countries: ['Suisse', 'Italie'],
+    flags: ['🇨🇭', '🇮🇹'],
+    rarity: 'epic',
+    rarityLabel: 'Épique',
+    color: '#9b59b6',
+    image: '/api/activity/mountains/Cervin/image',
+    unlocked: false,
+    voiceSecondsToday: 2460,
+    unlockSecondsRequired: 3600,
+  },
+  activeRaid: {
+    mountainId: 'K2',
+    mountainLabel: 'K2',
+    altitude: '8 611 m',
+    rarity: 'legendary',
+    rarityLabel: 'Légendaire',
+    color: '#f1c40f',
+    image: '/api/activity/mountains/K2/image',
+    currentHp: 14_200,
+    maxHp: 32_000,
+    endsAt: Date.now() + 2 * DAY + 6 * HOUR,
+    participants: 11,
+    userContribution: 2_850,
+  },
+};
+
+let sampleExpeditionDrawIndex = 0;
+
+export function sampleExpeditions(): ExpeditionsSummary {
+  return structuredClone(sampleExpeditionsState);
+}
+
+export function sampleLaunchExpedition(tier: ExpeditionTierName): LaunchExpeditionResult {
+  const target = sampleExpeditionsState.tiers.find(t => t.id === tier);
+  if (!target || target.tickets < 1) return { ok: false, reason: 'no-ticket' };
+
+  target.tickets -= 1;
+  target.opened += 1;
+
+  const picked = SAMPLE_CARDS[(SAMPLE_CARDS.length - 1 - (sampleExpeditionDrawIndex++ % SAMPLE_CARDS.length))];
+  const isDuplicate = picked.isDuplicate;
+  let expeditionsAwarded = 0;
+  const fragmentsGained = isDuplicate ? picked.fragmentsGained : 0;
+
+  if (isDuplicate) {
+    sampleExpeditionsState.fragments += fragmentsGained;
+    if (sampleExpeditionsState.fragments >= sampleExpeditionsState.fragmentsPerExpedition) {
+      expeditionsAwarded = Math.floor(sampleExpeditionsState.fragments / sampleExpeditionsState.fragmentsPerExpedition);
+      sampleExpeditionsState.fragments %= sampleExpeditionsState.fragmentsPerExpedition;
+      sampleExpeditionsState.tiers[0].tickets += expeditionsAwarded;
+    }
+  } else {
+    sampleExpeditionsState.totalUnlocked += 1;
+  }
+
+  return {
+    ok: true,
+    replayed: false,
+    tier,
+    tierLabel: target.label,
+    tierColor: target.color,
+    card: {
+      id: picked.id,
+      label: picked.label,
+      altitude: picked.altitude,
+      countries: picked.countries,
+      flags: ['🏔️'],
+      rarity: picked.rarity,
+      rarityLabel: picked.rarityLabel,
+      color: picked.color,
+      image: picked.image,
+      isDuplicate,
+      fragmentsGained,
+      expeditionsAwarded,
+    },
+    tickets: {
+      sentier: sampleExpeditionsState.tiers[0].tickets,
+      falaise: sampleExpeditionsState.tiers[1].tickets,
+      sommet: sampleExpeditionsState.tiers[2].tickets,
+    },
+    fragments: sampleExpeditionsState.fragments,
+    fragmentsPerExpedition: sampleExpeditionsState.fragmentsPerExpedition,
+    totalUnlocked: sampleExpeditionsState.totalUnlocked,
+    totalMountains: sampleExpeditionsState.totalMountains,
+  };
+}
