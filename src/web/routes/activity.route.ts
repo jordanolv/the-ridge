@@ -1,17 +1,11 @@
 import path from 'path';
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router } from 'express';
 import { BotClient } from '../../bot/client';
 import { ActivityAuthService } from '../../features/activity/services/activity-auth.service';
-import { ActivityHomeService } from '../../features/activity/services/activity-home.service';
-import { ActivityPacksService, isPackTier } from '../../features/activity/services/activity-packs.service';
-import { ActivityCollectionService } from '../../features/activity/services/activity-collection.service';
-import { ActivityStatsService } from '../../features/activity/services/activity-stats.service';
-import { ActivityPartiesService } from '../../features/activity/services/activity-parties.service';
-import { isMountainImageSize, mountainImageSource } from '../../features/activity/services/mountain-image';
-import { MountainService } from '../../features/peak-hunters/services/mountain.service';
-import type { ActivityConfig, ActivityUser } from '../../features/activity/activity.types';
+import type { ActivityConfig } from '../../features/activity/activity.types';
 import { defaultTheme } from '../../features/user/services/profile-card/engine/themes';
 import { fetchImage } from '../../features/user/services/profile-card/engine/remote-image';
+import { registerActivityEndpoints } from './activity/activity-endpoints';
 
 const MAPBOX_PROXY = '/api/activity/mapbox/';
 
@@ -19,21 +13,6 @@ const BRAND_ASSETS: Record<string, () => string> = {
   logo: () => path.join(process.cwd(), 'assets/profile-card/logo.png'),
   background: () => defaultTheme().background,
 };
-
-function activityUser(res: Response): ActivityUser {
-  return res.locals.activityUser;
-}
-
-async function requireActivityUser(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const token = req.headers.authorization?.replace(/^Bearer /, '');
-  const user = token ? await ActivityAuthService.identify(token).catch(() => null) : null;
-  if (!user) {
-    res.status(401).json({ error: 'Session Discord invalide' });
-    return;
-  }
-  res.locals.activityUser = user;
-  next();
-}
 
 /**
  * API de l'Activity Discord. Tout passe par ce domaine, y compris les images : la CSP
@@ -76,56 +55,7 @@ export default function activityRoute(client: BotClient): Router {
     res.set('Cache-Control', 'public, max-age=600').type('png').send(image);
   });
 
-  router.get('/api/activity/home', requireActivityUser, async (_req, res) => {
-    res.json(await ActivityHomeService.summary(activityUser(res)));
-  });
-
-  router.get('/api/activity/packs', requireActivityUser, async (_req, res) => {
-    res.json(await ActivityPacksService.tiers(activityUser(res).id));
-  });
-
-  router.post('/api/activity/packs/open', requireActivityUser, async (req, res) => {
-    const { tier, instanceId } = req.body ?? {};
-    if (!isPackTier(tier)) {
-      res.status(400).json({ error: 'Pack inconnu' });
-      return;
-    }
-    res.json(await ActivityPacksService.open(activityUser(res), tier, typeof instanceId === 'string' ? instanceId : null));
-  });
-
-  router.get('/api/activity/collection', requireActivityUser, async (_req, res) => {
-    res.json(await ActivityCollectionService.summary(activityUser(res).id));
-  });
-
-  router.get('/api/activity/stats', requireActivityUser, async (_req, res) => {
-    const user = activityUser(res);
-    res.json(await ActivityStatsService.summary(user.id, user.username));
-  });
-
-  router.get('/api/activity/parties', requireActivityUser, async (_req, res) => {
-    res.json(await ActivityPartiesService.summary(activityUser(res).id));
-  });
-
-  router.get('/api/activity/parties/:id/image', async (req, res) => {
-    const url = await ActivityPartiesService.imageUrl(req.params.id);
-    const image = url ? await fetchImage(url) : null;
-    if (!image) {
-      res.sendStatus(404);
-      return;
-    }
-    res.set('Cache-Control', 'public, max-age=3600').type(url!.match(/\.png(\?|$)/i) ? 'png' : 'jpg').send(image);
-  });
-
-  router.get('/api/activity/mountains/:id/image', async (req, res) => {
-    const mountain = MountainService.getById(req.params.id);
-    const size = isMountainImageSize(req.query.size) ? req.query.size : 'full';
-    const image = mountain ? await fetchImage(mountainImageSource(mountain.image, size)) : null;
-    if (!image) {
-      res.sendStatus(404);
-      return;
-    }
-    res.set('Cache-Control', 'public, max-age=86400').type('jpg').send(image);
-  });
+  registerActivityEndpoints(router, { client });
 
   // Styles, tuiles et polices de Mapbox, relayés tels quels : `transformRequest` côté carte
   // réécrit `https://<sous-domaine>.mapbox.com/…` en `/api/activity/mapbox/<sous-domaine>/…`.
