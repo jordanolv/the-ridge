@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentSlot } from '../rocket-league.types';
-import { ANNOUNCEMENT_DELETIONS_PER_TICK } from '../rocket-league.constants';
+import { ANNOUNCEMENT_DELETION_CLAIM_S, ANNOUNCEMENT_DELETIONS_PER_TICK } from '../rocket-league.constants';
 import { startedAnnouncementsQuery, toDate } from '../repositories/rl-tournament.repository';
 import { slotKey } from './schedule.rules';
 import { RlHarness, anotherInstance, rlHarness } from '../testing/rl-fakes';
@@ -66,6 +66,33 @@ test('une annonce retirée ne l est qu une fois, contrôles répétés et instan
   assert.deepEqual(h.logs, []);
 });
 
+test('une instance arrêtée entre la réservation et la suppression ne bloque le retrait que le temps de sa réservation', async () => {
+  const h = rlHarness({ nowS: NOW });
+  await announced(h, START);
+  const [{ id }] = h.tournaments.docs;
+  assert.equal(await h.tournaments.claimAnnouncementDeletion(id, START, START - ANNOUNCEMENT_DELETION_CLAIM_S), true);
+
+  assert.deepEqual(await expire(h, START + ANNOUNCEMENT_DELETION_CLAIM_S - 1), { removed: 0 });
+  assert.deepEqual(h.discord.deletions, []);
+  h.clock.nowS = START + ANNOUNCEMENT_DELETION_CLAIM_S;
+  assert.deepEqual(await anotherInstance(h).announcementExpiry.tick(), { removed: 1 });
+  assert.deepEqual(h.discord.deletions, [{ channelId: 'tournaments-channel', messageId: 'msg-1' }]);
+  assert.equal(h.tournaments.announcementDeletedAt.get(id), START + ANNOUNCEMENT_DELETION_CLAIM_S);
+});
+
+test('une instance arrêtée après la suppression mais avant de la noter retrouve le message disparu', async () => {
+  const h = rlHarness({ nowS: NOW });
+  await announced(h, START);
+  const [{ id }] = h.tournaments.docs;
+  await h.tournaments.claimAnnouncementDeletion(id, START, START - ANNOUNCEMENT_DELETION_CLAIM_S);
+  h.discord.missingMessages.add('msg-1');
+
+  assert.deepEqual(await expire(h, START + ANNOUNCEMENT_DELETION_CLAIM_S), { removed: 1 });
+  assert.ok(h.tournaments.announcementDeletedAt.has(id));
+  assert.deepEqual(await expire(h, START + 2 * ANNOUNCEMENT_DELETION_CLAIM_S), { removed: 0 });
+  assert.deepEqual(h.logs, []);
+});
+
 test('un message déjà supprimé à la main est considéré comme retiré, sans erreur ni nouvel essai', async () => {
   const h = rlHarness({ nowS: NOW });
   await announced(h, START);
@@ -84,6 +111,7 @@ test('sans le droit de supprimer, l annonce est signalée une fois au journal et
 
   assert.deepEqual(await expire(h, START), { removed: 0 });
   assert.deepEqual(await expire(h, START + MIN), { removed: 0 });
+  assert.deepEqual(await expire(h, START + 24 * 60 * MIN), { removed: 0 });
   assert.equal(h.logs.length, 1);
   assert.equal(h.logs[0].level, 'warning');
   assert.match(h.logs[0].message, /2v2 Soccar .*msg-1.*<#tournaments-channel>/);
@@ -162,11 +190,13 @@ test('un arriéré se résorbe par lots, les tournois les plus récents d abord'
   assert.deepEqual(await expire(h, resumeAt + 2 * MIN), { removed: 0 });
 });
 
-test('la requête Mongo ne vise que les annonces publiées, pas encore retirées, dont le tournoi a commencé', () => {
-  assert.deepEqual(startedAnnouncementsQuery(START), {
+test('la requête Mongo ne vise que les annonces publiées, pas encore retirées ni réservées, dont le tournoi a commencé', () => {
+  const staleClaimS = START - ANNOUNCEMENT_DELETION_CLAIM_S;
+  assert.deepEqual(startedAnnouncementsQuery(START, staleClaimS), {
     startsAt: { $lte: toDate(START) },
     announcementChannelId: { $ne: null },
     announcementMessageId: { $ne: null },
     announcementDeletedAt: null,
+    $or: [{ announcementDeletionClaimedAt: null }, { announcementDeletionClaimedAt: { $lte: toDate(staleClaimS) } }],
   });
 });

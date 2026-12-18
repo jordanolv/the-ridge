@@ -147,9 +147,10 @@ export interface RlTournamentStore {
   claimAnnouncement(id: string, nowS: number, roleId: string | null): Promise<boolean>;
   saveAnnouncement(id: string, channelId: string, messageId: string): Promise<void>;
   releaseAnnouncement(id: string): Promise<void>;
-  findStartedAnnouncements(nowS: number, limit: number): Promise<PostedAnnouncement[]>;
-  claimAnnouncementDeletion(id: string, nowS: number): Promise<boolean>;
-  releaseAnnouncementDeletion(id: string): Promise<void>;
+  findStartedAnnouncements(nowS: number, staleClaimS: number, limit: number): Promise<PostedAnnouncement[]>;
+  claimAnnouncementDeletion(id: string, nowS: number, staleClaimS: number): Promise<boolean>;
+  confirmAnnouncementDeletion(id: string, nowS: number): Promise<void>;
+  releaseAnnouncementDeletion(id: string, claimedAtS: number): Promise<void>;
   addParticipant(id: string, entry: TournamentEntry, userId: string): Promise<StoredTournament | null>;
   removeParticipant(id: string, userId: string): Promise<StoredTournament | null>;
 }

@@ -124,15 +124,18 @@ inscrits. Sans seconde chance dans les données Prime, ni bouton ni ligne.
 - Le message est supprimé dans le salon où il a été publié (`announcementChannelId`), même si
   le salon des annonces a changé depuis, et même si les annonces sont coupées au dashboard. Un
   post archivé est rouvert avant la suppression.
-- Une seule suppression : `announcementDeletedAt` est réservé par une écriture atomique
-  **avant** l'appel à Discord. Un deuxième passage, un redémarrage ou une deuxième instance ne
-  retentent rien.
+- Une seule suppression : `announcementDeletionClaimedAt` est réservé par une écriture atomique
+  **avant** l'appel à Discord, puis `announcementDeletedAt` est noté une fois la réponse reçue.
+  Un deuxième passage ou une deuxième instance ne retentent rien. La réservation expire au bout
+  de `ANNOUNCEMENT_DELETION_CLAIM_S` (5 min) : un bot arrêté entre la réservation et la
+  suppression ne bloque pas le retrait, l'instance suivante le reprend (au pire elle trouve le
+  message déjà supprimé).
 - Message ou salon déjà supprimé (10008, 10003) : compté comme retiré, sans entrée au journal.
 - Refus de Discord (droits manquants 50001 / 50013, post archivé impossible à rouvrir 50083) :
   une entrée `warning` au journal, le message reste et n'est plus retenté, à retirer à la main.
   Le bot a besoin de voir le salon ; supprimer ses propres messages ne demande pas *Gérer les
   messages*.
-- Toute autre erreur (réseau, serveur Discord indisponible) lève la réservation : nouvel essai
+- Toute autre erreur (réseau, serveur Discord, base) lève la réservation : nouvel essai
   la minute suivante, avec un `warning` au journal à chaque échec.
 - Seules les annonces automatiques sont concernées : la copie « [TEST] » du dashboard (collection
   à part), la boutique et les tournois jamais publiés ne sont pas touchés.

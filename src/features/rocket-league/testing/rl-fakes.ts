@@ -147,24 +147,34 @@ export class FakeTournaments implements RlTournamentStore {
     if (doc && !doc.announcementMessageId) doc.announcedAt = null;
   }
 
+  announcementDeletionClaims = new Map<string, number>();
   announcementDeletedAt = new Map<string, number>();
 
-  async findStartedAnnouncements(nowS: number, limit: number) {
+  private deletionClaimFree(id: string, staleClaimS: number) {
+    const claimedAt = this.announcementDeletionClaims.get(id);
+    return !this.announcementDeletedAt.has(id) && (claimedAt === undefined || claimedAt <= staleClaimS);
+  }
+
+  async findStartedAnnouncements(nowS: number, staleClaimS: number, limit: number) {
     return this.docs
-      .filter((doc) => doc.startTime <= nowS && doc.announcementChannelId && doc.announcementMessageId && !this.announcementDeletedAt.has(doc.id))
+      .filter((doc) => doc.startTime <= nowS && doc.announcementChannelId && doc.announcementMessageId && this.deletionClaimFree(doc.id, staleClaimS))
       .sort((a, b) => b.startTime - a.startTime)
       .slice(0, limit)
       .map((doc) => ({ tournamentId: doc.id, title: doc.title, channelId: doc.announcementChannelId!, messageId: doc.announcementMessageId! }));
   }
 
-  async claimAnnouncementDeletion(id: string, nowS: number) {
-    if (!this.byId(id) || this.announcementDeletedAt.has(id)) return false;
-    this.announcementDeletedAt.set(id, nowS);
+  async claimAnnouncementDeletion(id: string, nowS: number, staleClaimS: number) {
+    if (!this.byId(id) || !this.deletionClaimFree(id, staleClaimS)) return false;
+    this.announcementDeletionClaims.set(id, nowS);
     return true;
   }
 
-  async releaseAnnouncementDeletion(id: string) {
-    this.announcementDeletedAt.delete(id);
+  async confirmAnnouncementDeletion(id: string, nowS: number) {
+    this.announcementDeletedAt.set(id, nowS);
+  }
+
+  async releaseAnnouncementDeletion(id: string, claimedAtS: number) {
+    if (this.announcementDeletionClaims.get(id) === claimedAtS) this.announcementDeletionClaims.delete(id);
   }
 
   async addParticipant(id: string, entry: TournamentEntry, userId: string) {
