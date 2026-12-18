@@ -302,9 +302,8 @@ Le tunnel de dev ne tourne que pendant `npm run dev` (sinon Cloudflare répond 1
 faut `cloudflared` et ses identifiants (`cloudflared tunnel login`) sur la machine de dev.
 
 Dans chaque application : *Activities → Settings* activé, *URL Mappings* comme ci-dessus,
-*OAuth2 → Redirects* : `https://127.0.0.1`, plus `<WEB_BASE_URL>/api/overlay/auth/callback` pour la
-connexion des membres depuis l'overlay Windows (`overlay/README.md`). `DISCORD_CLIENT_ID` et
-`DISCORD_CLIENT_SECRET` de cette application dans l'env correspondant.
+*OAuth2 → Redirects* : `https://127.0.0.1`. `DISCORD_CLIENT_ID` et `DISCORD_CLIENT_SECRET` de
+cette application dans l'env correspondant.
 
 ## Peak Hunters (montagnes)
 
