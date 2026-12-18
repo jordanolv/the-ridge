@@ -23,6 +23,12 @@ function lookupFailure(error: unknown): InstanceLookup {
   return { status: 'unavailable' };
 }
 
+function remember(instanceId: string, lookup: InstanceLookup): void {
+  const now = Date.now();
+  for (const [id, entry] of instances) if (entry.expiresAt <= now) instances.delete(id);
+  instances.set(instanceId, { lookup, expiresAt: now + INSTANCE_CACHE_MS });
+}
+
 async function lookupInstance(client: Client, instanceId: string, { fresh }: { fresh: boolean }): Promise<InstanceLookup> {
   const cached = instances.get(instanceId);
   if (!fresh && cached && cached.expiresAt > Date.now()) return cached.lookup;
@@ -34,7 +40,7 @@ async function lookupInstance(client: Client, instanceId: string, { fresh }: { f
     .get(`/applications/${applicationId}/activity-instances/${instanceId}`)
     .then(payload => toLookup(payload as ActivityInstancePayload))
     .catch(lookupFailure);
-  if (lookup.status !== 'unavailable') instances.set(instanceId, { lookup, expiresAt: Date.now() + INSTANCE_CACHE_MS });
+  if (lookup.status !== 'unavailable') remember(instanceId, lookup);
   return lookup;
 }
 

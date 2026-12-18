@@ -142,6 +142,7 @@ function accept(client: BotClient, ws: WebSocket): void {
     if (!user) return ws.close(4003, 'session invalide');
     const context = await resolveActivityContextWith(client, user.id, message);
     if (context.status !== 'ok') return ws.close(4003, 'salon refusé');
+    if (ws.readyState !== WebSocket.OPEN) return;
     join(ws, user, context.scope, message.instanceId);
   });
 }
