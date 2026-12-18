@@ -1,5 +1,4 @@
-import type { ChallengeRecord, ProofRecord, RelayContribution } from '../../challenges/challenge.types';
-import type { GamesSnapshot } from '../services/activity-games';
+import type { ChallengeRecord, GamesOverviewSnapshot, ProofRecord, RelayContribution } from '../../../shared/games/games-overview';
 
 export const GUILD_ID = '111111111111111111';
 export const TODAY = '2026-12-18';
@@ -126,7 +125,7 @@ const NAMES = new Map([
   ['dave', 'Dave'],
 ]);
 
-export function snapshot(overrides: Partial<GamesSnapshot> = {}): GamesSnapshot {
+export function snapshot(overrides: Partial<GamesOverviewSnapshot> = {}): GamesOverviewSnapshot {
   return {
     now: NOW,
     today: TODAY,

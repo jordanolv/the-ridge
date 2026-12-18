@@ -1,5 +1,5 @@
-import { Flag, Gamepad2, Ticket, Trophy } from 'lucide-react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { Flag, Gamepad2, RefreshCw, Ticket, Trophy } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GamesSummary, QuizStatsCard } from '../../../src/features/activity/games.types';
 import { RecentResults, WeekStrip } from '../components/games/ArcadeHistory';
 import { BetCard } from '../components/games/BetCard';
@@ -132,13 +132,68 @@ function GamesContent({ games, session, initial }: { games: GamesSummary; sessio
   );
 }
 
+const REFRESH_INTERVAL_MS = 60_000;
+const FOCUS_COOLDOWN_MS = 5_000;
+
 export function Games({ session, section }: { session: Session; section?: GamesSection }) {
-  const load = useCallback(() => fetchGames(session), [session]);
+  const [refreshing, setRefreshing] = useState(false);
+  const lastLoadedAt = useRef(0);
+  const inFlight = useRef(false);
+
+  const load = useCallback(async () => {
+    inFlight.current = true;
+    setRefreshing(true);
+    try {
+      const data = await fetchGames(session);
+      lastLoadedAt.current = Date.now();
+      return data;
+    } finally {
+      inFlight.current = false;
+      setRefreshing(false);
+    }
+  }, [session]);
+
   const { resource, reload } = useResource(load);
+
+  const refresh = useCallback(() => {
+    if (inFlight.current) return;
+    reload();
+  }, [reload]);
+
+  useEffect(() => {
+    if (session.mode !== 'discord') return;
+
+    const refreshIfStale = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt.current >= FOCUS_COOLDOWN_MS) refresh();
+    };
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, REFRESH_INTERVAL_MS);
+
+    document.addEventListener('visibilitychange', refreshIfStale);
+    window.addEventListener('focus', refreshIfStale);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshIfStale);
+      window.removeEventListener('focus', refreshIfStale);
+    };
+  }, [session.mode, refresh]);
+
+  const refreshButton = resource.status === 'ready' && (
+    <button
+      onClick={refresh}
+      disabled={refreshing}
+      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10 disabled:opacity-50"
+    >
+      <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+      Actualiser
+    </button>
+  );
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Jeux & Challenges" subtitle="Le relais en cours, les jeux du jour, les paris et tes scores." />
+      <PageHeader title="Jeux & Challenges" subtitle="Le relais en cours, les jeux du jour, les paris et tes scores." aside={refreshButton} />
       {resource.status === 'loading' && (
         <div className="flex flex-col gap-4">
           <Skeleton className="h-10 w-72" />

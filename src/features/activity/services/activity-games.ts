@@ -1,10 +1,18 @@
-import type { ChallengeRecord, ProofRecord } from '../../challenges/challenge.types';
-import { closureFor, finalPlan, isCompleted, lastSafeDay, memberTotals } from '../../challenges/services/relay.rules';
+import {
+  summarizeRelay,
+  type AvalancheOverview,
+  type BetOverview,
+  type BingoOverview,
+  type ChallengeRecord,
+  type EnigmeOverview,
+  type GamesOverviewSnapshot,
+  type JustePrixOverview,
+  type ResultOverview,
+} from '../../../shared/games/games-overview';
 import type {
   BetCard,
   BetStatus,
   ChallengeCard,
-  ChallengeMemberStatus,
   DailyGameCard,
   DailyGameId,
   DiscordLink,
@@ -17,106 +25,11 @@ import type {
 import { toParisDayYMD } from '../../../shared/time/day-split';
 import { gameScores, SERVER_GAMES } from './game-scores';
 
+export type GamesSnapshot = GamesOverviewSnapshot;
+
 const TOP_CONTRIBUTORS = 5;
 const RECENT_RESULTS = 8;
 const MY_RECENT_WINS = 5;
-
-export interface EnigmeSnapshot {
-  activeThreadId?: string;
-  riddleType?: string;
-  startedAt?: Date;
-  endsAt?: Date;
-  nextSpawnAt?: Date;
-  /** Sans `at` ni `durationMs` : l'heure de résolution et le chrono restent secrets jusqu'à la révélation. */
-  solvers: { userId: string; usedHint: boolean }[];
-  me: { opened: boolean; attemptsUsed: number; hintTaken: boolean };
-}
-
-/** Les secrets des jeux (nombre à trouver, propositions, numéros choisis) n'entrent jamais ici : seulement qui joue. */
-export interface BingoSnapshot {
-  activeThreadId?: string;
-  running: boolean;
-  activeStartedAt?: Date;
-  guessers: string[];
-  nextSpawnAt?: Date;
-}
-
-export interface JustePrixSnapshot {
-  activeThreadId?: string;
-  activeEndsAt?: Date;
-  guessers: string[];
-  nextSpawnAt?: Date;
-}
-
-export interface AvalancheSnapshot {
-  activeThreadId?: string;
-  players: string[];
-  registrationEndsAt?: Date;
-}
-
-export interface QuizSnapshot {
-  enabled: boolean;
-  activeUntil?: Date;
-  activeQuestions: { id: string; theme?: string }[];
-  activeThemeChoices: Record<string, string>;
-  activeAnswers: Record<string, number>;
-}
-
-export interface BetSnapshot {
-  id: string;
-  title: string;
-  status: string;
-  channelId: string;
-  messageId: string;
-  options: { name: string; totalAmount: number; entryCount: number }[];
-  entries: { userId: string; optionIndex: number; amount: number }[];
-  winnerIndex?: number;
-  rakePercent: number;
-  updatedAt: Date;
-}
-
-export interface ResultSnapshot {
-  game: DailyGameId;
-  userId: string;
-  rank: number;
-  at: Date;
-}
-
-export interface GamesSnapshot {
-  now: Date;
-  today: string;
-  guildId: string;
-  userId: string;
-  challenges: ChallengeRecord[];
-  myProofs: ProofRecord[];
-  arcade: {
-    enigme: EnigmeSnapshot | null;
-    bingo: BingoSnapshot | null;
-    justePrix: JustePrixSnapshot | null;
-    avalanche: AvalancheSnapshot | null;
-  };
-  enigmeTypeLabels: Record<string, string>;
-  enigmeMaxAttempts: number;
-  threads: Partial<Record<DailyGameId | 'quiz', string>>;
-  week: { days: string[]; games: Record<string, DailyGameId> };
-  quiz: QuizSnapshot | null;
-  bets: BetSnapshot[];
-  results: ResultSnapshot[];
-  myResults: ResultSnapshot[];
-  account: { arcade?: object; quiz?: Partial<{ streak: number; bestStreak: number; totalCorrect: number; totalAnswered: number; weeklyCorrect: number }> } | null;
-  names: ReadonlyMap<string, string>;
-  odds: (bet: BetSnapshot, optionIndex: number) => number;
-}
-
-/** Les joueurs à nommer : contributeurs, résolveurs déjà annoncés dans le fil, vainqueurs. Jamais les autres parieurs. */
-export function namedUserIds(snapshot: Omit<GamesSnapshot, 'names' | 'today'>): string[] {
-  const ids = new Set<string>();
-  for (const challenge of snapshot.challenges) for (const c of challenge.contributions) ids.add(c.userId);
-  for (const solver of snapshot.arcade.enigme?.solvers ?? []) ids.add(solver.userId);
-  for (const result of [...snapshot.results, ...snapshot.myResults]) ids.add(result.userId);
-  return [...ids];
-}
-
 const PLAYER = 'Joueur';
 
 function channelLink(guildId: string, channelId: string | null | undefined, label: string, messageId?: string): DiscordLink | null {
@@ -124,27 +37,10 @@ function channelLink(guildId: string, channelId: string | null | undefined, labe
   return { url: `https://discord.com/channels/${guildId}/${channelId}${messageId ? `/${messageId}` : ''}`, label };
 }
 
-function memberStatus(challenge: ChallengeRecord, myProofs: ProofRecord[], snapshot: GamesSnapshot): ChallengeMemberStatus {
-  if (isCompleted(challenge.state)) return { kind: 'completed' };
-  const pending = myProofs
-    .filter(p => p.challengeId === challenge.id && (p.status === 'pending' || p.status === 'validating'))
-    .sort((a, b) => a.day.localeCompare(b.day));
-  if (pending.length) return { kind: 'pending', day: pending[0].day };
-
-  const closure = closureFor(challenge, challenge.state, challenge.contributions, { userId: snapshot.userId, day: snapshot.today });
-  if (closure?.status === 'ineligible') return { kind: 'cooldown', eligibleFrom: closure.eligibleFrom };
-  if (closure?.reason === 'completed') return { kind: 'completed' };
-  if (closure?.reason === 'day-done') {
-    const by = challenge.contributions.find(c => c.day === challenge.state.lastValidatedDay)?.userId;
-    return { kind: 'day-done', byName: by ? snapshot.names.get(by) ?? PLAYER : null };
-  }
-  return { kind: 'open', target: challenge.state.currentTarget };
-}
-
 function challengeCard(challenge: ChallengeRecord, snapshot: GamesSnapshot): ChallengeCard {
   const { state } = challenge;
-  const totals = memberTotals(challenge.contributions, challenge.milestoneAwards);
-  const mine = totals.find(t => t.userId === snapshot.userId);
+  const relay = summarizeRelay(challenge, snapshot.myProofs, { userId: snapshot.userId, today: snapshot.today, names: snapshot.names });
+  const mine = relay.totals.find(t => t.userId === snapshot.userId);
   const reached = new Map(challenge.milestoneAwards.map(a => [a.target, a.day]));
 
   return {
@@ -157,10 +53,10 @@ function challengeCard(challenge: ChallengeRecord, snapshot: GamesSnapshot): Cha
     finalTarget: challenge.finalTarget,
     currentTarget: state.currentTarget,
     streak: state.streak,
-    totalTiers: finalPlan(challenge)?.tiers ?? null,
+    totalTiers: relay.totalTiers,
     record: state.recordTarget !== null && state.recordDay ? { target: state.recordTarget, streak: state.recordStreak, day: state.recordDay } : null,
     completedDay: state.completedDay,
-    safeUntil: lastSafeDay(challenge, state),
+    safeUntil: relay.safeUntil,
     rewardAmount: challenge.rewardAmount,
     proofKinds: [...challenge.proofKinds],
     cooldownDays: challenge.playerCooldownDays,
@@ -168,9 +64,9 @@ function challengeCard(challenge: ChallengeRecord, snapshot: GamesSnapshot): Cha
     recapTime: challenge.recapTime,
     proofOnlyThread: challenge.proofOnlyThread,
     milestones: challenge.milestones.map(m => ({ target: m.target, money: m.reward.money, reachedDay: reached.get(m.target) ?? null })),
-    contributors: totals.slice(0, TOP_CONTRIBUTORS).map(t => ({ userId: t.userId, name: snapshot.names.get(t.userId) ?? PLAYER, tiers: t.tiers })),
-    contributorCount: totals.length,
-    me: { status: memberStatus(challenge, snapshot.myProofs, snapshot), tiers: mine?.tiers ?? 0, earned: mine?.earned ?? 0 },
+    contributors: relay.totals.slice(0, TOP_CONTRIBUTORS).map(t => ({ userId: t.userId, name: snapshot.names.get(t.userId) ?? PLAYER, tiers: t.tiers })),
+    contributorCount: relay.totals.length,
+    me: { status: relay.status, tiers: mine?.tiers ?? 0, earned: mine?.earned ?? 0 },
     thread: channelLink(snapshot.guildId, challenge.discord.threadId, 'Fil des preuves'),
   };
 }
@@ -189,7 +85,7 @@ interface GameState {
   joined: boolean;
 }
 
-function enigmeState(enigme: EnigmeSnapshot | null, snapshot: GamesSnapshot): GameState {
+function enigmeState(enigme: EnigmeOverview | null, snapshot: GamesSnapshot): GameState {
   const { now, userId } = snapshot;
   if (enigme?.activeThreadId && enigme.riddleType && (!enigme.endsAt || isFuture(enigme.endsAt, now))) {
     return {
@@ -203,7 +99,7 @@ function enigmeState(enigme: EnigmeSnapshot | null, snapshot: GamesSnapshot): Ga
   return { phase: isFuture(enigme?.nextSpawnAt, now) ? 'upcoming' : null, startsAt: time(enigme?.nextSpawnAt), endsAt: null, players: null, joined: false };
 }
 
-function bingoState(bingo: BingoSnapshot | null, { now, userId }: GamesSnapshot): GameState {
+function bingoState(bingo: BingoOverview | null, { now, userId }: GamesSnapshot): GameState {
   if (bingo?.activeThreadId && bingo.running) {
     const guessers = new Set(bingo.guessers);
     return { phase: 'live', startsAt: time(bingo.activeStartedAt), endsAt: null, players: guessers.size, joined: guessers.has(userId) };
@@ -211,14 +107,14 @@ function bingoState(bingo: BingoSnapshot | null, { now, userId }: GamesSnapshot)
   return { phase: isFuture(bingo?.nextSpawnAt, now) ? 'upcoming' : null, startsAt: time(bingo?.nextSpawnAt), endsAt: null, players: null, joined: false };
 }
 
-function justePrixState(game: JustePrixSnapshot | null, { now, userId }: GamesSnapshot): GameState {
+function justePrixState(game: JustePrixOverview | null, { now, userId }: GamesSnapshot): GameState {
   if (game?.activeThreadId && isFuture(game.activeEndsAt, now)) {
     return { phase: 'live', startsAt: null, endsAt: time(game.activeEndsAt), players: game.guessers.length, joined: game.guessers.includes(userId) };
   }
   return { phase: isFuture(game?.nextSpawnAt, now) ? 'upcoming' : null, startsAt: time(game?.nextSpawnAt), endsAt: null, players: null, joined: false };
 }
 
-function avalancheState(game: AvalancheSnapshot | null, { now, userId }: GamesSnapshot): GameState {
+function avalancheState(game: AvalancheOverview | null, { now, userId }: GamesSnapshot): GameState {
   if (!game?.activeThreadId) return { phase: null, startsAt: null, endsAt: null, players: null, joined: false };
   return {
     phase: 'live',
@@ -229,7 +125,7 @@ function avalancheState(game: AvalancheSnapshot | null, { now, userId }: GamesSn
   };
 }
 
-function enigmeLive(enigme: EnigmeSnapshot, snapshot: GamesSnapshot): DailyGameCard['enigme'] {
+function enigmeLive(enigme: EnigmeOverview, snapshot: GamesSnapshot): DailyGameCard['enigme'] {
   const { userId, names } = snapshot;
   return {
     typeLabel: snapshot.enigmeTypeLabels[enigme.riddleType ?? ''] ?? 'Énigme',
@@ -290,7 +186,7 @@ function quizCard(quiz: GamesSnapshot['quiz'], snapshot: GamesSnapshot): QuizCar
 const BET_STATUSES: BetStatus[] = ['open', 'locked', 'closed', 'refunded'];
 const BET_ORDER: Record<BetStatus, number> = { open: 0, locked: 1, closed: 2, refunded: 3 };
 
-function betCard(bet: BetSnapshot, snapshot: GamesSnapshot): BetCard | null {
+function betCard(bet: BetOverview, snapshot: GamesSnapshot): BetCard | null {
   const status = BET_STATUSES.find(s => s === bet.status);
   if (!status) return null;
   const mine = bet.entries.find(e => e.userId === snapshot.userId);
@@ -312,7 +208,7 @@ function betCard(bet: BetSnapshot, snapshot: GamesSnapshot): BetCard | null {
   };
 }
 
-function resultCard(result: ResultSnapshot, names: ReadonlyMap<string, string>): GameResultCard {
+function resultCard(result: ResultOverview, names: ReadonlyMap<string, string>): GameResultCard {
   return { game: result.game, name: names.get(result.userId) ?? PLAYER, rank: result.rank, at: new Date(result.at).getTime() };
 }
 
