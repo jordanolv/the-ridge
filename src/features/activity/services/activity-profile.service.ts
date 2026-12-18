@@ -1,6 +1,4 @@
-import { estimateWeeklySalary } from '../../../shared/economy/salary-estimate';
-import { PayrollConfigRepository } from '../../payroll/repositories/payroll-config.repository';
-import { PayslipRepository } from '../../payroll/repositories/payslip.repository';
+import { salaryOverview } from '../../../shared/economy/salary-overview';
 import { UserService } from '../../user/services/user.service';
 import type { ActivityUser } from '../activity.types';
 import type { ProfileSummary } from '../profile.types';
@@ -24,22 +22,13 @@ async function profileAccount(userId: string): Promise<ProfileAccount | null> {
 
 export class ActivityProfileService {
   static async summary(user: ActivityUser): Promise<ProfileSummary> {
-    const [home, account, payslip, payroll, estimate, leaderboards] = await Promise.all([
+    const [home, account, salary, leaderboards] = await Promise.all([
       ActivityHomeService.summary(user),
       profileAccount(user.id),
-      PayslipRepository.findLatest(user.id),
-      PayrollConfigRepository.get(),
-      estimateWeeklySalary(user.id),
+      salaryOverview(user.id),
       ActivityStatsService.leaderboards(user.id, user.username),
     ]);
 
-    return buildProfileSummary({
-      home,
-      account,
-      payslip,
-      threshold: payroll?.enabled ? payroll.qualificationThreshold : null,
-      estimate,
-      leaderboards,
-    });
+    return buildProfileSummary({ home, account, salary, leaderboards });
   }
 }

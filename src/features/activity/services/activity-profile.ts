@@ -1,9 +1,9 @@
 import { toZonedTime } from 'date-fns-tz';
-import type { SalaryEstimate } from '../../../shared/economy/salary-estimate';
+import type { SalaryOverview } from '../../../shared/economy/salary-overview';
 import { PARIS_TZ, toParisDayYMD } from '../../../shared/time/day-split';
 import { dailyTotals, parisDays } from '../../user/services/profile-card/engine/series';
 import type { HomeSummary } from '../activity.types';
-import type { LeaderboardsSummary, PayslipSummary, ProfileSummary, SalarySummary } from '../profile.types';
+import type { LeaderboardsSummary, ProfileSummary, SalarySummary } from '../profile.types';
 
 const DAY_MS = 86_400_000;
 
@@ -19,9 +19,7 @@ export interface ProfileAccount {
 export interface ProfileSources {
   home: HomeSummary;
   account: ProfileAccount | null;
-  payslip: (Omit<PayslipSummary, 'paidAt'> & { paidAt: Date }) | null;
-  threshold: number | null;
-  estimate: SalaryEstimate | null;
+  salary: SalaryOverview;
   leaderboards: LeaderboardsSummary;
 }
 
@@ -67,7 +65,7 @@ export function birthdayOf(birthDate: Date | null, now: Date): ProfileSummary['b
   return { day, month, daysUntil: Math.round((next - today) / DAY_MS) };
 }
 
-function salaryOf({ payslip, threshold, estimate }: ProfileSources): SalarySummary {
+function salaryOf({ lastPayslip: payslip, threshold, estimate }: SalaryOverview): SalarySummary {
   return {
     last: payslip
       ? {
@@ -91,7 +89,7 @@ export function buildProfileSummary(sources: ProfileSources, now = new Date()): 
     user: home.user,
     profile: home.profile,
     peakHunters: home.peakHunters,
-    salary: salaryOf(sources),
+    salary: salaryOf(sources.salary),
     week: account ? weekActivity(account, now) : null,
     streak: streakOf(account, now),
     birthday: birthdayOf(account?.birthDate ?? null, now),

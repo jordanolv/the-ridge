@@ -11,6 +11,7 @@ import {
 import { BotClient } from '../../../bot/client';
 import { getGuildId } from '../../../shared/guild';
 import { PartyEvent } from '../models/party-event.model';
+import { partyReactionEchoes } from './party-reaction-echoes';
 import { DiscordError } from './party.types';
 
 const PARTY_REACTION = '🎉';
@@ -183,8 +184,10 @@ export class DiscordPartyService {
       if (!event.discord.threadId) return;
       const thread = await client.channels.fetch(event.discord.threadId) as ThreadChannel;
       if (thread?.isThread()) {
-        const starterMessage = await thread.fetchStarterMessage();
-        await starterMessage?.reactions.resolve(PARTY_REACTION)?.users.remove(userId).catch(() => {});
+        const reaction = (await thread.fetchStarterMessage())?.reactions.resolve(PARTY_REACTION);
+        if (!reaction) return;
+        const cancelEcho = partyReactionEchoes.expect(reaction.message.id, userId);
+        await reaction.users.remove(userId).catch(cancelEcho);
       }
     } catch (error) {
       console.error('[DISCORD] Erreur retrait réaction:', error);

@@ -51,9 +51,7 @@ const LEADERBOARDS: LeaderboardsSummary = {
 const sources = (overrides: Partial<ProfileSources> = {}): ProfileSources => ({
   home: HOME,
   account: ACCOUNT,
-  payslip: null,
-  threshold: 1800,
-  estimate: null,
+  salary: { lastPayslip: null, threshold: 1800, estimate: null },
   leaderboards: LEADERBOARDS,
   ...overrides,
 });
@@ -85,8 +83,11 @@ test('anniversaire : jour et mois seulement, et le compte à rebours passe à l�
 test('dernier salaire et estimation repris tels quels, rangs absents quand le membre n’est pas classé', () => {
   const summary = buildProfileSummary(
     sources({
-      payslip: { paidAt: at('2026-12-14T00:00:05Z'), points: 4200.4, rank: 3, headcount: 18, base: 100, variable: 62, total: 162 },
-      estimate: { estimate: 140, rank: 5, qualified: 20, points: 5400 },
+      salary: {
+        lastPayslip: { userId: 'alice', weekKey: '2026-W51', paidAt: at('2026-12-14T00:00:05Z'), points: 4200.4, rank: 3, headcount: 18, base: 100, variable: 62, total: 162 },
+        threshold: 1800,
+        estimate: { estimate: 140, rank: 5, qualified: 20, points: 5400 },
+      },
     }),
     NOW,
   );

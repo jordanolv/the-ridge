@@ -1,6 +1,7 @@
 import { BotClient } from '../../../bot/client';
 import { PartyRepository } from './party.repository';
 import { DiscordPartyService } from './discord.party.service';
+import { partyReactionEchoes } from './party-reaction-echoes';
 import { ChatGamingService } from '../../chat-gaming/services/chat-gaming.service';
 import { UserService } from '../../user/services/user.service';
 import { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MessageFlags } from 'discord.js';
@@ -48,12 +49,14 @@ export class PartyService {
   // ─── Discord event handlers ────────────────────────────────────────────────
 
   static async handleReactionAdd(client: BotClient, messageId: string, userId: string): Promise<void> {
+    partyReactionEchoes.forget(messageId, userId);
     const event = await this.repo.findByMessageId(messageId);
     if (!event) return;
     await this.join(client, event._id.toString(), userId).catch(err => console.error('[Party] Erreur réaction add:', err));
   }
 
   static async handleReactionRemove(client: BotClient, messageId: string, userId: string): Promise<void> {
+    if (partyReactionEchoes.consume(messageId, userId)) return;
     const event = await this.repo.findByMessageId(messageId);
     if (!event) return;
     await this.leave(client, event._id.toString(), userId).catch(err => console.error('[Party] Erreur réaction remove:', err));
