@@ -55,22 +55,35 @@ export interface RarityInfo {
   color: string;
 }
 
-export interface CollectionMountain {
+/** Ce que toute collection expose d'une carte : `unlockedAt` à `null` = pas encore découverte. */
+export interface CollectionItem {
   id: string;
   label: string;
-  altitude: string;
-  elevation: number;
-  countries: string[];
-  flags: string[];
   rarity: string;
-  lat: number | null;
-  lng: number | null;
   image: string;
   thumbnail: string;
   unlockedAt: number | null;
 }
 
+export interface CollectionMountain extends CollectionItem {
+  altitude: string;
+  elevation: number;
+  countries: string[];
+  flags: string[];
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface CollectionOwner {
+  id: string;
+  displayName: string;
+  self: boolean;
+}
+
 export interface CollectionSummary {
+  collection: { id: string; label: string };
+  owner: CollectionOwner;
+  notice: 'member-unavailable' | null;
   rarities: RarityInfo[];
   mountains: CollectionMountain[];
 }
@@ -191,7 +204,8 @@ export const SHOW_SPEEDS = [1, 2, 4] as const;
 export type ShowSpeed = (typeof SHOW_SPEEDS)[number];
 
 /** `packs` : ce qui reste après celui-ci, pour proposer d'enchaîner depuis le récap. */
-export type OpenPackResult = { ok: true; show: PackShow; packs: PackTierInfo[] } | { ok: false; reason: 'no-pack' | 'draw-failed' };
+/** `busy` : la même demande est encore en cours de tirage, à renvoyer avec la même clé. */
+export type OpenPackResult = { ok: true; show: PackShow; packs: PackTierInfo[] } | { ok: false; reason: 'no-pack' | 'draw-failed' | 'interrupted' | 'busy' };
 
 export interface FeedEntry {
   id: string;

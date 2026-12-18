@@ -29,7 +29,7 @@ import { renderPackStrip } from './pack-strip.service';
 import { REVEAL_ANIMATION_MS, ensureRevealAnimation } from './reveal-animation.service';
 import { LogService } from '../../../shared/logs/logs.service';
 import { BotEventBus } from '../../../shared/events/bot-event-bus';
-import type { ExpeditionTier } from '../types/peak-hunters.types';
+import type { ExpeditionTier, PackOrigin } from '../types/peak-hunters.types';
 
 export const PACK_BUTTON_PREFIX = 'mountain:pack';
 export const packOpenId = (tier: ExpeditionTier, userId: string) => `${PACK_BUTTON_PREFIX}:open:${tier}:${userId}`;
@@ -289,7 +289,7 @@ async function packMessage(interaction: ButtonInteraction, tier: ExpeditionTier,
 export type PackOpening = { ok: true; cards: CardDraw[] } | { ok: false; reason: 'no-pack' | 'draw-failed' };
 
 /** Dépense le pack, tire ses cartes et l'annonce : la même ouverture pour Discord et l'Activity. */
-export async function openPack(userId: string, tier: ExpeditionTier): Promise<PackOpening> {
+export async function openPack(userId: string, tier: ExpeditionTier, origin: PackOrigin = 'discord'): Promise<PackOpening> {
   if (!(await UserMountainsRepository.spendPack(userId, tier))) return { ok: false, reason: 'no-pack' };
 
   const cards = withRarestLast(await drawCards(userId, packTiers(tier)));
@@ -298,7 +298,7 @@ export async function openPack(userId: string, tier: ExpeditionTier): Promise<Pa
     return { ok: false, reason: 'draw-failed' };
   }
 
-  BotEventBus.emit('peak-hunters:pack:opened', { userId, tier, cards });
+  BotEventBus.emit('peak-hunters:pack:opened', { userId, tier, cards, origin });
 
   const { label, emoji } = EXPEDITION_TIER_CONFIG[tier];
   const list = cards.map(c => `${RARITY_CONFIG[c.rarity].emoji} ${c.mountain.mountainLabel}${c.isDuplicate ? ' 🔁' : ''}`).join(', ');

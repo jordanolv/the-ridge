@@ -28,10 +28,14 @@ export interface RaidRarityConfig {
   baseCoins: number;
 }
 
+/** `activity` : ouverture privée, révélée au reste du serveur seulement à la fin de son animation. */
+export type PackOrigin = 'discord' | 'activity';
+
 export interface PackOpenedEvent {
   userId: string;
   tier: ExpeditionTier;
   cards: { mountain: { id: string; mountainLabel: string }; rarity: MountainRarity; isDuplicate: boolean }[];
+  origin: PackOrigin;
 }
 
 declare module '../../../shared/events/bot-event-bus' {
