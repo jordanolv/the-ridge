@@ -27,6 +27,48 @@ export interface RarityProgress {
   total: number;
 }
 
+export type HomeActionCategory = 'reward' | 'event' | 'party' | 'setup';
+
+export type HomeActionKind =
+  | 'daily'
+  | 'packs'
+  | 'expeditions'
+  | 'challenge'
+  | 'enigme'
+  | 'quiz'
+  | 'rl-tournament'
+  | 'party'
+  | 'rl-link';
+
+export interface HomeActionCard {
+  id: string;
+  kind: HomeActionKind;
+  category: HomeActionCategory;
+  priority: number;
+  title: string;
+  subtitle: string;
+  badge?: string;
+  targetView: string | null;
+  actionLabel?: string;
+  discordCommand?: string;
+}
+
+export interface HomeEmptyTip {
+  id: string;
+  title: string;
+  detail: string;
+  targetView: string | null;
+  actionLabel?: string;
+  discordCommand?: string;
+}
+
+export interface HomeEmptyState {
+  variant: 'new-member' | 'caught-up';
+  title: string;
+  description: string;
+  tips: HomeEmptyTip[];
+}
+
 export interface HomeSummary {
   user: ActivityUser;
   profile: {
@@ -36,6 +78,7 @@ export interface HomeSummary {
     streak: number;
     weeklyPoints: number;
     lastWeekPoints: number;
+    packBudget?: { spent: number; cap: number; remaining: number };
   } | null;
   peakHunters: {
     owned: number;
@@ -47,6 +90,57 @@ export interface HomeSummary {
     fragmentsPerExpedition: number;
   };
   nextParty: PartyCard | null;
+  actions: HomeActionCard[];
+  emptyState: HomeEmptyState | null;
+  latestVersion: string | null;
+  availableViews: string[];
+}
+
+export type ChangelogSectionType = 'new' | 'update' | 'fix';
+
+export interface ChangelogBlock {
+  title: string;
+  items: string[];
+}
+
+export interface ChangelogSection {
+  type: ChangelogSectionType;
+  blocks: ChangelogBlock[];
+}
+
+export interface ChangelogEntry {
+  version: string;
+  timestamp: number;
+  sections: ChangelogSection[];
+}
+
+export type DiscoverFeatureId =
+  | 'peak-hunters'
+  | 'shop-expeditions'
+  | 'parties'
+  | 'rocket-league'
+  | 'challenges'
+  | 'mini-games'
+  | 'profile-payroll';
+
+export type DiscoverStatus = 'discover' | 'active';
+
+export interface DiscoverGuideItem {
+  id: DiscoverFeatureId;
+  title: string;
+  summary: string;
+  status: DiscoverStatus;
+  statusDetail: string;
+  discordCommand: string | null;
+  targetView: string | null;
+  actionLabel: string | null;
+}
+
+export interface ChangelogSummary {
+  latestVersion: string | null;
+  latest: ChangelogEntry | null;
+  history: ChangelogEntry[];
+  guide: DiscoverGuideItem[];
 }
 
 export interface RarityInfo {

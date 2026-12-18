@@ -13,6 +13,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     .sort();
 
   assert.deepEqual(routes, [
+    'get /api/activity/changelog',
     'get /api/activity/collection',
     'get /api/activity/home',
     'get /api/activity/launch-context',

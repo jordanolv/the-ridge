@@ -1,5 +1,6 @@
 import type {
   ActivityLaunchContext,
+  ChangelogSummary,
   CollectionSummary,
   ExpeditionTierName,
   HomeSummary,
@@ -10,7 +11,15 @@ import type {
 } from '../../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
 import { getJson, postJson } from './http';
-import { SAMPLE_COLLECTION, SAMPLE_HOME, SAMPLE_PACKS, SAMPLE_PARTIES, SAMPLE_STATS, samplePackShow } from './sample';
+import {
+  SAMPLE_CHANGELOG,
+  SAMPLE_COLLECTION,
+  SAMPLE_HOME,
+  SAMPLE_PACKS,
+  SAMPLE_PARTIES,
+  SAMPLE_STATS,
+  samplePackShow,
+} from './sample';
 import type { Session } from './session';
 
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
@@ -58,4 +67,9 @@ export async function fetchStats(session: Session): Promise<StatsSummary> {
 export async function fetchParties(session: Session): Promise<PartiesSummary> {
   if (session.mode === 'preview') return SAMPLE_PARTIES;
   return getJson<PartiesSummary>('/api/activity/parties', session.accessToken);
+}
+
+export async function fetchChangelog(session: Session): Promise<ChangelogSummary> {
+  if (session.mode === 'preview') return SAMPLE_CHANGELOG;
+  return getJson<ChangelogSummary>('/api/activity/changelog', session.accessToken);
 }
