@@ -20,7 +20,10 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/packs',
     'get /api/activity/parties',
     'get /api/activity/parties/:id/image',
+    'get /api/activity/rocket-league',
+    'get /api/activity/rocket-league/shop/:snapshotId/:section/:item/image',
     'get /api/activity/stats',
     'post /api/activity/packs/open',
+    'post /api/activity/rocket-league/tournaments/:id/registration',
   ]);
 });

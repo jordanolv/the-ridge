@@ -59,7 +59,7 @@ export class RlRankDiscordAdapter implements RlRankDiscord, RankRolesGateway {
 
   async postPodium(channelId: string, view: PodiumView, image: Buffer | null): Promise<void> {
     const channel = await this.channels.openForPosting(channelId, 'podium');
-    await channel.send({ ...podiumMessage(view, image), allowedMentions: { parse: [] } });
+    await channel.send({ ...podiumMessage(view, image, !channel.isThread()), allowedMentions: { parse: [] } });
   }
 
   async problem(roleIds: string[]): Promise<string | null> {

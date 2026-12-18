@@ -52,6 +52,15 @@ export type StandingsLookup =
   | { outcome: 'disabled' }
   | { outcome: 'failed'; error: string };
 
+export interface ActivityRanksSnapshot {
+  status: 'ok' | 'disabled' | 'unavailable';
+  linkedCount: number;
+  myLink: RlLink | null;
+  myRanks: PlaylistRank[];
+  myTotals: PlayerTotals | null;
+  members: RankedMember[];
+}
+
 const EPIC_NAME_MAX = 64;
 const ONLY_LISTED: RoleSyncScope = { stripUnlisted: false, untouched: new Set() };
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -190,6 +199,24 @@ export class RlRanksService {
       return { outcome: 'ok', linkedCount: links.length, standings: serverStandings(await this.rankedMembers(links)) };
     } catch (error) {
       return { outcome: 'failed', error: this.describe(error) };
+    }
+  }
+
+  async activitySnapshot(viewerId: string): Promise<ActivityRanksSnapshot> {
+    const links = await this.deps.links.findAll();
+    const myLink = links.find((l) => l.discordId === viewerId) ?? null;
+    const players = this.deps.players;
+    if (!this.enabled || !players) {
+      return { status: 'disabled', linkedCount: links.length, myLink, myRanks: [], myTotals: null, members: [] };
+    }
+    try {
+      const members = await this.rankedMembers(links);
+      const myRanks = myLink ? members.find((m) => m.discordId === viewerId)?.ranks ?? [] : [];
+      const myTotals = myLink ? await players.totalsFor(myLink.accountId) : null;
+      return { status: 'ok', linkedCount: links.length, myLink, myRanks, myTotals, members };
+    } catch (error) {
+      this.deps.log('warning', 'Ranks RL indisponibles (Activity)', this.describe(error));
+      return { status: 'unavailable', linkedCount: links.length, myLink, myRanks: [], myTotals: null, members: [] };
     }
   }
 

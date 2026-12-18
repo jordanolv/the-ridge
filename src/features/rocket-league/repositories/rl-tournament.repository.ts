@@ -21,6 +21,7 @@ export function toStored(doc: IRlTournament): StoredTournament {
     announcementMessageId: doc.announcementMessageId ?? null,
     announcementRoleId: doc.announcementRoleId ?? null,
     announcedAt: toEpochOrNull(doc.announcedAt),
+    ...((doc as { announcementDeletedAt?: Date | null }).announcementDeletedAt ? { announcementDeleted: true } : {}),
     ...(doc.fictiveSecondChance ? { fictiveSecondChance: true } : {}),
   };
 }
@@ -49,7 +50,11 @@ export async function byTournamentId<T>(id: string, query: () => Promise<T | nul
   return TOURNAMENT_ID.test(id) ? query() : null;
 }
 
-export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: number, limit: number): Promise<StoredTournament[]>; knownModes(): Promise<string[]> } = {
+export const RlTournamentRepository: RlTournamentStore & {
+  findUpcoming(fromS: number, limit: number): Promise<StoredTournament[]>;
+  findActive(nowS: number, limit: number): Promise<StoredTournament[]>;
+  knownModes(): Promise<string[]>;
+} = {
   async upsertObserved(slots) {
     if (slots.length === 0) return;
     await RlTournamentModel.bulkWrite(slots.map((slot) => ({
@@ -84,6 +89,13 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
 
   async findUpcoming(fromS, limit) {
     return (await RlTournamentModel.find({ startsAt: { $gte: toDate(fromS) } }).sort({ startsAt: 1 }).limit(limit)).map(toStored);
+  },
+
+  async findActive(nowS, limit) {
+    const after = toDate(nowS);
+    return (await RlTournamentModel.find({
+      $or: [{ startsAt: { $gt: after } }, { secondChanceAt: { $gt: after } }],
+    }).sort({ startsAt: 1 }).limit(limit)).map(toStored);
   },
 
   async knownModes() {

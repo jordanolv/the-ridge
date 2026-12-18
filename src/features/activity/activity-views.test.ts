@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { activityLaunchButtonId } from '../../shared/activity/launch-button';
 import { activityViews } from './activity-view-catalog';
 import { defineActivityView, launchButtonId, normalizeLaunchTarget, parseLaunchButtonId, type ActivityViewDefinition } from './activity-views';
 
@@ -46,11 +47,17 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
   const views = activityViews();
   assert.deepEqual(
     views.map(view => view.id),
-    ['home', 'packs', 'parties', 'stats', 'collection'],
+    ['home', 'packs', 'parties', 'stats', 'collection', 'rocket-league'],
   );
   const pagesDir = path.resolve(__dirname, '../../../activity/src/views');
   for (const view of views) {
     assert.ok(fs.existsSync(path.join(pagesDir, `${view.id}.view.tsx`)), `page manquante pour la vue ${view.id}`);
     assert.ok(launchButtonId({ view: view.id, params: {} }).length <= 100);
+  }
+  for (const section of ['ranks', 'tournaments', 'shop']) {
+    assert.deepEqual(parseLaunchButtonId(activityLaunchButtonId('rocket-league', { section }), views), {
+      view: 'rocket-league',
+      params: { section },
+    });
   }
 });

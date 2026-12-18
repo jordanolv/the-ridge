@@ -33,7 +33,7 @@ export async function handleTournamentButton(interaction: ButtonInteraction, ser
   }
   await reopenArchivedThread(interaction.channel);
   await interaction.editReply({
-    components: tournamentComponents(result.tournament),
+    components: tournamentComponents(result.tournament, { includeActivityButton: !interaction.channel?.isThread() }),
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
   });
@@ -49,7 +49,12 @@ export async function handleShopButton(interaction: ButtonInteraction, services:
     return;
   }
   await reopenArchivedThread(interaction.channel);
-  await interaction.editReply({ content: null, ...shopMessage(view, await shopLogo()), attachments: [], allowedMentions: { parse: [] } });
+  await interaction.editReply({
+    content: null,
+    ...shopMessage(view, await shopLogo(), { includeActivityButton: !interaction.channel?.isThread() }),
+    attachments: [],
+    allowedMentions: { parse: [] },
+  });
 }
 
 const isButtonOf = (customId: string, prefix: string) => customId.startsWith(prefix + ':');

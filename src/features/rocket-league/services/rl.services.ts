@@ -40,6 +40,7 @@ export interface RlServices {
 
 export function createRlServices(deps: RlServiceDeps): RlServices {
   const prime = deps.token ? deps.prime ?? new PrimeHttpClient(deps.token) : null;
+  const images = new ShopImages(prime);
   const shared = { config: deps.config, log: deps.log, now: deps.now };
   return {
     enabled: prime !== null,
@@ -57,7 +58,8 @@ export function createRlServices(deps: RlServiceDeps): RlServices {
       prime,
       token: deps.token,
       snapshots: deps.snapshots,
-      renderer: deps.renderer ?? new TakumiShopRenderer(new ShopImages(prime)),
+      renderer: deps.renderer ?? new TakumiShopRenderer(images),
+      images,
       discord: deps.discord,
     }),
     tests: new RlTournamentTestService({
