@@ -39,6 +39,10 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
     await ActivityPackOpeningModel.updateOne({ openingId, state: 'opening' }, { $set: patch });
   },
 
+  async postponeDeadline(openingId, at) {
+    await ActivityPackOpeningModel.updateOne({ openingId, publishStatus: 'pending' }, { $max: { publishDeadlineAt: at } });
+  },
+
   async markRevealed(openingId, at) {
     const doc = await ActivityPackOpeningModel.findOneAndUpdate(
       { openingId, state: 'opened', revealedAt: null },

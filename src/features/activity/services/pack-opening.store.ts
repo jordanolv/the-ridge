@@ -65,6 +65,8 @@ export interface PackOpeningStore {
   reserve(opening: NewPackOpening): Promise<PackOpeningRecord | null>;
   find(openingId: string): Promise<PackOpeningRecord | null>;
   settle(openingId: string, settlement: OpeningSettlement): Promise<void>;
+  /** Repousse l'échéance d'une publication en attente, jamais ne l'avance. */
+  postponeDeadline(openingId: string, at: Date): Promise<void>;
   /** L'ouverture, pour le seul appel qui la marque comme révélée ; `null` pour tous les autres. */
   markRevealed(openingId: string, at: Date): Promise<PackOpeningRecord | null>;
   /** Prend la publication si elle attend, ou si le bail de la tentative précédente a expiré. */

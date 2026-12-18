@@ -6,7 +6,7 @@ import { BotEventBus } from '../../../shared/events/bot-event-bus';
 import { EXPEDITION_TIER_CONFIG, RARITY_CONFIG } from '../../peak-hunters/constants/peak-hunters.constants';
 import type { PackOpenedEvent } from '../../peak-hunters/types/peak-hunters.types';
 import { REACTIONS, SHOW_SPEEDS, type ActivityUser, type FeedEntry, type LiveClientMessage, type LiveServerMessage, type PackShow, type ShowSpeed } from '../activity.types';
-import { segmentAt, showEnd, withSpeed } from '../pack-show.timeline';
+import { revealOffset, SHOW_TIMING, segmentAt, showEnd, withSpeed } from '../pack-show.timeline';
 import { ActivityAuthService } from './activity-auth.service';
 import { resolveActivityContextWith } from './activity-context.runtime';
 import type { ActivityScope } from './launch-intents';
@@ -220,20 +220,25 @@ export class ActivityLiveService {
   /**
    * Place l'ouverture à la suite de celles du même joueur et l'envoie à ses seuls écrans. Un pack
    * ouvert depuis le récap du précédent part tout de suite, le récap s'efface. Hors salle (joueur pas
-   * connecté au direct), elle part tout de suite.
+   * connecté au direct), elle part tout de suite. `revealed` : déjà vue, elle s'ouvre sur le récap.
    */
-  static schedule(instanceId: string | null, show: Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'>): PackShow {
+  static schedule(instanceId: string | null, show: Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'>, revealed = false): PackShow {
     const room = instanceId ? rooms.get(instanceId) : undefined;
     const inRoom = room && [...room.members].some(member => member.user.id === show.opener.id);
-    if (!room || !inRoom) return { ...show, startsAt: Date.now() + SHOW_LEAD_MS, speed: 1, paceAnchor: null };
+    if (!room || !inRoom) {
+      const startsAt = Date.now() + SHOW_LEAD_MS;
+      return { ...show, startsAt, skippedAt: revealed ? startsAt : show.skippedAt, speed: 1, paceAnchor: null };
+    }
 
     const queue = showsOf(room, show.opener.id);
     const previous = queue[queue.length - 1];
     const previousOnSummary = previous && segmentAt(previous, Date.now())?.segment.kind === 'summary';
     const previousEnd = previous && !previousOnSummary ? showEnd(previous) : 0;
+    const startsAt = Math.max(Date.now() + SHOW_LEAD_MS, previousEnd);
     const scheduled: PackShow = {
       ...show,
-      startsAt: Math.max(Date.now() + SHOW_LEAD_MS, previousEnd),
+      startsAt,
+      skippedAt: revealed ? startsAt : show.skippedAt,
       speed: room.speeds.get(show.opener.id) ?? 1,
       paceAnchor: null,
     };
@@ -242,12 +247,24 @@ export class ActivityLiveService {
     return scheduled;
   }
 
-  /** Une demande d'ouverture rejouée : la même mise en scène si elle tourne encore, sinon directement le récap si elle a déjà été vue. */
+  /** Une demande d'ouverture rejouée : la même mise en scène si elle tourne encore, sinon une nouvelle, sur le récap si elle a déjà été vue. */
   static replay(instanceId: string | null, show: Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'>, alreadyRevealed: boolean): PackShow {
     const room = instanceId ? rooms.get(instanceId) : undefined;
     const running = room && pendingShows(room).find(candidate => candidate.id === show.id && candidate.opener.id === show.opener.id);
-    if (running) return running;
-    const startsAt = Date.now() + SHOW_LEAD_MS;
-    return { ...show, startsAt, skippedAt: alreadyRevealed ? startsAt : null, speed: 1, paceAnchor: null };
+    return running || this.schedule(instanceId, show, alreadyRevealed);
+  }
+
+  /**
+   * Au plus tard, l'instant où le récap de cette ouverture commence : chaque ouverture de la file
+   * jouée en entier à vitesse normale, quels que soient les changements de vitesse à venir.
+   */
+  static revealBound(instanceId: string | null, show: PackShow): number {
+    const room = instanceId ? rooms.get(instanceId) : undefined;
+    let bound = Date.now() + SHOW_LEAD_MS;
+    for (const queued of room ? showsOf(room, show.opener.id) : []) {
+      if (queued.id === show.id) break;
+      bound += revealOffset(queued.cards.length) + SHOW_TIMING.summary;
+    }
+    return bound + revealOffset(show.cards.length);
   }
 }

@@ -103,9 +103,24 @@ test('demande encore en cours : `busy` après l’attente ; réservation abandon
   assert.deepEqual(await h.open('clic-bloque'), { status: 'refused', reason: 'interrupted' });
 });
 
-test('la clé de requête est validée et l’échéance de publication suit la durée de l’animation', () => {
+test('la clé de requête est validée', () => {
   assert.equal(isRequestId('0b5f3f3e-0d8f-4b8e-9f43-1a2b3c4d5e6f'), true);
   assert.equal(isRequestId('court'), false);
   assert.equal(isRequestId({ $ne: null }), false);
-  assert.ok(publishDeadline(0, 5).getTime() > publishDeadline(0, 3).getTime());
+});
+
+test('une ouverture mise en file repousse son échéance de publication, sans jamais l’avancer', async () => {
+  const h = harness();
+  const result = await h.open('clic-0008');
+  assert.equal(result.status, 'opened');
+  if (result.status !== 'opened') return;
+  const id = result.opening.openingId;
+  const initial = h.records.get(id)!.publishDeadlineAt!.getTime();
+
+  await h.service.postponeReveal(id, h.clock.now());
+  assert.equal(h.records.get(id)!.publishDeadlineAt!.getTime(), initial);
+
+  const later = initial + 60_000;
+  await h.service.postponeReveal(id, later);
+  assert.equal(h.records.get(id)!.publishDeadlineAt!.getTime(), publishDeadline(later).getTime());
 });

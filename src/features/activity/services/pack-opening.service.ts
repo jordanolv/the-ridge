@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { PackOpening } from '../../peak-hunters/services/pack.service';
 import type { ExpeditionTierName } from '../activity.types';
-import { showSegments } from '../pack-show.timeline';
+import { revealOffset } from '../pack-show.timeline';
 import { reservedRecord, type PackOpeningCard, type PackOpeningRecord, type PackOpeningStore, type PackRefusal } from './pack-opening.store';
 
 const REQUEST_ID = /^[\w-]{8,64}$/;
@@ -17,9 +17,7 @@ export const isRequestId = (value: unknown): value is string => typeof value ===
 /** 24 caractères : sert aussi de `nonce` Discord, limité à 25. */
 export const newOpeningId = () => randomBytes(12).toString('hex');
 
-export function publishDeadline(openedAt: number, cardCount: number): Date {
-  return new Date(openedAt + showSegments(cardCount).at(-1)!.start + REVEAL_GRACE_MS);
-}
+export const publishDeadline = (revealAt: number): Date => new Date(revealAt + REVEAL_GRACE_MS);
 
 export interface PackOpeningRequest {
   userId: string;
@@ -67,13 +65,18 @@ export class PackOpeningService {
     if ('reason' in drawn) return this.refuse(reservation.openingId, drawn.reason);
 
     const cards = drawn.cards.map(toOpeningCard);
-    const publishDeadlineAt = publishDeadline(this.deps.now(), cards.length);
+    const publishDeadlineAt = publishDeadline(this.deps.now() + revealOffset(cards.length));
     await this.deps.store
       .settle(reservation.openingId, { state: 'opened', cards, publishDeadlineAt })
       .catch(error => console.error('[Activity] ouverture de pack non enregistrée :', error));
 
     const opening: PackOpeningRecord = { ...reservedRecord(reservation), state: 'opened', cards, publishStatus: 'pending', publishDeadlineAt };
     return { status: 'opened', opening, replayed: false };
+  }
+
+  /** Une ouverture mise en file derrière une autre se révèle plus tard : le serveur n'avance jamais l'échéance. */
+  postponeReveal(openingId: string, revealAt: number): Promise<void> {
+    return this.deps.store.postponeDeadline(openingId, publishDeadline(revealAt));
   }
 
   find(openingId: string): Promise<PackOpeningRecord | null> {

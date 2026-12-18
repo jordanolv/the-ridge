@@ -112,3 +112,40 @@ test('une ouverture ne part que vers les écrans de son auteur ; le fil ne la mo
   await Promise.all([alice.closed, bob.closed, late.closed]);
   server.close();
 });
+
+test('une ouverture rejouée après la perte de la salle y est réinscrite : « Passer » reste pris en compte', async () => {
+  const server = http.createServer();
+  ActivityLiveService.attach(server, fakeActivityClient);
+  server.listen(0);
+  await new Promise(resolve => server.once('listening', resolve));
+  const { port } = server.address() as AddressInfo;
+
+  const alice = await connect(port, 'jeton-alice', 'i-rejeu');
+  await alice.next('welcome');
+  const show: Omit<PackShow, 'startsAt' | 'speed' | 'paceAnchor'> = {
+    id: 'rejouee',
+    opener: { id: 'alice', username: 'alice', displayName: 'Alice' },
+    tier: 'sentier',
+    tierLabel: 'Sentier',
+    tierColor: '#e67e22',
+    cards: [],
+    skippedAt: null,
+  };
+
+  const replayed = ActivityLiveService.replay('i-rejeu', show, false);
+  await alice.next('shows');
+  assert.equal(ActivityLiveService.replay('i-rejeu', show, false), replayed);
+
+  await pause(800);
+  alice.socket.send(JSON.stringify({ type: 'skip', showId: 'rejouee' }));
+  await pause();
+  const updates = alice.messages.filter((m): m is Extract<LiveServerMessage, { type: 'shows' }> => m.type === 'shows');
+  assert.notEqual(updates.at(-1)!.shows[0].skippedAt, null);
+
+  const queued = ActivityLiveService.schedule('i-rejeu', { ...show, id: 'suivante' });
+  assert.ok(ActivityLiveService.revealBound('i-rejeu', queued) > ActivityLiveService.revealBound(null, queued));
+
+  alice.socket.close();
+  await alice.closed;
+  server.close();
+});

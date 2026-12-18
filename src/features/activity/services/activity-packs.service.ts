@@ -68,10 +68,12 @@ export class ActivityPacksService {
     if (result.status === 'busy') return { ok: false, reason: 'busy' };
     if (result.status === 'refused') return { ok: false, reason: result.reason };
 
-    const show = showOf(user, result.opening);
-    const scheduled = result.replayed
-      ? ActivityLiveService.replay(instanceId, show, result.opening.revealedAt !== null)
-      : ActivityLiveService.schedule(instanceId, show);
+    const { opening, replayed } = result;
+    const show = showOf(user, opening);
+    const scheduled = replayed ? ActivityLiveService.replay(instanceId, show, opening.revealedAt !== null) : ActivityLiveService.schedule(instanceId, show);
+    await packOpenings()
+      .postponeReveal(opening.openingId, ActivityLiveService.revealBound(instanceId, scheduled))
+      .catch(error => console.error(`[Activity] échéance de publication du pack ${opening.openingId} :`, error));
     return { ok: true, show: scheduled, packs: await this.tiers(user.id).catch(() => []) };
   }
 }
