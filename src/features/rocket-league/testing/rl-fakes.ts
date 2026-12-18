@@ -5,6 +5,7 @@ import {
   PrimeScheduledTournament,
   PrimeShop,
   PrimeShopCatalogue,
+  MessageDeletion,
   RlConfigStore,
   RlDiscordGateway,
   RlLogger,
@@ -146,6 +147,26 @@ export class FakeTournaments implements RlTournamentStore {
     if (doc && !doc.announcementMessageId) doc.announcedAt = null;
   }
 
+  announcementDeletedAt = new Map<string, number>();
+
+  async findStartedAnnouncements(nowS: number, limit: number) {
+    return this.docs
+      .filter((doc) => doc.startTime <= nowS && doc.announcementChannelId && doc.announcementMessageId && !this.announcementDeletedAt.has(doc.id))
+      .sort((a, b) => b.startTime - a.startTime)
+      .slice(0, limit)
+      .map((doc) => ({ tournamentId: doc.id, title: doc.title, channelId: doc.announcementChannelId!, messageId: doc.announcementMessageId! }));
+  }
+
+  async claimAnnouncementDeletion(id: string, nowS: number) {
+    if (!this.byId(id) || this.announcementDeletedAt.has(id)) return false;
+    this.announcementDeletedAt.set(id, nowS);
+    return true;
+  }
+
+  async releaseAnnouncementDeletion(id: string) {
+    this.announcementDeletedAt.delete(id);
+  }
+
   async addParticipant(id: string, entry: TournamentEntry, userId: string) {
     const doc = this.byId(id);
     if (!doc) return null;
@@ -189,6 +210,23 @@ export class FakeDiscord implements RlDiscordGateway {
 
   async postShop(channelId: string, view: ShopView) {
     this.shops.push({ channelId, view });
+  }
+
+  deletions: { channelId: string; messageId: string }[] = [];
+  missingMessages = new Set<string>();
+  forbiddenMessages = new Set<string>();
+  deletionFailures = 0;
+
+  async deleteMessage(channelId: string, messageId: string): Promise<MessageDeletion> {
+    if (this.deletionFailures > 0) {
+      this.deletionFailures--;
+      throw new Error('Discord indisponible');
+    }
+    if (this.forbiddenMessages.has(messageId)) return 'forbidden';
+    if (this.missingMessages.has(messageId)) return 'missing';
+    this.deletions.push({ channelId, messageId });
+    this.missingMessages.add(messageId);
+    return 'deleted';
   }
 }
 

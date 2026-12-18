@@ -3,15 +3,17 @@ import {
   Channel,
   ChannelFlags,
   ChannelType,
+  DiscordAPIError,
   ForumChannel,
   Guild,
   GuildBasedChannel,
   GuildMember,
   MediaChannel,
   PermissionFlagsBits,
+  RESTJSONErrorCodes,
   SendableChannels,
 } from 'discord.js';
-import { RlSettings } from '../rocket-league.types';
+import { MessageDeletion, RlSettings } from '../rocket-league.types';
 import { RlChannelFacts, RlChannelKind, RlChannelUse, postingProblem } from './rl-channel.rules';
 
 export const DEFAULT_FORUM_POST_TITLE = '🚀 Rocket League';
@@ -70,6 +72,20 @@ export async function reopenArchivedThread(channel: Channel | null, onFailure: R
   await channel.setArchived(false, 'Publication Rocket League').catch((error) => onFailure(channel.name, error));
 }
 
+const GONE = new Set<number>([RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.UnknownMessage]);
+const REFUSED = new Set<number>([
+  RESTJSONErrorCodes.MissingAccess,
+  RESTJSONErrorCodes.MissingPermissions,
+  RESTJSONErrorCodes.InvalidActionOnArchivedThread,
+]);
+
+function knownDeletionOutcome(error: unknown): MessageDeletion | null {
+  if (!(error instanceof DiscordAPIError)) return null;
+  const code = Number(error.code);
+  if (GONE.has(code)) return 'missing';
+  return REFUSED.has(code) ? 'forbidden' : null;
+}
+
 const toPost = (thread: AnyThreadChannel): RlForumPost => ({ id: thread.id, name: thread.name, archived: Boolean(thread.archived) });
 
 export class RlChannelDirectory {
@@ -113,6 +129,21 @@ export class RlChannelDirectory {
     return channel;
   }
 
+  async deleteMessage(channelId: string, messageId: string): Promise<MessageDeletion> {
+    const guild = this.requireGuild();
+    try {
+      const channel = await guild.client.channels.fetch(channelId);
+      if (!channel || channel.isDMBased() || channel.guildId !== guild.id || !channel.isTextBased()) return 'missing';
+      await reopenArchivedThread(channel, this.onReopenFailed);
+      await channel.messages.delete(messageId);
+      return 'deleted';
+    } catch (error) {
+      const outcome = knownDeletionOutcome(error);
+      if (outcome) return outcome;
+      throw error;
+    }
+  }
+
   async listForumPosts(forumId: string): Promise<RlForumPost[]> {
     const forum = await this.forum(forumId);
     const [active, archived] = await Promise.all([
@@ -140,9 +171,14 @@ export class RlChannelDirectory {
     return located.channel as ForumChannel | MediaChannel;
   }
 
-  private async locate(channelId: string): Promise<Located | null> {
+  private requireGuild(): Guild {
     const guild = this.guild();
     if (!guild) throw new Error('Serveur Discord indisponible');
+    return guild;
+  }
+
+  private async locate(channelId: string): Promise<Located | null> {
+    const guild = this.requireGuild();
     const channel = await guild.client.channels.fetch(channelId).catch(() => null);
     if (!channel || channel.isDMBased() || channel.guildId !== guild.id) return null;
     return { channel, me: guild.members.me ?? await guild.members.fetchMe() };

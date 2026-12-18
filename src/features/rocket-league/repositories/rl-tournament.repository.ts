@@ -1,5 +1,5 @@
 import RlTournamentModel, { IRlTournament } from '../models/rl-tournament.model';
-import { RlTournamentStore, StoredTournament, TournamentEntry, TournamentSlot } from '../rocket-league.types';
+import { PostedAnnouncement, RlTournamentStore, StoredTournament, TournamentEntry, TournamentSlot } from '../rocket-league.types';
 
 export const toDate = (epochS: number) => new Date(epochS * 1000);
 const toEpoch = (date: Date) => Math.floor(date.getTime() / 1000);
@@ -40,6 +40,20 @@ const PARTICIPANTS_FIELD: Record<TournamentEntry, 'participants' | 'secondChance
 
 export const addParticipantUpdate = (entry: TournamentEntry, userId: string) => ({ $addToSet: { [PARTICIPANTS_FIELD[entry]]: userId } });
 export const removeParticipantUpdate = (userId: string) => ({ $pull: { participants: userId, secondChanceParticipants: userId } });
+
+export const startedAnnouncementsQuery = (nowS: number) => ({
+  startsAt: { $lte: toDate(nowS) },
+  announcementChannelId: { $ne: null },
+  announcementMessageId: { $ne: null },
+  announcementDeletedAt: null,
+});
+
+const toPostedAnnouncement = (doc: IRlTournament): PostedAnnouncement => ({
+  tournamentId: String(doc._id),
+  title: doc.title,
+  channelId: doc.announcementChannelId!,
+  messageId: doc.announcementMessageId!,
+});
 
 const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
@@ -120,6 +134,20 @@ export const RlTournamentRepository: RlTournamentStore & { findUpcoming(fromS: n
 
   async releaseAnnouncement(id) {
     await RlTournamentModel.updateOne({ _id: id, announcementMessageId: null }, { $set: { announcedAt: null } });
+  },
+
+  async findStartedAnnouncements(nowS, limit) {
+    const docs = await RlTournamentModel.find(startedAnnouncementsQuery(nowS)).sort({ startsAt: -1 }).limit(limit);
+    return docs.map(toPostedAnnouncement);
+  },
+
+  async claimAnnouncementDeletion(id, nowS) {
+    const claim = { $set: { announcementDeletedAt: toDate(nowS) } };
+    return (await RlTournamentModel.updateOne({ _id: id, announcementDeletedAt: null }, claim)).modifiedCount === 1;
+  },
+
+  async releaseAnnouncementDeletion(id) {
+    await RlTournamentModel.updateOne({ _id: id }, { $set: { announcementDeletedAt: null } });
   },
 
   async addParticipant(id, entry, userId) {

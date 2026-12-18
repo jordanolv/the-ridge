@@ -130,6 +130,13 @@ export interface RlTestTournamentStore extends RlRegistrationStore {
   saveAnnouncement(id: string, channelId: string, messageId: string): Promise<void>;
 }
 
+export interface PostedAnnouncement {
+  tournamentId: string;
+  title: string;
+  channelId: string;
+  messageId: string;
+}
+
 export interface RlTournamentStore {
   upsertObserved(slots: TournamentSlot[]): Promise<void>;
   insertEstimated(slots: TournamentSlot[]): Promise<number>;
@@ -140,6 +147,9 @@ export interface RlTournamentStore {
   claimAnnouncement(id: string, nowS: number, roleId: string | null): Promise<boolean>;
   saveAnnouncement(id: string, channelId: string, messageId: string): Promise<void>;
   releaseAnnouncement(id: string): Promise<void>;
+  findStartedAnnouncements(nowS: number, limit: number): Promise<PostedAnnouncement[]>;
+  claimAnnouncementDeletion(id: string, nowS: number): Promise<boolean>;
+  releaseAnnouncementDeletion(id: string): Promise<void>;
   addParticipant(id: string, entry: TournamentEntry, userId: string): Promise<StoredTournament | null>;
   removeParticipant(id: string, userId: string): Promise<StoredTournament | null>;
 }
@@ -192,8 +202,11 @@ export interface ShopView {
   images: Buffer[] | null;
 }
 
+export type MessageDeletion = 'deleted' | 'missing' | 'forbidden';
+
 export interface RlDiscordGateway {
   postTournament(channelId: string, tournament: StoredTournament): Promise<string>;
+  deleteMessage(channelId: string, messageId: string): Promise<MessageDeletion>;
   postShop(channelId: string, view: ShopView): Promise<void>;
 }
 
