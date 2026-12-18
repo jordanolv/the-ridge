@@ -10,6 +10,7 @@ const RETENTION_SECONDS = 90 * 24 * 60 * 60;
 @index({ kind: 1, createdAt: -1 })
 @index({ userId: 1, createdAt: -1 })
 @index({ kind: 1, flow: 1, createdAt: -1 })
+@index({ kind: 1, userId: 1, ref: 1 })
 class BotLog {
   @prop({ required: true, type: String })
   level!: LogLevel;
@@ -37,6 +38,9 @@ class BotLog {
 
   @prop({ type: String })
   flow?: MoneyFlow;
+
+  @prop()
+  ref?: string;
 
   @prop({ default: () => new Date(), expires: RETENTION_SECONDS })
   createdAt!: Date;

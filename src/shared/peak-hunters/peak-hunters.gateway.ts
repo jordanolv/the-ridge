@@ -14,8 +14,7 @@ import { launchExpedition as launchFeatureExpedition } from '../../features/peak
 import { MountainService, type CardDraw, type MountainInfo } from '../../features/peak-hunters/services/mountain.service';
 import { renderPackStrip as renderFeaturePackStrip } from '../../features/peak-hunters/services/pack-strip.service';
 import { grantPacks as grantFeaturePacks, openPack as openFeaturePack } from '../../features/peak-hunters/services/pack.service';
-import UserModel from '../../features/user/models/user.model';
-import { toParisDayYMD } from '../time/day-split';
+import { VoiceSessionService } from '../../features/voice/services/voice-session.service';
 import type {
   ExpeditionTier,
   MountainRarity,
@@ -128,18 +127,15 @@ export const peakHuntersGateway: PeakHuntersGateway = {
   findCommittedPackOpening: (userId, requestId) => UserMountainsRepository.findPackOpeningReceipt(userId, requestId),
 
   async expeditionStatus(userId) {
-    const today = toParisDayYMD(new Date());
-    const [doc, daily, raidDoc, userDoc] = await Promise.all([
+    const [doc, daily, raidDoc] = await Promise.all([
       UserMountainsRepository.getByUserId(userId),
       DailyMountainService.getOrLoadTodayMountain(),
       RaidRepository.getActive(),
-      UserModel.findOne({ discordId: userId }, { 'stats.voiceHistory': 1 }).lean(),
     ]);
 
     const unlockedIds = new Set((doc?.unlockedMountains ?? []).map(m => m.mountainId));
-    const voiceSecondsToday = (userDoc?.stats?.voiceHistory ?? [])
-      .filter(entry => toParisDayYMD(new Date(entry.date)) === today)
-      .reduce((sum, entry) => sum + (entry.time ?? 0), 0);
+    const activeSession = VoiceSessionService.getActiveSessionsSnapshot().find(s => s.userId === userId);
+    const voiceSecondsToday = activeSession?.activeSecondsTodayParis ?? 0;
 
     let activeRaid: PeakHuntersActiveRaid | null = null;
     if (raidDoc) {

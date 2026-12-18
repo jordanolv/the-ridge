@@ -11,12 +11,14 @@ function harness(options: {
   grantDelayMs?: number;
   failGrant?: boolean;
   canGrant?: boolean;
+  failCompleteCount?: number;
 } = {}) {
   let balance = options.balance ?? 200;
   let packSpent = options.packSpent ?? 0;
+  let remainingCompleteFailures = options.failCompleteCount ?? 0;
   const records = new Map<string, ShopPurchaseRecord>();
   const grants: { userId: string; itemId: string; variantId?: string; qty: number }[] = [];
-  const burns: { userId: string; amount: number; reason: string }[] = [];
+  const burns: { userId: string; amount: number; reason: string; requestId?: string }[] = [];
   const rentals = new Map<string, { variantId?: string; expiresAt: Date }>();
   const now = new Date('2026-12-18T12:00:00Z');
 
@@ -40,6 +42,10 @@ function harness(options: {
       return rec ? structuredClone(rec) : null;
     },
     async complete(userId, requestId, expiresAt) {
+      if (remainingCompleteFailures > 0) {
+        remainingCompleteFailures--;
+        throw new Error('échec transitoire complete');
+      }
       const rec = records.get(key(userId, requestId));
       if (rec && rec.state === 'pending') {
         rec.state = 'completed';
@@ -87,8 +93,15 @@ function harness(options: {
       rentals.set(`${userId}:${itemId}`, { variantId, expiresAt });
       return expiresAt;
     },
-    async logBurn(userId, amount, reason) {
-      burns.push({ userId, amount, reason });
+    async logBurn(userId, amount, reason, requestId) {
+      burns.push({ userId, amount, reason, requestId });
+    },
+    async findCommitted(userId, requestId, item) {
+      const burned = burns.some(b => b.userId === userId && b.requestId === requestId);
+      if (!burned) return null;
+      if (!item.durationDays) return { expiresAt: null };
+      const rental = rentals.get(`${userId}:${item.id}`);
+      return { expiresAt: rental?.expiresAt ?? null };
     },
     async getWallet() {
       return { balance, packBudgetLeft: Math.max(0, PACK_WEEKLY_BUDGET - packSpent) };
@@ -100,6 +113,7 @@ function harness(options: {
 
   return {
     deps,
+    records,
     grants,
     burns,
     rentals,
@@ -249,4 +263,35 @@ test('clé d’idempotence réutilisée avec un autre article : refus busy sans 
   assert.deepEqual(second, { ok: false, reason: 'busy' });
   assert.equal(h.balance(), 185);
   assert.equal(h.grants.length, 1);
+});
+
+test('échec de finalisation du reçu après livraison : le renvoi réconcilie le reçu sans double débit ni double livraison', async () => {
+  const h = harness({ balance: 150, failCompleteCount: 3 });
+  const item = findItem('role-color')!;
+
+  const first = await executeShopPurchase(h.deps, {
+    userId: 'alice',
+    item,
+    variantId: 'e74c3c',
+    quantity: 1,
+    requestId: 'reconcile-01',
+  });
+  assert.equal(first.ok, true);
+  assert.equal(h.records.get('alice:reconcile-01')?.state, 'pending');
+
+  const retry = await executeShopPurchase(h.deps, {
+    userId: 'alice',
+    item,
+    variantId: 'e74c3c',
+    quantity: 1,
+    requestId: 'reconcile-01',
+  });
+  assert.equal(retry.ok, true);
+  if (!retry.ok) return;
+  assert.equal(retry.replayed, true);
+  assert.ok(retry.expiresAt instanceof Date);
+  assert.equal(h.records.get('alice:reconcile-01')?.state, 'completed');
+  assert.equal(h.balance(), 110);
+  assert.equal(h.grants.length, 1);
+  assert.equal(h.burns.length, 1);
 });

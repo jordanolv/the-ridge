@@ -7,6 +7,11 @@ import express from 'express';
 import { ActivityExpeditionsService } from '../../../features/activity/services/activity-expeditions.service';
 import { ActivityShopService, type ActivityShopDeps } from '../../../features/activity/services/activity-shop.service';
 import { fakeActivityClient, realFetch, stubDiscordIdentity } from '../../../features/activity/testing/activity-fakes';
+import { DailyMountainService } from '../../../features/peak-hunters/services/daily-mountain.service';
+import { MountainService } from '../../../features/peak-hunters/services/mountain.service';
+import { RaidRepository } from '../../../features/peak-hunters/repositories/raid.repository';
+import { UserMountainsRepository } from '../../../features/peak-hunters/repositories/user-mountains.repository';
+import { VoiceSessionService } from '../../../features/voice/services/voice-session.service';
 import { peakHuntersGateway } from '../../../shared/peak-hunters';
 import { findItem, PACK_WEEKLY_BUDGET, shopGateway } from '../../../shared/shop';
 import expeditionsEndpoints from './expeditions.endpoints';
@@ -213,5 +218,38 @@ test('frontière partagée : aucun import direct vers features/shop ou features/
     assert.ok(!source.includes('features/peak-hunters'), `import interdit vers features/peak-hunters dans ${file}`);
     assert.ok(!source.includes('../../shop/'), `import relatif interdit vers shop dans ${file}`);
     assert.ok(!source.includes('../../peak-hunters/'), `import relatif interdit vers peak-hunters dans ${file}`);
+  }
+});
+
+test('peakHuntersGateway.expeditionStatus inclut la session vocale active pour la progression du jour', async () => {
+  const everest = MountainService.getById('Everest')!;
+  const origUserDoc = UserMountainsRepository.getByUserId;
+  const origDaily = DailyMountainService.getOrLoadTodayMountain;
+  const origRaid = RaidRepository.getActive;
+  const origVoice = VoiceSessionService.getActiveSessionsSnapshot;
+
+  try {
+    UserMountainsRepository.getByUserId = async () => null;
+    DailyMountainService.getOrLoadTodayMountain = async () => ({ date: '2026-12-18', mountain: everest });
+    RaidRepository.getActive = async () => null;
+    VoiceSessionService.getActiveSessionsSnapshot = () => [
+      {
+        userId: 'alice',
+        channelId: 'v1',
+        sessionStartedAt: new Date(),
+        activeSecondsSoFar: 2100,
+        activeSecondsTodayParis: 2100,
+      },
+    ];
+
+    const status = await peakHuntersGateway.expeditionStatus('alice');
+    assert.equal(status.dailyMountain?.mountain.id, everest.id);
+    assert.equal(status.dailyMountain?.voiceSecondsToday, 2100);
+    assert.equal(status.dailyMountain?.unlocked, false);
+  } finally {
+    UserMountainsRepository.getByUserId = origUserDoc;
+    DailyMountainService.getOrLoadTodayMountain = origDaily;
+    RaidRepository.getActive = origRaid;
+    VoiceSessionService.getActiveSessionsSnapshot = origVoice;
   }
 });

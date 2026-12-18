@@ -130,7 +130,16 @@ export class ShopService {
           await grantForUser(userId, targetItem, variant, qty, member);
         },
         extendRental: (userId, itemId, variantId, days) => ShopRentalRepository.extend(userId, itemId, variantId, days),
-        logBurn: (userId, amount, reason) => LogService.economy(userId, amount, reason, LOG_FEATURE, 'burn'),
+        logBurn: (userId, amount, reason, requestId) =>
+          LogService.economy(userId, amount, reason, LOG_FEATURE, 'burn', requestId ? `shop:${requestId}` : undefined),
+        findCommitted: async (userId, requestId, targetItem) => {
+          const committed = await LogService.hasEconomyRef(userId, `shop:${requestId}`, 'burn');
+          if (!committed) return null;
+          if (!targetItem.durationDays) return { expiresAt: null };
+          const active = await ShopRentalRepository.activeOf(userId);
+          const rental = active.find(entry => entry.itemId === targetItem.id);
+          return { expiresAt: rental ? new Date(rental.expiresAt) : null };
+        },
         getWallet: userId => this.getWallet(userId),
         weekKey: parisWeekKey,
       },

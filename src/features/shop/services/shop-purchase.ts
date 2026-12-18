@@ -12,6 +12,8 @@ import type { ShopPurchaseRecord, ShopPurchaseStore } from '../repositories/shop
 
 const WAIT_STEP_MS = 100;
 const WAIT_MAX_MS = 5_000;
+const COMPLETE_ATTEMPTS = 3;
+const COMPLETE_RETRY_MS = 100;
 
 export type ShopPurchaseFailure = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy';
 
@@ -28,6 +30,10 @@ export type ShopPurchaseResult =
     }
   | { ok: false; reason: ShopPurchaseFailure };
 
+export interface CommittedShopPurchaseProof {
+  expiresAt: Date | null;
+}
+
 export interface ShopPurchaseDeps {
   isOpen(): Promise<boolean>;
   store: ShopPurchaseStore;
@@ -38,7 +44,8 @@ export interface ShopPurchaseDeps {
   canGrant?(userId: string, item: ShopItem, variant: ShopVariant | undefined): Promise<boolean>;
   grant(userId: string, item: ShopItem, variant: ShopVariant | undefined, qty: number): Promise<void>;
   extendRental(userId: string, itemId: string, variantId: string | undefined, days: number): Promise<Date>;
-  logBurn(userId: string, amount: number, reason: string): Promise<void>;
+  logBurn(userId: string, amount: number, reason: string, requestId?: string): Promise<void>;
+  findCommitted?(userId: string, requestId: string, item: ShopItem): Promise<CommittedShopPurchaseProof | null>;
   getWallet(userId: string): Promise<ShopWallet>;
   weekKey(now: Date): string;
   now?: () => Date;
@@ -65,6 +72,47 @@ const isFailureReason = (value: string | null): value is ShopPurchaseFailure =>
   value === 'grant' ||
   value === 'busy';
 
+async function completeWithRetries(
+  store: ShopPurchaseStore,
+  userId: string,
+  requestId: string,
+  expiresAt: Date | null,
+  sleep: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < COMPLETE_ATTEMPTS; attempt++) {
+    try {
+      await store.complete(userId, requestId, expiresAt);
+      return true;
+    } catch (err) {
+      if (attempt + 1 >= COMPLETE_ATTEMPTS) {
+        console.error(`[Shop] Reçu d'achat non enregistré pour ${requestId}:`, err);
+        return false;
+      }
+      await sleep(COMPLETE_RETRY_MS * (attempt + 1));
+    }
+  }
+  return false;
+}
+
+async function tryReconcilePending(
+  deps: ShopPurchaseDeps,
+  record: ShopPurchaseRecord,
+  item: ShopItem,
+  sleep: (ms: number) => Promise<void>,
+): Promise<CommittedShopPurchaseProof | null> {
+  if (!deps.findCommitted) return null;
+  let committed: CommittedShopPurchaseProof | null = null;
+  try {
+    committed = await deps.findCommitted(record.userId, record.requestId, item);
+  } catch (err) {
+    console.error(`[Shop] Vérification de réconciliation impossible pour ${record.requestId}:`, err);
+    return null;
+  }
+  if (!committed) return null;
+  await completeWithRetries(deps.store, record.userId, record.requestId, committed.expiresAt, sleep);
+  return committed;
+}
+
 async function replayExisting(
   deps: ShopPurchaseDeps,
   existing: ShopPurchaseRecord,
@@ -86,6 +134,20 @@ async function replayExisting(
   const deadline = now().getTime() + WAIT_MAX_MS;
   const maxAttempts = Math.ceil(WAIT_MAX_MS / WAIT_STEP_MS);
   for (let attempt = 0; current.state === 'pending'; attempt++) {
+    const reconciled = await tryReconcilePending(deps, current, item, sleep);
+    if (reconciled) {
+      return {
+        ok: true,
+        replayed: true,
+        item,
+        variant,
+        quantity: current.quantity,
+        total: current.total,
+        expiresAt: reconciled.expiresAt ?? undefined,
+        wallet: await deps.getWallet(existing.userId),
+      };
+    }
+
     if (attempt >= maxAttempts || now().getTime() >= deadline) return { ok: false, reason: 'busy' };
     await sleep(WAIT_STEP_MS);
     current = (await deps.store.find(existing.userId, existing.requestId)) ?? current;
@@ -179,12 +241,10 @@ export async function executeShopPurchase(
 
   const label = variant ? `${item.label} — ${variant.label}` : item.label;
   const suffix = qty > 1 ? ` (${quantityLabel(item, qty)})` : '';
-  await deps.logBurn(userId, -total, `Boutique — ${label}${suffix}`);
+  await deps.logBurn(userId, -total, `Boutique — ${label}${suffix}`, requestId);
 
   if (requestId) {
-    await deps.store
-      .complete(userId, requestId, expiresAt ?? null)
-      .catch(err => console.error(`[Shop] Reçu d'achat non enregistré pour ${requestId}:`, err));
+    await completeWithRetries(deps.store, userId, requestId, expiresAt ?? null, sleep);
   }
 
   return {
