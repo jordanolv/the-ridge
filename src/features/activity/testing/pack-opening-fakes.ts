@@ -30,12 +30,16 @@ export function memoryPackOpeningStore() {
       if (!record) return;
       if (settlement.state === 'opened') {
         if (record.state !== 'opening' && !(record.state === 'refused' && record.refusal === 'interrupted')) return;
+        const publishDeadlineAt =
+          record.publishDeadlineAt && record.publishDeadlineAt > settlement.publishDeadlineAt
+            ? record.publishDeadlineAt
+            : settlement.publishDeadlineAt;
         Object.assign(record, {
           state: 'opened',
           refusal: null,
           cards: settlement.cards,
           publishStatus: 'pending',
-          publishDeadlineAt: settlement.publishDeadlineAt,
+          publishDeadlineAt,
         });
         return;
       }
@@ -45,7 +49,13 @@ export function memoryPackOpeningStore() {
     async postponeDeadline(openingId, at) {
       await tick();
       const record = records.get(openingId);
-      if (record?.publishStatus === 'pending' && (!record.publishDeadlineAt || record.publishDeadlineAt < at)) record.publishDeadlineAt = at;
+      if (
+        record &&
+        (record.publishStatus === 'pending' || record.state === 'opening') &&
+        (!record.publishDeadlineAt || record.publishDeadlineAt < at)
+      ) {
+        record.publishDeadlineAt = at;
+      }
     },
     async markRevealed(openingId, at) {
       await tick();

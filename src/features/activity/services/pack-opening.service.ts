@@ -163,7 +163,9 @@ export class PackOpeningService {
     receipt: PeakHuntersPackReceipt,
   ): Promise<{ opening: PackOpeningRecord; persisted: boolean }> {
     const cards = receipt.cards.map(card => ({ ...card }));
-    const publishDeadlineAt = publishDeadline(receipt.openedAt.getTime() + revealOffset(cards.length));
+    const baseDeadline = publishDeadline(receipt.openedAt.getTime() + revealOffset(cards.length));
+    const publishDeadlineAt =
+      record.publishDeadlineAt && record.publishDeadlineAt > baseDeadline ? record.publishDeadlineAt : baseDeadline;
     const persisted = await this.settleWithRetries(record.openingId, { state: 'opened', cards, publishDeadlineAt });
     const latest = persisted ? await this.deps.store.find(record.openingId).catch(() => null) : null;
     const opening: PackOpeningRecord =

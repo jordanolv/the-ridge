@@ -41,8 +41,8 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
             refusal: null,
             cards: settlement.cards,
             publishStatus: 'pending',
-            publishDeadlineAt: settlement.publishDeadlineAt,
           },
+          $max: { publishDeadlineAt: settlement.publishDeadlineAt },
         },
       );
       return;
@@ -54,7 +54,10 @@ export const ActivityPackOpeningRepository: PackOpeningStore = {
   },
 
   async postponeDeadline(openingId, at) {
-    await ActivityPackOpeningModel.updateOne({ openingId, publishStatus: 'pending' }, { $max: { publishDeadlineAt: at } });
+    await ActivityPackOpeningModel.updateOne(
+      { openingId, $or: [{ publishStatus: 'pending' }, { state: 'opening' }] },
+      { $max: { publishDeadlineAt: at } },
+    );
   },
 
   async markRevealed(openingId, at) {

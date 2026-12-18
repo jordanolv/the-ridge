@@ -374,3 +374,21 @@ test('commit tardif après marquage interrupted : le rejeu et find réconcilient
   assert.equal(found?.refusal, null);
   assert.equal(h.records.get('late-2')!.state, 'opened');
 });
+
+test('échéance repoussée sur une réservation non réglée : conservée lors de la réconciliation', async () => {
+  const h = harness();
+  h.failSettleTimes(3);
+  const opened = await silentConsoleError(() => h.open('clic-queued-settle-fail'));
+  assert.equal(opened.status, 'opened');
+  if (opened.status !== 'opened') return;
+  const id = opened.opening.openingId;
+  assert.equal(h.records.get(id)!.state, 'opening');
+
+  const queuedRevealAt = h.clock.now() + 90_000;
+  await h.service.postponeReveal(id, queuedRevealAt);
+  assert.equal(h.records.get(id)!.publishDeadlineAt!.getTime(), publishDeadline(queuedRevealAt).getTime());
+
+  assert.equal(await h.service.recoverPending(), 1);
+  assert.equal(h.records.get(id)!.state, 'opened');
+  assert.equal(h.records.get(id)!.publishDeadlineAt!.getTime(), publishDeadline(queuedRevealAt).getTime());
+});
