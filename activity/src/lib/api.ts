@@ -1,4 +1,14 @@
-import type { CollectionSummary, ExpeditionTierName, HomeSummary, OpenPackResult, PackTierInfo, PartiesSummary, StatsSummary } from '../../../src/features/activity/activity.types';
+import type {
+  ActivityLaunchContext,
+  CollectionSummary,
+  ExpeditionTierName,
+  HomeSummary,
+  OpenPackResult,
+  PackTierInfo,
+  PartiesSummary,
+  StatsSummary,
+} from '../../../src/features/activity/activity.types';
+import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
 import { getJson, postJson } from './http';
 import { SAMPLE_COLLECTION, SAMPLE_HOME, SAMPLE_PACKS, SAMPLE_PARTIES, SAMPLE_STATS, samplePackShow } from './sample';
 import type { Session } from './session';
@@ -9,6 +19,20 @@ export const brandUrl = (asset: 'logo' | 'background') => `/api/activity/brand/$
 export async function fetchHome(session: Session): Promise<HomeSummary> {
   if (session.mode === 'preview') return SAMPLE_HOME;
   return getJson<HomeSummary>('/api/activity/home', session.accessToken);
+}
+
+/** Hors Discord, l'URL fait office de bouton : `?view=packs` ouvre l'aperçu sur les packs. */
+function previewLaunchTarget(): ActivityLaunchTarget | null {
+  const { view, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
+  return view ? { view, params } : null;
+}
+
+/** Consomme la vue demandée par le bouton Discord de ce membre ; chaque appel la retire du serveur. */
+export async function fetchLaunchTarget(session: Session): Promise<ActivityLaunchTarget | null> {
+  if (session.mode === 'preview') return previewLaunchTarget();
+  const query = new URLSearchParams({ instanceId: session.instanceId, guildId: session.guildId ?? '', channelId: session.channelId ?? '' });
+  const { target } = await getJson<ActivityLaunchContext>(`/api/activity/launch-context?${query}`, session.accessToken);
+  return target;
 }
 
 export async function fetchPacks(session: Session): Promise<PackTierInfo[]> {

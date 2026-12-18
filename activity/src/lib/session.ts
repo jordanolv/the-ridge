@@ -3,7 +3,7 @@ import type { ActivityConfig } from '../../../src/features/activity/activity.typ
 import { getJson, postJson } from './http';
 
 export type Session =
-  | { mode: 'discord'; accessToken: string; instanceId: string; config: ActivityConfig }
+  | { mode: 'discord'; accessToken: string; instanceId: string; guildId: string | null; channelId: string | null; config: ActivityConfig }
   | { mode: 'preview'; config: ActivityConfig };
 
 /** Discord ajoute `frame_id` à l'URL de l'Activity ; ouverte ailleurs, on passe en aperçu. */
@@ -41,7 +41,7 @@ async function authenticate(): Promise<Session> {
   });
   const { access_token } = await postJson<{ access_token: string }>('/api/activity/token', { code });
   await sdk.commands.authenticate({ access_token });
-  return { mode: 'discord', accessToken: access_token, instanceId: sdk.instanceId, config };
+  return { mode: 'discord', accessToken: access_token, instanceId: sdk.instanceId, guildId: sdk.guildId, channelId: sdk.channelId, config };
 }
 
 const OFFLINE_CONFIG: ActivityConfig = { clientId: '', mapboxToken: null };
