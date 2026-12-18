@@ -30,6 +30,11 @@ export interface ActivityPanelDeps {
 
 export type PublishOutcome = 'created' | 'updated';
 
+export interface PanelRefreshFailure {
+  channelId: string;
+  error: unknown;
+}
+
 const signatureOf = (panel: ContainerBuilder) => createHash('sha1').update(JSON.stringify(panel.toJSON())).digest('hex');
 
 export class ActivityPanelService {
@@ -62,9 +67,11 @@ export class ActivityPanelService {
     });
   }
 
-  async refreshAll(): Promise<void> {
+  /** Un salon devenu inaccessible garde son panneau en base et n'empêche pas de mettre à jour les suivants. */
+  async refreshAll(): Promise<PanelRefreshFailure[]> {
     const panel = this.deps.panel();
     const signature = signatureOf(panel);
+    const failures: PanelRefreshFailure[] = [];
     for (const { channelId, signature: previous } of await this.deps.store.all()) {
       if (previous === signature) continue;
       await this.oneAtATime(channelId, async () => {
@@ -72,8 +79,9 @@ export class ActivityPanelService {
         if (!record || record.signature === signature) return;
         if (await this.deps.messages.edit(channelId, record.messageId, panel)) await this.deps.store.save({ ...record, signature });
         else await this.deps.store.remove(channelId);
-      });
+      }).catch(error => failures.push({ channelId, error }));
     }
+    return failures;
   }
 
   private oneAtATime<T>(channelId: string, task: () => Promise<T>): Promise<T> {

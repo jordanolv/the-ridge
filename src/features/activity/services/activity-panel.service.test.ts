@@ -12,6 +12,7 @@ function harness(initialViews = [view('home', 0), view('packs', 10)]) {
   const records = new Map<string, ActivityPanelRecord>();
   const messages = new Map<string, string>();
   const log: string[] = [];
+  const lockedChannels = new Set<string>();
   let ids = 0;
 
   const store: ActivityPanelStore = {
@@ -30,6 +31,7 @@ function harness(initialViews = [view('home', 0), view('packs', 10)]) {
     },
     async edit(channelId, messageId, panel) {
       log.push(`edit:${channelId}`);
+      if (lockedChannels.has(channelId)) throw new Error('Missing Access');
       if (!messages.has(messageId)) return false;
       messages.set(messageId, JSON.stringify(panel.toJSON()));
       return true;
@@ -40,7 +42,7 @@ function harness(initialViews = [view('home', 0), view('packs', 10)]) {
     },
   };
   const service = new ActivityPanelService({ store, messages: gateway, panel: () => activityPanel(views) });
-  return { service, records, messages, log, setViews: (next: ActivityViewDefinition[]) => (views = next) };
+  return { service, records, messages, log, lockedChannels, setViews: (next: ActivityViewDefinition[]) => (views = next) };
 }
 
 test('republier dans un salon édite le panneau existant au lieu d’en poster un second', async () => {
@@ -107,6 +109,26 @@ test('un panneau republié pendant le rafraîchissement du démarrage n’est pa
   assert.ok(record, 'le panneau republié doit rester enregistré');
   assert.ok(h.messages.has(record.messageId));
   assert.equal(h.messages.size, 1);
+});
+
+test('un salon devenu inaccessible n’empêche pas de mettre à jour les panneaux suivants', async () => {
+  const h = harness();
+  await h.service.publish('g1', 'c-ferme');
+  await h.service.publish('g1', 'c-ouvert');
+  const before = h.records.get('c-ferme')!;
+  h.lockedChannels.add('c-ferme');
+  h.setViews([view('home', 0), view('stats', 30)]);
+
+  const failures = await h.service.refreshAll();
+
+  assert.deepEqual(failures.map(failure => [failure.channelId, (failure.error as Error).message]), [['c-ferme', 'Missing Access']]);
+  assert.deepEqual(h.records.get('c-ferme'), before);
+  assert.ok(h.messages.get(h.records.get('c-ouvert')!.messageId)!.includes('activity:open:stats'));
+  assert.notEqual(h.records.get('c-ouvert')!.signature, before.signature);
+
+  h.lockedChannels.clear();
+  assert.deepEqual(await h.service.refreshAll(), []);
+  assert.ok(h.messages.get(before.messageId)!.includes('activity:open:stats'));
 });
 
 test('un bouton par vue, cinq par rangée', () => {
