@@ -169,14 +169,26 @@ test('un refus de Discord est rendu tel quel, sans exception', async () => {
   for (const refusal of [RESTJSONErrorCodes.MissingPermissions, RESTJSONErrorCodes.MissingAccess]) {
     assert.equal(await directory([text({ deleteRefusal: refusal })]).deleteMessage('salon', 'annonce'), 'forbidden');
   }
-  const reopenFailures: string[] = [];
   const locked = thread({ archived: true, unarchiveFails: true, messageIds: ['annonce'] });
-  assert.equal(await directory([locked], reopenFailures).deleteMessage('post', 'annonce'), 'forbidden');
-  assert.deepEqual(reopenFailures, ['🚀 Rocket League']);
+  assert.equal(await directory([locked]).deleteMessage('post', 'annonce'), 'forbidden');
+  assert.deepEqual(locked.events, ['setArchived:false']);
 });
 
 test('une panne réseau ou un serveur indisponible remonte pour être retentée', async () => {
   const outage = new Error('connect ETIMEDOUT');
   await assert.rejects(new RlChannelDirectory(() => fakeGuild([text()], { fetchError: outage })).deleteMessage('salon', 'annonce'), outage);
   await assert.rejects(new RlChannelDirectory(() => undefined).deleteMessage('salon', 'annonce'), /Serveur Discord indisponible/);
+});
+
+test('un post réarchivé entre la réouverture et la suppression remonte pour être retenté', async () => {
+  const post = thread({ archived: true, messageIds: ['annonce'] });
+  post.setArchived = async (archived) => { post.events.push(`setArchived:${archived}`); return post; };
+  await assert.rejects(directory([post]).deleteMessage('post', 'annonce'), /InvalidActionOnArchivedThread/);
+});
+
+test('un désarchivage en panne remonte au lieu de finir en refus définitif', async () => {
+  const outage = new Error('503 Service Unavailable');
+  const post = thread({ archived: true, unarchiveError: outage, messageIds: ['annonce'] });
+  await assert.rejects(directory([post]).deleteMessage('post', 'annonce'), outage);
+  assert.deepEqual(post.events, ['setArchived:false']);
 });

@@ -32,6 +32,7 @@ export interface FakeChannelOptions {
   locked?: boolean;
   parentId?: string | null;
   unarchiveFails?: boolean;
+  unarchiveError?: Error;
   messageIds?: string[];
   deleteRefusal?: RESTJSONErrorCodes;
 }
@@ -74,7 +75,8 @@ export function fakeChannel(options: FakeChannelOptions): FakeChannel {
     permissionsFor: () => permissions,
     async setArchived(archived) {
       channel.events.push(`setArchived:${archived}`);
-      if (options.unarchiveFails) throw new Error('Missing Permissions');
+      if (options.unarchiveError) throw options.unarchiveError;
+      if (options.unarchiveFails) throw discordError(RESTJSONErrorCodes.MissingPermissions, 403);
       channel.archived = archived;
       return channel;
     },

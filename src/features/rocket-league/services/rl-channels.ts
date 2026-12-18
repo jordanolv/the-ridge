@@ -73,11 +73,7 @@ export async function reopenArchivedThread(channel: Channel | null, onFailure: R
 }
 
 const GONE = new Set<number>([RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.UnknownMessage]);
-const REFUSED = new Set<number>([
-  RESTJSONErrorCodes.MissingAccess,
-  RESTJSONErrorCodes.MissingPermissions,
-  RESTJSONErrorCodes.InvalidActionOnArchivedThread,
-]);
+const REFUSED = new Set<number>([RESTJSONErrorCodes.MissingAccess, RESTJSONErrorCodes.MissingPermissions]);
 
 function knownDeletionOutcome(error: unknown): MessageDeletion | null {
   if (!(error instanceof DiscordAPIError)) return null;
@@ -134,7 +130,7 @@ export class RlChannelDirectory {
     try {
       const channel = await guild.client.channels.fetch(channelId);
       if (!channel || channel.isDMBased() || channel.guildId !== guild.id || !channel.isTextBased()) return 'missing';
-      await reopenArchivedThread(channel, this.onReopenFailed);
+      if (channel.isThread() && channel.archived) await channel.setArchived(false, 'Retrait d\'une annonce Rocket League');
       await channel.messages.delete(messageId);
       return 'deleted';
     } catch (error) {

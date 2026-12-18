@@ -131,11 +131,13 @@ inscrits. Sans seconde chance dans les données Prime, ni bouton ni ligne.
   suppression ne bloque pas le retrait, l'instance suivante le reprend (au pire elle trouve le
   message déjà supprimé).
 - Message ou salon déjà supprimé (10008, 10003) : compté comme retiré, sans entrée au journal.
-- Refus de Discord (droits manquants 50001 / 50013, post archivé impossible à rouvrir 50083) :
-  une entrée `warning` au journal, le message reste et n'est plus retenté, à retirer à la main.
+- Refus de Discord (droits manquants 50001 / 50013, y compris pour rouvrir un post archivé ou
+  verrouillé) : une entrée `warning` au journal, le message reste et n'est plus retenté, à
+  retirer à la main.
   Le bot a besoin de voir le salon ; supprimer ses propres messages ne demande pas *Gérer les
   messages*.
-- Toute autre erreur (réseau, serveur Discord, base) lève la réservation : nouvel essai
+- Toute autre erreur (réseau, serveur Discord, base, post réarchivé entre-temps 50083, échec
+  passager de la réouverture) lève la réservation : nouvel essai
   la minute suivante, avec un `warning` au journal à chaque échec.
 - Seules les annonces automatiques sont concernées : la copie « [TEST] » du dashboard (collection
   à part), la boutique et les tournois jamais publiés ne sont pas touchés.
