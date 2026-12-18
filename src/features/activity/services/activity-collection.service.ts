@@ -1,34 +1,44 @@
-import { UserMountainsRepository } from '../../peak-hunters/repositories/user-mountains.repository';
-import { MountainService, type MountainInfo } from '../../peak-hunters/services/mountain.service';
-import type { CollectionMountain, CollectionSummary } from '../activity.types';
-import { mountainImagePath } from './mountain-image';
-import { RARITY_ORDER, rarityInfo } from './rarities';
+import type { ActivityUser, CollectionMountain, CollectionOwner, CollectionSummary } from '../activity.types';
+import type { CollectionProvider } from './collections/collection-provider';
 
-function toCollectionMountain(mountain: MountainInfo, unlockedAt: Date | undefined): CollectionMountain {
-  return {
-    id: mountain.id,
-    label: mountain.mountainLabel,
-    altitude: MountainService.getAltitude(mountain),
-    elevation: Number.parseFloat(mountain.elevation) || 0,
-    countries: mountain.countries,
-    flags: mountain.flags,
-    rarity: MountainService.getRarity(mountain),
-    lat: mountain.lat ?? null,
-    lng: mountain.lng ?? null,
-    image: mountainImagePath(mountain.id),
-    thumbnail: mountainImagePath(mountain.id, 'thumb'),
-    unlockedAt: unlockedAt ? new Date(unlockedAt).getTime() : null,
-  };
+const SNOWFLAKE = /^\d{17,20}$/;
+
+export interface CollectionMembers {
+  /** Un membre du serveur (pas un bot), ou `null`. */
+  find(userId: string): Promise<ActivityUser | null>;
 }
 
-export class ActivityCollectionService {
-  static async summary(userId: string): Promise<CollectionSummary> {
-    const doc = await UserMountainsRepository.getByUserId(userId);
-    const unlocked = new Map((doc?.unlockedMountains ?? []).map(m => [m.mountainId, m.unlockedAt]));
+export interface ActivityCollectionDeps {
+  provider: CollectionProvider<CollectionMountain>;
+  members: CollectionMembers;
+}
 
+type ResolvedOwner = { owner: CollectionOwner; notice: CollectionSummary['notice'] };
+
+export class ActivityCollectionService {
+  constructor(private readonly deps: ActivityCollectionDeps) {}
+
+  async summary(viewer: ActivityUser, requestedId?: unknown): Promise<CollectionSummary> {
+    const { owner, notice } = await this.resolveOwner(viewer, requestedId);
+    const { provider } = this.deps;
     return {
-      rarities: RARITY_ORDER.map(rarityInfo),
-      mountains: MountainService.getAll().map(mountain => toCollectionMountain(mountain, unlocked.get(mountain.id))),
+      collection: { id: provider.id, label: provider.label },
+      owner,
+      notice,
+      rarities: provider.rarities(),
+      mountains: await provider.items(owner.id),
     };
+  }
+
+  private async resolveOwner(viewer: ActivityUser, requestedId: unknown): Promise<ResolvedOwner> {
+    const own: ResolvedOwner = { owner: { id: viewer.id, displayName: viewer.displayName, self: true }, notice: null };
+    if (requestedId === undefined || requestedId === '' || requestedId === viewer.id) return own;
+
+    const unavailable: ResolvedOwner = { ...own, notice: 'member-unavailable' };
+    if (typeof requestedId !== 'string' || !SNOWFLAKE.test(requestedId)) return unavailable;
+
+    const [viewerMember, member] = await Promise.all([this.deps.members.find(viewer.id), this.deps.members.find(requestedId)]).catch(() => [null, null]);
+    if (!viewerMember || !member) return unavailable;
+    return { owner: { id: member.id, displayName: member.displayName, self: false }, notice: null };
   }
 }
