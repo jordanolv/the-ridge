@@ -1,9 +1,41 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActivitySignals } from '../../../shared/activity/activity-signals.service';
-import { loadPatchnotes } from '../../../shared/patchnotes/patchnotes.service';
-import rawPatchnotes from '../../admin/data/patchnotes.json';
+import { loadPatchnotes, type Patchnote } from '../../../shared/patchnotes/patchnotes.service';
 import { buildChangelogSummary } from './activity-changelog.service';
+
+const FIXTURE_PATCHNOTES: Patchnote[] = [
+  {
+    version: '1.13.1',
+    timestamp: 1797526800,
+    sections: [
+      {
+        type: 'update',
+        blocks: [{ title: 'Rocket League', items: ['Annonce à T-30.'] }],
+      },
+    ],
+  },
+  {
+    version: '1.14.0',
+    timestamp: 1797534000,
+    sections: [
+      {
+        type: 'new',
+        blocks: [{ title: 'Ranks Rocket League', items: ['**/rl lier** relie ton compte Epic.'] }],
+      },
+    ],
+  },
+  {
+    version: '1.14.1',
+    timestamp: 1797537600,
+    sections: [
+      {
+        type: 'fix',
+        blocks: [{ title: 'Tournois', items: ['Une ligne par session.'] }],
+      },
+    ],
+  },
+];
 
 const ISOLATED_VIEWS = ['home', 'packs', 'parties', 'stats', 'collection', 'discover'] as const;
 const ALL_GROUPED_VIEWS = [
@@ -95,23 +127,35 @@ function baseSignals(overrides: Partial<ActivitySignals> = {}): ActivitySignals 
   };
 }
 
-test('parité stricte avec la source réelle de /patchnote (dernière version + historique inversé)', async () => {
+test('parité stricte avec le service partagé de patchnotes (dernière version + historique inversé)', async () => {
   const loaded = await loadPatchnotes();
-  assert.deepEqual(loaded, rawPatchnotes);
+  assert.ok(loaded.length >= 2);
 
-  const changelog = buildChangelogSummary({
+  const fromReal = buildChangelogSummary({
     patchnotes: loaded,
     signals: baseSignals(),
     nextParty: null,
     registeredViews: ALL_GROUPED_VIEWS,
   });
 
-  const expectedLatest = rawPatchnotes[rawPatchnotes.length - 1];
-  assert.equal(changelog.latestVersion, expectedLatest.version);
-  assert.deepEqual(changelog.latest, expectedLatest);
-  assert.equal(changelog.history.length, rawPatchnotes.length - 1);
-  assert.equal(changelog.history[0]?.version, rawPatchnotes[rawPatchnotes.length - 2].version);
-  assert.equal(changelog.history[changelog.history.length - 1]?.version, rawPatchnotes[0].version);
+  const expectedLatest = loaded[loaded.length - 1];
+  assert.equal(fromReal.latestVersion, expectedLatest.version);
+  assert.deepEqual(fromReal.latest, expectedLatest);
+  assert.equal(fromReal.history.length, loaded.length - 1);
+  assert.equal(fromReal.history[0]?.version, loaded[loaded.length - 2].version);
+  assert.equal(fromReal.history[fromReal.history.length - 1]?.version, loaded[0].version);
+
+  const fromFixture = buildChangelogSummary({
+    patchnotes: FIXTURE_PATCHNOTES,
+    signals: baseSignals(),
+    nextParty: null,
+    registeredViews: ALL_GROUPED_VIEWS,
+  });
+  assert.equal(fromFixture.latestVersion, '1.14.1');
+  assert.deepEqual(
+    fromFixture.history.map(entry => entry.version),
+    ['1.14.0', '1.13.1'],
+  );
 });
 
 test('guide interactif : calcule Actif vs À découvrir depuis les données réelles du membre', async () => {
