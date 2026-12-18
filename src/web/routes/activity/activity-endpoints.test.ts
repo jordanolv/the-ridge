@@ -22,5 +22,6 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/parties/:id/image',
     'get /api/activity/stats',
     'post /api/activity/packs/open',
+    'post /api/activity/packs/openings/:openingId/revealed',
   ]);
 });

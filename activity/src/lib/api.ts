@@ -10,7 +10,7 @@ import type {
 } from '../../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
 import { getJson, postJson } from './http';
-import { SAMPLE_COLLECTION, SAMPLE_HOME, SAMPLE_PACKS, SAMPLE_PARTIES, SAMPLE_STATS, samplePackShow } from './sample';
+import { sampleCollection, SAMPLE_HOME, SAMPLE_PACKS, SAMPLE_PARTIES, SAMPLE_STATS, samplePackShow } from './sample';
 import type { Session } from './session';
 
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
@@ -40,14 +40,20 @@ export async function fetchPacks(session: Session): Promise<PackTierInfo[]> {
   return getJson<PackTierInfo[]>('/api/activity/packs', session.accessToken);
 }
 
-export async function openPack(session: Session, tier: ExpeditionTierName): Promise<OpenPackResult> {
+export async function openPack(session: Session, tier: ExpeditionTierName, requestId: string): Promise<OpenPackResult> {
   if (session.mode === 'preview') return { ok: true, show: samplePackShow(tier), packs: SAMPLE_PACKS };
-  return postJson<OpenPackResult>('/api/activity/packs/open', { tier, instanceId: session.instanceId }, session.accessToken);
+  return postJson<OpenPackResult>('/api/activity/packs/open', { tier, requestId, instanceId: session.instanceId }, session.accessToken);
 }
 
-export async function fetchCollection(session: Session): Promise<CollectionSummary> {
-  if (session.mode === 'preview') return SAMPLE_COLLECTION;
-  return getJson<CollectionSummary>('/api/activity/collection', session.accessToken);
+export async function revealPack(session: Session, openingId: string): Promise<void> {
+  if (session.mode === 'preview') return;
+  await postJson('/api/activity/packs/openings/' + encodeURIComponent(openingId) + '/revealed', {}, session.accessToken);
+}
+
+export async function fetchCollection(session: Session, userId?: string): Promise<CollectionSummary> {
+  if (session.mode === 'preview') return sampleCollection(userId);
+  const query = userId ? `?${new URLSearchParams({ userId })}` : '';
+  return getJson<CollectionSummary>(`/api/activity/collection${query}`, session.accessToken);
 }
 
 export async function fetchStats(session: Session): Promise<StatsSummary> {
