@@ -1,4 +1,4 @@
-import { Cake, ChevronRight, Gem, Headphones, Map as MapIcon, MessageSquare, Mountain, Package, Trophy, Wallet, Zap } from 'lucide-react';
+import { ChevronRight, Gem, Headphones, Map as MapIcon, MessageSquare, Mountain, Package, Trophy, Wallet, Zap } from 'lucide-react';
 import type { ExpeditionTierName } from '../../../../src/features/activity/activity.types';
 import type { ProfileSummary } from '../../../../src/features/activity/profile.types';
 import { formatDuration, formatNumber, formatStat, percentChange, plural } from '../../lib/format';
@@ -11,10 +11,12 @@ const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sommet', label: 'Sommet', color: 'bg-tier-sommet' },
 ];
 
-const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const parisDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
 
-export const formatYmd = (ymd: string) => parisDay.format(new Date(`${ymd}T12:00:00Z`));
+const parisShortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
+const ymdDate = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
+
+export const formatYmd = (ymd: string) => parisDay.format(ymdDate(ymd));
 const ordinal = (rank: number) => (rank === 1 ? '1er' : `${rank}e`);
 
 function Line({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
@@ -30,8 +32,8 @@ export function SalaryCard({ salary, delay }: { salary: ProfileSummary['salary']
   const { last, estimate, threshold } = salary;
   return (
     <Card delay={delay} className="flex flex-col">
-      <CardTitle icon={<Wallet size={16} />} aside={last && <span className="text-xs text-white/45">versé {parisDay.format(last.paidAt)}</span>}>
-        Dernier salaire
+      <CardTitle icon={<Wallet size={16} />} aside={last && <span className="shrink-0 text-xs text-white/45">versé {parisShortDay.format(last.paidAt)}</span>}>
+        Salaire
       </CardTitle>
       {last ? (
         <div className="flex flex-col gap-2">
@@ -70,7 +72,7 @@ export function WeekCard({ week, delay }: { week: NonNullable<ProfileSummary['we
   const trend = percentChange(week.points, week.lastWeekPoints);
   return (
     <Card delay={delay} className="flex flex-col">
-      <CardTitle icon={<Zap size={16} />} aside={<span className="text-xs text-white/45">depuis {formatYmd(week.startedOn)}</span>}>
+      <CardTitle icon={<Zap size={16} />} aside={<span className="shrink-0 text-xs text-white/45">depuis {parisShortDay.format(ymdDate(week.startedOn))}</span>}>
         Ta semaine
       </CardTitle>
       <p className="text-3xl font-black tracking-tight">{formatNumber(week.points)} pts</p>
@@ -92,29 +94,6 @@ export function WeekCard({ week, delay }: { week: NonNullable<ProfileSummary['we
         </div>
       </div>
       <p className="mt-auto pt-3 text-xs text-white/45">Voc et messages font tes points, remis à zéro chaque lundi : ce sont eux qui comptent pour la paie.</p>
-    </Card>
-  );
-}
-
-export function BirthdayCard({ birthday, delay }: { birthday: ProfileSummary['birthday']; delay: number }) {
-  return (
-    <Card delay={delay} className="flex items-center gap-4">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-glow-pink/15 text-glow-pink">
-        <Cake size={20} />
-      </span>
-      {birthday ? (
-        <div className="min-w-0">
-          <p className="font-semibold">
-            {birthday.day === 1 ? '1er' : birthday.day} {MONTHS[birthday.month - 1]}
-          </p>
-          <p className="text-sm text-white/55">{birthday.daysUntil === 0 ? "C'est aujourd'hui, bon anniversaire ! 🎂" : `Dans ${plural(birthday.daysUntil, 'jour')}`}</p>
-        </div>
-      ) : (
-        <div className="min-w-0">
-          <p className="font-semibold">Anniversaire non renseigné</p>
-          <p className="text-sm text-white/55">Ajoute-le avec /profile sur le serveur pour être fêté.</p>
-        </div>
-      )}
     </Card>
   );
 }
@@ -170,8 +149,10 @@ export function RanksCard({ ranks, delay, onNavigate }: { ranks: ProfileSummary[
               onClick={() => onNavigate('leaderboards', { board: entry.id })}
               className="flex w-full items-center gap-3 rounded-xl bg-white/[0.03] px-3 py-2.5 text-left text-sm transition hover:bg-white/[0.07]"
             >
-              <span className="flex-1 font-medium">{entry.label}</span>
-              <span className="text-white/55 tabular-nums">{formatStat(entry.value, entry.unit)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{entry.label}</span>
+                <span className="block truncate text-xs tabular-nums text-white/50">{formatStat(entry.value, entry.unit)}</span>
+              </span>
               <span className="w-16 text-right font-bold tabular-nums">{entry.rank === null ? '—' : ordinal(entry.rank)}</span>
               <ChevronRight size={16} className="text-white/35" />
             </button>

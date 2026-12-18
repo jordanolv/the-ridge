@@ -8,7 +8,7 @@ export const partyActionEndpoints = (depsFor: (client: BotClient) => PartyAction
     const deps = depsFor(client);
     router.post('/api/activity/parties/:id/:action', requireActivityUser, async (req, res) => {
       const { id, action } = req.params;
-      if (!isPartyAction(action)) {
+      if (typeof id !== 'string' || !isPartyAction(action)) {
         res.sendStatus(404);
         return;
       }

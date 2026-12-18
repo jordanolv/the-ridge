@@ -32,7 +32,7 @@ export function LeaderboardCard({ boards, myId, delay, initial }: { boards: Lead
   const meOutside = board.me && !board.entries.some(e => e.userId === myId) ? board.me : null;
 
   return (
-    <Card delay={delay} className="flex flex-col">
+    <Card delay={delay} className="flex min-w-0 flex-col">
       <CardTitle icon={<Trophy size={16} />}>Classements</CardTitle>
       <div className="-mx-1 mb-1 overflow-x-auto px-1 pb-1">
         <Segmented<LeaderboardId> value={board.id} onChange={setActive} options={boards.map(b => ({ id: b.id, label: b.label }))} />

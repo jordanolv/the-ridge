@@ -1,8 +1,8 @@
-import { Backpack, BarChart3, Coins, Flame, Lock, Mountain, Package, PartyPopper, Sparkles, Store, Trophy, type LucideIcon } from 'lucide-react';
+import { Backpack, BarChart3, Cake, Coins, Flame, Lock, Mountain, Package, PartyPopper, Sparkles, Store, Trophy, type LucideIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import type { ProfileSummary } from '../../../src/features/activity/profile.types';
 import { Avatar } from '../components/Avatar';
-import { BirthdayCard, formatYmd, PeakHuntersCard, RanksCard, SalaryCard, WeekCard } from '../components/profile/ProfileCards';
+import { formatYmd, PeakHuntersCard, RanksCard, SalaryCard, WeekCard } from '../components/profile/ProfileCards';
 import { Badge, Card, Kpi, LoadFailure, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { formatNumber, plural } from '../lib/format';
 import { fetchProfile } from '../lib/member-api';
@@ -40,12 +40,23 @@ function QuickLinks({ onNavigate }: { onNavigate: Navigate }) {
   );
 }
 
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+function birthdayKpi(birthday: ProfileSummary['birthday']): { label: string; value: string; detail: string } {
+  if (!birthday) return { label: 'Anniversaire', value: '—', detail: 'Ajoute-le avec /profile sur le serveur' };
+  return {
+    label: 'Anniversaire',
+    value: `${birthday.day === 1 ? '1er' : birthday.day} ${MONTHS[birthday.month - 1]}`,
+    detail: birthday.daysUntil === 0 ? "C'est aujourd'hui, bon anniversaire !" : `Dans ${plural(birthday.daysUntil, 'jour')}`,
+  };
+}
+
 function ProfileHeader({ data }: { data: ProfileSummary }) {
   const { user, profile } = data;
   return (
     <header className="animate-rise flex flex-wrap items-center gap-4">
       <Avatar userId={user.id} name={user.displayName} size={72} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-48 flex-1">
         <h1 className="truncate text-3xl font-black tracking-tight md:text-4xl">{user.displayName}</h1>
         <p className="truncate text-white/55">
           @{user.username}
@@ -91,9 +102,7 @@ function ProfileContent({ data, onNavigate }: { data: ProfileSummary; onNavigate
             }
           />
           <Kpi delay={180} icon={<Flame size={14} />} label="Série" value={plural(streak.days, 'jour')} detail={streak.since ? `depuis ${formatYmd(streak.since)}` : 'Passe sur le serveur pour la lancer'} />
-          <div className="col-span-2 xl:col-span-1">
-            <BirthdayCard birthday={data.birthday} delay={240} />
-          </div>
+          <Kpi delay={240} icon={<Cake size={14} />} {...birthdayKpi(data.birthday)} />
         </div>
       )}
 

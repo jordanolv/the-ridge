@@ -10,7 +10,7 @@ export const SAMPLE_LEADERBOARDS: LeaderboardsSummary = {
   players: SAMPLE_STATS.players,
   boards: SAMPLE_STATS.leaderboards.map(board =>
     board.id === 'streak'
-      ? { ...board, entries: board.entries.filter(entry => entry.userId !== SAMPLE_HOME.user.id), me: { rank: 23, userId: SAMPLE_HOME.user.id, name: SAMPLE_HOME.user.displayName, value: 12 } }
+      ? { ...board, entries: board.entries.filter(entry => entry.userId !== SAMPLE_HOME.user.id).map((entry, index) => ({ ...entry, rank: index + 1 })), me: { rank: 23, userId: SAMPLE_HOME.user.id, name: SAMPLE_HOME.user.displayName, value: 12 } }
       : board,
   ),
 };
