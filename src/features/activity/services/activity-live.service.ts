@@ -8,6 +8,8 @@ import type { PackOpenedEvent } from '../../peak-hunters/types/peak-hunters.type
 import { REACTIONS, SHOW_SPEEDS, type ActivityUser, type FeedEntry, type LiveClientMessage, type LiveServerMessage, type PackShow, type ShowSpeed } from '../activity.types';
 import { segmentAt, showEnd, withSpeed } from '../pack-show.timeline';
 import { ActivityAuthService } from './activity-auth.service';
+import { resolveActivityContextWith } from './activity-context.runtime';
+import type { ActivityScope } from './launch-intents';
 import { hexColor } from './hex-color';
 
 export const LIVE_PATH = '/api/activity/live';
@@ -23,6 +25,7 @@ const RARITY_RANK = ['common', 'rare', 'epic', 'legendary'];
 interface Member {
   ws: WebSocket;
   user: ActivityUser;
+  scope: ActivityScope;
   alive: boolean;
   lastReactionAt: number;
 }
@@ -38,9 +41,11 @@ interface Room {
 const rooms = new Map<string, Room>();
 const feed: FeedEntry[] = [];
 
-const send = (ws: WebSocket, message: LiveServerMessage) => {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
-};
+function send(ws: WebSocket, message: LiveServerMessage): boolean {
+  if (ws.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(message));
+  return true;
+}
 
 function broadcast(room: Room, message: LiveServerMessage): void {
   for (const member of room.members) send(member.ws, message);
@@ -103,11 +108,11 @@ function handleMessage(room: Room, member: Member, message: LiveClientMessage): 
   }
 }
 
-function join(ws: WebSocket, user: ActivityUser, instanceId: string): void {
+function join(ws: WebSocket, user: ActivityUser, scope: ActivityScope, instanceId: string): void {
   const room = rooms.get(instanceId) ?? { members: new Set(), shows: [], speeds: new Map() };
   rooms.set(instanceId, room);
 
-  const member: Member = { ws, user, alive: true, lastReactionAt: 0 };
+  const member: Member = { ws, user, scope, alive: true, lastReactionAt: 0 };
   room.members.add(member);
   send(ws, { type: 'welcome', serverNow: Date.now(), participants: participants(room), shows: pendingShows(room), feed });
   broadcast(room, { type: 'participants', participants: participants(room) });
@@ -125,7 +130,7 @@ function join(ws: WebSocket, user: ActivityUser, instanceId: string): void {
 }
 
 /** Le premier message porte le jeton Discord : un navigateur ne peut pas ajouter d'en-tête à un WebSocket. */
-function accept(ws: WebSocket): void {
+function accept(client: BotClient, ws: WebSocket): void {
   const timeout = setTimeout(() => ws.close(4001, 'join attendu'), JOIN_TIMEOUT_MS);
 
   ws.once('message', async data => {
@@ -135,7 +140,9 @@ function accept(ws: WebSocket): void {
 
     const user = await ActivityAuthService.identify(message.token).catch(() => null);
     if (!user) return ws.close(4003, 'session invalide');
-    join(ws, user, message.instanceId);
+    const context = await resolveActivityContextWith(client, user.id, message);
+    if (context.status !== 'ok') return ws.close(4003, 'salon refusé');
+    join(ws, user, context.scope, message.instanceId);
   });
 }
 
@@ -164,7 +171,7 @@ export class ActivityLiveService {
 
     server.on('upgrade', (request, socket, head) => {
       if (new URL(request.url ?? '/', 'http://localhost').pathname !== LIVE_PATH) return socket.destroy();
-      wss.handleUpgrade(request, socket, head, accept);
+      wss.handleUpgrade(request, socket, head, ws => accept(client, ws));
     });
 
     setInterval(() => {
@@ -183,6 +190,17 @@ export class ActivityLiveService {
       feed.length = Math.min(feed.length, FEED_SIZE);
       for (const room of rooms.values()) broadcast(room, { type: 'feed', entry });
     });
+  }
+
+  static notifyLaunch(userId: string, scope: ActivityScope): boolean {
+    let notified = false;
+    for (const room of rooms.values()) {
+      for (const member of room.members) {
+        if (member.user.id !== userId || member.scope.guildId !== scope.guildId || member.scope.channelId !== scope.channelId) continue;
+        if (send(member.ws, { type: 'launch' })) notified = true;
+      }
+    }
+    return notified;
   }
 
   /**

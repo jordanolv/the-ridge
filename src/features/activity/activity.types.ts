@@ -1,5 +1,11 @@
 /** Contrat entre le serveur et l'Activity Discord (`activity/`), qui importe ces types tels quels. */
 
+import type { ActivityLaunchTarget } from './activity-views';
+
+export interface ActivityLaunchContext {
+  target: ActivityLaunchTarget | null;
+}
+
 export interface ActivityConfig {
   clientId: string;
   mapboxToken: string | null;
@@ -212,10 +218,11 @@ export type LiveServerMessage =
   | { type: 'participants'; participants: ActivityUser[] }
   | { type: 'shows'; shows: PackShow[] }
   | { type: 'reaction'; reaction: LiveReaction }
-  | { type: 'feed'; entry: FeedEntry };
+  | { type: 'feed'; entry: FeedEntry }
+  | { type: 'launch' };
 
 export type LiveClientMessage =
-  | { type: 'join'; token: string; instanceId: string }
+  | { type: 'join'; token: string; instanceId: string; guildId: string | null; channelId: string | null }
   | { type: 'react'; emoji: ReactionEmoji }
   | { type: 'skip'; showId: string }
   | { type: 'speed'; showId: string; speed: ShowSpeed };
