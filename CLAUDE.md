@@ -381,6 +381,22 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
 - Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le
   rendu a changé est édité en place ; supprimé à la main, il est oublié, pas reposté.
 
+### Mise en place d'un serveur : `npm run setup:refuge`
+
+```bash
+npm run setup:refuge                                   # plan seul (--dry-run par défaut)
+npm run setup:refuge -- --guild <id> --apply           # applique sur Discord + MongoDB
+npm run setup:refuge -- --help                         # --rename-activity, --force-config
+```
+
+Crée ou réutilise `#🧭・le-refuge` (lecture seule pour `@everyone`, Activités autorisées, droits
+d'envoi du bot), le salon d'activité et la catégorie d'accueil, pré-remplit les salons de
+`RefugeConfig` puis publie le panneau en place. Ne supprime jamais rien : seul un panneau déjà publié
+dans un autre salon est déplacé, comme depuis le dashboard. Les salons déjà choisis sont conservés sauf
+`--force-config` ; `--apply` exige `--guild` dès que le bot voit plusieurs serveurs. La logique est pure
+dans `services/refuge-setup.planner.ts` (testée), `scripts/setup-discord-refuge.ts` ne fait que brancher
+Discord et MongoDB.
+
 ## Vie du serveur (`src/features/highlights/`)
 
 Annonces automatiques de moments marquants, pilotées par `RefugeConfig.highlights` (onglet *Le Refuge*
