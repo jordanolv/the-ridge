@@ -11,12 +11,12 @@ import { useResource } from '../lib/use-resource';
 import { VIEWS } from '../views/registry';
 import type { Navigate } from '../views/view';
 
-/** Un raccourci dont la vue n'existe pas encore (`shop`, `inventory`) reste masqué. */
+/** Un raccourci dont la vue n'existe pas encore (`shop`) reste masqué. */
 const QUICK_LINKS: { view: string; label: string; icon: LucideIcon }[] = [
   { view: 'packs', label: 'Ouvrir mes packs', icon: Package },
   { view: 'collection', label: 'Ma collection', icon: Mountain },
   { view: 'shop', label: 'Boutique', icon: Store },
-  { view: 'inventory', label: 'Inventaire & thèmes', icon: Backpack },
+  { view: 'inventory', label: 'Inventaire & daily', icon: Backpack },
   { view: 'stats', label: 'Mes stats', icon: BarChart3 },
   { view: 'leaderboards', label: 'Classements', icon: Trophy },
   { view: 'parties', label: 'Soirées', icon: PartyPopper },
