@@ -107,6 +107,11 @@
           "name": "reply",
           "description": "Fait répondre le bot à un message spécifique",
           "usage": "channel-id:123456 message-id:789012 contenu:\"Message\""
+        },
+        {
+          "name": "panneau-activite",
+          "description": "Publie, met à jour en place ou retire le panneau de boutons qui ouvrent le camp de base",
+          "usage": "publier salon:#camp-de-base"
         }
       ]
     }

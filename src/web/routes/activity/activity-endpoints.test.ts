@@ -1,0 +1,26 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Router } from 'express';
+import { fakeActivityClient } from '../../../features/activity/testing/activity-fakes';
+import { registerActivityEndpoints } from './activity-endpoints';
+
+test('chaque fichier `*.endpoints.ts` branche ses routes, celles d’avant le découpage comprises', () => {
+  const router = Router();
+  registerActivityEndpoints(router, { client: fakeActivityClient });
+  const routes = router.stack
+    .filter(layer => layer.route)
+    .map(layer => `${Object.keys((layer.route as unknown as { methods: Record<string, boolean> }).methods).join(',')} ${layer.route!.path}`)
+    .sort();
+
+  assert.deepEqual(routes, [
+    'get /api/activity/collection',
+    'get /api/activity/home',
+    'get /api/activity/launch-context',
+    'get /api/activity/mountains/:id/image',
+    'get /api/activity/packs',
+    'get /api/activity/parties',
+    'get /api/activity/parties/:id/image',
+    'get /api/activity/stats',
+    'post /api/activity/packs/open',
+  ]);
+});

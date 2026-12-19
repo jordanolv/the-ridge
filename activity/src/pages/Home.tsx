@@ -4,7 +4,7 @@ import { Avatar } from '../components/Avatar';
 import { Badge, Card, CardTitle, Kpi, ProgressBar } from '../components/ui';
 import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
 import { formatNumber, formatPartyDate, greeting, percentChange, plural } from '../lib/format';
-import type { SectionId } from '../navigation';
+import type { Navigate } from '../views/view';
 
 const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sentier', label: 'Sentier', color: 'bg-tier-sentier' },
@@ -14,7 +14,7 @@ const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
 
 const today = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: (id: SectionId) => void }) {
+export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navigate }) {
   const { user, profile, peakHunters } = home;
   const packCount = TIERS.reduce((total, tier) => total + peakHunters.packs[tier.id], 0);
   const trend = profile ? percentChange(profile.weeklyPoints, profile.lastWeekPoints) : null;
