@@ -64,6 +64,10 @@ export class ActivityPartiesService {
     return next ? (await toPartyCards([next], userId))[0] : null;
   }
 
+  static async card(event: PartyEvent, userId: string): Promise<PartyCard> {
+    return (await toPartyCards([event], userId))[0];
+  }
+
   static async imageUrl(partyId: string): Promise<string | null> {
     const event = await PartyService.getEventById(partyId);
     return event?.eventInfo.image ?? null;

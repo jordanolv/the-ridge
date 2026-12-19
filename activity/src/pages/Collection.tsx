@@ -1,10 +1,11 @@
-import { Globe2, LayoutGrid, Mountain, Search } from 'lucide-react';
+import { Eye, Globe2, Info, LayoutGrid, Mountain, Search } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import type { CollectionMountain, CollectionSummary, RarityInfo } from '../../../src/features/activity/activity.types';
+import type { CollectionMountain, CollectionOwner, CollectionSummary, RarityInfo } from '../../../src/features/activity/activity.types';
+import { Avatar } from '../components/Avatar';
 import { CollectionMap } from '../components/collection/CollectionMap';
 import { MountainCard } from '../components/collection/MountainCard';
 import { MountainDetail } from '../components/collection/MountainDetail';
-import { Card, LoadFailure, PageHeader, ProgressBar, Segmented, Skeleton } from '../components/ui';
+import { Badge, Card, LoadFailure, PageHeader, ProgressBar, Segmented, Skeleton } from '../components/ui';
 import { fetchCollection } from '../lib/api';
 import { plural } from '../lib/format';
 import type { Session } from '../lib/session';
@@ -229,13 +230,47 @@ function CollectionContent({ collection, mapboxToken }: { collection: Collection
   );
 }
 
-export function Collection({ session }: { session: Session }) {
-  const load = useCallback(() => fetchCollection(session), [session]);
+function OwnerBanner({ owner, onShowMine }: { owner: CollectionOwner; onShowMine: () => void }) {
+  return (
+    <Card delay={30} className="flex flex-wrap items-center gap-3">
+      <Avatar userId={owner.id} name={owner.displayName} size={44} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-lg font-bold">Collection de {owner.displayName}</p>
+        <Badge className="mt-1 text-white/60">
+          <Eye size={12} /> Lecture seule
+        </Badge>
+      </div>
+      <button
+        onClick={onShowMine}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-night-950 transition hover:brightness-90 sm:w-auto"
+      >
+        <Mountain size={16} /> Ma collection
+      </button>
+    </Card>
+  );
+}
+
+function UnavailableNotice() {
+  return (
+    <p className="animate-rise flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white/65">
+      <Info size={15} className="shrink-0" /> Cette collection n'est pas disponible : voici la tienne.
+    </p>
+  );
+}
+
+export function Collection({ session, userId, onShowMine }: { session: Session; userId?: string; onShowMine: () => void }) {
+  const load = useCallback(() => fetchCollection(session, userId), [session, userId]);
   const { resource, reload } = useResource(load);
+  const owner = resource.status === 'ready' && !resource.data.owner.self ? resource.data.owner : null;
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Collection" subtitle="Tous les sommets de Peak Hunters, sur la grille ou sur le globe." />
+      <PageHeader
+        title="Collection"
+        subtitle={owner ? `Les sommets découverts par ${owner.displayName}.` : 'Tous les sommets de Peak Hunters, sur la grille ou sur le globe.'}
+      />
+      {owner && <OwnerBanner owner={owner} onShowMine={onShowMine} />}
+      {resource.status === 'ready' && resource.data.notice === 'member-unavailable' && <UnavailableNotice />}
       {resource.status === 'loading' && (
         <>
           <Skeleton className="h-40" />

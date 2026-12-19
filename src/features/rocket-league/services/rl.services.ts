@@ -10,6 +10,7 @@ import {
 } from '../rocket-league.types';
 import { PrimeHttpClient } from './prime.client';
 import { RlTournamentService } from './rl-tournament.service';
+import { RlAnnouncementExpiryService } from './rl-announcement-expiry.service';
 import { RlScheduleService } from './rl-schedule.service';
 import { ShopImages } from './rl-shop.images';
 import { TakumiShopRenderer } from './rl-shop.renderer';
@@ -34,6 +35,7 @@ export interface RlServices {
   log: RlLogger;
   schedule: RlScheduleService;
   tournaments: RlTournamentService;
+  announcementExpiry: RlAnnouncementExpiryService;
   shop: RlShopService;
   tests: RlTournamentTestService;
 }
@@ -52,6 +54,14 @@ export function createRlServices(deps: RlServiceDeps): RlServices {
       tournaments: deps.tournaments,
       testTournaments: deps.testTournaments,
       discord: deps.discord,
+    }),
+    announcementExpiry: new RlAnnouncementExpiryService({
+      enabled: prime !== null,
+      config: deps.config,
+      tournaments: deps.tournaments,
+      discord: deps.discord,
+      log: deps.log,
+      now: deps.now,
     }),
     shop: new RlShopService({
       ...shared,

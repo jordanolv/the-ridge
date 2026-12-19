@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { activityLaunchButtonId } from '../../shared/activity/launch-button';
 import { activityViews } from './activity-view-catalog';
-import { defineActivityView, launchButtonId, normalizeLaunchTarget, parseLaunchButtonId, type ActivityViewDefinition } from './activity-views';
+import { byViewOrder, defineActivityView, launchButtonId, normalizeLaunchTarget, parseLaunchButtonId, type ActivityViewDefinition } from './activity-views';
 
 const VIEWS: ActivityViewDefinition[] = [
   { id: 'home', label: 'Accueil', emoji: '🏕️', order: 0 },
@@ -47,7 +47,7 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
   const views = activityViews();
   assert.deepEqual(
     views.map(view => view.id),
-    ['home', 'packs', 'parties', 'stats', 'collection', 'rocket-league'],
+    ['home', 'profile', 'packs', 'shop', 'expeditions', 'parties', 'stats', 'leaderboards', 'games', 'collection', 'inventory', 'rocket-league'],
   );
   const pagesDir = path.resolve(__dirname, '../../../activity/src/views');
   for (const view of views) {
@@ -60,4 +60,21 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
       params: { section },
     });
   }
+});
+
+test('byViewOrder trie par order puis départage les égalités par id', () => {
+  const sample: ActivityViewDefinition[] = [
+    { id: 'stats', label: 'Stats', emoji: '📊', order: 20 },
+    { id: 'bingo', label: 'Bingo', emoji: '🎱', order: 20 },
+    { id: 'home', label: 'Accueil', emoji: '🏕️', order: 0 },
+    { id: 'arcade', label: 'Arcade', emoji: '🕹️', order: 20 },
+  ];
+  assert.deepEqual(
+    [...sample].sort(byViewOrder).map(view => view.id),
+    ['home', 'arcade', 'bingo', 'stats'],
+  );
+  assert.deepEqual(
+    [...sample].reverse().sort(byViewOrder).map(view => view.id),
+    ['home', 'arcade', 'bingo', 'stats'],
+  );
 });

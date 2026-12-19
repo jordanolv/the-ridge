@@ -31,9 +31,6 @@ export const VOICE_CHECK_BUTTON_PREFIX = 'mountain:voice:check';
  * - voice:session:ended : +4 fragments / heure de voc.
  */
 export class PeakHuntersPlugin implements VoicePlugin {
-  /** userId → jour YMD où on a déjà grant (évite double-grant pendant la session). */
-  private grantedToday = new Map<string, string>();
-
   async init(): Promise<void> {
     await DailyMountainService.init();
   }
@@ -105,15 +102,13 @@ export class PeakHuntersPlugin implements VoicePlugin {
     const today = toParisDayYMD(event.tickAt);
     const rarity = MountainService.getRarity(mountain);
 
-    for (const [uid, day] of this.grantedToday) {
-      if (day !== today) this.grantedToday.delete(uid);
-    }
+    DailyMountainService.pruneGrantedOtherThan(today);
 
     for (const session of event.sessions) {
       if (session.activeSecondsTodayParis < MOUNTAIN_UNLOCK_SECONDS) continue;
-      if (this.grantedToday.get(session.userId) === today) continue;
+      if (DailyMountainService.hasRewardGranted(session.userId, today)) continue;
 
-      this.grantedToday.set(session.userId, today);
+      DailyMountainService.markRewardGranted(session.userId, today);
 
       try {
         const unlockResult = await UserMountainsRepository.unlock(session.userId, mountain.id, rarity);

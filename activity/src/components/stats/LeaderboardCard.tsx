@@ -26,13 +26,13 @@ function Row({ entry, board, mine }: { entry: LeaderboardEntry; board: Leaderboa
   );
 }
 
-export function LeaderboardCard({ boards, myId, delay }: { boards: Leaderboard[]; myId: string; delay: number }) {
-  const [active, setActive] = useState<LeaderboardId>(boards[0].id);
+export function LeaderboardCard({ boards, myId, delay, initial }: { boards: Leaderboard[]; myId: string; delay: number; initial?: string }) {
+  const [active, setActive] = useState<LeaderboardId>(boards.find(b => b.id === initial)?.id ?? boards[0].id);
   const board = boards.find(b => b.id === active) ?? boards[0];
   const meOutside = board.me && !board.entries.some(e => e.userId === myId) ? board.me : null;
 
   return (
-    <Card delay={delay} className="flex flex-col">
+    <Card delay={delay} className="flex min-w-0 flex-col">
       <CardTitle icon={<Trophy size={16} />}>Classements</CardTitle>
       <div className="-mx-1 mb-1 overflow-x-auto px-1 pb-1">
         <Segmented<LeaderboardId> value={board.id} onChange={setActive} options={boards.map(b => ({ id: b.id, label: b.label }))} />

@@ -436,6 +436,7 @@ export default function adminRoute(client: BotClient): Router {
         spawnChannelId: ph.spawnChannelId ?? null,
         notificationChannelId: ph.notificationChannelId ?? null,
         raidChannelId: ph.raidChannelId ?? null,
+        activityPacksChannelId: ph.activityPacksChannelId ?? null,
       },
       'chat-gaming': { enabled: f.chatGaming?.enabled ?? false, channelId: f.chatGaming?.channelId || null },
       'party': { enabled: f.party?.enabled ?? false, channelId: f.party?.channelId || null, defaultRoleId: f.party?.defaultRoleId ?? null },
@@ -468,6 +469,7 @@ export default function adminRoute(client: BotClient): Router {
       if ('spawnChannelId' in body) ph.spawnChannelId = str(body.spawnChannelId) ?? undefined;
       if ('notificationChannelId' in body) ph.notificationChannelId = str(body.notificationChannelId) ?? undefined;
       if ('raidChannelId' in body) ph.raidChannelId = str(body.raidChannelId) ?? undefined;
+      if ('activityPacksChannelId' in body) ph.activityPacksChannelId = str(body.activityPacksChannelId) ?? undefined;
       await ph.save();
       res.json({ ok: true });
       return;

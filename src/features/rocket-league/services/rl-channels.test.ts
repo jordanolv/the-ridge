@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChannelType } from 'discord.js';
+import { ChannelType, RESTJSONErrorCodes } from 'discord.js';
 import { RlChannelDirectory, DEFAULT_FORUM_POST_TITLE, FORUM_POST_OPENING, channelChoiceProblem } from './rl-channels';
 import { RlChannelFacts, RlPermission, postingProblem } from './rl-channel.rules';
 import {
@@ -143,4 +143,52 @@ test('à l enregistrement, seul un salon changé est validé : l ancien salon te
   assert.equal(await channelChoiceProblem(dir, { channelId: 'legacy', shopChannelId: 'post' }, current), null);
   assert.match(await channelChoiceProblem(dir, { channelId: 'forum', shopChannelId: null }, current) ?? '', /^Salon des annonces : .*est un forum/);
   assert.match(await channelChoiceProblem(dir, { channelId: 'legacy', shopChannelId: 'missing' }, current) ?? '', /^Salon de la boutique : .*introuvable/);
+});
+
+const text = (options: Partial<Parameters<typeof fakeChannel>[0]> = {}) =>
+  fakeChannel({ id: 'salon', type: ChannelType.GuildText, permissions: TEXT_PERMISSIONS, messageIds: ['annonce'], ...options });
+
+test('le retrait supprime le message dans le salon où il a été publié', async () => {
+  const channel = text();
+  assert.equal(await directory([channel]).deleteMessage('salon', 'annonce'), 'deleted');
+  assert.deepEqual(channel.events, ['delete:annonce']);
+});
+
+test('le retrait rouvre le post archivé avant de supprimer le message', async () => {
+  const post = thread({ archived: true, messageIds: ['annonce'] });
+  assert.equal(await directory([post]).deleteMessage('post', 'annonce'), 'deleted');
+  assert.deepEqual(post.events, ['setArchived:false', 'delete:annonce']);
+});
+
+test('un message ou un salon disparu compte comme déjà retiré', async () => {
+  assert.equal(await directory([text()]).deleteMessage('salon', 'supprime-a-la-main'), 'missing');
+  assert.equal(await directory([]).deleteMessage('salon', 'annonce'), 'missing');
+});
+
+test('un refus de Discord est rendu tel quel, sans exception', async () => {
+  for (const refusal of [RESTJSONErrorCodes.MissingPermissions, RESTJSONErrorCodes.MissingAccess]) {
+    assert.equal(await directory([text({ deleteRefusal: refusal })]).deleteMessage('salon', 'annonce'), 'forbidden');
+  }
+  const locked = thread({ archived: true, unarchiveFails: true, messageIds: ['annonce'] });
+  assert.equal(await directory([locked]).deleteMessage('post', 'annonce'), 'forbidden');
+  assert.deepEqual(locked.events, ['setArchived:false']);
+});
+
+test('une panne réseau ou un serveur indisponible remonte pour être retentée', async () => {
+  const outage = new Error('connect ETIMEDOUT');
+  await assert.rejects(new RlChannelDirectory(() => fakeGuild([text()], { fetchError: outage })).deleteMessage('salon', 'annonce'), outage);
+  await assert.rejects(new RlChannelDirectory(() => undefined).deleteMessage('salon', 'annonce'), /Serveur Discord indisponible/);
+});
+
+test('un post réarchivé entre la réouverture et la suppression remonte pour être retenté', async () => {
+  const post = thread({ archived: true, messageIds: ['annonce'] });
+  post.setArchived = async (archived) => { post.events.push(`setArchived:${archived}`); return post; };
+  await assert.rejects(directory([post]).deleteMessage('post', 'annonce'), /InvalidActionOnArchivedThread/);
+});
+
+test('un désarchivage en panne remonte au lieu de finir en refus définitif', async () => {
+  const outage = new Error('503 Service Unavailable');
+  const post = thread({ archived: true, unarchiveError: outage, messageIds: ['annonce'] });
+  await assert.rejects(directory([post]).deleteMessage('post', 'annonce'), outage);
+  assert.deepEqual(post.events, ['setArchived:false']);
 });

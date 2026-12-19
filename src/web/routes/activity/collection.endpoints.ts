@@ -1,12 +1,12 @@
-import { ActivityCollectionService } from '../../../features/activity/services/activity-collection.service';
+import { activityCollections } from '../../../features/activity/services/activity-collection.runtime';
 import { isMountainImageSize, mountainImageSource } from '../../../features/activity/services/mountain-image';
 import { MountainService } from '../../../features/peak-hunters/services/mountain.service';
 import { fetchImage } from '../../../features/user/services/profile-card/engine/remote-image';
 import { activityUser, defineActivityEndpoints, requireActivityUser } from './activity-endpoints';
 
-export default defineActivityEndpoints(router => {
-  router.get('/api/activity/collection', requireActivityUser, async (_req, res) => {
-    res.json(await ActivityCollectionService.summary(activityUser(res).id));
+export default defineActivityEndpoints((router, { client }) => {
+  router.get('/api/activity/collection', requireActivityUser, async (req, res) => {
+    res.set('Cache-Control', 'no-store').json(await activityCollections(client).summary(activityUser(res), req.query.userId));
   });
 
   router.get('/api/activity/mountains/:id/image', async (req, res) => {

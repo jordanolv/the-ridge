@@ -65,7 +65,7 @@ function CampPresence() {
           </div>
         ))}
       </div>
-      <p className="mt-3 text-xs text-white/45">Quand quelqu'un ouvre un pack, tout le camp le regarde en direct.</p>
+      <p className="mt-3 text-xs text-white/45">Chacun ouvre ses packs en privé : le fil montre les tirages une fois révélés.</p>
     </Card>
   );
 }
@@ -115,7 +115,7 @@ export function Packs({ session }: { session: Session }) {
     <div className="flex flex-col gap-5">
       <header className="animate-rise">
         <h1 className="text-3xl font-black tracking-tight md:text-4xl">Packs</h1>
-        <p className="text-white/55">Ouvre tes packs : chaque sommet s'affiche en direct chez tout le camp.</p>
+        <p className="text-white/55">Ouvre tes packs en privé : ton tirage est publié sur le serveur à la fin de l'animation.</p>
       </header>
 
       {failure && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2.5 text-sm text-rose-200">{failure}</p>}
