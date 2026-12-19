@@ -1,3 +1,4 @@
+import type { ObservedRlRank } from '../../../shared/highlights/server-highlights.types';
 import { PlaylistRank, PrimeSkillRow, RankGroupId, RankedPlaylist } from '../rl-ranks.types';
 
 export const RANKED_PLAYLISTS: { id: RankedPlaylist; primeId: number; label: string; format: string }[] = [
@@ -89,4 +90,11 @@ export function compareRanks(a: PlaylistRank, b: PlaylistRank): number {
 export function bestRank(ranks: PlaylistRank[]): PlaylistRank | null {
   const ranked = ranks.filter(isRanked).sort(compareRanks);
   return ranked[0] ?? null;
+}
+
+export function observedRanks(ranks: PlaylistRank[]): ObservedRlRank[] {
+  return ranks.filter(isRanked).map((rank) => {
+    const info = tierInfo(rank.tier);
+    return { playlist: rank.playlist, playlistLabel: playlistLabel(rank.playlist), tier: rank.tier, label: info.label, color: info.group?.color ?? null };
+  });
 }

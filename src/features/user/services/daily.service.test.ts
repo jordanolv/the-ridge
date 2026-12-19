@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claimDailyWith, computeDailyStatus, type DailyClaimDeps } from './daily.service';
+import { claimDailyWith, computeDailyStatus, streakReached, type DailyClaimDeps } from './daily.service';
 
 interface FakeUser {
   money: number;
@@ -145,4 +145,54 @@ test('computeDailyStatus calcule le statut et le prochain minuit de Paris', () =
   const claimed = computeDailyStatus({ lastDailyClaimDate: new Date('2026-01-14T23:05:00Z'), totalDailies: 3, dailyStreak: 4 }, now);
   assert.equal(claimed.canClaim, false);
   assert.equal(claimed.nextAvailableAt, new Date('2026-01-15T23:00:00Z').getTime());
+});
+
+test('palier de série : le daily transmet la série et sa date de départ, et expose le résultat', async () => {
+  const now = { current: new Date('2026-05-10T10:00:00Z') };
+  const { deps } = fakeDailyHarness(
+    { alice: { money: 0, exp: 0, totalDailies: 6, dailyStreak: 7, lastDailyClaimDate: null } },
+    now,
+  );
+  const seen: unknown[] = [];
+  deps.announceStreak = async event => {
+    seen.push(event);
+    return { milestone: 7, status: 'published' };
+  };
+
+  const result = await claimDailyWith('alice', 'Alice', deps);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.ok && result.streakHighlight, { milestone: 7, status: 'published' });
+  assert.deepEqual(seen, [{ userId: 'alice', streak: 7, seriesStartDay: '2026-05-04' }]);
+});
+
+test('palier de série : une annonce en échec ne bloque jamais le daily', async () => {
+  const now = { current: new Date('2026-05-10T10:00:00Z') };
+  const { deps, users } = fakeDailyHarness(
+    { alice: { money: 0, exp: 0, totalDailies: 0, dailyStreak: 7, lastDailyClaimDate: null } },
+    now,
+  );
+  deps.announceStreak = async () => { throw new Error('Discord down'); };
+
+  const result = await claimDailyWith('alice', 'Alice', deps);
+  assert.equal(result.ok, true);
+  assert.equal(result.ok && result.streakHighlight, null);
+  assert.equal(users.get('alice')?.money, 7);
+});
+
+test('palier de série : sans annonceur branché, le résultat ne porte aucun palier', async () => {
+  const now = { current: new Date('2026-05-10T10:00:00Z') };
+  const { deps } = fakeDailyHarness(
+    { alice: { money: 0, exp: 0, totalDailies: 0, dailyStreak: 7, lastDailyClaimDate: null } },
+    now,
+  );
+  const result = await claimDailyWith('alice', 'Alice', deps);
+  assert.equal(result.ok && result.streakHighlight, null);
+});
+
+test('départ de série : calculé depuis le dernier jour d’activité, stable d’un daily à l’autre', () => {
+  const account = { totalDailies: 0, dailyStreak: 7, lastActivityDate: new Date('2026-05-09T21:30:00Z') };
+  const expected = { userId: 'alice', streak: 7, seriesStartDay: '2026-05-03' };
+  assert.deepEqual(streakReached('alice', account, new Date('2026-05-10T10:00:00Z')), expected);
+  assert.deepEqual(streakReached('alice', account, new Date('2026-05-11T10:00:00Z')), expected);
+  assert.equal(streakReached('alice', { ...account, dailyStreak: 0 }, new Date()), null);
 });

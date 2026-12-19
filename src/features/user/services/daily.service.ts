@@ -1,3 +1,5 @@
+import { announceDailyStreak } from '../../../shared/highlights/daily-streak-highlights';
+import type { DailyStreakHighlight, DailyStreakReached } from '../../../shared/highlights/server-highlights.types';
 import { LogService } from '../../../shared/logs/logs.service';
 import { nextParisMidnightAfter, parisMidnightUTC, toParisDayYMD } from '../../../shared/time/day-split';
 import { awardExpeditions, type ExpeditionAwardResult } from '../../peak-hunters/services/expedition.service';
@@ -20,6 +22,7 @@ export interface DailyAccountSnapshot {
   lastDailyClaimDate?: Date | null;
   totalDailies: number;
   dailyStreak: number;
+  lastActivityDate?: Date | null;
 }
 
 export interface DailyStatusSnapshot {
@@ -40,6 +43,8 @@ export interface DailyClaimOutcome {
   story: string | null;
   balance: number;
   status: DailyStatusSnapshot;
+  /** Palier de série atteint par ce daily et sort de son annonce publique ; null hors palier ou sans Vie du serveur. */
+  streakHighlight: DailyStreakHighlight | null;
 }
 
 export interface DailyClaimRejection {
@@ -67,6 +72,7 @@ export interface DailyClaimDeps {
   logExpeditions: (userId: string, count: number, summary: string) => Promise<void>;
   dropMountain: (userId: string) => Promise<MountainDropResult | null>;
   generateStory: (displayName: string, money: number, xp: number, expeditions: number) => Promise<string | null>;
+  announceStreak?: (event: DailyStreakReached) => Promise<DailyStreakHighlight | null>;
 }
 
 function randomUpTo(max: number): number {
@@ -100,6 +106,24 @@ export function computeDailyStatus(account: DailyAccountSnapshot | null, now: Da
   };
 }
 
+function shiftDay(dayYMD: string, days: number): string {
+  const [y, m, d] = dayYMD.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+export function streakReached(userId: string, account: DailyAccountSnapshot, now: Date): DailyStreakReached | null {
+  const streak = account.dailyStreak;
+  if (!Number.isInteger(streak) || streak < 1) return null;
+  const lastActiveDay = toParisDayYMD(account.lastActivityDate ?? now);
+  return { userId, streak, seriesStartDay: shiftDay(lastActiveDay, -(streak - 1)) };
+}
+
+async function announceStreakOf(userId: string, account: DailyAccountSnapshot, now: Date, deps: DailyClaimDeps): Promise<DailyStreakHighlight | null> {
+  const event = streakReached(userId, account, now);
+  if (!event || !deps.announceStreak) return null;
+  return deps.announceStreak(event).catch(() => null);
+}
+
 export async function claimDailyWith(userId: string, displayName: string, deps: DailyClaimDeps): Promise<DailyClaimExecution> {
   const now = deps.now();
   const todayMidnight = parisMidnightUTC(toParisDayYMD(now));
@@ -125,9 +149,10 @@ export async function claimDailyWith(userId: string, displayName: string, deps: 
     await deps.logExpeditions(userId, expeditionsCount, awarded.summary);
   }
 
-  const [mountain, story] = await Promise.all([
+  const [mountain, story, streakHighlight] = await Promise.all([
     deps.dropMountain(userId),
     deps.generateStory(displayName, money, xp, expeditionsCount),
+    announceStreakOf(userId, claimed.account, now, deps),
   ]);
 
   return {
@@ -139,14 +164,16 @@ export async function claimDailyWith(userId: string, displayName: string, deps: 
     story,
     balance: Math.round(claimed.money),
     status: computeDailyStatus(claimed.account, now),
+    streakHighlight,
   };
 }
 
-function toSnapshot(user: { stats?: { lastDailyClaimDate?: Date; totalDailies?: number; dailyStreak?: number } }): DailyAccountSnapshot {
+function toSnapshot(user: { stats?: { lastDailyClaimDate?: Date; totalDailies?: number; dailyStreak?: number; lastActivityDate?: Date } }): DailyAccountSnapshot {
   return {
     lastDailyClaimDate: user.stats?.lastDailyClaimDate ?? null,
     totalDailies: user.stats?.totalDailies ?? 0,
     dailyStreak: user.stats?.dailyStreak ?? 0,
+    lastActivityDate: user.stats?.lastActivityDate ?? null,
   };
 }
 
@@ -192,6 +219,7 @@ const runtimeDeps: DailyClaimDeps = {
     ),
   dropMountain,
   generateStory: (displayName, money, xp, expeditions) => DailyStoryService.generate(displayName, money, xp, expeditions),
+  announceStreak: announceDailyStreak,
 };
 
 export class DailyService {
