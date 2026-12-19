@@ -379,7 +379,8 @@ journalisée et le flux appelant continue.
   pendant le cooldown attend sa fin et n'est annoncé que s'il tient encore.
 - **Palier de série** : `claimDailyWith` (slash, Activity, Refuge) appelle `announceDailyStreak`
   (`src/shared/highlights/`) ; le résultat du daily porte `streakHighlight`. Dédupliqué par membre,
-  palier et date de départ de la série (`highlight_daily_streaks`). Quand `streakHighlight` est
+  palier et date de départ de la série (`highlight_daily_streaks`). Une série dont le dernier jour actif
+  précède hier est rompue (`dailyStreak` n'est remis à zéro qu'au message ou vocal suivant) : pas d'annonce. Quand `streakHighlight` est
   présent, aucune autre entrée ne republie le palier.
 - **Premier relevé = référence silencieuse** : sans état connu, le rang ou le leader est enregistré sans
   annonce. Interrupteur coupé ou salon absent : l'état avance quand même, rien ne ressort à la réactivation.

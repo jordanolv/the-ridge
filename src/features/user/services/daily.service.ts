@@ -111,10 +111,17 @@ function shiftDay(dayYMD: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const daysBetween = (fromYMD: string, toYMD: string) => Math.round((Date.parse(toYMD) - Date.parse(fromYMD)) / DAY_MS);
+
+/** `dailyStreak` n'est remis à zéro qu'au prochain message ou passage en vocal : une série dont le dernier jour actif précède hier est déjà rompue. */
 export function streakReached(userId: string, account: DailyAccountSnapshot, now: Date): DailyStreakReached | null {
   const streak = account.dailyStreak;
-  if (!Number.isInteger(streak) || streak < 1) return null;
-  const lastActiveDay = toParisDayYMD(account.lastActivityDate ?? now);
+  if (!Number.isInteger(streak) || streak < 1 || !account.lastActivityDate) return null;
+  const lastActiveDay = toParisDayYMD(account.lastActivityDate);
+  const idleDays = daysBetween(lastActiveDay, toParisDayYMD(now));
+  if (idleDays < 0 || idleDays > 1) return null;
   return { userId, streak, seriesStartDay: shiftDay(lastActiveDay, -(streak - 1)) };
 }
 
