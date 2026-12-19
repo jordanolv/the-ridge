@@ -5,8 +5,17 @@ import { openedCards } from './opening-cards';
 import type { PackOpeningRecord } from './pack-opening.store';
 
 const OTHER_PACK_STRIP = /^pack-[\w-]+\.webp$/;
+const PUBLICATION_TAG = /(?:^|\s)#([\w-]+)(?=$|\s)/g;
 
 export const publicationFileName = (opening: Pick<PackOpeningRecord, 'openingId'>) => `pack-${opening.openingId}.webp`;
+export const publicationTag = (opening: Pick<PackOpeningRecord, 'openingId'>) => `#${opening.openingId}`;
+
+function hasPublicationTag(text: string, opening: Pick<PackOpeningRecord, 'openingId'>): boolean {
+  for (const match of text.matchAll(PUBLICATION_TAG)) {
+    if (match[1] === opening.openingId) return true;
+  }
+  return false;
+}
 
 function cardLine(card: PeakHuntersCardDraw): string {
   const { emoji, label } = peakHuntersGateway.rarityMeta(card.rarity);
@@ -27,22 +36,27 @@ export interface PostedMessage {
   text: string;
 }
 
-/** L'image porte l'identifiant de l'ouverture ; sans image, le message est reconnu à son auteur, son membre et ses cartes. */
+/** L'image ou, sans image, le repère textuel porte l'identifiant unique de l'ouverture. */
 export function isPublicationOf(message: PostedMessage, opening: PackOpeningRecord, botId: string): boolean {
   if (message.authorId !== botId || message.createdAt < opening.createdAt.getTime()) return false;
   const expectedFile = publicationFileName(opening);
   if (message.attachmentNames.includes(expectedFile)) return true;
   if (message.attachmentNames.some(name => OTHER_PACK_STRIP.test(name))) return false;
-  return message.text.includes(`<@${opening.userId}>`) && message.text.includes(publicationSignature(opening));
+  return (
+    hasPublicationTag(message.text, opening) &&
+    message.text.includes(`<@${opening.userId}>`) &&
+    message.text.includes(publicationSignature(opening))
+  );
 }
 
-function totalsLine(cards: PeakHuntersCardDraw[]): string {
+function totalsLine(cards: PeakHuntersCardDraw[], tag?: string): string {
   const fresh = cards.filter(card => !card.isDuplicate).length;
   const fragments = cards.reduce((sum, card) => sum + card.fragmentsGained, 0);
   const expeditions = cards.reduce((sum, card) => sum + card.expeditionsAwarded, 0);
   const parts = [`✨ ${fresh} nouvelle${fresh > 1 ? 's' : ''} sur ${cards.length}`];
   if (fragments > 0) parts.push(`🧩 +${fragments} fragment${fragments > 1 ? 's' : ''}`);
   if (expeditions > 0) parts.push(`🗺️ +${expeditions} expédition${expeditions > 1 ? 's' : ''} bonus`);
+  if (tag) parts.push(tag);
   return `-# ${parts.join('  ·  ')}`;
 }
 
@@ -62,7 +76,7 @@ export function packPublication(opening: PackOpeningRecord, withStrip: boolean):
   }
 
   return container
-    .addTextDisplayComponents(text => text.setContent(`${publicationSignature(opening)}\n${totalsLine(cards)}`))
+    .addTextDisplayComponents(text => text.setContent(`${publicationSignature(opening)}\n${totalsLine(cards, withStrip ? undefined : publicationTag(opening))}`))
     .addActionRowComponents(
       new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder()

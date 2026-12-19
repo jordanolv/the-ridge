@@ -390,6 +390,34 @@ test('Components V2 sans message.attachments : le nom du strip est extrait de Me
   assert.equal(isPublicationOf(message, openingB, 'bot'), false);
 });
 
+test('repli sans image dans l’historique : la reprise d’un second pack identique ne réclame pas le message du premier', async () => {
+  const baseCards = [{ mountainId: 'Everest', rarity: 'legendary' as const, isDuplicate: false, fragmentsGained: 0, expeditionsAwarded: 0 }];
+  const openingA: PackOpeningRecord = {
+    ...reservedRecord({ openingId: 'aaaa1111bbbb2222cccc3333', userId: 'alice', guildId: 'g', requestId: 'r-a', tier: 'falaise', createdAt: new Date(1_000) }),
+    state: 'opened',
+    cards: baseCards,
+  };
+  const openingB: PackOpeningRecord = {
+    ...reservedRecord({ openingId: 'dddd4444eeee5555ffff6666', userId: 'alice', guildId: 'g', requestId: 'r-b', tier: 'falaise', createdAt: new Date(1_500) }),
+    state: 'opened',
+    cards: baseCards,
+  };
+
+  const history = [
+    extractHistoryMessage({
+      id: '900000000000000002',
+      authorId: 'bot',
+      createdAt: 2_000,
+      attachmentNames: [],
+      componentsJson: [packPublication(openingA, false).toJSON()],
+    }),
+  ];
+  const fetchPage = async (before: string | undefined) => (before ? [] : history);
+
+  assert.deepEqual(await findExistingPublication(fetchPage, openingA, 'bot'), { status: 'found', messageId: '900000000000000002' });
+  assert.deepEqual(await findExistingPublication(fetchPage, openingB, 'bot'), { status: 'absent' });
+});
+
 test('recherche paginée : départage les snowflakes de la même milliseconde sans boucler', async () => {
   const createdAt = 1_000_000;
   const opening: PackOpeningRecord = {
