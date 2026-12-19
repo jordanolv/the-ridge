@@ -129,7 +129,9 @@ test('passage de l heure de début puis de la seconde chance : plus aucun messag
   }
   assert.equal(h.discord.posts.length, 1);
   assert.deepEqual(h.discord.shops, []);
-  assert.deepEqual(Object.keys(h.discord).filter((key) => key !== 'failNextPost').sort(), ['posts', 'shops']);
+  assert.deepEqual(h.discord.deletions, []);
+  const fakeSettings = ['failNextPost', 'deletionFailures', 'missingMessages', 'forbiddenMessages'];
+  assert.deepEqual(Object.keys(h.discord).filter((key) => !fakeSettings.includes(key)).sort(), ['deletions', 'posts', 'shops']);
 });
 
 test('les filtres du dashboard écartent les autres modes et tailles', async () => {

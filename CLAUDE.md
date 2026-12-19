@@ -321,9 +321,8 @@ Le tunnel de dev ne tourne que pendant `npm run dev` (sinon Cloudflare répond 1
 faut `cloudflared` et ses identifiants (`cloudflared tunnel login`) sur la machine de dev.
 
 Dans chaque application : *Activities → Settings* activé, *URL Mappings* comme ci-dessus,
-*OAuth2 → Redirects* : `https://127.0.0.1`, plus `<WEB_BASE_URL>/api/overlay/auth/callback` pour la
-connexion des membres depuis l'overlay Windows (`overlay/README.md`). `DISCORD_CLIENT_ID` et
-`DISCORD_CLIENT_SECRET` de cette application dans l'env correspondant.
+*OAuth2 → Redirects* : `https://127.0.0.1`. `DISCORD_CLIENT_ID` et `DISCORD_CLIENT_SECRET` de
+cette application dans l'env correspondant.
 
 ## Peak Hunters (montagnes)
 
@@ -401,7 +400,7 @@ avant d'y toucher.
 
 ## Rocket League (`src/features/rocket-league/`)
 
-Annonce des tournois en jeu (Europe, PC), un seul message à T-30, et boutique du jour, via l'API tierce Prime.
+Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au début du tournoi, et boutique du jour, via l'API tierce Prime.
 **Quotas, repli, jeton et routes Prime dans [`docs/rocket-league.md`](docs/rocket-league.md).**
 
 - `PRIME_API_TOKEN` absent → feature désactivée (aucun cron), jamais d'erreur au démarrage.
