@@ -369,6 +369,13 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   si l'envoi échoue, jamais dans le salon du Refuge, salon absent ou sans droits = avertissement journalisé
   une fois par heure. Posté : la réponse éphémère gagne « Partagé dans #salon ». Les boutons sous un écho
   passent par l'option `components` du service.
+- **Boutons contextualisés** (« faire pareil en 1 clic », `services/refuge-contextual-buttons.ts`) : un jeu de
+  boutons par publication (`CONTEXTUAL_BUTTONS`), posé sous les échos du Refuge et, via
+  `src/shared/refuge/refuge-contextual-buttons.ts`, sous `/rl rank`, `/rl classement`, le podium et la boutique RL.
+  Rien si `contextualButtonsEnabled` est coupé ; jamais de doublon (une vue d'Activity déjà ouverte par un bouton
+  métier compte), pas d'Activity dans un fil, rien au-delà de 5 lignes. Les boutons métier restent intacts.
+- Clic sur une action dans le salon où partirait son écho : l'écho public suffit, la réponse éphémère est retirée ;
+  sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
 - `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
   serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
 - Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le

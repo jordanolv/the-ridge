@@ -132,16 +132,29 @@ test('erreur Discord inattendue : l écho échoue sans lever et le membre peut r
 
 test('boutons contextualisés : le point d entrée ajoute ses lignes sous l écho', async () => {
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('refuge:action:profile').setLabel('Mon profil').setStyle(ButtonStyle.Secondary));
+  const tabs = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('me:tab').setLabel('Onglet').setStyle(ButtonStyle.Primary));
   const seen: string[] = [];
   const h = echoHarness({
-    components: ({ key, settings }) => {
-      seen.push(`${key}:${settings.contextualButtonsEnabled}`);
+    components: ({ key, settings, inThread, existing }) => {
+      seen.push(`${key}:${settings.contextualButtonsEnabled}:${inThread}:${existing.length}`);
       return [row];
     },
   });
-  await h.echo.publish(request());
-  assert.deepEqual(seen, ['profile:true']);
-  assert.deepEqual(h.publisher.sent[0].message.components, [row]);
+  await h.echo.publish(request({ card: { components: [tabs] } }));
+  h.publisher.threads.add(RL_CHANNEL);
+  await h.echo.publish(request({ key: 'rl-rank', target: 'rocketLeagueChannelId' }));
+  assert.deepEqual(seen, ['profile:true:false:1', 'rl-rank:true:true:0']);
+  assert.deepEqual(h.publisher.sent[0].message.components, [tabs, row]);
+});
+
+test('isEchoChannel : vrai seulement pour le salon où l écho partirait', async () => {
+  const h = echoHarness();
+  const { settings } = refugeConfigWith();
+  assert.equal(await h.echo.isEchoChannel(settings, 'activityChannelId', ACTIVITY_CHANNEL), true);
+  assert.equal(await h.echo.isEchoChannel(settings, 'rocketLeagueChannelId', RL_CHANNEL), true);
+  assert.equal(await h.echo.isEchoChannel(settings, 'activityChannelId', RL_CHANNEL), false);
+  assert.equal(await h.echo.isEchoChannel(settings, 'activityChannelId', null), false);
+  assert.equal(await h.echo.isEchoChannel(settings, 'collectionChannelId', REFUGE_CHANNEL), false);
 });
 
 test('carte Components V2 : le titre devient le premier bloc de texte', async () => {

@@ -9,6 +9,7 @@ import { tournamentComponents } from './rl-views';
 import { shopMessage } from './rl-shop.views';
 import { RlChannelDirectory, reopenArchivedThread } from './rl-channels';
 import { shopLogo } from './rl-shop.logo';
+import { contextualTargetOf, withRefugeContextualButtons } from '../../../shared/refuge/refuge-contextual-buttons';
 
 export const rlChannels = new RlChannelDirectory(
   () => BotClient.getGuild(),
@@ -98,8 +99,10 @@ export const RlDiscord: RlDiscordGateway = {
 
   async postShop(channelId, view) {
     const channel = await rlChannels.openForPosting(channelId, 'shop');
+    const message = shopMessage(view, await shopLogo(), { includeActivityButton: !channel.isThread() });
     await channel.send({
-      ...shopMessage(view, await shopLogo(), { includeActivityButton: !channel.isThread() }),
+      ...message,
+      components: await withRefugeContextualButtons(message.components, 'rl-shop', contextualTargetOf(channel)),
       allowedMentions: { parse: [] },
     });
   },

@@ -16,16 +16,17 @@ import {
 import { refugeActionButtonId } from '../refuge-action-id';
 import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig } from '../refuge.types';
 import { FAILED_MESSAGE, RefugeActionRegistry } from '../services/refuge-action.registry';
+import { contextualEchoRows } from '../services/refuge-contextual-buttons';
 import { ACTIVITY_CHANNEL, echoHarness, GUILD, REFUGE_CHANNEL, refugeConfigWith, RL_CHANNEL, setEcho, type EchoHarness } from '../testing/refuge-echo-fakes';
 import { balanceText } from './balance.action';
 import { dailyEchoPlan } from './daily.action';
 import { registerRefugeActions } from './index';
 import { NO_PROFILE_MESSAGE } from './profile.action';
 import type { RefugeActionSources } from './refuge-action.sources';
-import type { RefugeButtonInteraction } from './refuge-action.runner';
+import { PUBLISHED_HERE, type RefugeButtonInteraction } from './refuge-action.runner';
 import { RL_NOT_LINKED_MESSAGE } from './rocket-league.actions';
 
-type Call = { via: 'defer' | 'edit' | 'reply' | 'followUp'; payload: Record<string, unknown> };
+type Call = { via: 'defer' | 'edit' | 'delete' | 'reply' | 'followUp'; payload: Record<string, unknown> };
 
 class FakeButton implements RefugeButtonInteraction {
   replied = false;
@@ -35,8 +36,9 @@ class FakeButton implements RefugeButtonInteraction {
   readonly channel = { isThread: () => false };
   readonly user: User;
   readonly calls: Call[] = [];
+  deleteFails = false;
 
-  constructor(readonly customId: string, userId = 'u1') {
+  constructor(readonly customId: string, userId = 'u1', readonly channelId: string | null = REFUGE_CHANNEL) {
     this.user = { id: userId, displayName: `Membre ${userId}`, displayAvatarURL: () => 'https://cdn/avatar.png' } as unknown as User;
   }
 
@@ -47,6 +49,11 @@ class FakeButton implements RefugeButtonInteraction {
 
   async editReply(options: InteractionEditReplyOptions) {
     this.calls.push({ via: 'edit', payload: options as Record<string, unknown> });
+  }
+
+  async deleteReply() {
+    if (this.deleteFails) throw new Error('Unknown Message');
+    this.calls.push({ via: 'delete', payload: {} });
   }
 
   async reply(options: { content: string; flags: number }) {
@@ -82,12 +89,12 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
 
 interface Harness extends EchoHarness {
   config: RefugeConfig;
-  click(key: RefugeActionKey, userId?: string): Promise<FakeButton>;
+  click(key: RefugeActionKey, userId?: string, channelId?: string, prepare?: (interaction: FakeButton) => void): Promise<FakeButton>;
   errors: unknown[];
 }
 
-function harness(options: { sources?: Partial<RefugeActionSources>; config?: RefugeConfig } = {}): Harness {
-  const echo = echoHarness();
+function harness(options: { sources?: Partial<RefugeActionSources>; config?: RefugeConfig; contextual?: boolean } = {}): Harness {
+  const echo = echoHarness(options.contextual ? { components: contextualEchoRows } : {});
   const config = options.config ?? refugeConfigWith();
   const registry = new RefugeActionRegistry<FakeButton>();
   const errors: unknown[] = [];
@@ -102,8 +109,9 @@ function harness(options: { sources?: Partial<RefugeActionSources>; config?: Ref
     ...echo,
     config,
     errors,
-    async click(key, userId = 'u1') {
-      const interaction = new FakeButton(refugeActionButtonId(key), userId);
+    async click(key, userId = 'u1', channelId = REFUGE_CHANNEL, prepare = () => {}) {
+      const interaction = new FakeButton(refugeActionButtonId(key), userId, channelId);
+      prepare(interaction);
       await registry.dispatch(interaction, deps);
       return interaction;
     },
@@ -284,6 +292,71 @@ test('panne d un service métier : message d échec en éphémère, erreur journ
   assert.deepEqual(interaction.calls.at(-1), { via: 'followUp', payload: { content: FAILED_MESSAGE, flags: MessageFlags.Ephemeral } });
   assert.equal((h.errors[0] as Error).message, 'Mongo indisponible');
   assert.equal(h.publisher.sent.length, 0);
+});
+
+const buttonIdsOf = (components: unknown) =>
+  ((components ?? []) as ActionRowBuilder<ButtonBuilder>[]).flatMap(r => r.components.map(b => (b.toJSON() as { custom_id: string }).custom_id));
+
+test('écho public : les boutons contextualisés suivent la carte, selon le dashboard', async () => {
+  const on = harness({ contextual: true });
+  await on.click('rl-rank');
+  assert.deepEqual(buttonIdsOf(on.publisher.in(RL_CHANNEL)[0].message.components), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard', 'activity:open:rocket-league']);
+
+  on.publisher.threads.add(ACTIVITY_CHANNEL);
+  await on.click('profile');
+  assert.deepEqual(buttonIdsOf(on.publisher.in(ACTIVITY_CHANNEL)[0].message.components), ['refuge:action:profile', 'refuge:action:leaderboard']);
+
+  const off = harness({ contextual: true, config: refugeConfigWith(settings => { settings.contextualButtonsEnabled = false; }) });
+  await off.click('rl-rank');
+  assert.deepEqual(off.publisher.in(RL_CHANNEL)[0].message.components, []);
+});
+
+test('clic dans le salon de l écho : publication publique seule, sans carte privée en double', async () => {
+  const h = harness({ contextual: true });
+  const interaction = await h.click('rl-rank', 'u1', RL_CHANNEL);
+  assert.deepEqual(interaction.calls.map(call => call.via), ['defer', 'delete']);
+  const [post] = h.publisher.in(RL_CHANNEL);
+  assert.equal(post.message.content, '🚗 <@u1> partage ses ranks Rocket League');
+  assert.deepEqual(buttonIdsOf(post.message.components), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard', 'activity:open:rocket-league']);
+});
+
+test('clic dans le salon de l écho pendant le cooldown : réponse éphémère seule, aucun nouveau message public', async () => {
+  const h = harness({ contextual: true });
+  await h.click('profile', 'u1', ACTIVITY_CHANNEL);
+  const again = await h.click('profile', 'u1', ACTIVITY_CHANNEL);
+  assert.equal(h.publisher.sent.length, 1);
+  assert.deepEqual(again.calls.map(call => call.via), ['defer', 'edit']);
+  assert.equal((again.edits()[0].files as unknown[]).length, 1);
+  assert.equal(again.edits()[0].content, undefined);
+
+  const doubleClick = harness();
+  const clicks = await Promise.all([doubleClick.click('profile', 'u1', ACTIVITY_CHANNEL), doubleClick.click('profile', 'u1', ACTIVITY_CHANNEL)]);
+  assert.equal(doubleClick.publisher.sent.length, 1);
+  assert.deepEqual(clicks.map(click => click.calls.map(call => call.via)).sort(), [['defer', 'delete'], ['defer', 'edit']]);
+});
+
+test('clic dans le salon de l écho sans écho public (off) : réponse éphémère seule', async () => {
+  const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'rl-rank', 'off')) });
+  const interaction = await h.click('rl-rank', 'u1', RL_CHANNEL);
+  assert.equal(h.publisher.sent.length, 0);
+  assert.deepEqual(interaction.calls.map(call => call.via), ['defer', 'edit']);
+});
+
+test('réponse éphémère impossible à retirer : simple accusé, jamais la carte en double', async () => {
+  const h = harness();
+  const interaction = await h.click('rl-rank', 'u1', RL_CHANNEL, button => { button.deleteFails = true; });
+  assert.equal(h.publisher.sent.length, 1);
+  assert.deepEqual(interaction.edits(), [{ content: PUBLISHED_HERE, allowedMentions: { parse: [] } }]);
+});
+
+test('clic depuis un autre salon public : même flux que depuis le Refuge', async () => {
+  const h = harness();
+  const interaction = await h.click('profile', 'u1', RL_CHANNEL);
+  const [reply, note] = interaction.edits();
+  assert.equal((reply.files as unknown[]).length, 1);
+  assert.equal(note.content, `-# 📣 Partagé dans <#${ACTIVITY_CHANNEL}>`);
+  assert.deepEqual(h.publisher.sent.map(entry => entry.channelId), [ACTIVITY_CHANNEL]);
+  assert.equal(interaction.calls.some(call => call.via === 'delete'), false);
 });
 
 test('dailyEchoPlan : un palier déjà annoncé par la Vie du serveur n a pas d écho Refuge', () => {
