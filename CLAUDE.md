@@ -347,6 +347,24 @@ Dans chaque application : *Activities → Settings* activé, *URL Mappings* comm
 *OAuth2 → Redirects* : `https://127.0.0.1`. `DISCORD_CLIENT_ID` et `DISCORD_CLIENT_SECRET` de
 cette application dans l'env correspondant.
 
+## Le Refuge (`src/features/refuge/`)
+
+Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refuge* du dashboard
+(`/api/refuge/*`, `src/web/routes/refuge.route.ts`) ou par `/refuge publier|retirer`.
+
+- Config : un document `refuge_configs` par `guildId`. `settings` (validés par
+  `refuge-config.rules.ts`, patch strict, champ inconnu refusé) et l'état du message publié
+  (`panelMessageId`, salon, signature du rendu) s'écrivent séparément : un PUT ne peut pas
+  écraser un panneau en cours de publication.
+- Les salons cibles vides retombent sur les réglages existants (`src/shared/refuge/refuge-channel-fallbacks.ts`) :
+  `config.channels.commandes`, salon des annonces RL, salon des packs Activity, `config.channels.challenges`.
+- Boutons : Activity via `activityLaunchButtonId` (même customId que `launchButtonId`),
+  actions Discord en `refuge:action:<clé>`. **Brancher une action** = `refugeActions.register(clé, handler)`
+  (`services/refuge.runtime.ts`) ; le handler reçoit la règle de l'action (écho, cooldown). Sans
+  handler, le clic répond « Action bientôt disponible » en éphémère.
+- Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le
+  rendu a changé est édité en place ; supprimé à la main, il est oublié, pas reposté.
+
 ## Peak Hunters (montagnes)
 
 Dossier `src/features/peak-hunters/` — la feature s'appelait `mountain`, les customId
