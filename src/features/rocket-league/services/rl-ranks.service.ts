@@ -26,6 +26,7 @@ export interface RlRanksDeps {
   roles: RankRolesGateway;
   log: RlLogger;
   now: () => Date;
+  observeRanks?: (members: RankedMember[]) => void;
 }
 
 export type LinkResult =
@@ -120,6 +121,7 @@ export class RlRanksService {
       const snapshot = (await players.snapshots([accountId])).get(accountId);
       if (!snapshot) return;
       if (!link?.baseline) await this.deps.links.saveBaseline(discordId, accountId, snapshot);
+      this.observe([{ discordId, epicName: link?.epicName ?? '', ranks: snapshot.ranks }]);
       await this.syncMembers([{ discordId, epicName: link?.epicName ?? '', ranks: snapshot.ranks }], ONLY_LISTED);
     } catch (error) {
       this.deps.log('warning', 'Liaison RL incomplète', `Relevé initial impossible pour <@${discordId}> : ${this.describe(error)}`);
@@ -145,6 +147,7 @@ export class RlRanksService {
     if (!link) return { outcome: 'not-linked' };
     try {
       const ranks = (await players.ranksFor([link.accountId])).get(link.accountId) ?? [];
+      this.observe([{ discordId, epicName: link.epicName, ranks }]);
       const totals = await players.totalsFor(link.accountId);
       return { outcome: 'ok', link, ranks, totals };
     } catch (error) {
@@ -157,7 +160,18 @@ export class RlRanksService {
     if (!players) return [];
     const all = links ?? await this.deps.links.findAll();
     const ranks = await players.ranksFor(all.map((l) => l.accountId));
-    return all.filter((l) => ranks.has(l.accountId)).map((l) => ({ discordId: l.discordId, epicName: l.epicName, ranks: ranks.get(l.accountId) ?? [] }));
+    const members = all.filter((l) => ranks.has(l.accountId)).map((l) => ({ discordId: l.discordId, epicName: l.epicName, ranks: ranks.get(l.accountId) ?? [] }));
+    this.observe(members);
+    return members;
+  }
+
+  private observe(members: RankedMember[]): void {
+    if (!members.length) return;
+    try {
+      this.deps.observeRanks?.(members);
+    } catch (error) {
+      this.deps.log('warning', 'Relevé des ranks non transmis', (error as Error).message);
+    }
   }
 
   async standings(): Promise<StandingsLookup> {
