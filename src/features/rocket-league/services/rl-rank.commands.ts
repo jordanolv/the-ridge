@@ -1,21 +1,13 @@
-import { ChatInputCommandInteraction, GuildMember, MessageFlags } from 'discord.js';
-import { MemberProfile } from '../rl-ranks.types';
-import { memberProfile } from './rl-rank.discord';
-import { leaderboardMessage, rankMessage } from './rl-rank.views';
+import { ChatInputCommandInteraction, MessageFlags } from 'discord.js';
+import { DISABLED, PRIME_DOWN, RlRankCards, type RlCardResult } from './rl-rank.replies';
 import { RlRankServices } from './rl-ranks.services';
 
-const DISABLED = '🚫 Les ranks Rocket League sont désactivés : le bot n\'a pas d\'accès Prime pour le moment.';
-const PRIME_DOWN = '⚠️ Prime (le relais vers l\'API du jeu) ne répond pas. Réessaie dans quelques minutes.';
-
-async function profileOf(interaction: ChatInputCommandInteraction, userId: string): Promise<MemberProfile> {
-  const member = await interaction.guild?.members.fetch(userId).catch(() => null);
-  if (member instanceof GuildMember) return memberProfile(member);
-  const user = await interaction.client.users.fetch(userId);
-  return { discordId: userId, name: user.displayName, avatar: null };
-}
-
 export class RlRankCommands {
-  constructor(private readonly services: RlRankServices) {}
+  private readonly cards: RlRankCards;
+
+  constructor(private readonly services: RlRankServices) {
+    this.cards = new RlRankCards(services);
+  }
 
   async rank(interaction: ChatInputCommandInteraction): Promise<void> {
     const target = interaction.options.getUser('membre') ?? interaction.user;
@@ -25,23 +17,14 @@ export class RlRankCommands {
       return;
     }
     await interaction.deferReply();
-    const result = await this.services.ranks.rankOf(target.id);
-    if (result.outcome === 'not-linked') {
+    const result = await this.cards.rank(interaction, target.id);
+    if (result.status === 'not-linked') {
       await interaction.editReply(self
         ? 'Tu n\'as pas encore lié ton compte Epic : `/rl lier pseudo:<ton pseudo Epic>`.'
         : `${target.displayName} n'a pas lié de compte Epic.`);
       return;
     }
-    if (result.outcome !== 'ok') {
-      await interaction.editReply(result.outcome === 'disabled' ? DISABLED : PRIME_DOWN);
-      return;
-    }
-    const view = { member: await profileOf(interaction, target.id), epicName: result.link.epicName, ranks: result.ranks, totals: result.totals };
-    const image = await this.services.images.rankCard(view).catch((error) => {
-      console.error('[Rocket League] Carte de rank non rendue :', error);
-      return null;
-    });
-    await interaction.editReply({ ...rankMessage(view, image, !interaction.channel?.isThread()), allowedMentions: { parse: [] } });
+    await this.answer(interaction, result);
   }
 
   async leaderboard(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -50,29 +33,15 @@ export class RlRankCommands {
       return;
     }
     await interaction.deferReply();
-    const result = await this.services.ranks.standings();
-    if (result.outcome !== 'ok') {
-      await interaction.editReply(result.outcome === 'disabled' ? DISABLED : PRIME_DOWN);
+    await this.answer(interaction, await this.cards.leaderboard());
+  }
+
+  private async answer(interaction: ChatInputCommandInteraction, result: RlCardResult): Promise<void> {
+    if (result.status !== 'ok') {
+      await interaction.editReply(result.status === 'unavailable' ? result.message : PRIME_DOWN);
       return;
     }
-    const ids = result.standings.flatMap((s) => s.rows.map((r) => r.discordId));
-    const profiles = await this.services.discord.memberProfiles(ids).catch(() => new Map<string, MemberProfile>());
-    const view = {
-      linkedCount: result.linkedCount,
-      playlists: result.standings.map((s) => ({
-        playlist: s.playlist,
-        rows: s.rows.map((r) => ({
-          member: profiles.get(r.discordId) ?? { discordId: r.discordId, name: r.epicName, avatar: null },
-          epicName: r.epicName,
-          rank: r.rank,
-        })),
-      })),
-    };
-    const image = await this.services.images.leaderboard(view).catch((error) => {
-      console.error('[Rocket League] Classement non rendu :', error);
-      return null;
-    });
-    await interaction.editReply({ ...leaderboardMessage(result.linkedCount, result.standings, image, !interaction.channel?.isThread()), allowedMentions: { parse: [] } });
+    await interaction.editReply({ ...result.render(!interaction.channel?.isThread()), allowedMentions: { parse: [] } });
   }
 
   async link(interaction: ChatInputCommandInteraction): Promise<void> {

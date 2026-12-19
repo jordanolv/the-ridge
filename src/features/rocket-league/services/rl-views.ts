@@ -1,4 +1,5 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, TextDisplayBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, TextDisplayBuilder } from 'discord.js';
+import { DEFAULT_COLOR } from '../../../shared/constants';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { StoredTournament } from '../rocket-league.types';
 import { RL_TOURNAMENT_BUTTON_PREFIX, TEST_TOURNAMENT_ID_PREFIX } from '../rocket-league.constants';
@@ -35,6 +36,32 @@ export function announcementText(tournament: StoredTournament): string {
     sessions.push(sessionLine(label, tournament.secondChanceParticipants));
   }
   return [headline, ...sessions].join('\n');
+}
+
+export const UPCOMING_SHOWN_MAX = 5;
+const UPCOMING_DESCRIPTION_MAX = 4096;
+export const NO_UPCOMING_TOURNAMENT = 'Aucun tournoi Rocket League à venir pour le moment : les annonces arrivent 30 minutes avant le début.';
+
+function upcomingBlock(tournament: StoredTournament, guildId: string): string {
+  const { announcementChannelId: channelId, announcementMessageId: messageId } = tournament;
+  const link = channelId && messageId && !tournament.announcementDeleted
+    ? `\n[→ S'inscrire sur l'annonce](https://discord.com/channels/${guildId}/${channelId}/${messageId})`
+    : '';
+  return announcementText(tournament) + link;
+}
+
+export function upcomingTournamentsEmbed(tournaments: StoredTournament[], guildId: string): EmbedBuilder {
+  const blocks: string[] = [];
+  for (const tournament of tournaments.slice(0, UPCOMING_SHOWN_MAX)) {
+    const block = upcomingBlock(tournament, guildId);
+    if ([...blocks, block].join('\n\n').length > UPCOMING_DESCRIPTION_MAX) break;
+    blocks.push(block);
+  }
+  return new EmbedBuilder()
+    .setColor(Number.parseInt(DEFAULT_COLOR.slice(1), 16))
+    .setTitle('🏅 Prochains tournois Rocket League')
+    .setDescription(blocks.length ? blocks.join('\n\n') : NO_UPCOMING_TOURNAMENT)
+    .setFooter({ text: 'The Ridge · Tournois Rocket League' });
 }
 
 export function tournamentComponents(

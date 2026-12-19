@@ -70,10 +70,12 @@ export class RefugeConfigService {
   }
 
   async targetChannels(settings: RefugeSettings): Promise<Record<RefugeTargetChannel, ResolvedChannel>> {
-    const entries = await Promise.all(
-      REFUGE_TARGET_CHANNELS.map(async key => [key, await this.resolve(settings[key], this.fallbacks?.[key])] as const),
-    );
+    const entries = await Promise.all(REFUGE_TARGET_CHANNELS.map(async key => [key, await this.targetChannel(settings, key)] as const));
     return Object.fromEntries(entries) as Record<RefugeTargetChannel, ResolvedChannel>;
+  }
+
+  targetChannel(settings: RefugeSettings, target: RefugeTargetChannel): Promise<ResolvedChannel> {
+    return this.resolve(settings[target], this.fallbacks?.[target]);
   }
 
   private async resolve(own: string | null, fallback?: () => Promise<string | null>): Promise<ResolvedChannel> {

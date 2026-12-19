@@ -1,0 +1,302 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ActionRowBuilder,
+  AttachmentBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ContainerBuilder,
+  EmbedBuilder,
+  MessageFlags,
+  TextDisplayBuilder,
+  type Guild,
+  type InteractionEditReplyOptions,
+  type User,
+} from 'discord.js';
+import { refugeActionButtonId } from '../refuge-action-id';
+import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig } from '../refuge.types';
+import { FAILED_MESSAGE, RefugeActionRegistry } from '../services/refuge-action.registry';
+import { ACTIVITY_CHANNEL, echoHarness, GUILD, REFUGE_CHANNEL, refugeConfigWith, RL_CHANNEL, setEcho, type EchoHarness } from '../testing/refuge-echo-fakes';
+import { balanceText } from './balance.action';
+import { dailyEchoPlan } from './daily.action';
+import { registerRefugeActions } from './index';
+import { NO_PROFILE_MESSAGE } from './profile.action';
+import type { RefugeActionSources } from './refuge-action.sources';
+import type { RefugeButtonInteraction } from './refuge-action.runner';
+import { RL_NOT_LINKED_MESSAGE } from './rocket-league.actions';
+
+type Call = { via: 'defer' | 'edit' | 'reply' | 'followUp'; payload: Record<string, unknown> };
+
+class FakeButton implements RefugeButtonInteraction {
+  replied = false;
+  deferred = false;
+  readonly guildId = GUILD;
+  readonly guild = { id: GUILD } as Guild;
+  readonly channel = { isThread: () => false };
+  readonly user: User;
+  readonly calls: Call[] = [];
+
+  constructor(readonly customId: string, userId = 'u1') {
+    this.user = { id: userId, displayName: `Membre ${userId}`, displayAvatarURL: () => 'https://cdn/avatar.png' } as unknown as User;
+  }
+
+  async deferReply(options: { flags: number }) {
+    this.deferred = true;
+    this.calls.push({ via: 'defer', payload: options });
+  }
+
+  async editReply(options: InteractionEditReplyOptions) {
+    this.calls.push({ via: 'edit', payload: options as Record<string, unknown> });
+  }
+
+  async reply(options: { content: string; flags: number }) {
+    this.replied = true;
+    this.calls.push({ via: 'reply', payload: options });
+  }
+
+  async followUp(options: { content: string; flags: number }) {
+    this.calls.push({ via: 'followUp', payload: options });
+  }
+
+  edits() {
+    return this.calls.filter(call => call.via === 'edit').map(call => call.payload);
+  }
+}
+
+const picture = () => new AttachmentBuilder(Buffer.from('png'), { name: 'carte.png' });
+const tabsRow = () => new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('me:profile:u1:u1').setLabel('Profil').setStyle(ButtonStyle.Primary));
+const container = (text: string) => new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
+
+function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeActionSources {
+  return {
+    profile: async () => ({ reply: { files: [picture()], components: [tabsRow()] }, share: { files: [picture()] } }),
+    balance: async () => ({ money: 1234, level: 5, xp: { current: 40, required: 200 }, daily: { canClaim: true, nextAvailableAt: null }, streak: 3 }),
+    claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder().setTitle('🎁 Récompense Quotidienne')] }, streak: 3, specialReward: false }),
+    leaderboard: async () => ({ reply: { components: [container('Classement — Tu es #2')], componentsV2: true }, share: { components: [container('Classement — <@u1> est #2')], componentsV2: true } }),
+    rlRank: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Ranks')] }, share: { embeds: [new EmbedBuilder().setTitle('Ranks')] } }),
+    rlLeaderboard: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Classement RL')] }, share: { embeds: [new EmbedBuilder().setTitle('Classement RL')] } }),
+    rlTournaments: async () => ({ embeds: [new EmbedBuilder().setTitle('🏅 Prochains tournois Rocket League')] }),
+    ...overrides,
+  };
+}
+
+interface Harness extends EchoHarness {
+  config: RefugeConfig;
+  click(key: RefugeActionKey, userId?: string): Promise<FakeButton>;
+  errors: unknown[];
+}
+
+function harness(options: { sources?: Partial<RefugeActionSources>; config?: RefugeConfig } = {}): Harness {
+  const echo = echoHarness();
+  const config = options.config ?? refugeConfigWith();
+  const registry = new RefugeActionRegistry<FakeButton>();
+  const errors: unknown[] = [];
+  registerRefugeActions(registry, fakeSources(options.sources), { config: async () => config, echo: echo.echo });
+  const deps = {
+    rule: async (_guildId: string, key: RefugeActionKey) => config.settings.actions[key],
+    onError: async (error: unknown) => {
+      errors.push(error);
+    },
+  };
+  return {
+    ...echo,
+    config,
+    errors,
+    async click(key, userId = 'u1') {
+      const interaction = new FakeButton(refugeActionButtonId(key), userId);
+      await registry.dispatch(interaction, deps);
+      return interaction;
+    },
+  };
+}
+
+test('les 7 actions du Refuge sont branchées et répondent en éphémère', async () => {
+  const h = harness();
+  for (const key of REFUGE_ACTION_KEYS) {
+    const interaction = await h.click(key);
+    assert.deepEqual(interaction.calls[0], { via: 'defer', payload: { flags: MessageFlags.Ephemeral } }, key);
+    assert.ok(interaction.edits().length >= 1, key);
+    assert.equal(interaction.calls.some(call => call.via === 'followUp'), false, key);
+  }
+  assert.deepEqual(h.errors, []);
+});
+
+test('profil : carte privée avec ses onglets, écho public de la seule image dans le salon d activité', async () => {
+  const h = harness();
+  const interaction = await h.click('profile');
+  const [reply, note] = interaction.edits();
+  assert.equal((reply.files as unknown[]).length, 1);
+  assert.equal((reply.components as unknown[]).length, 1);
+  assert.equal(note.content, `-# 📣 Partagé dans <#${ACTIVITY_CHANNEL}>`);
+  assert.equal(note.files, undefined);
+
+  const [echo] = h.publisher.in(ACTIVITY_CHANNEL);
+  assert.equal(echo.message.content, '👤 <@u1> présente son profil');
+  assert.deepEqual(echo.message.components, []);
+  assert.equal((echo.message.files as unknown[]).length, 1);
+});
+
+test('profil absent : message clair, pas d écho', async () => {
+  const h = harness({ sources: { profile: async () => null } });
+  const interaction = await h.click('profile');
+  assert.equal(interaction.edits()[0].content, NO_PROFILE_MESSAGE);
+  assert.equal(h.publisher.sent.length, 0);
+});
+
+test('double diffusion : classement dans le salon d activité, ranks RL dans le salon Rocket League', async () => {
+  const h = harness();
+  await h.click('leaderboard');
+  await h.click('rl-rank');
+  await h.click('rl-leaderboard');
+  assert.deepEqual(h.publisher.sent.map(entry => entry.channelId), [ACTIVITY_CHANNEL, RL_CHANNEL, RL_CHANNEL]);
+  assert.equal(h.publisher.sent[1].message.content, '🚗 <@u1> partage ses ranks Rocket League');
+});
+
+test('classement (Components V2) : la mention du partage s ajoute en bas de la réponse privée', async () => {
+  const h = harness();
+  const interaction = await h.click('leaderboard');
+  const [reply, note] = interaction.edits();
+  assert.equal(reply.flags, MessageFlags.IsComponentsV2);
+  const blocks = note.components as unknown[];
+  assert.equal(blocks.length, 2);
+  assert.equal((blocks[1] as TextDisplayBuilder).data.content, `-# 📣 Partagé dans <#${ACTIVITY_CHANNEL}>`);
+  assert.equal(note.flags, MessageFlags.IsComponentsV2);
+});
+
+test('solde, tournois et daily ordinaire restent privés avec la config par défaut', async () => {
+  const h = harness();
+  const balance = await h.click('balance');
+  assert.match(String(balance.edits()[0].content), /1\s234/);
+  await h.click('rl-tournaments');
+  await h.click('daily');
+  assert.equal(h.publisher.sent.length, 0);
+});
+
+test('solde : publié si le dashboard l active', async () => {
+  const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'balance', 'always')) });
+  await h.click('balance');
+  assert.equal(h.publisher.in(ACTIVITY_CHANNEL).length, 1);
+});
+
+test('anti-spam : 2 clics du même membre = 2 réponses éphémères, 1 seul message public ; un autre membre a le sien', async () => {
+  const h = harness();
+  const [first, second] = await Promise.all([h.click('profile'), h.click('profile')]);
+  assert.ok(first.edits().length >= 1 && second.edits().length >= 1);
+  assert.equal(h.publisher.sent.length, 1);
+  assert.equal([first, second].filter(interaction => interaction.edits().length === 2).length, 1);
+
+  await h.click('profile', 'u2');
+  assert.equal(h.publisher.sent.length, 2);
+  assert.equal(h.publisher.sent[1].message.content, '👤 <@u2> présente son profil');
+});
+
+test('salon non configuré, salon du Refuge ou salon sans droits : réponse privée intacte, sans mention de partage', async () => {
+  const unset = harness({ config: refugeConfigWith(settings => { settings.activityChannelId = null; }) });
+  const refuge = harness({ config: refugeConfigWith(settings => { settings.activityChannelId = REFUGE_CHANNEL; }) });
+  const locked = harness();
+  locked.publisher.refusals.set(ACTIVITY_CHANNEL, { ok: false, reason: 'forbidden' });
+  const deleted = harness();
+  deleted.publisher.refusals.set(ACTIVITY_CHANNEL, { ok: false, reason: 'missing' });
+
+  for (const h of [unset, refuge, locked, deleted]) {
+    const interaction = await h.click('profile');
+    assert.equal(interaction.edits().length, 1);
+    assert.equal(h.publisher.sent.length, 0);
+    assert.deepEqual(h.errors, []);
+  }
+  assert.equal(locked.warnings.length, 1);
+  assert.equal(deleted.warnings.length, 1);
+});
+
+test('rank RL sans compte Epic : explique /rl lier, aucun écho', async () => {
+  const h = harness({ sources: { rlRank: async () => ({ status: 'not-linked' }) } });
+  const interaction = await h.click('rl-rank');
+  assert.equal(interaction.edits()[0].content, RL_NOT_LINKED_MESSAGE);
+  assert.match(RL_NOT_LINKED_MESSAGE, /\/rl lier/);
+  assert.equal(h.publisher.sent.length, 0);
+});
+
+test('Rocket League indisponible : message du service, aucun écho', async () => {
+  const h = harness({ sources: { rlLeaderboard: async () => ({ status: 'unavailable', message: '🚫 Prime indisponible' }) } });
+  const interaction = await h.click('rl-leaderboard');
+  assert.equal(interaction.edits()[0].content, '🚫 Prime indisponible');
+  assert.equal(h.publisher.sent.length, 0);
+});
+
+test('daily déjà réclamé : temps restant en privé, aucun écho même en always', async () => {
+  const h = harness({
+    config: refugeConfigWith(settings => setEcho(settings, 'daily', 'always')),
+    sources: { claimDaily: async () => ({ status: 'refused', message: '⏰ Revenez <t:1766185200:R>.' }) },
+  });
+  const interaction = await h.click('daily');
+  assert.equal(interaction.edits()[0].content, '⏰ Revenez <t:1766185200:R>.');
+  assert.equal(h.publisher.sent.length, 0);
+});
+
+test('daily réclamé : récompense et série actuelle en privé', async () => {
+  const h = harness();
+  const interaction = await h.click('daily');
+  const [reply] = interaction.edits();
+  assert.equal(reply.content, '🔥 Série actuelle : **3 jours**');
+  assert.equal((reply.embeds as unknown[]).length, 1);
+});
+
+test('daily sur palier : écho public si la Vie du serveur ne l annonce pas déjà', async () => {
+  const milestone = { claimDaily: async () => ({ status: 'claimed' as const, card: { embeds: [new EmbedBuilder()] }, streak: 7, specialReward: false }) };
+  const alone = harness({ sources: milestone, config: refugeConfigWith(settings => { settings.highlights.dailyStreakEnabled = false; }) });
+  await alone.click('daily');
+  assert.equal(alone.publisher.sent.length, 1);
+  assert.equal(alone.publisher.sent[0].message.content, '🔥 <@u1> atteint **7 jours** de série et récupère son daily !');
+
+  const highlighted = harness({ sources: milestone });
+  const interaction = await highlighted.click('daily');
+  assert.equal(highlighted.publisher.sent.length, 0);
+  assert.equal(interaction.edits().length, 1);
+
+  const always = harness({ sources: milestone, config: refugeConfigWith(settings => setEcho(settings, 'daily', 'always')) });
+  await always.click('daily');
+  assert.equal(always.publisher.sent.length, 0);
+});
+
+test('daily avec une montagne légendaire : compte comme un jalon', async () => {
+  const h = harness({ sources: { claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder()] }, streak: 2, specialReward: true }) } });
+  await h.click('daily');
+  assert.equal(h.publisher.sent[0]?.message.content, '🌟 <@u1> décroche une montagne légendaire avec son daily !');
+});
+
+test('daily en always hors palier : écho ordinaire', async () => {
+  const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'daily', 'always')) });
+  await h.click('daily');
+  assert.equal(h.publisher.sent[0]?.message.content, '🎁 <@u1> a récupéré son daily');
+});
+
+test('tournois : publiés dans le salon RL si le dashboard l active', async () => {
+  const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'rl-tournaments', 'always')) });
+  await h.click('rl-tournaments');
+  assert.equal(h.publisher.in(RL_CHANNEL).length, 1);
+});
+
+test('panne d un service métier : message d échec en éphémère, erreur journalisée, aucun écho', async () => {
+  const h = harness({ sources: { leaderboard: async () => { throw new Error('Mongo indisponible'); } } });
+  const interaction = await h.click('leaderboard');
+  assert.deepEqual(interaction.calls.at(-1), { via: 'followUp', payload: { content: FAILED_MESSAGE, flags: MessageFlags.Ephemeral } });
+  assert.equal((h.errors[0] as Error).message, 'Mongo indisponible');
+  assert.equal(h.publisher.sent.length, 0);
+});
+
+test('dailyEchoPlan : un palier annoncé par la Vie du serveur n a pas d écho Refuge', () => {
+  const highlights = refugeConfigWith().settings.highlights;
+  assert.deepEqual(dailyEchoPlan(highlights, 7, false), { echo: false });
+  assert.deepEqual(dailyEchoPlan(highlights, 7, true), { echo: false });
+  assert.deepEqual(dailyEchoPlan(highlights, 8, false), { echo: true, streakMilestone: false, milestone: false });
+  assert.deepEqual(dailyEchoPlan(highlights, 8, true), { echo: true, streakMilestone: false, milestone: true });
+  assert.deepEqual(dailyEchoPlan({ ...highlights, enabled: false }, 30, false), { echo: true, streakMilestone: true, milestone: true });
+});
+
+test('balanceText : solde, niveau, état du daily et série', () => {
+  const text = balanceText({ money: 1500, level: 3, xp: { current: 10, required: 250 }, daily: { canClaim: false, nextAvailableAt: 1_766_185_200_000 }, streak: 1 });
+  assert.match(text, /\*\*1\s500\*\*/);
+  assert.match(text, /Niveau \*\*3\*\* · 10 \/ 250 XP/);
+  assert.match(text, /déjà récupéré aujourd’hui · prochain <t:1766185200:R>/);
+  assert.match(text, /Série : 1 jour$/);
+});

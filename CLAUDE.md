@@ -359,9 +359,18 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
 - Les salons cibles vides retombent sur les réglages existants (`src/shared/refuge/refuge-channel-fallbacks.ts`) :
   `config.channels.commandes`, salon des annonces RL, salon des packs Activity, `config.channels.challenges`.
 - Boutons : Activity via `activityLaunchButtonId` (même customId que `launchButtonId`),
-  actions Discord en `refuge:action:<clé>`. **Brancher une action** = `refugeActions.register(clé, handler)`
-  (`services/refuge.runtime.ts`) ; le handler reçoit la règle de l'action (écho, cooldown). Sans
-  handler, le clic répond « Action bientôt disponible » en éphémère.
+  actions Discord en `refuge:action:<clé>`. Sans handler, le clic répond « Action bientôt disponible ».
+- **« Le Refuge déclenche en éphémère, les salons racontent en public. »** Une action (`actions/`,
+  catalogue dans `actions/index.ts`) rend `{ reply, echo? }` ; le runner répond en éphémère puis confie
+  l'écho à `RefugeEchoService`. Les données viennent de `RefugeActionSources`, branché sur les services
+  existants (`/me`, `/daily`, `/leaderboard`, `/rl`) par `src/shared/refuge/refuge-action-sources.ts`.
+- Écho public (`services/refuge-echo.service.ts`) : `publicEcho` (`off` | `always` | `milestone_only`),
+  cooldown par serveur × membre × action pris *avant* l'envoi (un double clic = un seul message) et rendu
+  si l'envoi échoue, jamais dans le salon du Refuge, salon absent ou sans droits = avertissement journalisé
+  une fois par heure. Posté : la réponse éphémère gagne « Partagé dans #salon ». Les boutons sous un écho
+  passent par l'option `components` du service.
+- `daily` : un palier de série que la Vie du serveur annonce déjà (`highlights.enabled` et
+  `dailyStreakEnabled`) ne donne aucun écho du Refuge, même en `always`.
 - Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le
   rendu a changé est édité en place ; supprimé à la main, il est oublié, pas reposté.
 

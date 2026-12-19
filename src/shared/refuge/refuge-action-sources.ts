@@ -1,0 +1,82 @@
+import { BotClient } from '../../bot/client';
+import type { RefugeActionSources, RlCards } from '../../features/refuge/actions/refuge-action.sources';
+import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
+import { RlTournamentRepository } from '../../features/rocket-league/repositories/rl-tournament.repository';
+import { RlRankCards, type RlCardResult } from '../../features/rocket-league/services/rl-rank.replies';
+import { upcomingTournamentsEmbed } from '../../features/rocket-league/services/rl-views';
+import { rlRankServices } from '../../features/rocket-league/services/rl.runtime';
+import { isFollowedTournament } from '../../features/rocket-league/services/schedule.rules';
+import { buildLeaderboardContainer } from '../../features/stats/services/leaderboard.view';
+import { DailyService } from '../../features/user/services/daily.service';
+import { dailyRefusalMessage, dailyRewardEmbed } from '../../features/user/services/daily.view';
+import { buildTabMessage, resolveTarget } from '../../features/user/services/me-ui.service';
+import { DEFAULT_TAB } from '../../features/user/services/profile-card/tabs';
+import { UserService } from '../../features/user/services/user.service';
+import { xpProgress } from '../../features/user/services/xp-progress';
+
+const GENERAL_LEADERBOARD = 'messages';
+const TOURNAMENTS_FETCHED = 20;
+
+function toRlCards(result: RlCardResult, inThread: boolean): RlCards {
+  if (result.status !== 'ok') return result;
+  return { status: 'ok', reply: result.render(!inThread), share: result.render(false) };
+}
+
+const rlCards = () => new RlRankCards(rlRankServices());
+
+export const refugeActionSources: RefugeActionSources = {
+  async profile({ guild, user }) {
+    const target = await resolveTarget(guild, user.id);
+    if (!target) return null;
+    const message = await buildTabMessage(DEFAULT_TAB, target, user.id);
+    return { reply: message, share: { files: message.files } };
+  },
+
+  async balance(userId) {
+    const [account, daily] = await Promise.all([UserService.getUserByDiscordId(userId), DailyService.status(userId)]);
+    if (!account) return null;
+    const level = account.profil?.lvl ?? 1;
+    const { current, required } = xpProgress(level, account.profil?.exp ?? 0);
+    return {
+      money: account.profil?.money ?? 0,
+      level,
+      xp: { current, required },
+      daily: { canClaim: daily.canClaim, nextAvailableAt: daily.nextAvailableAt },
+      streak: daily.streak,
+    };
+  },
+
+  async claimDaily({ user }) {
+    const result = await DailyService.claim(user.id, user.displayName);
+    if ('reason' in result) return { status: 'refused', message: dailyRefusalMessage(result) };
+    return {
+      status: 'claimed',
+      card: { embeds: [dailyRewardEmbed(result, user.displayAvatarURL())] },
+      streak: result.status.streak,
+      specialReward: Boolean(result.mountain && !result.mountain.isDuplicate && result.mountain.rarity === 'legendary'),
+    };
+  },
+
+  async leaderboard({ user }) {
+    const client = BotClient.getInstance();
+    const [reply, share] = await Promise.all([
+      buildLeaderboardContainer(user, client, GENERAL_LEADERBOARD),
+      buildLeaderboardContainer(user, client, GENERAL_LEADERBOARD, { navigation: false, audience: 'public' }),
+    ]);
+    return { reply: { components: [reply], componentsV2: true }, share: { components: [share], componentsV2: true } };
+  },
+
+  async rlRank({ guild, user, inThread }) {
+    return toRlCards(await rlCards().rank({ guild, client: guild.client }, user.id), inThread);
+  },
+
+  async rlLeaderboard({ inThread }) {
+    return toRlCards(await rlCards().leaderboard(), inThread);
+  },
+
+  async rlTournaments({ guild }) {
+    const nowS = Math.floor(Date.now() / 1000);
+    const [settings, active] = await Promise.all([RlConfigRepository.get(), RlTournamentRepository.findActive(nowS, TOURNAMENTS_FETCHED)]);
+    return { embeds: [upcomingTournamentsEmbed(active.filter(tournament => isFollowedTournament(tournament, settings)), guild.id)] };
+  },
+};

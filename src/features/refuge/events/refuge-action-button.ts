@@ -1,6 +1,7 @@
 import { Events, type Interaction } from 'discord.js';
 import { isRefugeActionId } from '../refuge-action-id';
-import { refugeActionDeps, refugeActions } from '../services/refuge.runtime';
+import { connectedRefugeActions } from '../actions/refuge-actions.runtime';
+import { refugeActionDeps } from '../services/refuge.runtime';
 
 export default {
   name: Events.InteractionCreate,
@@ -8,6 +9,6 @@ export default {
 
   async execute(_client: unknown, interaction: Interaction) {
     if (!interaction.isButton() || !isRefugeActionId(interaction.customId)) return;
-    await refugeActions.dispatch(interaction, refugeActionDeps);
+    await connectedRefugeActions().dispatch(interaction, refugeActionDeps);
   },
 };
