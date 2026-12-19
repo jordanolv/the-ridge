@@ -12,3 +12,5 @@ export const HOME_TARGET: ActivityLaunchTarget = { view: HOME_VIEW_ID, params: {
 export const resolveTarget = (raw: unknown): ActivityLaunchTarget => normalizeLaunchTarget(raw, VIEWS) ?? HOME_TARGET;
 
 export const viewOf = (target: ActivityLaunchTarget): ActivityView => VIEWS.find(view => view.id === target.view) ?? VIEWS.find(view => view.id === HOME_VIEW_ID)!;
+
+export const hasView = (id: string | null | undefined): id is string => Boolean(id && VIEWS.some(view => view.id === id));

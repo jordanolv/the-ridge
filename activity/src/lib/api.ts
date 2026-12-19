@@ -1,5 +1,6 @@
 import type {
   ActivityLaunchContext,
+  ChangelogSummary,
   CollectionSummary,
   ExpeditionsSummary,
   ExpeditionTierName,
@@ -15,6 +16,7 @@ import type {
 import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
 import { getJson, postJson } from './http';
 import {
+  SAMPLE_CHANGELOG,
   sampleBuyShopItem,
   sampleCollection,
   sampleExpeditions,
@@ -79,6 +81,11 @@ export async function fetchStats(session: Session): Promise<StatsSummary> {
 export async function fetchParties(session: Session): Promise<PartiesSummary> {
   if (session.mode === 'preview') return SAMPLE_PARTIES;
   return getJson<PartiesSummary>('/api/activity/parties', session.accessToken);
+}
+
+export async function fetchChangelog(session: Session): Promise<ChangelogSummary> {
+  if (session.mode === 'preview') return SAMPLE_CHANGELOG;
+  return getJson<ChangelogSummary>('/api/activity/changelog', session.accessToken);
 }
 
 export async function fetchShop(session: Session): Promise<ShopSummary> {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { HomeSummary } from '../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../src/features/activity/activity-views';
 import { Backdrop } from './components/Backdrop';
@@ -6,6 +6,7 @@ import { BottomNav, Sidebar } from './components/Navigation';
 import { PackTheater } from './components/theater/PackTheater';
 import { ErrorScreen, SplashScreen } from './components/Screens';
 import { fetchHome, fetchLaunchTarget } from './lib/api';
+import { useHasUnreadChangelog } from './lib/changelog-seen';
 import { onLaunchRequest, startLive } from './lib/live';
 import { connect, describeError, type Session } from './lib/session';
 import { HOME_TARGET, resolveTarget, viewOf } from './views/registry';
@@ -69,6 +70,12 @@ export function App() {
   }, [session]);
 
   const view = viewOf(route);
+  const latestVersion = state.status === 'ready' ? state.home.latestVersion : null;
+  const hasUnreadDiscover = useHasUnreadChangelog(latestVersion);
+  const unreadViews = useMemo(
+    () => (hasUnreadDiscover ? new Set(['discover']) : undefined),
+    [hasUnreadDiscover],
+  );
 
   return (
     <>
@@ -77,7 +84,7 @@ export function App() {
       {state.status === 'error' && <ErrorScreen message={state.message} detail={state.detail} onRetry={start} />}
       {state.status === 'ready' && (
         <div className="flex h-full">
-          <Sidebar active={view.id} onSelect={navigate} user={state.home.user} />
+          <Sidebar active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />
           <main className="min-w-0 flex-1 overflow-y-auto px-4 pb-28 pt-5 md:px-8 md:pb-8">
             {state.session.mode === 'preview' && (
               <p className="mb-4 inline-block rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">
@@ -88,7 +95,7 @@ export function App() {
               {view.render({ session: state.session, home: state.home, params: route.params, navigate })}
             </div>
           </main>
-          <BottomNav active={view.id} onSelect={navigate} />
+          <BottomNav active={view.id} onSelect={navigate} unreadViews={unreadViews} />
           <PackTheater session={state.session} me={state.home.user} mapboxToken={state.session.config.mapboxToken} onOwnShowEnd={refreshHome} />
         </div>
       )}

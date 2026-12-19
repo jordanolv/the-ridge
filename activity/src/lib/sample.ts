@@ -1,4 +1,5 @@
 import type {
+  ChangelogSummary,
   CollectionMountain,
   CollectionSummary,
   ExpeditionsSummary,
@@ -289,6 +290,7 @@ export const SAMPLE_HOME: HomeSummary = {
     streak: 12,
     weeklyPoints: 48300,
     lastWeekPoints: 41200,
+    packBudget: { spent: 60, cap: 200, remaining: 140 },
   },
   peakHunters: {
     owned: 142,
@@ -305,6 +307,169 @@ export const SAMPLE_HOME: HomeSummary = {
     fragmentsPerExpedition: 20,
   },
   nextParty: LIVE_PARTY,
+  actions: [
+    {
+      id: 'daily',
+      kind: 'daily',
+      category: 'reward',
+      priority: 10,
+      title: 'Récompense du jour disponible',
+      subtitle: 'Récupère tes RidgeCoins, ton XP et peut-être des expéditions.',
+      badge: 'Récompense',
+      targetView: null,
+      discordCommand: '/daily',
+    },
+    {
+      id: 'packs',
+      kind: 'packs',
+      category: 'reward',
+      priority: 20,
+      title: '4 packs prêts à ouvrir',
+      subtitle: '2 Sentier · 1 Falaise · 1 Sommet',
+      badge: 'Peak Hunters',
+      targetView: 'packs',
+      actionLabel: 'Ouvrir mes packs',
+    },
+    {
+      id: 'enigme',
+      kind: 'enigme',
+      category: 'event',
+      priority: 50,
+      title: 'Énigme du jour en cours',
+      subtitle: "Ouverte jusqu'à 19:00 · réponses et chronos secrets jusqu'à la révélation.",
+      badge: 'Énigme',
+      targetView: null,
+      discordCommand: 'Salon jeux',
+    },
+    {
+      id: 'party:p-live',
+      kind: 'party',
+      category: 'party',
+      priority: 70,
+      title: LIVE_PARTY.name,
+      subtitle: 'En cours · Mario Kart 8 Deluxe · Inscrit',
+      badge: 'En cours',
+      targetView: 'parties',
+      actionLabel: 'Voir les soirées',
+    },
+  ],
+  emptyState: null,
+  latestVersion: '1.14.1',
+  availableViews: ['home', 'packs', 'parties', 'stats', 'collection', 'discover'],
+};
+
+export const SAMPLE_CHANGELOG: ChangelogSummary = {
+  latestVersion: '1.14.1',
+  latest: {
+    version: '1.14.1',
+    timestamp: 1797537600,
+    sections: [
+      {
+        type: 'update',
+        blocks: [
+          {
+            title: '🚗 Rocket League — les annonces de tournoi',
+            items: [
+              "L'annonce passe à **une ligne par session** : ✅ le **tournoi**, puis 🔁 la **seconde chance** s'il y en a une, chacune avec son heure et son nombre d'inscrits",
+              "Les **inscrits sont nommés** sur la ligne de leur session, dans l'ordre d'inscription, et un **—** indique une session encore vide. Personne n'est notifié",
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  history: [
+    {
+      version: '1.14.0',
+      timestamp: 1797534000,
+      sections: [
+        {
+          type: 'new',
+          blocks: [
+            {
+              title: '🏆 Rocket League — tes ranks sur le serveur',
+              items: [
+                "**/rl lier** avec ton **pseudo Epic** exact relie ton compte Rocket League à ton profil, **/rl delier** retire le lien.",
+                "**/rl rank** affiche ta carte en **Duel**, **Doubles** et **Standard**.",
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  guide: [
+    {
+      id: 'peak-hunters',
+      title: 'Peak Hunters',
+      summary: 'Collectionne 289 sommets du monde entier en passant en vocal et en ouvrant des packs.',
+      status: 'active',
+      statusDetail: '142 / 289 sommets débloqués',
+      discordCommand: '/peak-hunters',
+      targetView: 'collection',
+      actionLabel: 'Ouvrir la collection',
+    },
+    {
+      id: 'shop-expeditions',
+      title: 'Boutique & Expéditions',
+      summary: "Dépense tes RidgeCoins en packs ou cosmétiques et lance tes tickets d'expédition.",
+      status: 'active',
+      statusDetail: '4 expéditions en stock · 140 / 200 RC packs',
+      discordCommand: '/shop',
+      targetView: null,
+      actionLabel: null,
+    },
+    {
+      id: 'parties',
+      title: 'Soirées',
+      summary: 'Rejoins les soirées jeux du serveur pour jouer ensemble et décrocher des récompenses.',
+      status: 'active',
+      statusDetail: '23 soirées jouées',
+      discordCommand: null,
+      targetView: 'parties',
+      actionLabel: 'Voir les soirées',
+    },
+    {
+      id: 'rocket-league',
+      title: 'Rocket League',
+      summary: 'Relie ton compte Epic pour suivre tes ranks, les tournois Europe et le podium du lundi.',
+      status: 'discover',
+      statusDetail: 'Compte Epic non lié',
+      discordCommand: '/rl lier',
+      targetView: null,
+      actionLabel: null,
+    },
+    {
+      id: 'challenges',
+      title: 'Challenges Relais',
+      summary: 'Relève le défi collectif du jour en postant ta preuve dans le fil pour faire grimper la série.',
+      status: 'discover',
+      statusDetail: '1 défi en cours sur le serveur',
+      discordCommand: '#challenges',
+      targetView: null,
+      actionLabel: null,
+    },
+    {
+      id: 'mini-games',
+      title: 'Mini-jeux',
+      summary: "Tente ta chance chaque jour à l'énigme, au quiz, au bingo, au juste prix ou en duel.",
+      status: 'active',
+      statusDetail: '140 parties ou quiz joués',
+      discordCommand: '/shifumi',
+      targetView: null,
+      actionLabel: null,
+    },
+    {
+      id: 'profile-payroll',
+      title: 'Profil & Paie hebdo',
+      summary: 'Suis ton niveau, ton activité de la semaine et ta paie hebdomadaire versée chaque lundi.',
+      status: 'active',
+      statusDetail: 'Niveau 42 · 48 300 pts cette semaine',
+      discordCommand: '/me',
+      targetView: 'stats',
+      actionLabel: 'Voir mes stats',
+    },
+  ],
 };
 
 const SAMPLE_SHOP_PRESETS = [
