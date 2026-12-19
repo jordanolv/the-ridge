@@ -147,9 +147,8 @@ const SAMPLE_MOUNTAINS: SampleMountain[] = [
 
 const altitude = (elevation: number) => `${new Intl.NumberFormat('fr-FR').format(elevation)} m`;
 
-export const SAMPLE_COLLECTION: CollectionSummary = {
-  rarities: Object.entries(RARITY).reverse().map(([id, r]) => ({ id, label: r.rarityLabel, color: r.color })),
-  mountains: SAMPLE_MOUNTAINS.map(([id, label, elevation, countries, flags, rarity, lat, lng], index): CollectionMountain => {
+const sampleMountains = (discovered: (index: number) => boolean) =>
+  SAMPLE_MOUNTAINS.map(([id, label, elevation, countries, flags, rarity, lat, lng], index): CollectionMountain => {
     const path = `/api/activity/mountains/${encodeURIComponent(id)}/image`;
     return {
       id,
@@ -163,10 +162,24 @@ export const SAMPLE_COLLECTION: CollectionSummary = {
       lng,
       image: path,
       thumbnail: `${path}?size=thumb`,
-      unlockedAt: index % 3 === 2 ? null : Date.now() - index * 2.5 * DAY,
+      unlockedAt: discovered(index) ? Date.now() - index * 2.5 * DAY : null,
     };
-  }),
-};
+  });
+
+const SAMPLE_MEMBER = /^\d{17,20}$/;
+
+/** `?view=collection&user=<snowflake>` montre l'album d'un autre membre ; un autre `user` montre le repli. */
+export function sampleCollection(userId?: string): CollectionSummary {
+  const other = userId !== undefined && SAMPLE_MEMBER.test(userId);
+  const me = SAMPLE_HOME.user;
+  return {
+    collection: { id: 'peak-hunters', label: 'Peak Hunters' },
+    owner: other ? { id: userId, displayName: 'Emma', self: false } : { id: me.id, displayName: me.displayName, self: true },
+    notice: userId !== undefined && !other && userId !== me.id ? 'member-unavailable' : null,
+    rarities: Object.entries(RARITY).reverse().map(([id, r]) => ({ id, label: r.rarityLabel, color: r.color })),
+    mountains: sampleMountains(index => (other ? index % 2 === 0 : index % 3 !== 2)),
+  };
+}
 
 const series = (length: number, scale: number, seed: number) =>
   Array.from({ length }, (_, i) => {

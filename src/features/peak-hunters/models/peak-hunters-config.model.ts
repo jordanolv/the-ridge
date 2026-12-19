@@ -21,6 +21,9 @@ export class PeakHuntersConfig {
   @prop()
   raidChannelId?: string;
 
+  @prop()
+  activityPacksChannelId?: string;
+
   @prop({ type: () => [Date], default: [] })
   spawnSchedule!: Date[];
 

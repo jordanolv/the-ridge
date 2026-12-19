@@ -1,5 +1,5 @@
 import { prop, getModelForClass, DocumentType } from '@typegoose/typegoose';
-import type { MountainRarity } from '../types/peak-hunters.types';
+import type { ExpeditionTier, MountainRarity } from '../types/peak-hunters.types';
 
 export class UnlockedMountain {
   @prop({ required: true })
@@ -10,6 +10,40 @@ export class UnlockedMountain {
 
   @prop({ type: () => String, default: 'common' })
   rarity?: MountainRarity;
+}
+
+export class PackOpeningReceiptCard {
+  @prop({ required: true })
+  mountainId!: string;
+
+  @prop({ type: () => String, required: true })
+  rarity!: MountainRarity;
+
+  @prop({ required: true })
+  isDuplicate!: boolean;
+
+  @prop({ default: 0 })
+  fragmentsGained!: number;
+
+  @prop({ default: 0 })
+  expeditionsAwarded!: number;
+}
+
+export class PackOpeningReceipt {
+  @prop({ required: true })
+  openingId!: string;
+
+  @prop({ required: true })
+  requestId!: string;
+
+  @prop({ type: () => String, required: true })
+  tier!: ExpeditionTier;
+
+  @prop({ type: () => [PackOpeningReceiptCard], _id: false, default: [] })
+  cards!: PackOpeningReceiptCard[];
+
+  @prop({ required: true })
+  openedAt!: Date;
 }
 
 export class UserMountains {
@@ -58,6 +92,10 @@ export class UserMountains {
   /** Total d'expéditions Sommet ouvertes (cumulatif) */
   @prop({ default: 0 })
   sommetOpened!: number;
+
+  /** Reçus des ouvertures idempotentes (Activity) écrits atomiquement avec le débit du pack. */
+  @prop({ type: () => [PackOpeningReceipt], _id: false, default: [] })
+  packOpenings?: PackOpeningReceipt[];
 }
 
 const UserMountainsModel = getModelForClass(UserMountains, {

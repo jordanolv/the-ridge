@@ -29,6 +29,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/inventory/color-role',
     'post /api/activity/inventory/theme',
     'post /api/activity/packs/open',
+    'post /api/activity/packs/openings/:openingId/revealed',
     'post /api/activity/parties/:id/:action',
   ]);
 });
