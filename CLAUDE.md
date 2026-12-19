@@ -369,8 +369,8 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   si l'envoi échoue, jamais dans le salon du Refuge, salon absent ou sans droits = avertissement journalisé
   une fois par heure. Posté : la réponse éphémère gagne « Partagé dans #salon ». Les boutons sous un écho
   passent par l'option `components` du service.
-- `daily` : un palier de série que la Vie du serveur annonce déjà (`highlights.enabled` et
-  `dailyStreakEnabled`) ne donne aucun écho du Refuge, même en `always`.
+- `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
+  serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
 - Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le
   rendu a changé est édité en place ; supprimé à la main, il est oublié, pas reposté.
 

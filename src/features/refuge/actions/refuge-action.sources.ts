@@ -22,7 +22,7 @@ export interface BalanceSnapshot {
 }
 
 export type DailyClaim =
-  | { status: 'claimed'; card: RefugeCard; streak: number; specialReward: boolean }
+  | { status: 'claimed'; card: RefugeCard; streak: number; specialReward: boolean; streakAnnounced: boolean }
   | { status: 'refused'; message: string };
 
 export type RlCards = ({ status: 'ok' } & SharedCards) | { status: 'not-linked' } | { status: 'unavailable'; message: string };
