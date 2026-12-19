@@ -1,4 +1,4 @@
-import { ChannelType, OverwriteType, type Guild, type NonThreadGuildBasedChannel, type PermissionOverwriteOptions } from 'discord.js';
+import { ChannelType, DiscordAPIError, DiscordjsErrorCodes, OverwriteType, RESTJSONErrorCodes, type AnyThreadChannel, type Guild, type NonThreadGuildBasedChannel, type PermissionOverwriteOptions } from 'discord.js';
 import type { RefugeSetupGateway } from './refuge-setup.executor';
 import type { GuildSnapshot, PlannedOverwrite, SetupChannel, SetupChannelKind } from './refuge-setup.planner';
 
@@ -25,20 +25,40 @@ function toSetupChannel(channel: NonThreadGuildBasedChannel): SetupChannel {
   };
 }
 
-export async function snapshotGuild(guild: Guild): Promise<GuildSnapshot> {
+const toSetupThread = (thread: AnyThreadChannel): SetupChannel => ({ id: thread.id, name: thread.name, kind: 'thread', parentId: thread.parentId, overwrites: [] });
+
+const UNREACHABLE_CODES = new Set<number>([RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.MissingAccess]);
+const isUnreachable = (error: unknown) =>
+  (error instanceof DiscordAPIError && UNREACHABLE_CODES.has(Number(error.code))) || (error as { code?: unknown })?.code === DiscordjsErrorCodes.GuildChannelUnowned;
+
+const fetchChannelOrNull = (guild: Guild, channelId: string) =>
+  guild.channels.fetch(channelId).catch(error => {
+    if (isUnreachable(error)) return null;
+    throw error;
+  });
+
+/** `knownChannelIds` : salons déjà configurés, relus un à un s'ils manquent (un fil archivé n'est pas listé mais reste valide). */
+export async function snapshotGuild(guild: Guild, knownChannelIds: readonly string[] = []): Promise<GuildSnapshot> {
   const [channels, threads, me] = await Promise.all([guild.channels.fetch(), guild.channels.fetchActiveThreads(), guild.members.fetchMe()]);
-  const ordered = [...channels.values()]
-    .filter((channel): channel is NonThreadGuildBasedChannel => channel !== null)
-    .sort((a, b) => a.rawPosition - b.rawPosition);
+  const listed = [
+    ...[...channels.values()]
+      .filter((channel): channel is NonThreadGuildBasedChannel => channel !== null)
+      .sort((a, b) => a.rawPosition - b.rawPosition)
+      .map(toSetupChannel),
+    ...[...threads.threads.values()].map(toSetupThread),
+  ];
+  const listedIds = new Set(listed.map(channel => channel.id));
+  const missingIds = [...new Set(knownChannelIds)].filter(id => !listedIds.has(id));
+  const recovered = (await Promise.all(missingIds.map(id => fetchChannelOrNull(guild, id))))
+    .filter(channel => channel !== null)
+    .map(channel => (channel.isThread() ? toSetupThread(channel) : toSetupChannel(channel)));
+
   return {
     id: guild.id,
     name: guild.name,
     botUserId: me.id,
     botPermissions: me.permissions.toArray(),
-    channels: [
-      ...ordered.map(toSetupChannel),
-      ...[...threads.threads.values()].map(thread => ({ id: thread.id, name: thread.name, kind: 'thread' as const, parentId: thread.parentId, overwrites: [] })),
-    ],
+    channels: [...listed, ...recovered],
   };
 }
 

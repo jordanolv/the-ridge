@@ -167,3 +167,20 @@ test('runner : un échec Discord est rapporté avec le travail déjà fait', asy
   assert.match(text, /✓ Créer la catégorie/);
   assert.match(text, /Mise en place interrompue : Missing Permissions/);
 });
+
+test('runner : les salons déjà configurés sont transmis à l’instantané pour être relus', async () => {
+  const h = harness();
+  const archivedThread = '300000000000000001';
+  const rlChannel = '300000000000000002';
+  await h.config.update(GUILD_ID, { activityChannelId: archivedThread });
+  let known: string[] = [];
+  const { deps } = runnerDeps(h, {
+    configuredChannels: async () => ({ rocketLeagueChannelId: rlChannel }),
+    snapshot: async (_guildId, ids) => {
+      known = ids;
+      return guildSnapshot();
+    },
+  });
+  await runRefugeSetup({ guildId: null, apply: false, renameActivity: false, forceConfig: false }, deps);
+  assert.deepEqual(known.sort(), [archivedThread, rlChannel].sort());
+});

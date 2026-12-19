@@ -232,6 +232,12 @@ test('fusion sans écrasement : un salon déjà choisi est conservé, les vides 
   assert.ok(!result.steps.some(step => step.kind === 'create-text-channel' && step.key === 'activity'));
 });
 
+test('un fil configuré (même archivé, relu à part) est conservé comme un salon valide', () => {
+  const thread = channel('annonces-rl', 'thread');
+  const result = plan({ guild: guildSnapshot([thread, channel('rocket-league')]), config: refugeConfig({ rocketLeagueChannelId: thread.id }) });
+  assert.equal(decision(result, 'rocketLeagueChannelId').reason, 'kept');
+});
+
 test('--force-config remplace les salons déjà choisis par ceux détectés', () => {
   const general = channel('général');
   const commandes = channel('commandes');

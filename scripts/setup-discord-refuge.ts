@@ -48,7 +48,7 @@ async function main(): Promise<number> {
     return await runRefugeSetup(parsed.options, {
       guilds: () => client.guilds.cache.map(guild => ({ id: guild.id, name: guild.name })),
       envGuildId: GUILD_ID,
-      snapshot: async guildId => snapshotGuild(await client.guilds.fetch(guildId)),
+      snapshot: async (guildId, knownChannelIds) => snapshotGuild(await client.guilds.fetch(guildId), knownChannelIds),
       loadConfig: guildId => refugeConfig.load(guildId),
       configuredChannels,
       applyDeps: guildId => ({
