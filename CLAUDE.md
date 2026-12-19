@@ -381,7 +381,7 @@ avant d'y toucher.
 
 ## Rocket League (`src/features/rocket-league/`)
 
-Annonce des tournois en jeu (Europe, PC), un seul message à T-30, et boutique du jour, via l'API tierce Prime.
+Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au début du tournoi, et boutique du jour, via l'API tierce Prime.
 **Quotas, repli, jeton et routes Prime dans [`docs/rocket-league.md`](docs/rocket-league.md).**
 
 - `PRIME_API_TOKEN` absent → feature désactivée (aucun cron), jamais d'erreur au démarrage.

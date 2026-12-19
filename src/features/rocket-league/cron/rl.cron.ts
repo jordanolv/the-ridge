@@ -29,6 +29,7 @@ export class RocketLeagueCron {
     this.jobs = [
       new CronJob(EVERY_TEN_MINUTES, guarded('Synchro du planning', () => rlServices().schedule.syncIfDue()), null, false, TZ),
       new CronJob(EVERY_MINUTE, guarded('Annonces', () => rlServices().tournaments.tick()), null, false, TZ),
+      new CronJob(EVERY_MINUTE, guarded('Retrait des annonces', () => rlServices().announcementExpiry.tick()), null, false, TZ),
       new CronJob(EVERY_MINUTE, guarded('Boutique', () => rlServices().shop.tick()), null, false, TZ),
       new CronJob(RL_RANKS_TICK_CRON, guarded('Rôles de rank', () => rlRankServices().ranks.rolesTick()), null, false, TZ),
       new CronJob(RL_RANKS_TICK_CRON, guarded('Podium hebdo', () => rlRankServices().podium.tick()), null, false, TZ),
@@ -45,7 +46,7 @@ export class RocketLeagueCron {
       return;
     }
     this.jobs.forEach((job) => job.start());
-    console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • planning EU à 9 h 30, 15 h 30 et 21 h 30, annonces à T−30 min, boutique quotidienne, rôles de rank et podium du lundi à 10 h'));
+    console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • planning EU à 9 h 30, 15 h 30 et 21 h 30, annonces à T−30 min retirées au début du tournoi, boutique quotidienne, rôles de rank et podium du lundi à 10 h'));
   }
 
   public stop(): void {
