@@ -10,7 +10,7 @@ import { PODIUM_CATEGORIES } from '../../features/rocket-league/services/podium.
 import { RANKED_PLAYLISTS, UNRANKED_COLOR, divisionLabel, tierInfo } from '../../features/rocket-league/services/rank.rules';
 import { syncTournamentAnnouncement } from '../../features/rocket-league/services/rl-discord.gateway';
 import { rlRankServices, rlServices } from '../../features/rocket-league/services/rl.runtime';
-import { matchesFilters } from '../../features/rocket-league/services/schedule.rules';
+import { isFollowedTournament } from '../../features/rocket-league/services/schedule.rules';
 import { displayName, durationLabel, kindLabel, priceText, rarityColor, rarityLabel, unknownNameNote } from '../../features/rocket-league/services/shop.labels';
 import { expirationGroups, priceRange } from '../../features/rocket-league/services/rl-shop.views';
 import { UserRepository } from '../../features/user/services/user.repository';
@@ -177,7 +177,7 @@ export function createRlActivityBridge(): RlActivityGateway {
     async loadActiveTournaments(nowS, filters) {
       const active = await RlTournamentRepository.findActive(nowS, ACTIVE_TOURNAMENTS_LIMIT);
       return active
-        .filter((tournament) => matchesFilters(tournament, filters) || tournament.participants.length > 0 || tournament.secondChanceParticipants.length > 0)
+        .filter((tournament) => isFollowedTournament(tournament, filters))
         .map(toGatewayTournament);
     },
 
