@@ -72,6 +72,26 @@ const isFailureReason = (value: string | null): value is ShopPurchaseFailure =>
   value === 'grant' ||
   value === 'busy';
 
+async function retryStoreWrite(
+  action: () => Promise<void>,
+  errorMessage: string,
+  sleep: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < COMPLETE_ATTEMPTS; attempt++) {
+    try {
+      await action();
+      return true;
+    } catch (err) {
+      if (attempt + 1 >= COMPLETE_ATTEMPTS) {
+        console.error(errorMessage, err);
+        return false;
+      }
+      await sleep(COMPLETE_RETRY_MS * (attempt + 1));
+    }
+  }
+  return false;
+}
+
 async function completeWithRetries(
   store: ShopPurchaseStore,
   userId: string,
@@ -79,19 +99,25 @@ async function completeWithRetries(
   expiresAt: Date | null,
   sleep: (ms: number) => Promise<void>,
 ): Promise<boolean> {
-  for (let attempt = 0; attempt < COMPLETE_ATTEMPTS; attempt++) {
-    try {
-      await store.complete(userId, requestId, expiresAt);
-      return true;
-    } catch (err) {
-      if (attempt + 1 >= COMPLETE_ATTEMPTS) {
-        console.error(`[Shop] Reçu d'achat non enregistré pour ${requestId}:`, err);
-        return false;
-      }
-      await sleep(COMPLETE_RETRY_MS * (attempt + 1));
-    }
-  }
-  return false;
+  return retryStoreWrite(
+    () => store.complete(userId, requestId, expiresAt),
+    `[Shop] Reçu d'achat non enregistré pour ${requestId}:`,
+    sleep,
+  );
+}
+
+async function failWithRetries(
+  store: ShopPurchaseStore,
+  userId: string,
+  requestId: string,
+  reason: ShopPurchaseFailure,
+  sleep: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  return retryStoreWrite(
+    () => store.fail(userId, requestId, reason),
+    `[Shop] Échec d'achat non enregistré pour ${requestId}:`,
+    sleep,
+  );
 }
 
 async function tryReconcilePending(
@@ -204,24 +230,53 @@ export async function executeShopPurchase(
 
   const settleFail = async (reason: ShopPurchaseFailure): Promise<ShopPurchaseResult> => {
     if (requestId) {
-      await deps.store.fail(userId, requestId, reason).catch(() => undefined);
+      await failWithRetries(deps.store, userId, requestId, reason, sleep);
     }
     return { ok: false, reason };
   };
 
-  if (deps.canGrant && !(await deps.canGrant(userId, item, variant))) {
-    return settleFail('grant');
+  if (deps.canGrant) {
+    let allowed: boolean;
+    try {
+      allowed = await deps.canGrant(userId, item, variant);
+    } catch (err) {
+      console.error(`[Shop] Vérification canGrant échouée pour ${item.id}:`, err);
+      return settleFail('grant');
+    }
+    if (!allowed) return settleFail('grant');
   }
 
   const weekKey = deps.weekKey(currentNow);
   const isPack = packTierOf(item) !== undefined;
-  const releaseBudget = () => (isPack ? deps.releasePackBudget(userId, weekKey, total) : Promise.resolve());
+  const releaseBudget = async () => {
+    if (!isPack) return;
+    try {
+      await deps.releasePackBudget(userId, weekKey, total);
+    } catch (err) {
+      console.error(`[Shop] Libération du budget packs échouée pour ${item.id}:`, err);
+    }
+  };
 
-  if (isPack && !(await deps.reservePackBudget(userId, weekKey, total, PACK_WEEKLY_BUDGET))) {
-    return settleFail('limit');
+  if (isPack) {
+    let reserved: boolean;
+    try {
+      reserved = await deps.reservePackBudget(userId, weekKey, total, PACK_WEEKLY_BUDGET);
+    } catch (err) {
+      console.error(`[Shop] Réservation du budget packs échouée pour ${item.id}:`, err);
+      return settleFail('grant');
+    }
+    if (!reserved) return settleFail('limit');
   }
 
-  if (!(await deps.tryDebit(userId, total))) {
+  let debited: boolean;
+  try {
+    debited = await deps.tryDebit(userId, total);
+  } catch (err) {
+    await releaseBudget();
+    console.error(`[Shop] Débit échoué pour ${item.id}:`, err);
+    return settleFail('grant');
+  }
+  if (!debited) {
     await releaseBudget();
     return settleFail('funds');
   }
@@ -233,7 +288,11 @@ export async function executeShopPurchase(
       expiresAt = await deps.extendRental(userId, item.id, variant?.id, item.durationDays * qty);
     }
   } catch (err) {
-    await deps.refund(userId, total);
+    try {
+      await deps.refund(userId, total);
+    } catch (refundErr) {
+      console.error(`[Shop] Remboursement échoué après erreur de livraison pour ${item.id}:`, refundErr);
+    }
     await releaseBudget();
     console.error(`[Shop] Livraison échouée pour ${item.id}, achat remboursé:`, err);
     return settleFail('grant');
@@ -241,7 +300,9 @@ export async function executeShopPurchase(
 
   const label = variant ? `${item.label} — ${variant.label}` : item.label;
   const suffix = qty > 1 ? ` (${quantityLabel(item, qty)})` : '';
-  await deps.logBurn(userId, -total, `Boutique — ${label}${suffix}`, requestId);
+  await deps.logBurn(userId, -total, `Boutique — ${label}${suffix}`, requestId).catch(err => {
+    console.error(`[Shop] Journalisation burn échouée pour ${item.id}:`, err);
+  });
 
   if (requestId) {
     await completeWithRetries(deps.store, userId, requestId, expiresAt ?? null, sleep);

@@ -12,6 +12,9 @@ function harness(options: {
   failGrant?: boolean;
   canGrant?: boolean;
   failCompleteCount?: number;
+  throwReserveBudget?: boolean;
+  throwTryDebit?: boolean;
+  throwCanGrant?: boolean;
 } = {}) {
   let balance = options.balance ?? 200;
   let packSpent = options.packSpent ?? 0;
@@ -65,6 +68,7 @@ function harness(options: {
     isOpen: async () => options.open ?? true,
     store,
     async reservePackBudget(_userId, _weekKey, amount, cap) {
+      if (options.throwReserveBudget) throw new Error('erreur transitoire budget');
       if (packSpent + amount > cap) return false;
       packSpent += amount;
       return true;
@@ -73,6 +77,7 @@ function harness(options: {
       packSpent = Math.max(0, packSpent - amount);
     },
     async tryDebit(_userId, amount) {
+      if (options.throwTryDebit) throw new Error('erreur transitoire débit');
       if (balance < amount) return false;
       balance -= amount;
       return true;
@@ -80,7 +85,13 @@ function harness(options: {
     async refund(_userId, amount) {
       balance += amount;
     },
-    canGrant: options.canGrant === undefined ? undefined : async () => options.canGrant!,
+    canGrant:
+      options.canGrant === undefined && !options.throwCanGrant
+        ? undefined
+        : async () => {
+            if (options.throwCanGrant) throw new Error('erreur transitoire canGrant');
+            return options.canGrant!;
+          },
     async grant(userId, item, variant, qty) {
       if (options.grantDelayMs) {
         await new Promise(resolve => setTimeout(resolve, options.grantDelayMs));
@@ -294,4 +305,55 @@ test('échec de finalisation du reçu après livraison : le renvoi réconcilie l
   assert.equal(h.balance(), 110);
   assert.equal(h.grants.length, 1);
   assert.equal(h.burns.length, 1);
+});
+
+test('erreur transitoire avant livraison (reservePackBudget / tryDebit / canGrant) : le reçu passe en failed et ne reste jamais bloqué en busy', async () => {
+  const pack = findItem('pack-sentier')!;
+
+  const budgetFail = harness({ balance: 100, packSpent: 10, throwReserveBudget: true });
+  const firstBudget = await executeShopPurchase(budgetFail.deps, {
+    userId: 'alice',
+    item: pack,
+    quantity: 1,
+    requestId: 'pre-delivery-budget-01',
+  });
+  assert.deepEqual(firstBudget, { ok: false, reason: 'grant' });
+  assert.equal(budgetFail.records.get('alice:pre-delivery-budget-01')?.state, 'failed');
+  assert.equal(budgetFail.balance(), 100);
+  assert.equal(budgetFail.packSpent(), 10);
+  assert.equal(budgetFail.burns.length, 0);
+
+  const replayBudget = await executeShopPurchase(budgetFail.deps, {
+    userId: 'alice',
+    item: pack,
+    quantity: 1,
+    requestId: 'pre-delivery-budget-01',
+  });
+  assert.deepEqual(replayBudget, { ok: false, reason: 'grant' });
+
+  const debitFail = harness({ balance: 100, packSpent: 10, throwTryDebit: true });
+  const firstDebit = await executeShopPurchase(debitFail.deps, {
+    userId: 'alice',
+    item: pack,
+    quantity: 1,
+    requestId: 'pre-delivery-debit-01',
+  });
+  assert.deepEqual(firstDebit, { ok: false, reason: 'grant' });
+  assert.equal(debitFail.records.get('alice:pre-delivery-debit-01')?.state, 'failed');
+  assert.equal(debitFail.packSpent(), 10);
+  assert.equal(debitFail.grants.length, 0);
+  assert.equal(debitFail.burns.length, 0);
+
+  const role = findItem('role-color')!;
+  const canGrantFail = harness({ balance: 100, throwCanGrant: true });
+  const firstCanGrant = await executeShopPurchase(canGrantFail.deps, {
+    userId: 'alice',
+    item: role,
+    variantId: 'e74c3c',
+    quantity: 1,
+    requestId: 'pre-delivery-cangrant-01',
+  });
+  assert.deepEqual(firstCanGrant, { ok: false, reason: 'grant' });
+  assert.equal(canGrantFail.records.get('alice:pre-delivery-cangrant-01')?.state, 'failed');
+  assert.equal(canGrantFail.balance(), 100);
 });
