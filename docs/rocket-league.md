@@ -47,8 +47,10 @@ un relais tiers vers l'API du jeu. Sa référence pour les agents est
 - Mode et taille d'équipe se lisent dans le titre (`2v2 Pentathlon`) ; à défaut, le mode vient
   du `GameMode` numérique.
 - Les tournois sont gardés 21 jours (index TTL sur `startsAt`), assez pour le repli.
-- On ne s'inscrit plus une fois le tournoi commencé ; la seconde chance reste ouverte jusqu'à
-  sa propre heure, la désinscription jusqu'à la dernière des deux.
+- On ne s'inscrit plus une fois le tournoi commencé : l'annonce et ses boutons sont retirés à
+  cette heure-là, seconde chance comprise (voir « Retrait de l'annonce »). Les règles
+  d'inscription gardent la seconde chance ouverte jusqu'à sa propre heure et la désinscription
+  jusqu'à la dernière des deux, pour un clic parti juste avant le retrait.
 
 ### Seconde chance
 
@@ -86,9 +88,8 @@ inscrits. Sans seconde chance dans les données Prime, ni bouton ni ligne.
   première ligne ; une annonce de test, `· 🧪 test, rôle non notifié`, et
   `Seconde chance fictive` à sa ligne si besoin.
 - Le rôle configuré est mentionné une fois, à l'envoi : c'est la seule notification. Rien ne
-  suit : pas de rappel, pas de message ni de changement de l'annonce au début du tournoi, à la
-  seconde chance ou après. Les messages déjà publiés à l'ancien format prennent le nouveau au
-  prochain clic.
+  suit : pas de rappel ni de nouveau message. Les messages déjà publiés à l'ancien format
+  prennent le nouveau au prochain clic.
 - Un clic sur un bouton **modifie l'annonce sur place** (compteurs et
   inscrits) ; une modification ne renotifie personne. Le rôle mentionné est figé dans `announcementRoleId` à
   l'annonce : changer le rôle au dashboard ne touche pas aux annonces déjà parties.
@@ -109,6 +110,48 @@ inscrits. Sans seconde chance dans les données Prime, ni bouton ni ligne.
   `announcedAt` est déjà rempli n'est ni réannoncé ni rappelé. Les champs `remindedAt` et
   `secondChanceRemindedAt` des anciens documents ne sont plus lus ; ils disparaissent avec la
   rétention de 21 jours.
+
+### Retrait de l'annonce au début du tournoi
+
+- L'annonce est **supprimée à l'heure du tournoi principal** (`startsAt`), jamais avant : le
+  cron « Retrait des annonces » passe chaque minute et ne retient que les tournois dont
+  `startsAt` est passé ou atteint. L'heure de la seconde chance n'entre pas en compte.
+- **Seconde chance** : elle n'a pas de message à elle, elle vit dans l'annonce du principal. Son
+  heure, son compteur et son bouton disparaissent donc avec l'annonce au début du principal,
+  environ 15 min avant elle : on ne s'y inscrit plus depuis Discord une fois le principal
+  commencé, et les inscrits qui y figuraient ne sont plus affichés nulle part. Les inscriptions
+  restent en base ; un clic parti juste avant le retrait est encore accepté.
+- Pas de purge de l'historique : à la première activation, `rocket_league_config.announcementExpirySince`
+  reçoit l'heure du premier passage (écriture conditionnelle, une seule fois). Seuls les tournois
+  qui commencent à cette heure ou après sont retirés ; les annonces des tournois déjà commencés
+  restent en place. Une annonce déjà publiée pour un tournoi encore à venir est retirée à son
+  début, comme les autres.
+- Un contrôle manqué (bot arrêté, redémarrage) est rattrapé au premier passage suivant, quel
+  que soit le retard, tant que le tournoi est en base (21 jours) : l'heure d'activation est en
+  base, pas en mémoire. Au plus `ANNOUNCEMENT_DELETIONS_PER_TICK` (10) suppressions par minute,
+  les plus récentes d'abord.
+- Le retrait ne republie rien : `announcedAt` et `announcementMessageId` restent remplis, et le
+  cron des annonces ne regarde que les tournois qui n'ont pas commencé.
+- Le message est supprimé dans le salon où il a été publié (`announcementChannelId`), même si
+  le salon des annonces a changé depuis, et même si les annonces sont coupées au dashboard. Un
+  post archivé est rouvert avant la suppression.
+- Une seule suppression : `announcementDeletionClaimedAt` est réservé par une écriture atomique
+  **avant** l'appel à Discord, puis `announcementDeletedAt` est noté une fois la réponse reçue.
+  Un deuxième passage ou une deuxième instance ne retentent rien. La réservation expire au bout
+  de `ANNOUNCEMENT_DELETION_CLAIM_S` (5 min) : un bot arrêté entre la réservation et la
+  suppression ne bloque pas le retrait, l'instance suivante le reprend (au pire elle trouve le
+  message déjà supprimé).
+- Message ou salon déjà supprimé (10008, 10003) : compté comme retiré, sans entrée au journal.
+- Refus de Discord (droits manquants 50001 / 50013, y compris pour rouvrir un post archivé ou
+  verrouillé) : une entrée `warning` au journal, le message reste et n'est plus retenté, à
+  retirer à la main.
+  Le bot a besoin de voir le salon ; supprimer ses propres messages ne demande pas *Gérer les
+  messages*.
+- Toute autre erreur (réseau, serveur Discord, base, post réarchivé entre-temps 50083, échec
+  passager de la réouverture) lève la réservation : nouvel essai
+  la minute suivante, avec un `warning` au journal à chaque échec.
+- Seules les annonces automatiques sont concernées : la copie « [TEST] » du dashboard (collection
+  à part), la boutique et les tournois jamais publiés ne sont pas touchés.
 
 ### Tester depuis le dashboard
 
