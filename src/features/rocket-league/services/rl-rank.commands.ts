@@ -1,6 +1,7 @@
 import { ChatInputCommandInteraction, MessageFlags } from 'discord.js';
 import { DISABLED, PRIME_DOWN, RlRankCards, type RlCardResult } from './rl-rank.replies';
 import { RlRankServices } from './rl-ranks.services';
+import { withRefugeContextualButtons, type ContextualPublication } from '../../../shared/refuge/refuge-contextual-buttons';
 
 export class RlRankCommands {
   private readonly cards: RlRankCards;
@@ -24,7 +25,7 @@ export class RlRankCommands {
         : `${target.displayName} n'a pas lié de compte Epic.`);
       return;
     }
-    await this.answer(interaction, result);
+    await this.answer(interaction, result, 'rl-rank');
   }
 
   async leaderboard(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -33,15 +34,18 @@ export class RlRankCommands {
       return;
     }
     await interaction.deferReply();
-    await this.answer(interaction, await this.cards.leaderboard());
+    await this.answer(interaction, await this.cards.leaderboard(), 'rl-leaderboard');
   }
 
-  private async answer(interaction: ChatInputCommandInteraction, result: RlCardResult): Promise<void> {
+  private async answer(interaction: ChatInputCommandInteraction, result: RlCardResult, publication: ContextualPublication): Promise<void> {
     if (result.status !== 'ok') {
       await interaction.editReply(result.status === 'unavailable' ? result.message : PRIME_DOWN);
       return;
     }
-    await interaction.editReply({ ...result.render(!interaction.channel?.isThread()), allowedMentions: { parse: [] } });
+    const inThread = interaction.channel?.isThread() ?? false;
+    const message = result.render(!inThread);
+    const components = await withRefugeContextualButtons(message.components, publication, { guildId: interaction.guildId, inThread });
+    await interaction.editReply({ ...message, components, allowedMentions: { parse: [] } });
   }
 
   async link(interaction: ChatInputCommandInteraction): Promise<void> {

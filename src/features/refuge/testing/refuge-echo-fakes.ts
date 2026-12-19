@@ -3,7 +3,7 @@ import type { RefugeActionKey, RefugeConfig, RefugeSettings, RefugeTargetChannel
 import { defaultRefugeSettings } from '../services/refuge-config.rules';
 import type { ResolvedChannel } from '../services/refuge-config.service';
 import { RefugeCooldowns } from '../services/refuge-cooldowns';
-import { RefugeEchoService, type EchoComponents, type EchoDelivery, type RefugeEchoPublisher } from '../services/refuge-echo.service';
+import { RefugeEchoService, type EchoComponents, type EchoDelivery, type EchoDestination, type RefugeEchoPublisher } from '../services/refuge-echo.service';
 
 export const GUILD = '900000000000000001';
 export const REFUGE_CHANNEL = '900000000000000010';
@@ -13,14 +13,15 @@ export const RL_CHANNEL = '900000000000000030';
 export class FakeEchoPublisher implements RefugeEchoPublisher {
   readonly sent: { channelId: string; message: MessageCreateOptions }[] = [];
   readonly refusals = new Map<string, EchoDelivery>();
+  readonly threads = new Set<string>();
   failWith: Error | null = null;
 
-  async publish(channelId: string, message: MessageCreateOptions): Promise<EchoDelivery> {
+  async publish(channelId: string, build: (destination: EchoDestination) => MessageCreateOptions): Promise<EchoDelivery> {
     await new Promise(resolve => setImmediate(resolve));
     if (this.failWith) throw this.failWith;
     const refusal = this.refusals.get(channelId);
     if (refusal) return refusal;
-    this.sent.push({ channelId, message });
+    this.sent.push({ channelId, message: build({ inThread: this.threads.has(channelId) }) });
     return { ok: true };
   }
 

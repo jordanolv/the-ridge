@@ -7,8 +7,13 @@ import { cooldownKey, type RefugeCooldowns } from './refuge-cooldowns';
 export type EchoRefusal = 'missing' | 'unsupported' | 'forbidden';
 export type EchoDelivery = { ok: true } | { ok: false; reason: EchoRefusal; detail?: string };
 
+export interface EchoDestination {
+  inThread: boolean;
+}
+
 export interface RefugeEchoPublisher {
-  publish(channelId: string, message: MessageCreateOptions): Promise<EchoDelivery>;
+  /** Le message se construit une fois le salon connu : ses boutons dépendent du type de salon. */
+  publish(channelId: string, message: (destination: EchoDestination) => MessageCreateOptions): Promise<EchoDelivery>;
 }
 
 export interface RefugeEchoRequest {
@@ -24,8 +29,13 @@ export interface RefugeEchoRequest {
 export type EchoSkipReason = 'off' | 'no-milestone' | 'no-channel' | 'refuge-channel' | 'cooldown' | 'channel-unavailable' | 'failed';
 export type EchoOutcome = { status: 'posted'; channelId: string } | { status: 'skipped'; reason: EchoSkipReason };
 
-/** Boutons posés sous chaque écho public : le point d'entrée des boutons contextualisés. */
-export type EchoComponents = (input: { key: RefugeActionKey; settings: RefugeSettings }) => RefugeTopLevelComponent[];
+export interface EchoComponentsInput extends EchoDestination {
+  key: RefugeActionKey;
+  settings: RefugeSettings;
+  existing: readonly RefugeTopLevelComponent[];
+}
+
+export type EchoComponents = (input: EchoComponentsInput) => RefugeTopLevelComponent[];
 
 export interface RefugeEchoDeps {
   channel: (settings: RefugeSettings, target: RefugeTargetChannel) => Promise<ResolvedChannel>;
@@ -50,6 +60,15 @@ export class RefugeEchoService {
   private readonly lastWarnings = new Map<string, number>();
 
   constructor(private readonly deps: RefugeEchoDeps) {}
+
+  async isEchoChannel(settings: RefugeSettings, target: RefugeTargetChannel, channelId: string | null): Promise<boolean> {
+    if (!channelId) return false;
+    try {
+      return (await this.deps.channel(settings, target)).channelId === channelId;
+    } catch {
+      return false;
+    }
+  }
 
   /** Ne lève jamais : l'écho est un bonus, la réponse éphémère ne doit pas en dépendre. */
   async publish(request: RefugeEchoRequest): Promise<EchoOutcome> {
@@ -78,8 +97,9 @@ export class RefugeEchoService {
     if (!lease) return skipped('cooldown');
 
     try {
-      const extraRows = this.deps.components?.({ key, settings }) ?? [];
-      const delivery = await this.deps.publisher.publish(channelId, publicMessage(card, headline, extraRows));
+      const delivery = await this.deps.publisher.publish(channelId, ({ inThread }) =>
+        publicMessage(card, headline, this.deps.components?.({ key, settings, inThread, existing: card.components ?? [] }) ?? []),
+      );
       if (delivery.ok === false) {
         lease.release();
         const detail = delivery.detail ? ` (${delivery.detail})` : '';

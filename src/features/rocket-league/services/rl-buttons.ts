@@ -8,6 +8,7 @@ import { shopLogo } from './rl-shop.logo';
 import { RlServices } from './rl.services';
 import { describeError } from '../../../shared/utils/describe-error';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
+import { withRefugeContextualButtons } from '../../../shared/refuge/refuge-contextual-buttons';
 
 type RlButtonServices = Pick<RlServices, 'tournaments' | 'shop' | 'log'>;
 type RlButtonHandler = (interaction: ButtonInteraction, services: RlButtonServices) => Promise<void>;
@@ -49,9 +50,12 @@ export async function handleShopButton(interaction: ButtonInteraction, services:
     return;
   }
   await reopenArchivedThread(interaction.channel);
+  const inThread = interaction.channel?.isThread() ?? false;
+  const message = shopMessage(view, await shopLogo(), { includeActivityButton: !inThread });
   await interaction.editReply({
     content: null,
-    ...shopMessage(view, await shopLogo(), { includeActivityButton: !interaction.channel?.isThread() }),
+    ...message,
+    components: await withRefugeContextualButtons(message.components, 'rl-shop', { guildId: interaction.guildId, inThread }),
     attachments: [],
     allowedMentions: { parse: [] },
   });

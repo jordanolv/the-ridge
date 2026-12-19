@@ -2,15 +2,17 @@ import { MessageFlags, type Guild, type InteractionEditReplyOptions, type User }
 import type { RefugeConfig, RefugeSettings, RefugeTargetChannel } from '../refuge.types';
 import type { RefugeActionContext, RefugeActionHandler, RefugeActionInteraction } from '../services/refuge-action.registry';
 import { privateReply, withShareNote, type RefugeCard } from '../services/refuge-card';
-import type { RefugeEchoService } from '../services/refuge-echo.service';
+import type { EchoOutcome, RefugeEchoService } from '../services/refuge-echo.service';
 import type { RefugeRequester, SharedCards } from './refuge-action.sources';
 
 export interface RefugeButtonInteraction extends RefugeActionInteraction {
   user: User;
   guild: Guild | null;
+  channelId: string | null;
   channel: { isThread(): boolean } | null;
   deferReply(options: { flags: number }): Promise<unknown>;
   editReply(options: InteractionEditReplyOptions): Promise<unknown>;
+  deleteReply(): Promise<unknown>;
 }
 
 export interface RefugeActionRequest {
@@ -35,8 +37,10 @@ export type RefugeAction = (request: RefugeActionRequest) => Promise<RefugeActio
 
 export interface RefugeActionRunnerDeps {
   config: (guildId: string) => Promise<RefugeConfig>;
-  echo: Pick<RefugeEchoService, 'publish'>;
+  echo: Pick<RefugeEchoService, 'publish' | 'isEchoChannel'>;
 }
+
+export const PUBLISHED_HERE = '-# 📣 Publié dans ce salon.';
 
 export class RefugeGuildUnavailableError extends Error {
   constructor() {
@@ -57,10 +61,25 @@ export function refugeActionHandler(action: RefugeAction, deps: RefugeActionRunn
     const config = await deps.config(context.guildId);
     const requester: RefugeRequester = { user: interaction.user, guild: interaction.guild, inThread: interaction.channel?.isThread() ?? false };
     const result = await action({ requester, context, settings: config.settings });
-    await interaction.editReply(privateReply(result.reply));
-    if (!result.echo) return;
+    const echo = result.echo && { config, key: context.key, userId: context.userId, ...result.echo };
+    if (echo && (await deps.echo.isEchoChannel(config.settings, echo.target, interaction.channelId))) {
+      await answerInEchoChannel(interaction, result.reply, await deps.echo.publish(echo));
+      return;
+    }
 
-    const outcome = await deps.echo.publish({ config, key: context.key, userId: context.userId, ...result.echo });
+    await interaction.editReply(privateReply(result.reply));
+    if (!echo) return;
+
+    const outcome = await deps.echo.publish(echo);
     if (outcome.status === 'posted') await interaction.editReply(withShareNote(result.reply, outcome.channelId)).catch(() => undefined);
   };
+}
+
+/** Dans le salon de l'écho, la publication publique suffit : la carte privée ne sert que si rien n'a été publié (cooldown, écho coupé). */
+async function answerInEchoChannel(interaction: RefugeButtonInteraction, reply: RefugeCard, outcome: EchoOutcome): Promise<void> {
+  if (outcome.status !== 'posted') {
+    await interaction.editReply(privateReply(reply));
+    return;
+  }
+  await interaction.deleteReply().catch(() => interaction.editReply({ content: PUBLISHED_HERE, allowedMentions: { parse: [] } }));
 }

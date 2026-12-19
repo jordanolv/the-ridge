@@ -45,12 +45,13 @@ const isRefusal = (value: unknown): value is EchoRefusal => typeof value === 'st
 
 export function discordEchoPublisher(client: () => Client): RefugeEchoPublisher {
   return {
-    async publish(channelId, message): Promise<EchoDelivery> {
+    async publish(channelId, build): Promise<EchoDelivery> {
       const channel = await refusedOrRethrow(() => client().channels.fetch(channelId));
       if (isRefusal(channel)) return { ok: false, reason: channel };
       if (!channel) return { ok: false, reason: 'missing' };
       if (channel.isDMBased() || !channel.isSendable()) return { ok: false, reason: 'unsupported' };
 
+      const message = build({ inThread: channel.isThread() });
       const me = channel.guild.members.me ?? (await channel.guild.members.fetchMe());
       const granted = channel.permissionsFor(me);
       const missing = requiredEchoPermissions(message, channel.isThread()).filter(permission => !granted?.has(PermissionFlagsBits[permission]));
