@@ -65,7 +65,9 @@ export type PeakHuntersTicketStock = Record<ExpeditionTier, number>;
 export interface PeakHuntersDailyMountain {
   date: string;
   mountain: PeakHuntersMountain;
-  unlocked: boolean;
+  owned: boolean;
+  rewardClaimed: boolean;
+  duplicateFragments: number;
   voiceSecondsToday: number;
   unlockSecondsRequired: number;
 }

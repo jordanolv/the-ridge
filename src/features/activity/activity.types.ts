@@ -353,7 +353,9 @@ export interface DailyMountainStatus {
   rarityLabel: string;
   color: string;
   image: string;
-  unlocked: boolean;
+  owned: boolean;
+  rewardClaimed: boolean;
+  duplicateFragments: number;
   voiceSecondsToday: number;
   unlockSecondsRequired: number;
 }

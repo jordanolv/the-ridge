@@ -63,7 +63,15 @@ export class ActivityExpeditionsService {
 
     const dailyMountain = status.dailyMountain
       ? (() => {
-          const { mountain, date, unlocked, voiceSecondsToday, unlockSecondsRequired } = status.dailyMountain;
+          const {
+            mountain,
+            date,
+            owned,
+            rewardClaimed,
+            duplicateFragments,
+            voiceSecondsToday,
+            unlockSecondsRequired,
+          } = status.dailyMountain;
           const rarityMeta = gateway.rarityMeta(mountain.rarity);
           return {
             date,
@@ -76,7 +84,9 @@ export class ActivityExpeditionsService {
             rarityLabel: rarityMeta.label,
             color: hexColor(rarityMeta.color),
             image: mountainImagePath(mountain.id),
-            unlocked,
+            owned,
+            rewardClaimed,
+            duplicateFragments,
             voiceSecondsToday,
             unlockSecondsRequired,
           };

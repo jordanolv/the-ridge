@@ -169,13 +169,18 @@ export const peakHuntersGateway: PeakHuntersGateway = {
       totalUnlocked: unlockedIds.size,
       totalMountains: MountainService.count,
       dailyMountain: daily
-        ? {
-            date: daily.date,
-            mountain: toSharedMountain(daily.mountain),
-            unlocked: unlockedIds.has(daily.mountain.id),
-            voiceSecondsToday,
-            unlockSecondsRequired: MOUNTAIN_UNLOCK_SECONDS,
-          }
+        ? (() => {
+            const mountain = toSharedMountain(daily.mountain);
+            return {
+              date: daily.date,
+              mountain,
+              owned: unlockedIds.has(mountain.id),
+              rewardClaimed: DailyMountainService.hasRewardGranted(userId, daily.date),
+              duplicateFragments: RARITY_CONFIG[mountain.rarity].fragmentsOnDuplicate,
+              voiceSecondsToday,
+              unlockSecondsRequired: MOUNTAIN_UNLOCK_SECONDS,
+            };
+          })()
         : null,
       activeRaid,
     };

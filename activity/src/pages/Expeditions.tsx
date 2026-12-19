@@ -62,6 +62,9 @@ function DailyMountainCard({ daily }: { daily: DailyMountainStatus | null }) {
   }
 
   const remainingSeconds = Math.max(0, daily.unlockSecondsRequired - daily.voiceSecondsToday);
+  const progressSeconds = daily.rewardClaimed
+    ? daily.unlockSecondsRequired
+    : Math.min(daily.voiceSecondsToday, daily.unlockSecondsRequired);
 
   return (
     <Card delay={60} flush>
@@ -83,15 +86,26 @@ function DailyMountainCard({ daily }: { daily: DailyMountainStatus | null }) {
               <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-white/55">
                 <Compass size={14} /> Montagne du jour
               </p>
-              {daily.unlocked ? (
-                <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">
-                  <CheckCircle2 size={12} /> Débloquée
-                </Badge>
-              ) : (
-                <Badge className="text-glow-cyan">
-                  <Timer size={12} /> {formatDuration(remainingSeconds)} de voc restant
-                </Badge>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {daily.owned && (
+                  <Badge className="border-white/15 bg-white/5 text-white/80">
+                    <CheckCircle2 size={12} className="text-emerald-300" /> Déjà en collection
+                  </Badge>
+                )}
+                {daily.rewardClaimed ? (
+                  <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">
+                    <CheckCircle2 size={12} /> Récompense du jour obtenue
+                  </Badge>
+                ) : remainingSeconds === 0 ? (
+                  <Badge className="text-glow-cyan">
+                    <Timer size={12} /> Attribution en cours…
+                  </Badge>
+                ) : (
+                  <Badge className="text-glow-cyan">
+                    <Timer size={12} /> {formatDuration(remainingSeconds)} de voc restant
+                  </Badge>
+                )}
+              </div>
             </div>
 
             <h2 className="mt-2 text-2xl font-black tracking-tight">{daily.label}</h2>
@@ -101,16 +115,20 @@ function DailyMountainCard({ daily }: { daily: DailyMountainStatus | null }) {
           </div>
 
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between text-xs text-white/60">
-              <span>Vocal du jour</span>
+            <div className="flex items-center justify-between gap-2 text-xs text-white/60">
+              <span>
+                {daily.owned && !daily.rewardClaimed
+                  ? `Vocal du jour (+${formatNumber(daily.duplicateFragments)} fragment${daily.duplicateFragments > 1 ? 's' : ''} doublon)`
+                  : 'Vocal du jour'}
+              </span>
               <span className="font-semibold text-white">
-                {formatDuration(Math.min(daily.voiceSecondsToday, daily.unlockSecondsRequired))} / {formatDuration(daily.unlockSecondsRequired)}
+                {formatDuration(progressSeconds)} / {formatDuration(daily.unlockSecondsRequired)}
               </span>
             </div>
             <ProgressBar
-              value={daily.unlocked ? daily.unlockSecondsRequired : daily.voiceSecondsToday}
+              value={progressSeconds}
               max={daily.unlockSecondsRequired}
-              className={daily.unlocked ? 'from-emerald-400 to-teal-300' : 'from-glow-cyan to-glow-violet'}
+              className={daily.rewardClaimed ? 'from-emerald-400 to-teal-300' : 'from-glow-cyan to-glow-violet'}
             />
           </div>
         </div>
@@ -376,7 +394,7 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
           totalMountains: result.totalMountains || current.totalMountains,
           dailyMountain:
             current.dailyMountain && current.dailyMountain.id === result.card.id
-              ? { ...current.dailyMountain, unlocked: true }
+              ? { ...current.dailyMountain, owned: true }
               : current.dailyMountain,
           tiers: current.tiers.map(t => ({
             ...t,

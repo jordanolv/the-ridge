@@ -160,7 +160,9 @@ test('ActivityExpeditionsService.summary et launch renvoient les tickets, l’é
       dailyMountain: {
         date: '2026-12-18',
         mountain: everest,
-        unlocked: false,
+        owned: false,
+        rewardClaimed: false,
+        duplicateFragments: 20,
         voiceSecondsToday: 1800,
         unlockSecondsRequired: 3600,
       },
@@ -221,7 +223,7 @@ test('frontière partagée : aucun import direct vers features/shop ou features/
   }
 });
 
-test('peakHuntersGateway.expeditionStatus inclut la session vocale active pour la progression du jour', async () => {
+test('peakHuntersGateway.expeditionStatus sépare la possession du sommet de la récompense quotidienne vocale', async () => {
   const everest = MountainService.getById('Everest')!;
   const origUserDoc = UserMountainsRepository.getByUserId;
   const origDaily = DailyMountainService.getOrLoadTodayMountain;
@@ -229,7 +231,19 @@ test('peakHuntersGateway.expeditionStatus inclut la session vocale active pour l
   const origVoice = VoiceSessionService.getActiveSessionsSnapshot;
 
   try {
-    UserMountainsRepository.getByUserId = async () => null;
+    DailyMountainService.pruneGrantedOtherThan('');
+    UserMountainsRepository.getByUserId = async () =>
+      ({
+        userId: 'alice',
+        unlockedMountains: [{ mountainId: everest.id, unlockedAt: new Date('2026-12-01T10:00:00Z'), rarity: 'legendary' }],
+        sentierTickets: 0,
+        falaiseTickets: 0,
+        sommetTickets: 0,
+        sentierOpened: 0,
+        falaiseOpened: 0,
+        sommetOpened: 0,
+        fragments: 0,
+      }) as never;
     DailyMountainService.getOrLoadTodayMountain = async () => ({ date: '2026-12-18', mountain: everest });
     RaidRepository.getActive = async () => null;
     VoiceSessionService.getActiveSessionsSnapshot = () => [
@@ -242,11 +256,21 @@ test('peakHuntersGateway.expeditionStatus inclut la session vocale active pour l
       },
     ];
 
-    const status = await peakHuntersGateway.expeditionStatus('alice');
-    assert.equal(status.dailyMountain?.mountain.id, everest.id);
-    assert.equal(status.dailyMountain?.voiceSecondsToday, 2100);
-    assert.equal(status.dailyMountain?.unlocked, false);
+    const beforeGrant = await peakHuntersGateway.expeditionStatus('alice');
+    assert.equal(beforeGrant.dailyMountain?.mountain.id, everest.id);
+    assert.equal(beforeGrant.dailyMountain?.owned, true);
+    assert.equal(beforeGrant.dailyMountain?.rewardClaimed, false);
+    assert.equal(beforeGrant.dailyMountain?.duplicateFragments, 20);
+    assert.equal(beforeGrant.dailyMountain?.voiceSecondsToday, 2100);
+
+    DailyMountainService.markRewardGranted('alice', '2026-12-18');
+    VoiceSessionService.getActiveSessionsSnapshot = () => [];
+
+    const afterGrant = await peakHuntersGateway.expeditionStatus('alice');
+    assert.equal(afterGrant.dailyMountain?.owned, true);
+    assert.equal(afterGrant.dailyMountain?.rewardClaimed, true);
   } finally {
+    DailyMountainService.pruneGrantedOtherThan('');
     UserMountainsRepository.getByUserId = origUserDoc;
     DailyMountainService.getOrLoadTodayMountain = origDaily;
     RaidRepository.getActive = origRaid;
