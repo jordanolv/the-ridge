@@ -1,12 +1,24 @@
-import { EXPEDITION_TIER_CONFIG, PACK_CARDS, RARITY_CONFIG } from '../../features/peak-hunters/constants/peak-hunters.constants';
+import {
+  EXPEDITION_TIER_CONFIG,
+  EXPEDITION_TIER_RARITY_WEIGHTS,
+  FRAGMENTS_PER_EXPEDITION,
+  MOUNTAIN_UNLOCK_SECONDS,
+  PACK_CARDS,
+  RARITY_CONFIG,
+} from '../../features/peak-hunters/constants/peak-hunters.constants';
 import { PeakHuntersConfigRepository } from '../../features/peak-hunters/repositories/peak-hunters-config.repository';
+import { RaidRepository } from '../../features/peak-hunters/repositories/raid.repository';
 import { UserMountainsRepository } from '../../features/peak-hunters/repositories/user-mountains.repository';
+import { DailyMountainService } from '../../features/peak-hunters/services/daily-mountain.service';
+import { launchExpedition as launchFeatureExpedition } from '../../features/peak-hunters/services/expedition.service';
 import { MountainService, type CardDraw, type MountainInfo } from '../../features/peak-hunters/services/mountain.service';
 import { renderPackStrip as renderFeaturePackStrip } from '../../features/peak-hunters/services/pack-strip.service';
-import { openPack as openFeaturePack } from '../../features/peak-hunters/services/pack.service';
+import { grantPacks as grantFeaturePacks, openPack as openFeaturePack } from '../../features/peak-hunters/services/pack.service';
+import { VoiceSessionService } from '../../features/voice/services/voice-session.service';
 import type {
   ExpeditionTier,
   MountainRarity,
+  PeakHuntersActiveRaid,
   PeakHuntersCardDraw,
   PeakHuntersGateway,
   PeakHuntersMountain,
@@ -69,6 +81,14 @@ export const peakHuntersGateway: PeakHuntersGateway = {
 
   tierMeta: tier => toTierMeta(tier),
 
+  rarityOdds: tier => ({ ...EXPEDITION_TIER_RARITY_WEIGHTS[tier] }),
+
+  fragmentsPerExpedition: () => FRAGMENTS_PER_EXPEDITION,
+
+  dailyUnlockSeconds: () => MOUNTAIN_UNLOCK_SECONDS,
+
+  totalMountains: () => MountainService.count,
+
   mountainById: id => {
     const mountain = MountainService.getById(id);
     return mountain ? toSharedMountain(mountain) : undefined;
@@ -92,6 +112,8 @@ export const peakHuntersGateway: PeakHuntersGateway = {
     };
   },
 
+  grantPacks: (userId, tier, quantity) => grantFeaturePacks(userId, tier, quantity),
+
   async openPack(userId, tier, options) {
     const opened = await openFeaturePack(userId, tier, options);
     if ('reason' in opened) return { ok: false, reason: opened.reason };
@@ -103,6 +125,80 @@ export const peakHuntersGateway: PeakHuntersGateway = {
   },
 
   findCommittedPackOpening: (userId, requestId) => UserMountainsRepository.findPackOpeningReceipt(userId, requestId),
+
+  async expeditionStatus(userId) {
+    const [doc, daily, raidDoc] = await Promise.all([
+      UserMountainsRepository.getByUserId(userId),
+      DailyMountainService.getOrLoadTodayMountain(),
+      RaidRepository.getActive(),
+    ]);
+
+    const unlockedIds = new Set((doc?.unlockedMountains ?? []).map(m => m.mountainId));
+    const activeSession = VoiceSessionService.getActiveSessionsSnapshot().find(s => s.userId === userId);
+    const voiceSecondsToday = activeSession?.activeSecondsTodayParis ?? 0;
+
+    let activeRaid: PeakHuntersActiveRaid | null = null;
+    if (raidDoc) {
+      const raidMountain = MountainService.getById(raidDoc.mountainId);
+      if (raidMountain) {
+        const me = raidDoc.participants.find(p => p.userId === userId);
+        activeRaid = {
+          mountain: toSharedMountain(raidMountain),
+          currentHp: Math.max(0, raidDoc.currentHp),
+          maxHp: raidDoc.maxHp,
+          endsAt: new Date(raidDoc.endsAt),
+          participants: raidDoc.participants.length,
+          userContribution: me?.contributedPoints ?? 0,
+        };
+      }
+    }
+
+    return {
+      tickets: {
+        sentier: doc?.sentierTickets ?? 0,
+        falaise: doc?.falaiseTickets ?? 0,
+        sommet: doc?.sommetTickets ?? 0,
+      },
+      opened: {
+        sentier: doc?.sentierOpened ?? 0,
+        falaise: doc?.falaiseOpened ?? 0,
+        sommet: doc?.sommetOpened ?? 0,
+      },
+      fragments: doc?.fragments ?? 0,
+      fragmentsPerExpedition: FRAGMENTS_PER_EXPEDITION,
+      totalUnlocked: unlockedIds.size,
+      totalMountains: MountainService.count,
+      dailyMountain: daily
+        ? (() => {
+            const mountain = toSharedMountain(daily.mountain);
+            return {
+              date: daily.date,
+              mountain,
+              owned: unlockedIds.has(mountain.id),
+              rewardClaimed: DailyMountainService.hasRewardGranted(userId, daily.date),
+              duplicateFragments: RARITY_CONFIG[mountain.rarity].fragmentsOnDuplicate,
+              voiceSecondsToday,
+              unlockSecondsRequired: MOUNTAIN_UNLOCK_SECONDS,
+            };
+          })()
+        : null,
+      activeRaid,
+    };
+  },
+
+  async launchExpedition(userId, tier, options) {
+    const launched = await launchFeatureExpedition(userId, tier, options);
+    if ('reason' in launched) return { ok: false, reason: launched.reason };
+    return {
+      ok: true,
+      alreadyCommitted: launched.alreadyCommitted,
+      tier: launched.tier,
+      cards: launched.cards.map(toSharedCardDraw),
+      tickets: launched.stock.tickets,
+      fragments: launched.stock.fragments,
+      totalUnlocked: launched.stock.totalUnlocked,
+    };
+  },
 
   renderPackStrip: cards => renderFeaturePackStrip(cards),
 

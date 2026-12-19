@@ -46,6 +46,20 @@ export class PackOpeningReceipt {
   openedAt!: Date;
 }
 
+export class ExpeditionLaunchReceipt {
+  @prop({ required: true })
+  requestId!: string;
+
+  @prop({ type: () => String, required: true })
+  tier!: ExpeditionTier;
+
+  @prop({ type: () => [PackOpeningReceiptCard], _id: false, default: [] })
+  cards!: PackOpeningReceiptCard[];
+
+  @prop({ required: true })
+  launchedAt!: Date;
+}
+
 export class UserMountains {
   @prop({ required: true, unique: true })
   userId!: string;
@@ -96,6 +110,10 @@ export class UserMountains {
   /** Reçus des ouvertures idempotentes (Activity) écrits atomiquement avec le débit du pack. */
   @prop({ type: () => [PackOpeningReceipt], _id: false, default: [] })
   packOpenings?: PackOpeningReceipt[];
+
+  /** Reçus des expéditions idempotentes (Activity) écrits atomiquement avec le débit du ticket. */
+  @prop({ type: () => [ExpeditionLaunchReceipt], _id: false, default: [] })
+  expeditionLaunches?: ExpeditionLaunchReceipt[];
 }
 
 const UserMountainsModel = getModelForClass(UserMountains, {
