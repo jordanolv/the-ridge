@@ -56,3 +56,11 @@ test('salons cibles : surcharge du Refuge, sinon repli sur la config existante',
   const overridden = await service.update('g1', { rocketLeagueChannelId: CHANNEL_B });
   assert.deepEqual((await service.targetChannels(overridden.settings)).rocketLeagueChannelId, { channelId: CHANNEL_B, source: 'refuge' });
 });
+
+test('deux enregistrements simultanés sur des champs différents sont tous les deux conservés', async () => {
+  const service = new RefugeConfigService(new MemoryRefugeStore());
+  await Promise.all([service.update('g1', { panelChannelId: CHANNEL_A }), service.update('g1', { title: 'Camp' })]);
+  const { settings } = await service.load('g1');
+  assert.equal(settings.panelChannelId, CHANNEL_A);
+  assert.equal(settings.title, 'Camp');
+});

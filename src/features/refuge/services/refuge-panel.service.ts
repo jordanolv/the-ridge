@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ContainerBuilder } from 'discord.js';
+import { KeyedQueue } from '../../../shared/utils/keyed-queue';
 import { EMPTY_PANEL_STATE, type RefugeConfig, type RefugeSettings } from '../refuge.types';
 import type { RefugeConfigService } from './refuge-config.service';
 
@@ -41,12 +42,12 @@ export class RefugePanelNotConfiguredError extends Error {
 const signatureOf = (panel: ContainerBuilder) => createHash('sha1').update(JSON.stringify(panel.toJSON())).digest('hex');
 
 export class RefugePanelService {
-  private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly queue = new KeyedQueue();
 
   constructor(private readonly deps: RefugePanelDeps) {}
 
   publishOrUpdatePanel(guildId: string): Promise<PanelOutcome> {
-    return this.oneAtATime(guildId, async () => {
+    return this.queue.run(guildId, async () => {
       const { settings, panel: current } = await this.deps.config.load(guildId);
       const channelId = settings.panelChannelId;
       if (!channelId) throw new RefugePanelNotConfiguredError();
@@ -70,7 +71,7 @@ export class RefugePanelService {
   }
 
   removePanel(guildId: string): Promise<boolean> {
-    return this.oneAtATime(guildId, async () => {
+    return this.queue.run(guildId, async () => {
       const { panel } = await this.deps.config.load(guildId);
       if (!panel.messageId || !panel.channelId) return false;
       await this.deps.messages.delete(panel.channelId, panel.messageId);
@@ -83,7 +84,7 @@ export class RefugePanelService {
   async syncPublishedPanels(): Promise<PanelSyncFailure[]> {
     const failures: PanelSyncFailure[] = [];
     for (const guildId of await this.deps.config.guildsWithPanel()) {
-      await this.oneAtATime(guildId, () => this.syncInPlace(guildId)).catch(error => failures.push({ guildId, error }));
+      await this.queue.run(guildId, () => this.syncInPlace(guildId)).catch(error => failures.push({ guildId, error }));
     }
     return failures;
   }
@@ -120,11 +121,5 @@ export class RefugePanelService {
     } catch {
       return null;
     }
-  }
-
-  private oneAtATime<T>(guildId: string, task: () => Promise<T>): Promise<T> {
-    const next = (this.queues.get(guildId) ?? Promise.resolve()).catch(() => undefined).then(task);
-    this.queues.set(guildId, next);
-    return next;
   }
 }

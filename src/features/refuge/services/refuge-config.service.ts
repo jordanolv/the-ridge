@@ -1,4 +1,5 @@
 import { EMPTY_PANEL_STATE, REFUGE_TARGET_CHANNELS, type RefugeConfig, type RefugePanelState, type RefugeSettings, type RefugeTargetChannel } from '../refuge.types';
+import { KeyedQueue } from '../../../shared/utils/keyed-queue';
 import { applySettingsPatch, normalizeStoredSettings } from './refuge-config.rules';
 import { panelLayoutErrors, panelRows } from './refuge-panel.view';
 
@@ -32,6 +33,8 @@ export class RefugeConfigValidationError extends Error {
 }
 
 export class RefugeConfigService {
+  private readonly writes = new KeyedQueue();
+
   constructor(
     private readonly store: RefugeConfigStore,
     private readonly fallbacks?: Partial<RefugeChannelFallbacks>,
@@ -46,14 +49,16 @@ export class RefugeConfigService {
     };
   }
 
-  async update(guildId: string, patch: unknown): Promise<RefugeConfig> {
-    const current = await this.load(guildId);
-    const result = applySettingsPatch(current.settings, patch);
-    if (result.ok === false) throw new RefugeConfigValidationError(result.errors);
-    const layoutErrors = panelLayoutErrors(panelRows(result.value));
-    if (layoutErrors.length) throw new RefugeConfigValidationError(layoutErrors);
-    await this.store.saveSettings(guildId, result.value);
-    return { ...current, settings: result.value };
+  update(guildId: string, patch: unknown): Promise<RefugeConfig> {
+    return this.writes.run(guildId, async () => {
+      const current = await this.load(guildId);
+      const result = applySettingsPatch(current.settings, patch);
+      if (result.ok === false) throw new RefugeConfigValidationError(result.errors);
+      const layoutErrors = panelLayoutErrors(panelRows(result.value));
+      if (layoutErrors.length) throw new RefugeConfigValidationError(layoutErrors);
+      await this.store.saveSettings(guildId, result.value);
+      return { ...current, settings: result.value };
+    });
   }
 
   savePanel(guildId: string, panel: RefugePanelState): Promise<void> {
