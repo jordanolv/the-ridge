@@ -31,6 +31,7 @@ test('récompense du daily : argent, XP, expéditions et montagne', () => {
     story: null,
     balance: 120,
     status,
+    streakHighlight: null,
   };
   const embed = dailyRewardEmbed(outcome, 'https://cdn/avatar.png').data;
   assert.deepEqual(embed.fields?.map(field => field.name), ['💰 Argent', '⭐ Expérience', '🗺️ Expéditions', '⛰️ Montagne']);

@@ -54,6 +54,7 @@ export const refugeActionSources: RefugeActionSources = {
       card: { embeds: [dailyRewardEmbed(result, user.displayAvatarURL())] },
       streak: result.status.streak,
       specialReward: Boolean(result.mountain && !result.mountain.isDuplicate && result.mountain.rarity === 'legendary'),
+      streakAnnounced: result.streakHighlight?.status === 'published' || result.streakHighlight?.status === 'duplicate',
     };
   },
 

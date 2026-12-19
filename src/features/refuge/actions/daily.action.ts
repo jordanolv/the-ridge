@@ -6,11 +6,17 @@ import { days } from './refuge-format';
 
 export type DailyEchoPlan = { echo: false } | { echo: true; streakMilestone: boolean; milestone: boolean };
 
+export interface DailyClaimFacts {
+  streak: number;
+  specialReward: boolean;
+  streakAnnounced: boolean;
+}
+
 /** Un palier de série déjà annoncé par la Vie du serveur ne donne pas de second message public. */
-export function dailyEchoPlan(highlights: RefugeHighlights, streak: number, specialReward: boolean): DailyEchoPlan {
-  const streakMilestone = highlights.dailyStreakMilestones.includes(streak);
-  if (streakMilestone && highlights.enabled && highlights.dailyStreakEnabled) return { echo: false };
-  return { echo: true, streakMilestone, milestone: streakMilestone || specialReward };
+export function dailyEchoPlan(highlights: Pick<RefugeHighlights, 'dailyStreakMilestones'>, facts: DailyClaimFacts): DailyEchoPlan {
+  if (facts.streakAnnounced) return { echo: false };
+  const streakMilestone = highlights.dailyStreakMilestones.includes(facts.streak);
+  return { echo: true, streakMilestone, milestone: streakMilestone || facts.specialReward };
 }
 
 function dailyHeadline(userId: string, streak: number, streakMilestone: boolean, specialReward: boolean): string {
@@ -24,7 +30,7 @@ export const dailyAction = (sources: Pick<RefugeActionSources, 'claimDaily'>): R
   if (claim.status === 'refused') return { reply: textCard(claim.message) };
 
   const reply = { ...claim.card, content: `🔥 Série actuelle : **${days(claim.streak)}**` };
-  const plan = dailyEchoPlan(settings.highlights, claim.streak, claim.specialReward);
+  const plan = dailyEchoPlan(settings.highlights, claim);
   if (!plan.echo) return { reply };
   return {
     reply,

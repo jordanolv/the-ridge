@@ -78,7 +78,7 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
   return {
     profile: async () => ({ reply: { files: [picture()], components: [tabsRow()] }, share: { files: [picture()] } }),
     balance: async () => ({ money: 1234, level: 5, xp: { current: 40, required: 200 }, daily: { canClaim: true, nextAvailableAt: null }, streak: 3 }),
-    claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder().setTitle('🎁 Récompense Quotidienne')] }, streak: 3, specialReward: false }),
+    claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder().setTitle('🎁 Récompense Quotidienne')] }, streak: 3, specialReward: false, streakAnnounced: false }),
     leaderboard: async () => ({ reply: { components: [container('Classement — Tu es #2')], componentsV2: true }, share: { components: [container('Classement — <@u1> est #2')], componentsV2: true } }),
     rlRank: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Ranks')] }, share: { embeds: [new EmbedBuilder().setTitle('Ranks')] } }),
     rlLeaderboard: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Classement RL')] }, share: { embeds: [new EmbedBuilder().setTitle('Classement RL')] } }),
@@ -249,25 +249,27 @@ test('daily réclamé : récompense et série actuelle en privé', async () => {
   assert.equal((reply.embeds as unknown[]).length, 1);
 });
 
-test('daily sur palier : écho public si la Vie du serveur ne l annonce pas déjà', async () => {
-  const milestone = { claimDaily: async () => ({ status: 'claimed' as const, card: { embeds: [new EmbedBuilder()] }, streak: 7, specialReward: false }) };
-  const alone = harness({ sources: milestone, config: refugeConfigWith(settings => { settings.highlights.dailyStreakEnabled = false; }) });
+test('daily sur palier : écho public si la Vie du serveur ne l a pas annoncé', async () => {
+  const claimed = (streakAnnounced: boolean) => ({
+    claimDaily: async () => ({ status: 'claimed' as const, card: { embeds: [new EmbedBuilder()] }, streak: 7, specialReward: false, streakAnnounced }),
+  });
+  const alone = harness({ sources: claimed(false) });
   await alone.click('daily');
   assert.equal(alone.publisher.sent.length, 1);
   assert.equal(alone.publisher.sent[0].message.content, '🔥 <@u1> atteint **7 jours** de série et récupère son daily !');
 
-  const highlighted = harness({ sources: milestone });
+  const highlighted = harness({ sources: claimed(true) });
   const interaction = await highlighted.click('daily');
   assert.equal(highlighted.publisher.sent.length, 0);
   assert.equal(interaction.edits().length, 1);
 
-  const always = harness({ sources: milestone, config: refugeConfigWith(settings => setEcho(settings, 'daily', 'always')) });
+  const always = harness({ sources: claimed(true), config: refugeConfigWith(settings => setEcho(settings, 'daily', 'always')) });
   await always.click('daily');
   assert.equal(always.publisher.sent.length, 0);
 });
 
 test('daily avec une montagne légendaire : compte comme un jalon', async () => {
-  const h = harness({ sources: { claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder()] }, streak: 2, specialReward: true }) } });
+  const h = harness({ sources: { claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder()] }, streak: 2, specialReward: true, streakAnnounced: false }) } });
   await h.click('daily');
   assert.equal(h.publisher.sent[0]?.message.content, '🌟 <@u1> décroche une montagne légendaire avec son daily !');
 });
@@ -357,14 +359,13 @@ test('clic depuis un autre salon public : même flux que depuis le Refuge', asyn
   assert.equal(interaction.calls.some(call => call.via === 'delete'), false);
 });
 
-
-test('dailyEchoPlan : un palier annoncé par la Vie du serveur n a pas d écho Refuge', () => {
+test('dailyEchoPlan : un palier déjà annoncé par la Vie du serveur n a pas d écho Refuge', () => {
   const highlights = refugeConfigWith().settings.highlights;
-  assert.deepEqual(dailyEchoPlan(highlights, 7, false), { echo: false });
-  assert.deepEqual(dailyEchoPlan(highlights, 7, true), { echo: false });
-  assert.deepEqual(dailyEchoPlan(highlights, 8, false), { echo: true, streakMilestone: false, milestone: false });
-  assert.deepEqual(dailyEchoPlan(highlights, 8, true), { echo: true, streakMilestone: false, milestone: true });
-  assert.deepEqual(dailyEchoPlan({ ...highlights, enabled: false }, 30, false), { echo: true, streakMilestone: true, milestone: true });
+  assert.deepEqual(dailyEchoPlan(highlights, { streak: 7, specialReward: false, streakAnnounced: true }), { echo: false });
+  assert.deepEqual(dailyEchoPlan(highlights, { streak: 7, specialReward: true, streakAnnounced: true }), { echo: false });
+  assert.deepEqual(dailyEchoPlan(highlights, { streak: 7, specialReward: false, streakAnnounced: false }), { echo: true, streakMilestone: true, milestone: true });
+  assert.deepEqual(dailyEchoPlan(highlights, { streak: 8, specialReward: false, streakAnnounced: false }), { echo: true, streakMilestone: false, milestone: false });
+  assert.deepEqual(dailyEchoPlan(highlights, { streak: 8, specialReward: true, streakAnnounced: false }), { echo: true, streakMilestone: false, milestone: true });
 });
 
 test('balanceText : solde, niveau, état du daily et série', () => {

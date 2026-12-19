@@ -376,10 +376,32 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   métier compte), pas d'Activity dans un fil, rien au-delà de 5 lignes. Les boutons métier restent intacts.
 - Clic sur une action dans le salon où partirait son écho : l'écho public suffit, la réponse éphémère est retirée ;
   sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
-- `daily` : un palier de série que la Vie du serveur annonce déjà (`highlights.enabled` et
-  `dailyStreakEnabled`) ne donne aucun écho du Refuge, même en `always`.
+- `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
+  serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
 - Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le
   rendu a changé est édité en place ; supprimé à la main, il est oublié, pas reposté.
+
+## Vie du serveur (`src/features/highlights/`)
+
+Annonces automatiques de moments marquants, pilotées par `RefugeConfig.highlights` (onglet *Le Refuge*
+du dashboard). `ServerHighlightsService` ne lève jamais : toute erreur (config, Mongo, Discord) est
+journalisée et le flux appelant continue.
+
+- **Montée de rank RL** : `RlRanksService` transmet chaque relevé (`observeRanks` → bus
+  `rocket-league:ranks:observed`). Annonce seulement un tier strictement supérieur au record du membre
+  sur la playlist (`highlight_rl_ranks`), jamais une division. Publie dans `rocketLeagueChannelId`.
+- **Nouveau n°1** (classement par `profil.exp`, `src/shared/leaderboard/general-leader.ts`) : vérifié
+  chaque minute par `HighlightsCron` (`highlight_leaders`), publié dans `activityChannelId`. Un changement
+  pendant le cooldown attend sa fin et n'est annoncé que s'il tient encore.
+- **Palier de série** : `claimDailyWith` (slash, Activity, Refuge) appelle `announceDailyStreak`
+  (`src/shared/highlights/`) ; le résultat du daily porte `streakHighlight`. Dédupliqué par membre,
+  palier et date de départ de la série (`highlight_daily_streaks`). Une série dont le dernier jour actif
+  précède hier est rompue (`dailyStreak` n'est remis à zéro qu'au message ou vocal suivant) : pas d'annonce. Quand `streakHighlight` est
+  présent, aucune autre entrée ne republie le palier.
+- **Premier relevé = référence silencieuse** : sans état connu, le rang ou le leader est enregistré sans
+  annonce. Interrupteur coupé ou salon absent : l'état avance quand même, rien ne ressort à la réactivation.
+- Jamais de publication dans `panelChannelId`. Boutons `refuge:action:*` seulement si
+  `contextualButtonsEnabled` et l'action Refuge active.
 
 ## Peak Hunters (montagnes)
 
