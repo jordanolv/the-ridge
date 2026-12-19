@@ -5,7 +5,7 @@ import { RefugeCooldowns } from '../services/refuge-cooldowns';
 import { discordEchoPublisher } from '../services/refuge-echo.discord';
 import { RefugeEchoService } from '../services/refuge-echo.service';
 import { refugeActions, refugeConfig } from '../services/refuge.runtime';
-import { registerRefugeActions } from '.';
+import { registerRefugeActions } from './index';
 
 export const refugeEcho = new RefugeEchoService({
   channel: (settings, target) => refugeConfig.targetChannel(settings, target),
