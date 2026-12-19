@@ -5,7 +5,7 @@ import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enig
 import { ENIGME_TYPE_LABELS } from '../../features/arcade/enigme/services/enigme-bank.service';
 import { JustePrixRepository } from '../../features/arcade/juste-prix/repositories/juste-prix.repository';
 import { GameResultRepository } from '../../features/arcade/results/repositories/game-result.repository';
-import type { GameResult } from '../../features/arcade/results/models/game-result.model';
+import type { GameResult, ResultGame } from '../../features/arcade/results/models/game-result.model';
 import { ArcadeScheduleService } from '../../features/arcade/schedule/services/arcade-schedule.service';
 import { BetRepository } from '../../features/bet/repositories/bet.repository';
 import { BetService } from '../../features/bet/services/bet.service';
@@ -31,6 +31,7 @@ const BETS_SETTLED_DAYS = 7;
 const BETS_LIMIT = 12;
 const RESULTS_LIMIT = 8;
 const MY_RESULTS_LIMIT = 5;
+const RESULT_GAMES: ResultGame[] = ['enigme', 'bingo', 'justePrix', 'avalanche'];
 
 const users = new UserRepository();
 
@@ -135,7 +136,7 @@ function namedIds(partial: Omit<GamesOverviewSnapshot, 'names' | 'today'>): stri
 }
 
 export async function loadGamesOverview(guildId: string, userId: string, canView: ChannelAccess, now = new Date()): Promise<GamesOverviewSnapshot> {
-  const [{ challenges, myProofs }, enigme, bingo, justePrix, avalanche, quiz, week, bets, results, myResults, account] = await Promise.all([
+  const [{ challenges, myProofs }, enigme, bingo, justePrix, avalanche, quiz, week, bets, account] = await Promise.all([
     challengesFor(userId, canView),
     enigmeOverview(userId),
     BingoRepository.get(),
@@ -144,8 +145,6 @@ export async function loadGamesOverview(guildId: string, userId: string, canView
     quizOverview(),
     ArcadeScheduleService.getCurrentWeek(),
     betsFor(now, canView),
-    GameResultRepository.latest(RESULTS_LIMIT),
-    GameResultRepository.latest(MY_RESULTS_LIMIT, userId),
     UserService.getUserByDiscordId(userId),
   ]);
   const { threads, allowed } = await gameAccess(canView, {
@@ -154,6 +153,11 @@ export async function loadGamesOverview(guildId: string, userId: string, canView
     justePrix: justePrix?.activeThreadId,
     avalanche: avalanche?.activeThreadId,
   });
+  const allowedGames = RESULT_GAMES.filter(game => allowed[game]);
+  const [results, myResults] = await Promise.all([
+    GameResultRepository.latest(RESULTS_LIMIT, undefined, allowedGames),
+    GameResultRepository.latest(MY_RESULTS_LIMIT, userId, allowedGames),
+  ]);
 
   const partial: Omit<GamesOverviewSnapshot, 'names' | 'today'> = {
     now,
@@ -194,8 +198,8 @@ export async function loadGamesOverview(guildId: string, userId: string, canView
     week: { days: week.days, games: week.games },
     quiz: allowed.quiz ? quiz : null,
     bets,
-    results: results.map(resultOverview),
-    myResults: myResults.map(resultOverview),
+    results: results.filter(result => allowed[result.game]).map(resultOverview),
+    myResults: myResults.filter(result => allowed[result.game]).map(resultOverview),
     account: account ? { arcade: account.stats?.arcade, quiz: account.stats?.quiz } : null,
     odds: (bet, index) => BetService.getOddsMultiplier(bet as unknown as IBet, index),
   };

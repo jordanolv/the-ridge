@@ -25,8 +25,12 @@ export class GameResultRepository {
     return { top, total: rows.length };
   }
 
-  static async latest(limit: number, userId?: string): Promise<GameResult[]> {
-    return GameResultModel.find(userId ? { userId } : {}).sort({ at: -1 }).limit(limit).select('game userId rank at').lean<GameResult[]>();
+  static async latest(limit: number, userId?: string, games?: ResultGame[]): Promise<GameResult[]> {
+    if (games && games.length === 0) return [];
+    const filter: { userId?: string; game?: { $in: ResultGame[] } } = {};
+    if (userId) filter.userId = userId;
+    if (games) filter.game = { $in: games };
+    return GameResultModel.find(filter).sort({ at: -1 }).limit(limit).select('game userId rank at').lean<GameResult[]>();
   }
 
   static async lastWinsOf(userId: string): Promise<Partial<Record<ResultGame, Date>>> {

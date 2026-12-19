@@ -202,10 +202,25 @@ test('aucune réponse, indice, chrono, mise d’autrui ni pièce jointe de preuv
 test('droits : un pari, un quiz ou un jeu d’un salon que le membre ne voit pas reste caché', async () => {
   const { games, close } = await server();
   try {
+    BingoRepository.get = async () => ({ activeThreadId: STAFF, activeTarget: SECRETS.bingoTarget, activeGuessers: ['bob'] }) as never;
+    GamesForumService.getConfig = async () => ({ enigmeThreadId: ENIGME_THREAD, bingoThreadId: STAFF, quizThreadId: STAFF }) as never;
+    const allResults = [
+      ...Array.from({ length: 8 }, (_, i) => ({ game: 'bingo' as const, userId: i < 5 ? 'alice' : 'bob', rank: 1, at: new Date(Date.now() - i * 60_000) })),
+      { game: 'enigme' as const, userId: 'alice', rank: 1, at: new Date(Date.now() - 86_400_000) },
+    ];
+    GameResultRepository.latest = async (limit, userId, allowedGames) => {
+      const visible = allowedGames ? new Set(allowedGames) : null;
+      return allResults
+        .filter(r => (!userId || r.userId === userId) && (!visible || visible.has(r.game)))
+        .slice(0, limit) as never;
+    };
+
     const alice = (await games('jeton-alice')).body!;
     assert.deepEqual(alice.bets.map(bet => bet.title), ['Finale', 'Ancien pari public']);
     assert.equal(alice.quiz, null);
     assert.equal(alice.challenges.length, 1);
+    assert.deepEqual(alice.recent.map(r => r.game), ['enigme']);
+    assert.deepEqual(alice.me.recentWins.map(r => r.game), ['enigme']);
 
     const bob = (await games('jeton-bob')).body!;
     assert.deepEqual(bob.bets.slice(0, 2).map(bet => bet.title), ['Finale', 'Pari du staff']);
@@ -213,6 +228,8 @@ test('droits : un pari, un quiz ou un jeu d’un salon que le membre ne voit pas
     assert.equal(bob.quiz?.live, true);
     assert.equal(bob.quiz?.thread?.url, `https://discord.com/channels/${GUILD_ID}/${STAFF}`);
     assert.deepEqual(bob.challenges[0].me.status.kind, 'pending');
+    assert.equal(bob.recent.length, 8);
+    assert.ok(bob.recent.every(r => r.game === 'bingo'));
   } finally {
     close();
   }
