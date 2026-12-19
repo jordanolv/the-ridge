@@ -112,6 +112,11 @@
           "name": "panneau-activite",
           "description": "Publie, met à jour en place ou retire le panneau de boutons qui ouvrent le camp de base",
           "usage": "publier salon:#camp-de-base"
+        },
+        {
+          "name": "refuge",
+          "description": "Publie, met à jour en place ou retire le panneau permanent du Refuge (réglages dans le dashboard)",
+          "usage": "publier salon:#le-refuge"
         }
       ]
     }
