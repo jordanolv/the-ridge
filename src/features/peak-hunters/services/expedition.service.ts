@@ -1,16 +1,22 @@
 import { UserMountainsRepository } from '../repositories/user-mountains.repository';
-import { EXPEDITION_TIER_CHANCES, EXPEDITION_TIER_CONFIG, rollExpeditionTier } from '../constants/peak-hunters.constants';
-import type { ExpeditionTier } from '../types/peak-hunters.types';
+import {
+  EXPEDITION_TIER_CHANCES,
+  EXPEDITION_TIER_CONFIG,
+  FRAGMENTS_PER_EXPEDITION,
+  RARITY_CONFIG,
+  rollExpeditionTier,
+} from '../constants/peak-hunters.constants';
+import type { ExpeditionLaunchReceipt } from '../models/user-mountains.model';
+import type { ExpeditionTier, PackOrigin } from '../types/peak-hunters.types';
+import { LogService } from '../../../shared/logs/logs.service';
+import { MountainService, type CardDraw } from './mountain.service';
+import type { CommitExpeditionResult, RolledExpeditionCard } from './expedition-commit';
 
 export interface ExpeditionAwardResult {
   tiers: ExpeditionTier[];
   summary: string;
 }
 
-/**
- * Attribue N expéditions à un utilisateur en tirant leur tier aléatoirement.
- * Point d'entrée unique pour tout gain d'expédition externe à la feature.
- */
 export async function awardExpeditions(userId: string, count: number): Promise<ExpeditionAwardResult> {
   const tiers: ExpeditionTier[] = [];
   for (let i = 0; i < count; i++) {
@@ -27,16 +33,166 @@ export interface FragmentGainResult {
   summary: string;
 }
 
-/**
- * Ajoute des fragments et crédite automatiquement les expéditions converties.
- * Point d'entrée unique pour tout gain de fragments : garantit qu'un palier
- * atteint donne toujours l'expédition correspondante.
- */
 export async function addFragmentsAndAward(userId: string, amount: number): Promise<FragmentGainResult> {
   const { newFragments, expeditionsToAward } = await UserMountainsRepository.addFragments(userId, amount);
   if (expeditionsToAward <= 0) return { newFragments, expeditionsAwarded: 0, summary: '' };
   const { summary } = await awardExpeditions(userId, expeditionsToAward);
   return { newFragments, expeditionsAwarded: expeditionsToAward, summary };
+}
+
+export interface ExpeditionStockSnapshot {
+  tickets: Record<ExpeditionTier, number>;
+  fragments: number;
+  totalUnlocked: number;
+}
+
+export interface LaunchExpeditionOptions {
+  count?: number;
+  origin?: PackOrigin;
+  requestId?: string;
+}
+
+export type ExpeditionLaunchResult =
+  | {
+      ok: true;
+      alreadyCommitted: boolean;
+      tier: ExpeditionTier;
+      cards: CardDraw[];
+      stock: ExpeditionStockSnapshot;
+    }
+  | { ok: false; reason: 'no-ticket' | 'draw-failed' };
+
+export interface LaunchExpeditionDeps {
+  rollCards(tier: ExpeditionTier, count: number): RolledExpeditionCard[];
+  commit(
+    userId: string,
+    tier: ExpeditionTier,
+    count: number,
+    rolled: RolledExpeditionCard[],
+    requestId: string | null,
+  ): Promise<CommitExpeditionResult>;
+  readStock(userId: string): Promise<ExpeditionStockSnapshot>;
+  resolveCard(mountainId: string): ReturnType<typeof MountainService.getById>;
+  logLaunch(userId: string, tier: ExpeditionTier, cards: CardDraw[], stock: ExpeditionStockSnapshot): Promise<void>;
+}
+
+function receiptToCards(
+  receipt: ExpeditionLaunchReceipt,
+  resolveCard: LaunchExpeditionDeps['resolveCard'],
+): CardDraw[] {
+  return receipt.cards.flatMap(card => {
+    const mountain = resolveCard(card.mountainId);
+    return mountain ? [{ ...card, mountain, expeditionsSummary: '' }] : [];
+  });
+}
+
+function defaultRollCards(tier: ExpeditionTier, count: number): RolledExpeditionCard[] {
+  const rolled: RolledExpeditionCard[] = [];
+  for (let i = 0; i < count; i++) {
+    const mountain = MountainService.getRandomByTier(tier);
+    if (!mountain) return [];
+    rolled.push({ mountain, rarity: MountainService.getRarity(mountain) });
+  }
+  return rolled;
+}
+
+async function defaultReadStock(userId: string): Promise<ExpeditionStockSnapshot> {
+  const doc = await UserMountainsRepository.getByUserId(userId);
+  return {
+    tickets: {
+      sentier: doc?.sentierTickets ?? 0,
+      falaise: doc?.falaiseTickets ?? 0,
+      sommet: doc?.sommetTickets ?? 0,
+    },
+    fragments: doc?.fragments ?? 0,
+    totalUnlocked: doc?.unlockedMountains?.length ?? 0,
+  };
+}
+
+async function defaultLogLaunch(
+  userId: string,
+  tier: ExpeditionTier,
+  cards: CardDraw[],
+  stock: ExpeditionStockSnapshot,
+): Promise<void> {
+  const tierCfg = EXPEDITION_TIER_CONFIG[tier];
+  const ticketsText = formatExpeditionsLineText(stock.tickets.sentier, stock.tickets.falaise, stock.tickets.sommet);
+
+  if (cards.length === 1) {
+    const [card] = cards;
+    const { emoji, label } = RARITY_CONFIG[card.rarity];
+    const resultText = card.isDuplicate
+      ? `🔁 double +${card.fragmentsGained}🧩${card.expeditionsAwarded > 0 ? ` +${card.expeditionsAwarded}🗺️ ${card.expeditionsSummary}` : ''}`
+      : '✅ nouveau';
+    await LogService.info(
+      `<@${userId}> a lancé une expédition **${tierCfg.label}** ${tierCfg.emoji} · ${emoji} **${card.mountain.mountainLabel}** (${label}) — ${resultText} · ${ticketsText}`,
+      { feature: 'Mountain · Expéditions', title: `${tierCfg.emoji} Expédition ${tierCfg.label} lancée` },
+    );
+    return;
+  }
+
+  const totalFragmentsGained = cards.reduce((sum, r) => sum + r.fragmentsGained, 0);
+  const newList = cards.filter(r => !r.isDuplicate).map(r => `${RARITY_CONFIG[r.rarity].emoji} ${r.mountain.mountainLabel}`).join(', ') || '—';
+  const dupList = cards.filter(r => r.isDuplicate).map(r => `${RARITY_CONFIG[r.rarity].emoji} ${r.mountain.mountainLabel}`).join(', ') || '—';
+  await LogService.info(
+    `<@${userId}> a lancé **${cards.length} expéditions ${tierCfg.label}** ${tierCfg.emoji} · ${ticketsText}\n✅ ${newList}\n🔁 ${dupList}${totalFragmentsGained > 0 ? `\n🧩 +${totalFragmentsGained} fragments → \`${stock.fragments}/${FRAGMENTS_PER_EXPEDITION}\`` : ''}`,
+    { feature: 'Mountain · Expéditions', title: `🗺️ Expéditions ${tierCfg.label} lancées` },
+  );
+}
+
+const DEFAULT_LAUNCH_DEPS: LaunchExpeditionDeps = {
+  rollCards: defaultRollCards,
+  commit: (userId, tier, count, rolled, requestId) => UserMountainsRepository.commitExpedition(userId, tier, count, rolled, requestId),
+  readStock: defaultReadStock,
+  resolveCard: id => MountainService.getById(id),
+  logLaunch: defaultLogLaunch,
+};
+
+export async function launchExpeditionWith(
+  deps: LaunchExpeditionDeps,
+  userId: string,
+  tier: ExpeditionTier,
+  options: LaunchExpeditionOptions = {},
+): Promise<ExpeditionLaunchResult> {
+  const count = options.count ?? 1;
+  if (!Number.isInteger(count) || count < 1) return { ok: false, reason: 'no-ticket' };
+
+  const rolled = deps.rollCards(tier, count);
+  if (rolled.length !== count) return { ok: false, reason: 'draw-failed' };
+
+  const committed = await deps.commit(userId, tier, count, rolled, options.requestId ?? null);
+  if ('reason' in committed) return { ok: false, reason: committed.reason };
+
+  const stock = await deps.readStock(userId);
+  if (!('cards' in committed)) {
+    return {
+      ok: true,
+      alreadyCommitted: true,
+      tier: committed.receipt.tier,
+      cards: receiptToCards(committed.receipt, deps.resolveCard),
+      stock,
+    };
+  }
+
+  await deps.logLaunch(userId, tier, committed.cards, stock).catch(error =>
+    console.error('[Peak Hunters] log lancement expédition impossible :', error),
+  );
+
+  return {
+    ok: true,
+    alreadyCommitted: false,
+    tier,
+    cards: committed.cards,
+    stock,
+  };
+}
+
+export async function launchExpedition(
+  userId: string,
+  tier: ExpeditionTier,
+  options: LaunchExpeditionOptions = {},
+): Promise<ExpeditionLaunchResult> {
+  return launchExpeditionWith(DEFAULT_LAUNCH_DEPS, userId, tier, options);
 }
 
 /** Ligne avec emotes custom — pour TextDisplay (Components V2) */

@@ -98,7 +98,7 @@ export function BottomNav({ active, onSelect, unreadViews }: Omit<NavigationProp
   return (
     <>
       {moreOpen && (
-        <div className="fixed inset-0 z-30 flex items-end bg-black/50 p-2 md:hidden" onClick={() => setMoreOpen(false)}>
+        <div className="fixed inset-0 z-20 flex items-end bg-black/50 px-2 pb-20 pt-2 md:hidden" onClick={() => setMoreOpen(false)}>
           <div className="glass grid w-full grid-cols-3 gap-1 p-2" onClick={event => event.stopPropagation()}>
             {more.map(view => (
               <TabButton
@@ -112,7 +112,7 @@ export function BottomNav({ active, onSelect, unreadViews }: Omit<NavigationProp
           </div>
         </div>
       )}
-      <nav className="glass fixed inset-x-2 bottom-2 z-20 flex justify-around p-1.5 md:hidden">
+      <nav className="glass fixed inset-x-2 bottom-2 z-30 flex justify-around p-1.5 md:hidden">
         {tabs.map(view => (
           <TabButton
             key={view.id}

@@ -1,4 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, TextDisplayBuilder } from 'discord.js';
+import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { StoredTournament } from '../rocket-league.types';
 import { RL_TOURNAMENT_BUTTON_PREFIX, TEST_TOURNAMENT_ID_PREFIX } from '../rocket-league.constants';
 
@@ -36,16 +37,19 @@ export function announcementText(tournament: StoredTournament): string {
   return [headline, ...sessions].join('\n');
 }
 
-export function tournamentComponents(tournament: StoredTournament): [TextDisplayBuilder, ActionRowBuilder<ButtonBuilder>] {
+export function tournamentComponents(
+  tournament: StoredTournament,
+  options: { includeActivityButton?: boolean } = {},
+): [TextDisplayBuilder, ActionRowBuilder<ButtonBuilder>] {
   return [
     new TextDisplayBuilder().setContent(announcementText(tournament)),
-    new ActionRowBuilder<ButtonBuilder>().addComponents(tournamentButtons(tournament)),
+    new ActionRowBuilder<ButtonBuilder>().addComponents(tournamentButtons(tournament, options.includeActivityButton)),
   ];
 }
 
 const buttonTarget = (tournament: StoredTournament) => (tournament.test ? TEST_TOURNAMENT_ID_PREFIX : '') + tournament.id;
 
-function tournamentButtons(tournament: StoredTournament): ButtonBuilder[] {
+function tournamentButtons(tournament: StoredTournament, includeActivityButton = false): ButtonBuilder[] {
   const target = buttonTarget(tournament);
   return [
     new ButtonBuilder().setCustomId(joinButtonId(target)).setLabel('Je participe').setEmoji('✅').setStyle(ButtonStyle.Success),
@@ -53,5 +57,12 @@ function tournamentButtons(tournament: StoredTournament): ButtonBuilder[] {
       ? new ButtonBuilder().setCustomId(secondChanceButtonId(target)).setLabel('Seconde chance').setEmoji('🔁').setStyle(ButtonStyle.Primary)
       : null,
     new ButtonBuilder().setCustomId(leaveButtonId(target)).setLabel('Me désinscrire').setStyle(ButtonStyle.Secondary),
+    includeActivityButton && !tournament.test
+      ? new ButtonBuilder()
+        .setCustomId(activityLaunchButtonId('rocket-league', { section: 'tournaments' }))
+        .setLabel('Activity')
+        .setEmoji('🚀')
+        .setStyle(ButtonStyle.Secondary)
+      : null,
   ].filter((button): button is ButtonBuilder => button !== null);
 }

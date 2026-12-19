@@ -409,8 +409,11 @@ export function buildHomeSummary({
     profile: signals.user.hasProfile
       ? {
           level: signals.user.level,
-          xp: signals.user.xp,
-          money: signals.user.money,
+          xp: {
+            current: Math.round(signals.user.xp.current),
+            required: Math.round(signals.user.xp.required),
+          },
+          money: Math.round(signals.user.money),
           streak: signals.user.streak,
           weeklyPoints: signals.user.weeklyPoints,
           lastWeekPoints: signals.user.lastWeekPoints,

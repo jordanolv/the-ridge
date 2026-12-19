@@ -2,7 +2,6 @@ import { toParisDayYMD } from '../../../shared/time/day-split';
 import { RL_RANKS_TIME } from '../rocket-league.constants';
 import { RlLogger } from '../rocket-league.types';
 import {
-  KnownRanks,
   PlayerTotals,
   PlaylistRank,
   PrimePlayersApi,
@@ -14,7 +13,7 @@ import {
   RoleSyncScope,
 } from '../rl-ranks.types';
 import { describePrimeError } from './prime.client';
-import { RankedMember, PlaylistStanding, freshestRanks, rankRolePlan, serverStandings } from './ranking.rules';
+import { RankedMember, PlaylistStanding, rankRolePlan, serverStandings } from './ranking.rules';
 import { RlPlayerData } from './rl-player-data';
 import { parisMinuteOfDay, parseShopTime } from './shop.rules';
 
@@ -39,18 +38,19 @@ export type RankLookup =
   | { outcome: 'disabled' | 'not-linked' }
   | { outcome: 'failed'; error: string };
 
-export interface KnownStandings {
-  linkedCount: number;
-  standings: PlaylistStanding[];
-  takenAt: Map<string, number>;
-}
-
-export type MemberKnownRanks = { link: RlLink; known: KnownRanks | null } | { link: null; known: null };
-
 export type StandingsLookup =
   | { outcome: 'ok'; linkedCount: number; standings: PlaylistStanding[] }
   | { outcome: 'disabled' }
   | { outcome: 'failed'; error: string };
+
+export interface ActivityRanksSnapshot {
+  status: 'ok' | 'disabled' | 'unavailable';
+  linkedCount: number;
+  myLink: RlLink | null;
+  myRanks: PlaylistRank[];
+  myTotals: PlayerTotals | null;
+  members: RankedMember[];
+}
 
 const EPIC_NAME_MAX = 64;
 const ONLY_LISTED: RoleSyncScope = { stripUnlisted: false, untouched: new Set() };
@@ -160,29 +160,6 @@ export class RlRanksService {
     return all.filter((l) => ranks.has(l.accountId)).map((l) => ({ discordId: l.discordId, epicName: l.epicName, ranks: ranks.get(l.accountId) ?? [] }));
   }
 
-  async knownStandings(): Promise<KnownStandings | null> {
-    if (!this.enabled) return null;
-    const links = await this.deps.links.findAll();
-    const cached = this.deps.players?.knownRanks(links.map((l) => l.accountId)) ?? new Map<string, KnownRanks>();
-    const takenAt = new Map<string, number>();
-    const members: RankedMember[] = [];
-    for (const link of links) {
-      const known = freshestRanks(link.baseline, cached.get(link.accountId));
-      if (!known) continue;
-      takenAt.set(link.discordId, known.takenAt);
-      members.push({ discordId: link.discordId, epicName: link.epicName, ranks: known.ranks });
-    }
-    return { linkedCount: links.length, standings: serverStandings(members), takenAt };
-  }
-
-  async knownRanksOf(discordId: string): Promise<MemberKnownRanks | null> {
-    if (!this.enabled) return null;
-    const link = await this.deps.links.findByDiscordId(discordId);
-    if (!link) return { link: null, known: null };
-    const cached = this.deps.players?.knownRanks([link.accountId]).get(link.accountId);
-    return { link, known: freshestRanks(link.baseline, cached) };
-  }
-
   async standings(): Promise<StandingsLookup> {
     if (!this.enabled) return { outcome: 'disabled' };
     try {
@@ -190,6 +167,24 @@ export class RlRanksService {
       return { outcome: 'ok', linkedCount: links.length, standings: serverStandings(await this.rankedMembers(links)) };
     } catch (error) {
       return { outcome: 'failed', error: this.describe(error) };
+    }
+  }
+
+  async activitySnapshot(viewerId: string): Promise<ActivityRanksSnapshot> {
+    const links = await this.deps.links.findAll();
+    const myLink = links.find((l) => l.discordId === viewerId) ?? null;
+    const players = this.deps.players;
+    if (!this.enabled || !players) {
+      return { status: 'disabled', linkedCount: links.length, myLink, myRanks: [], myTotals: null, members: [] };
+    }
+    try {
+      const members = await this.rankedMembers(links);
+      const myRanks = myLink ? members.find((m) => m.discordId === viewerId)?.ranks ?? [] : [];
+      const myTotals = myLink ? await players.totalsFor(myLink.accountId) : null;
+      return { status: 'ok', linkedCount: links.length, myLink, myRanks, myTotals, members };
+    } catch (error) {
+      this.deps.log('warning', 'Ranks RL indisponibles (Activity)', this.describe(error));
+      return { status: 'unavailable', linkedCount: links.length, myLink, myRanks: [], myTotals: null, members: [] };
     }
   }
 

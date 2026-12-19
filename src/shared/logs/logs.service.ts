@@ -23,6 +23,7 @@ interface LogEntry {
   channelId?: string;
   amount?: number;
   flow?: MoneyFlow;
+  ref?: string;
 }
 
 const truncate = (value: string | null | undefined, max = 500): string =>
@@ -59,6 +60,7 @@ export class LogService {
     reason: string,
     feature?: string,
     flow: MoneyFlow = 'mint',
+    ref?: string,
   ): Promise<void> {
     if (amount === 0) return;
     const sign = amount > 0 ? '+' : '';
@@ -70,8 +72,14 @@ export class LogService {
       userId: userId ?? undefined,
       amount,
       flow,
+      ...(ref ? { ref } : {}),
       message: `${userId ? `<@${userId}> ` : ''}${sign}${amount} 💰 — ${reason}`,
     });
+  }
+
+  static async hasEconomyRef(userId: string, ref: string, flow: MoneyFlow = 'burn'): Promise<boolean> {
+    const entry = await BotLogModel.findOne({ kind: 'economy', userId, flow, ref }, { _id: 1 }).lean();
+    return entry !== null;
   }
 
   /** Mouvements d'argent d'un joueur depuis `since` : de quoi retracer l'évolution de son solde. */

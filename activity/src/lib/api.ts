@@ -2,21 +2,29 @@ import type {
   ActivityLaunchContext,
   ChangelogSummary,
   CollectionSummary,
+  ExpeditionsSummary,
   ExpeditionTierName,
   HomeSummary,
+  LaunchExpeditionResult,
   OpenPackResult,
   PackTierInfo,
   PartiesSummary,
+  ShopBuyResult,
+  ShopSummary,
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
 import { getJson, postJson } from './http';
 import {
   SAMPLE_CHANGELOG,
-  SAMPLE_COLLECTION,
+  sampleBuyShopItem,
+  sampleCollection,
+  sampleExpeditions,
   SAMPLE_HOME,
+  sampleLaunchExpedition,
   SAMPLE_PACKS,
   SAMPLE_PARTIES,
+  sampleShop,
   SAMPLE_STATS,
   samplePackShow,
 } from './sample';
@@ -49,14 +57,20 @@ export async function fetchPacks(session: Session): Promise<PackTierInfo[]> {
   return getJson<PackTierInfo[]>('/api/activity/packs', session.accessToken);
 }
 
-export async function openPack(session: Session, tier: ExpeditionTierName): Promise<OpenPackResult> {
+export async function openPack(session: Session, tier: ExpeditionTierName, requestId: string): Promise<OpenPackResult> {
   if (session.mode === 'preview') return { ok: true, show: samplePackShow(tier), packs: SAMPLE_PACKS };
-  return postJson<OpenPackResult>('/api/activity/packs/open', { tier, instanceId: session.instanceId }, session.accessToken);
+  return postJson<OpenPackResult>('/api/activity/packs/open', { tier, requestId, instanceId: session.instanceId }, session.accessToken);
 }
 
-export async function fetchCollection(session: Session): Promise<CollectionSummary> {
-  if (session.mode === 'preview') return SAMPLE_COLLECTION;
-  return getJson<CollectionSummary>('/api/activity/collection', session.accessToken);
+export async function revealPack(session: Session, openingId: string): Promise<void> {
+  if (session.mode === 'preview') return;
+  await postJson('/api/activity/packs/openings/' + encodeURIComponent(openingId) + '/revealed', {}, session.accessToken);
+}
+
+export async function fetchCollection(session: Session, userId?: string): Promise<CollectionSummary> {
+  if (session.mode === 'preview') return sampleCollection(userId);
+  const query = userId ? `?${new URLSearchParams({ userId })}` : '';
+  return getJson<CollectionSummary>(`/api/activity/collection${query}`, session.accessToken);
 }
 
 export async function fetchStats(session: Session): Promise<StatsSummary> {
@@ -72,4 +86,31 @@ export async function fetchParties(session: Session): Promise<PartiesSummary> {
 export async function fetchChangelog(session: Session): Promise<ChangelogSummary> {
   if (session.mode === 'preview') return SAMPLE_CHANGELOG;
   return getJson<ChangelogSummary>('/api/activity/changelog', session.accessToken);
+}
+
+export async function fetchShop(session: Session): Promise<ShopSummary> {
+  if (session.mode === 'preview') return sampleShop();
+  return getJson<ShopSummary>('/api/activity/shop', session.accessToken);
+}
+
+export async function buyShopItem(
+  session: Session,
+  input: { itemId: string; variantId?: string; quantity: number; requestId: string },
+): Promise<ShopBuyResult> {
+  if (session.mode === 'preview') return sampleBuyShopItem(input);
+  return postJson<ShopBuyResult>('/api/activity/shop/buy', input, session.accessToken);
+}
+
+export async function fetchExpeditions(session: Session): Promise<ExpeditionsSummary> {
+  if (session.mode === 'preview') return sampleExpeditions();
+  return getJson<ExpeditionsSummary>('/api/activity/expeditions', session.accessToken);
+}
+
+export async function launchExpedition(
+  session: Session,
+  tier: ExpeditionTierName,
+  requestId: string,
+): Promise<LaunchExpeditionResult> {
+  if (session.mode === 'preview') return sampleLaunchExpedition(tier);
+  return postJson<LaunchExpeditionResult>('/api/activity/expeditions/launch', { tier, requestId }, session.accessToken);
 }
