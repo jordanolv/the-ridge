@@ -55,22 +55,35 @@ export interface RarityInfo {
   color: string;
 }
 
-export interface CollectionMountain {
+/** Ce que toute collection expose d'une carte : `unlockedAt` à `null` = pas encore découverte. */
+export interface CollectionItem {
   id: string;
   label: string;
-  altitude: string;
-  elevation: number;
-  countries: string[];
-  flags: string[];
   rarity: string;
-  lat: number | null;
-  lng: number | null;
   image: string;
   thumbnail: string;
   unlockedAt: number | null;
 }
 
+export interface CollectionMountain extends CollectionItem {
+  altitude: string;
+  elevation: number;
+  countries: string[];
+  flags: string[];
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface CollectionOwner {
+  id: string;
+  displayName: string;
+  self: boolean;
+}
+
 export interface CollectionSummary {
+  collection: { id: string; label: string };
+  owner: CollectionOwner;
+  notice: 'member-unavailable' | null;
   rarities: RarityInfo[];
   mountains: CollectionMountain[];
 }
@@ -191,7 +204,8 @@ export const SHOW_SPEEDS = [1, 2, 4] as const;
 export type ShowSpeed = (typeof SHOW_SPEEDS)[number];
 
 /** `packs` : ce qui reste après celui-ci, pour proposer d'enchaîner depuis le récap. */
-export type OpenPackResult = { ok: true; show: PackShow; packs: PackTierInfo[] } | { ok: false; reason: 'no-pack' | 'draw-failed' };
+/** `busy` : la même demande est encore en cours de tirage, à renvoyer avec la même clé. */
+export type OpenPackResult = { ok: true; show: PackShow; packs: PackTierInfo[] } | { ok: false; reason: 'no-pack' | 'draw-failed' | 'interrupted' | 'busy' };
 
 export interface FeedEntry {
   id: string;
@@ -226,3 +240,181 @@ export type LiveClientMessage =
   | { type: 'react'; emoji: ReactionEmoji }
   | { type: 'skip'; showId: string }
   | { type: 'speed'; showId: string; speed: ShowSpeed };
+
+export type ActivityShopCategoryId = 'packs' | 'cosmetics';
+
+export interface ShopCategoryInfo {
+  id: ActivityShopCategoryId;
+  label: string;
+}
+
+export interface ShopVariantInfo {
+  id: string;
+  label: string;
+  color: string;
+  secondaryColor?: string;
+}
+
+export interface ShopRentalInfo {
+  variantId: string | null;
+  variantLabel: string | null;
+  expiresAt: number;
+}
+
+export interface ShopItemInfo {
+  id: string;
+  category: ActivityShopCategoryId;
+  label: string;
+  description: string;
+  price: number;
+  durationDays: number | null;
+  soon: boolean;
+  packTier: ExpeditionTierName | null;
+  packCards: number | null;
+  ownedPacks: number | null;
+  colorPicker: boolean;
+  variants: ShopVariantInfo[];
+  activeRental: ShopRentalInfo | null;
+}
+
+export interface ShopPackBudget {
+  spent: number;
+  remaining: number;
+  limit: number;
+  resetAt: number;
+}
+
+export interface ShopWalletInfo {
+  balance: number;
+  packBudget: ShopPackBudget;
+}
+
+export interface ShopSummary {
+  open: boolean;
+  wallet: ShopWalletInfo;
+  maxQuantity: number;
+  supportsGradient: boolean;
+  categories: ShopCategoryInfo[];
+  items: ShopItemInfo[];
+  colorPresets: ShopVariantInfo[];
+  packStock: Record<ExpeditionTierName, number>;
+  activeCardTheme: string | null;
+}
+
+export type ShopBuyFailureReason = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy';
+
+export type ShopBuyResult =
+  | {
+      ok: true;
+      replayed: boolean;
+      itemId: string;
+      itemLabel: string;
+      category: ActivityShopCategoryId;
+      variantId: string | null;
+      variantLabel: string | null;
+      quantity: number;
+      total: number;
+      expiresAt: number | null;
+      packTier: ExpeditionTierName | null;
+      wallet: ShopWalletInfo;
+      packStock: Record<ExpeditionTierName, number>;
+    }
+  | {
+      ok: false;
+      reason: ShopBuyFailureReason;
+      wallet?: ShopWalletInfo;
+    };
+
+export interface ExpeditionTierOdds {
+  rarity: string;
+  label: string;
+  color: string;
+  chance: number;
+}
+
+export interface ExpeditionTierInfo {
+  id: ExpeditionTierName;
+  label: string;
+  description: string;
+  color: string;
+  tickets: number;
+  opened: number;
+  odds: ExpeditionTierOdds[];
+}
+
+export interface DailyMountainStatus {
+  date: string;
+  id: string;
+  label: string;
+  altitude: string;
+  countries: string[];
+  flags: string[];
+  rarity: string;
+  rarityLabel: string;
+  color: string;
+  image: string;
+  owned: boolean;
+  rewardClaimed: boolean;
+  duplicateFragments: number;
+  voiceSecondsToday: number;
+  unlockSecondsRequired: number;
+}
+
+export interface ActiveRaidStatus {
+  mountainId: string;
+  mountainLabel: string;
+  altitude: string;
+  rarity: string;
+  rarityLabel: string;
+  color: string;
+  image: string;
+  currentHp: number;
+  maxHp: number;
+  endsAt: number;
+  participants: number;
+  userContribution: number;
+}
+
+export interface ExpeditionsSummary {
+  tiers: ExpeditionTierInfo[];
+  fragments: number;
+  fragmentsPerExpedition: number;
+  totalUnlocked: number;
+  totalMountains: number;
+  dailyMountain: DailyMountainStatus | null;
+  activeRaid: ActiveRaidStatus | null;
+}
+
+export interface ExpeditionResultCard {
+  id: string;
+  label: string;
+  altitude: string;
+  countries: string[];
+  flags: string[];
+  rarity: string;
+  rarityLabel: string;
+  color: string;
+  image: string;
+  isDuplicate: boolean;
+  fragmentsGained: number;
+  expeditionsAwarded: number;
+}
+
+export type LaunchExpeditionResult =
+  | {
+      ok: true;
+      replayed: boolean;
+      tier: ExpeditionTierName;
+      tierLabel: string;
+      tierColor: string;
+      card: ExpeditionResultCard;
+      tickets: Record<ExpeditionTierName, number>;
+      fragments: number;
+      fragmentsPerExpedition: number;
+      totalUnlocked: number;
+      totalMountains: number;
+    }
+  | {
+      ok: false;
+      reason: 'no-ticket' | 'draw-failed';
+    };

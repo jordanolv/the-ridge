@@ -32,6 +32,7 @@ export class RlConfig {
   @prop({ type: String, default: null }) lastScheduleOutcome!: 'synced' | 'fallback' | null;
   @prop({ type: String, default: null }) lastScheduleError!: string | null;
   @prop({ default: 0 }) lastEstimatedAdded!: number;
+  @prop({ type: Date, default: null }) announcementExpirySince!: Date | null;
   @prop({ default: false }) podiumEnabled!: boolean;
   @prop({ type: String, default: null }) podiumChannelId!: string | null;
   @prop({ default: DEFAULT_PODIUM_MIN_WINS }) podiumMinWins!: number;

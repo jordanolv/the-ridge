@@ -2,7 +2,6 @@ import { toParisDayYMD } from '../../../shared/time/day-split';
 import { RL_RANKS_TIME } from '../rocket-league.constants';
 import { RlLogger } from '../rocket-league.types';
 import {
-  KnownRanks,
   PlayerTotals,
   PlaylistRank,
   PrimePlayersApi,
@@ -14,7 +13,7 @@ import {
   RoleSyncScope,
 } from '../rl-ranks.types';
 import { describePrimeError } from './prime.client';
-import { RankedMember, PlaylistStanding, freshestRanks, rankRolePlan, serverStandings } from './ranking.rules';
+import { RankedMember, PlaylistStanding, rankRolePlan, serverStandings } from './ranking.rules';
 import { RlPlayerData } from './rl-player-data';
 import { parisMinuteOfDay, parseShopTime } from './shop.rules';
 
@@ -38,14 +37,6 @@ export type RankLookup =
   | { outcome: 'ok'; link: RlLink; ranks: PlaylistRank[]; totals: PlayerTotals }
   | { outcome: 'disabled' | 'not-linked' }
   | { outcome: 'failed'; error: string };
-
-export interface KnownStandings {
-  linkedCount: number;
-  standings: PlaylistStanding[];
-  takenAt: Map<string, number>;
-}
-
-export type MemberKnownRanks = { link: RlLink; known: KnownRanks | null } | { link: null; known: null };
 
 export type StandingsLookup =
   | { outcome: 'ok'; linkedCount: number; standings: PlaylistStanding[] }
@@ -158,29 +149,6 @@ export class RlRanksService {
     const all = links ?? await this.deps.links.findAll();
     const ranks = await players.ranksFor(all.map((l) => l.accountId));
     return all.filter((l) => ranks.has(l.accountId)).map((l) => ({ discordId: l.discordId, epicName: l.epicName, ranks: ranks.get(l.accountId) ?? [] }));
-  }
-
-  async knownStandings(): Promise<KnownStandings | null> {
-    if (!this.enabled) return null;
-    const links = await this.deps.links.findAll();
-    const cached = this.deps.players?.knownRanks(links.map((l) => l.accountId)) ?? new Map<string, KnownRanks>();
-    const takenAt = new Map<string, number>();
-    const members: RankedMember[] = [];
-    for (const link of links) {
-      const known = freshestRanks(link.baseline, cached.get(link.accountId));
-      if (!known) continue;
-      takenAt.set(link.discordId, known.takenAt);
-      members.push({ discordId: link.discordId, epicName: link.epicName, ranks: known.ranks });
-    }
-    return { linkedCount: links.length, standings: serverStandings(members), takenAt };
-  }
-
-  async knownRanksOf(discordId: string): Promise<MemberKnownRanks | null> {
-    if (!this.enabled) return null;
-    const link = await this.deps.links.findByDiscordId(discordId);
-    if (!link) return { link: null, known: null };
-    const cached = this.deps.players?.knownRanks([link.accountId]).get(link.accountId);
-    return { link, known: freshestRanks(link.baseline, cached) };
   }
 
   async standings(): Promise<StandingsLookup> {

@@ -17,7 +17,7 @@ import {
 } from 'discord.js';
 import { BotClient } from '../../../../bot/client';
 import { UserMountainsRepository } from '../../repositories/user-mountains.repository';
-import { MountainService, MountainInfo, drawCard, drawCards, type CardDraw } from '../../services/mountain.service';
+import { MountainService, MountainInfo, type CardDraw } from '../../services/mountain.service';
 import { addCardSections, buildRarityOddsLine, highestRarity } from '../../services/card-render';
 import { PACK_CARDS } from '../../constants/peak-hunters.constants';
 import { packOpenId } from '../../services/pack.service';
@@ -25,8 +25,7 @@ import type { IUserMountainsDoc } from '../../models/user-mountains.model';
 import { RARITY_CONFIG, FRAGMENTS_PER_EXPEDITION, EXPEDITION_TIER_CONFIG } from '../../constants/peak-hunters.constants';
 
 import type { MountainRarity, ExpeditionTier } from '../../types/peak-hunters.types';
-import { LogService } from '../../../../shared/logs/logs.service';
-import { formatExpeditionsLine, formatExpeditionsLineText } from '../../services/expedition.service';
+import { formatExpeditionsLine, formatExpeditionsLineText, launchExpedition } from '../../services/expedition.service';
 
 // customId format : mountain:expe:open:<tier>:<userId>
 //                   mountain:expe:open5:<tier>:<userId>
@@ -242,55 +241,52 @@ async function openExpeditionMulti(interaction: ButtonInteraction, tier: Expedit
   }
 
   const count = Math.min(available, MULTI_EXPEDITION_COUNT);
-  await UserMountainsRepository.spendExpeditions(userId, count, tier);
+  const launched = await launchExpedition(userId, tier, { count, origin: 'discord' });
+  if ('reason' in launched) {
+    const content = launched.reason === 'no-ticket' ? "❌ Tu n'as pas assez d'expéditions !" : '❌ Erreur lors du tirage.';
+    await interaction.editReply({ content });
+    return;
+  }
 
-  const results = await drawCards(userId, Array<ExpeditionTier>(count).fill(tier));
+  const results = launched.cards;
   const totalFragmentsGained = results.reduce((sum, r) => sum + r.fragmentsGained, 0);
   const totalExpeditionsFromFragments = results.reduce((sum, r) => sum + r.expeditionsAwarded, 0);
   const totalExpeditionsFromFragmentsSummary = results.map(r => r.expeditionsSummary).join('');
-
-  const doc = await UserMountainsRepository.getOrCreate(userId);
-  const tierCfg = EXPEDITION_TIER_CONFIG[tier];
+  const { tickets, fragments } = launched.stock;
 
   const container = buildMultiRevealContainer(
     results, tier, totalFragmentsGained, totalExpeditionsFromFragments, totalExpeditionsFromFragmentsSummary,
-    doc.fragments, doc.sentierTickets, doc.falaiseTickets, doc.sommetTickets, interaction.user,
+    fragments, tickets.sentier, tickets.falaise, tickets.sommet, interaction.user,
   );
 
   await interaction.editReply({ components: [container], flags: MessageFlags.IsComponentsV2 });
-
-  const newList = results.filter(r => !r.isDuplicate).map(r => `${RARITY_CONFIG[r.rarity].emoji} ${r.mountain.mountainLabel}`).join(', ') || '—';
-  const dupList = results.filter(r => r.isDuplicate).map(r => `${RARITY_CONFIG[r.rarity].emoji} ${r.mountain.mountainLabel}`).join(', ') || '—';
-  await LogService.info(
-    `<@${userId}> a lancé **${count} expéditions ${tierCfg.label}** ${tierCfg.emoji} · ${formatExpeditionsLineText(doc.sentierTickets, doc.falaiseTickets, doc.sommetTickets)}\n✅ ${newList}\n🔁 ${dupList}${totalFragmentsGained > 0 ? `\n🧩 +${totalFragmentsGained} fragments → \`${doc.fragments}/${FRAGMENTS_PER_EXPEDITION}\`` : ''}`,
-    { feature: 'Mountain · Expéditions', title: `🗺️ Expéditions ${tierCfg.label} lancées` },
-  );
 }
 
 async function openExpedition(interaction: ButtonInteraction, tier: ExpeditionTier): Promise<void> {
   const userId = interaction.user.id;
-
-  const spent = await UserMountainsRepository.spendExpedition(userId, tier);
-  if (!spent) {
-    await interaction.editReply({ content: "❌ Tu n'as plus d'expéditions ! Passe du temps en vocal pour en gagner." });
+  const launched = await launchExpedition(userId, tier, { count: 1, origin: 'discord' });
+  if ('reason' in launched) {
+    const content =
+      launched.reason === 'no-ticket'
+        ? "❌ Tu n'as plus d'expéditions ! Passe du temps en vocal pour en gagner."
+        : '❌ Erreur lors du tirage.';
+    await interaction.editReply({ content });
     return;
   }
 
-  const card = await drawCard(userId, tier);
+  const [card] = launched.cards;
   if (!card) {
     await interaction.editReply({ content: '❌ Erreur lors du tirage.' });
     return;
   }
 
   const { mountain, rarity, isDuplicate, fragmentsGained, expeditionsAwarded: expeditionsFromFragments, expeditionsSummary: expeditionsFromFragmentsSummary } = card;
-
-  const doc = await UserMountainsRepository.getOrCreate(userId);
-  const tierCfg = EXPEDITION_TIER_CONFIG[tier];
-  const remaining = tier === 'falaise' ? doc.falaiseTickets : tier === 'sommet' ? doc.sommetTickets : doc.sentierTickets;
+  const { tickets, fragments } = launched.stock;
+  const remaining = tickets[tier];
 
   const embed = buildRevealEmbed(
-    mountain, rarity, tier, isDuplicate, fragmentsGained, doc.fragments,
-    doc.sentierTickets, doc.falaiseTickets, doc.sommetTickets, expeditionsFromFragments, expeditionsFromFragmentsSummary, interaction.user,
+    mountain, rarity, tier, isDuplicate, fragmentsGained, fragments,
+    tickets.sentier, tickets.falaise, tickets.sommet, expeditionsFromFragments, expeditionsFromFragmentsSummary, interaction.user,
   );
 
   const components = remaining > 0
@@ -303,13 +299,6 @@ async function openExpedition(interaction: ButtonInteraction, tier: ExpeditionTi
     : [];
 
   await interaction.editReply({ embeds: [embed], components });
-
-  const { emoji, label } = RARITY_CONFIG[rarity];
-  const resultText = isDuplicate ? `🔁 double +${fragmentsGained}🧩${expeditionsFromFragments > 0 ? ` +${expeditionsFromFragments}🗺️ ${expeditionsFromFragmentsSummary}` : ''}` : '✅ nouveau';
-  await LogService.info(
-    `<@${userId}> a lancé une expédition **${tierCfg.label}** ${tierCfg.emoji} · ${emoji} **${mountain.mountainLabel}** (${label}) — ${resultText} · ${formatExpeditionsLineText(doc.sentierTickets, doc.falaiseTickets, doc.sommetTickets)}`,
-    { feature: 'Mountain · Expéditions', title: `${tierCfg.emoji} Expédition ${tierCfg.label} lancée` },
-  );
 }
 
 export async function handleExpeditionButton(interaction: ButtonInteraction, _client: BotClient): Promise<void> {

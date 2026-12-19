@@ -3,8 +3,13 @@ import type { BotClient } from '../../../bot/client';
 export const GUILD = '111111111111111111';
 export const VOICE = '222222222222222222';
 export const SECRET = '333333333333333333';
+/** Un membre du serveur à l'identifiant Discord réaliste, un bot, et quelqu'un qui n'est pas sur le serveur. */
+export const MEMBER = '444444444444444444';
+export const BOT = '555555555555555555';
+export const STRANGER = '666666666666666666';
 
-const TOKENS: Record<string, string> = { 'jeton-alice': 'alice', 'jeton-bob': 'bob', 'jeton-eve': 'eve' };
+/** `intrus` a un compte Discord valide mais n'est pas sur le serveur. */
+const TOKENS: Record<string, string> = { 'jeton-alice': 'alice', 'jeton-bob': 'bob', 'jeton-eve': 'eve', 'jeton-intrus': 'intrus' };
 
 /** `i-voc` : le salon vocal où tout le monde est ; `i-secret` : un salon que seule alice voit. */
 const INSTANCES: Record<string, { channel: string; users: string[] }> = {
@@ -25,6 +30,20 @@ export function stubDiscordIdentity(): void {
   }) as typeof fetch;
 }
 
+const MEMBERS: Record<string, { displayName: string; bot: boolean }> = {
+  alice: { displayName: 'Alice', bot: false },
+  bob: { displayName: 'Bob', bot: false },
+  eve: { displayName: 'Eve', bot: false },
+  [MEMBER]: { displayName: 'Zoé', bot: false },
+  [BOT]: { displayName: 'Robot', bot: true },
+};
+
+async function fetchMember(id: string) {
+  const member = MEMBERS[id];
+  if (!member) throw new Error('Unknown Member');
+  return { id, displayName: member.displayName, user: { id, username: id, bot: member.bot } };
+}
+
 const channelFor = (channelId: string) => ({
   permissionsFor: (member: { id: string }) => ({ has: () => channelId !== SECRET || member.id === 'alice' }),
 });
@@ -38,12 +57,13 @@ export const fakeActivityClient = {
       return { location: { guild_id: GUILD, channel_id: instance.channel }, users: instance.users };
     },
   },
+  users: { fetch: async (id: string) => ({ id, username: id, globalName: MEMBERS[id]?.displayName ?? null }) },
   guilds: {
     cache: new Map([
       [
         GUILD,
         {
-          members: { fetch: async (id: string) => ({ id }) },
+          members: { fetch: fetchMember },
           channels: { cache: new Map([VOICE, SECRET].map(id => [id, channelFor(id)])), fetch: async () => null },
         },
       ],

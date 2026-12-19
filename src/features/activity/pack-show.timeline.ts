@@ -31,6 +31,9 @@ export function showSegments(cardCount: number): ShowSegment[] {
   return segments;
 }
 
+/** Du début de l'ouverture au début de son récap, à vitesse normale. */
+export const revealOffset = (cardCount: number) => showSegments(cardCount).at(-1)!.start;
+
 type ShowClock = Pick<PackShow, 'startsAt' | 'skippedAt' | 'speed' | 'paceAnchor'> & { cards: unknown[] };
 
 const anchorOf = (show: ShowClock) => show.paceAnchor ?? { at: show.startsAt, t: 0 };

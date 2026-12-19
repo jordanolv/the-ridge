@@ -39,8 +39,8 @@ export class ActivityHomeService {
       profile: account
         ? {
             level,
-            xp: { current: xp.current, required: xp.required },
-            money: account.profil?.money ?? 0,
+            xp: { current: Math.round(xp.current), required: Math.round(xp.required) },
+            money: Math.round(account.profil?.money ?? 0),
             streak: account.stats?.dailyStreak ?? 0,
             weeklyPoints: account.stats?.activityPoints ?? 0,
             lastWeekPoints: account.stats?.lastWeekActivityPoints ?? 0,

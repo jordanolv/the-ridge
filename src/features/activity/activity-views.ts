@@ -56,4 +56,5 @@ export function parseLaunchButtonId(customId: string, views: readonly ActivityVi
   return normalizeLaunchTarget({ view, params: Object.fromEntries(new URLSearchParams(query)) }, views);
 }
 
-export const byViewOrder = (a: ActivityViewDefinition, b: ActivityViewDefinition) => a.order - b.order;
+export const byViewOrder = (a: ActivityViewDefinition, b: ActivityViewDefinition) =>
+  a.order - b.order || a.id.localeCompare(b.id);

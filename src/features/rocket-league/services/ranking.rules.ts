@@ -1,5 +1,5 @@
 import { LEADERBOARD_SIZE } from '../rocket-league.constants';
-import { KnownRanks, PlayerSnapshot, PlaylistRank, RankRoleBinding, RankedPlaylist } from '../rl-ranks.types';
+import { PlaylistRank, RankRoleBinding, RankedPlaylist } from '../rl-ranks.types';
 import { RANKED_PLAYLISTS, bestRank, compareRanks, isRanked, tierInfo } from './rank.rules';
 
 export interface RankedMember {
@@ -21,13 +21,6 @@ export function serverStandings(members: RankedMember[], size = LEADERBOARD_SIZE
       .sort((a, b) => compareRanks(a.rank, b.rank) || a.epicName.localeCompare(b.epicName))
       .slice(0, size),
   }));
-}
-
-export function freshestRanks(baseline: PlayerSnapshot | null, cached: KnownRanks | undefined): KnownRanks | null {
-  const stored = baseline ? { takenAt: baseline.takenAt, ranks: baseline.ranks } : null;
-  if (!cached) return stored;
-  if (!stored) return cached;
-  return cached.takenAt >= stored.takenAt ? cached : stored;
 }
 
 export function rankRoleFor(ranks: PlaylistRank[], bindings: RankRoleBinding[]): string | null {
