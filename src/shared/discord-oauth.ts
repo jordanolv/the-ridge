@@ -20,11 +20,9 @@ export function discordClientCredentials(): { clientId: string; clientSecret: st
   return { clientId, clientSecret };
 }
 
-/** `redirectUri` doit être celui envoyé à `authorize` : l'Activity n'en a pas, le flux web en a un. */
-export async function exchangeDiscordCode(code: string, redirectUri?: string): Promise<string | null> {
+export async function exchangeDiscordCode(code: string): Promise<string | null> {
   const { clientId, clientSecret } = discordClientCredentials();
   const body = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: 'authorization_code', code });
-  if (redirectUri) body.set('redirect_uri', redirectUri);
   const response = await fetch(`${DISCORD_API}/oauth2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -44,14 +42,4 @@ export async function fetchDiscordIdentity(accessToken: string): Promise<Discord
   if (!response.ok) return null;
   const payload = (await response.json()) as DiscordUserPayload;
   return { id: payload.id, username: payload.username, displayName: payload.global_name ?? payload.username };
-}
-
-export async function revokeDiscordToken(accessToken: string): Promise<void> {
-  const { clientId, clientSecret } = discordClientCredentials();
-  await fetch(`${DISCORD_API}/oauth2/token/revoke`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, token: accessToken, token_type_hint: 'access_token' }),
-    signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
-  });
 }

@@ -71,7 +71,7 @@ export function splitSessionByDay(start: Date, end: Date): DayChunk[] {
   return chunks;
 }
 
-function nextParisMidnightAfter(date: Date): Date {
+export function nextParisMidnightAfter(date: Date): Date {
   const ymd = toParisDayYMD(date);
   const todayMidnight = parisMidnightUTC(ymd);
   const [y, m, d] = ymd.split('-').map(Number);

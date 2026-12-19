@@ -103,6 +103,8 @@ export class MountainService {
 }
 
 export interface MountainDropResult {
+  mountainId: string;
+  rarity: MountainRarity;
   mountainLabel: string;
   rarityEmoji: string;
   rarityLabel: string;
@@ -157,6 +159,8 @@ export async function dropMountain(userId: string): Promise<MountainDropResult |
 
   const { emoji, label } = RARITY_CONFIG[card.rarity];
   return {
+    mountainId: card.mountain.id,
+    rarity: card.rarity,
     mountainLabel: card.mountain.mountainLabel,
     rarityEmoji: emoji,
     rarityLabel: label,
