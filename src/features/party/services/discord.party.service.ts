@@ -11,7 +11,10 @@ import {
 import { BotClient } from '../../../bot/client';
 import { getGuildId } from '../../../shared/guild';
 import { PartyEvent } from '../models/party-event.model';
+import { partyReactionEchoes } from './party-reaction-echoes';
 import { DiscordError } from './party.types';
+
+const PARTY_REACTION = '🎉';
 
 export class DiscordPartyService {
 
@@ -124,7 +127,7 @@ export class DiscordPartyService {
       const messageId = starterMessage?.id || thread.lastMessageId!;
 
       if (starterMessage) {
-        await starterMessage.react('🎉').catch(() => {});
+        await starterMessage.react(PARTY_REACTION).catch(() => {});
       }
 
       return { messageId, threadId: thread.id };
@@ -173,6 +176,21 @@ export class DiscordPartyService {
       }
     } catch (error) {
       console.error('[DISCORD] Erreur retrait utilisateur du thread:', error);
+    }
+  }
+
+  static async removeUserReaction(client: BotClient, event: PartyEvent, userId: string): Promise<void> {
+    try {
+      if (!event.discord.threadId) return;
+      const thread = await client.channels.fetch(event.discord.threadId) as ThreadChannel;
+      if (thread?.isThread()) {
+        const reaction = (await thread.fetchStarterMessage())?.reactions.resolve(PARTY_REACTION);
+        if (!reaction) return;
+        const cancelEcho = partyReactionEchoes.expect(reaction.message.id, userId);
+        await reaction.users.remove(userId).catch(cancelEcho);
+      }
+    } catch (error) {
+      console.error('[DISCORD] Erreur retrait réaction:', error);
     }
   }
 

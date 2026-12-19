@@ -29,6 +29,8 @@ export const RlDiscord: RlDiscordGateway = {
     return message.id;
   },
 
+  deleteMessage: (channelId, messageId) => rlChannels.deleteMessage(channelId, messageId),
+
   async postShop(channelId, view) {
     const channel = await rlChannels.openForPosting(channelId, 'shop');
     await channel.send({ ...shopMessage(view, await shopLogo()), allowedMentions: { parse: [] } });

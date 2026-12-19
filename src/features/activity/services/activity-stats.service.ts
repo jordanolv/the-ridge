@@ -4,6 +4,7 @@ import { UserRepository, type RankedField } from '../../user/services/user.repos
 import { UserService } from '../../user/services/user.service';
 import { toParisDayYMD } from '../../../shared/time/day-split';
 import type { GameScore, Leaderboard, LeaderboardEntry, LeaderboardId, StatTotal, StatUnit, StatsSummary } from '../activity.types';
+import type { LeaderboardsSummary } from '../profile.types';
 
 const DAYS = 30;
 const TOP = 10;
@@ -85,20 +86,23 @@ async function mountainsLeaderboard(userId: string, name: string): Promise<Leade
   };
 }
 
+function allLeaderboards(userId: string, name: string, stats: Account['stats'] | undefined): Promise<Leaderboard[]> {
+  return Promise.all([...LEADERBOARDS.map(stat => leaderboard(stat, userId, name, stat.read(stats))), mountainsLeaderboard(userId, name)]);
+}
+
 export class ActivityStatsService {
   static async summary(userId: string, fallbackName: string): Promise<StatsSummary> {
     const account = await UserService.getUserByDiscordId(userId);
     const stats = account?.stats;
     const name = account?.name ?? fallbackName;
 
-    const [players, totals, boards, mountains] = await Promise.all([
+    const [players, totals, leaderboards] = await Promise.all([
       users.countUsers(),
       Promise.all(TOTALS.map(async (stat): Promise<StatTotal> => {
         const value = stat.read(stats);
         return { id: stat.id, label: stat.label, unit: stat.unit, value, rank: await users.rankBy(stat.field, value) };
       })),
-      Promise.all(LEADERBOARDS.map(stat => leaderboard(stat, userId, name, stat.read(stats)))),
-      mountainsLeaderboard(userId, name),
+      allLeaderboards(userId, name, stats),
     ]);
 
     return {
@@ -107,8 +111,14 @@ export class ActivityStatsService {
       days: parisDays(DAYS).map(day => toParisDayYMD(day)),
       voice: dailyTotals((stats?.voiceHistory ?? []).map(v => ({ date: v.date, amount: v.time })), DAYS).map(d => d.total),
       messages: dailyTotals((stats?.messageHistory ?? []).map(m => ({ date: m.date, amount: m.count })), DAYS).map(d => d.total),
-      leaderboards: [...boards, mountains],
+      leaderboards,
       games: games(stats?.arcade),
     };
+  }
+
+  static async leaderboards(userId: string, fallbackName: string): Promise<LeaderboardsSummary> {
+    const account = await UserService.getUserByDiscordId(userId);
+    const [players, boards] = await Promise.all([users.countUsers(), allLeaderboards(userId, account?.name ?? fallbackName, account?.stats)]);
+    return { players, boards };
   }
 }

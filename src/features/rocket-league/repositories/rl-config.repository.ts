@@ -90,6 +90,13 @@ export const RlConfigRepository = {
   async releaseShopDay(retryAfterS: number): Promise<void> {
     await RlConfigModel.updateOne(SINGLETON, { $set: { lastShopPostDay: null, shopRetryAfter: new Date(retryAfterS * 1000) } });
   },
+
+  async announcementExpirySince(nowS: number): Promise<number> {
+    await this.getOrCreate();
+    await RlConfigModel.updateOne({ ...SINGLETON, announcementExpirySince: null }, { $set: { announcementExpirySince: new Date(nowS * 1000) } });
+    const doc = await RlConfigModel.findOne(SINGLETON).orFail();
+    return Math.floor(doc.announcementExpirySince!.getTime() / 1000);
+  },
   async claimRankRolesDay(day: string): Promise<boolean> {
     await this.getOrCreate();
     const claimed = await RlConfigModel.findOneAndUpdate(

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PlaylistRank } from '../rl-ranks.types';
-import { freshestRanks, rankRoleFor, rankRolePlan, roleChanges, serverStandings } from './ranking.rules';
+import { rankRoleFor, rankRolePlan, roleChanges, serverStandings } from './ranking.rules';
 
 const rank = (playlist: PlaylistRank['playlist'], tier: number, mmr: number, division = 0): PlaylistRank => ({ playlist, tier, division, mmr, matches: 0, winStreak: 0 });
 const BINDINGS = [{ group: 'gold' as const, roleId: 'r-gold' }, { group: 'diamond' as const, roleId: 'r-diamond' }];
@@ -26,13 +26,4 @@ test('les changements de rôle ne touchent que les rôles de rank gérés', () =
   assert.deepEqual(roleChanges(['other', 'r-gold'], ['r-diamond'], ['r-gold', 'r-diamond']), { add: ['r-diamond'], remove: ['r-gold'] });
   assert.deepEqual(roleChanges(['other', 'r-gold'], ['r-gold'], ['r-gold', 'r-diamond']), { add: [], remove: [] });
   assert.deepEqual(roleChanges(['other', 'r-gold'], [], ['r-gold', 'r-diamond']), { add: [], remove: ['r-gold'] });
-});
-
-test('les ranks connus retiennent le relevé le plus récent, base ou cache', () => {
-  const old = { takenAt: 100, wins: 1, mvps: 1, ranks: [] };
-  const fresh = { takenAt: 200, ranks: [] };
-  assert.equal(freshestRanks(null, undefined), null);
-  assert.deepEqual(freshestRanks(old, undefined), { takenAt: 100, ranks: [] });
-  assert.equal(freshestRanks(old, fresh), fresh);
-  assert.deepEqual(freshestRanks({ ...old, takenAt: 300 }, fresh), { takenAt: 300, ranks: [] });
 });

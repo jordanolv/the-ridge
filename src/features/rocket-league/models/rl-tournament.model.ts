@@ -17,6 +17,8 @@ export class RlTournament {
   @prop({ type: String, default: null }) announcementMessageId!: string | null;
   @prop({ type: String, default: null }) announcementRoleId!: string | null;
   @prop({ type: Date, default: null }) announcedAt!: Date | null;
+  @prop({ type: Date, default: null }) announcementDeletionClaimedAt!: Date | null;
+  @prop({ type: Date, default: null }) announcementDeletedAt!: Date | null;
   @prop({ default: false }) fictiveSecondChance!: boolean;
 }
 
