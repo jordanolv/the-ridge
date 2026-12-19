@@ -28,6 +28,8 @@ import type { Navigate } from '../views/view';
 
 type ExpeditionSuccess = Extract<LaunchExpeditionResult, { ok: true }>;
 
+const EXPEDITIONS_REFRESH_MS = 30_000;
+
 function MountainPreviewImage({ src, alt, color, className = '' }: { src: string; alt: string; color: string; className?: string }) {
   const [failed, setFailed] = useState(false);
 
@@ -354,15 +356,54 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
   const [lastResult, setLastResult] = useState<ExpeditionSuccess | null>(null);
   const [error, setError] = useState<string | null>(null);
   const retryRequestRef = useRef<{ tier: ExpeditionTierName; requestId: string } | null>(null);
+  const launchingRef = useRef(false);
+  const dataVersionRef = useRef(0);
 
   useEffect(() => {
     if (resource.status === 'ready') {
+      dataVersionRef.current += 1;
       setData(resource.data);
     }
   }, [resource]);
 
+  useEffect(() => {
+    if (resource.status !== 'ready' || session.mode === 'preview') return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const refresh = () => {
+      if (cancelled || inFlight || launchingRef.current || document.visibilityState === 'hidden') return;
+      inFlight = true;
+      const version = dataVersionRef.current;
+      fetchExpeditions(session)
+        .then(fresh => {
+          if (!cancelled && !launchingRef.current && dataVersionRef.current === version) {
+            setData(fresh);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+
+    const timer = window.setInterval(refresh, EXPEDITIONS_REFRESH_MS);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [resource.status, session]);
+
   const handleLaunch = async (tier: ExpeditionTierName) => {
-    if (launchingTier !== null) return;
+    if (launchingRef.current) return;
+    launchingRef.current = true;
+    dataVersionRef.current += 1;
     setLaunchingTier(tier);
     setError(null);
 
@@ -384,6 +425,7 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
       }
 
       setLastResult(result);
+      dataVersionRef.current += 1;
       setData(current => {
         if (!current) return current;
         return {
@@ -406,6 +448,7 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
     } catch {
       setError('Impossible de lancer l’expédition pour le moment. Réessaie.');
     } finally {
+      launchingRef.current = false;
       setLaunchingTier(null);
     }
   };
