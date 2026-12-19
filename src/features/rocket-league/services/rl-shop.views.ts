@@ -1,4 +1,5 @@
 import { APIEmbed, APIEmbedField, ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { ShopLine, ShopSection, ShopView } from '../rocket-league.types';
 import { CREDITS_CURRENCY_ID, RL_SHOP_BUTTON_PREFIX, SHOP_MAX_SECTIONS } from '../rocket-league.constants';
 import { DEFAULT_COLOR } from '../../../shared/constants';
@@ -23,14 +24,26 @@ export function parseShopButtonId(customId: string): { snapshotId: string; secti
   return match ? { snapshotId: match[1], sectionIndex: Number(match[2]) } : null;
 }
 
-export function shopButtons(view: Pick<ShopView, 'snapshot' | 'sectionIndex'>): ActionRowBuilder<ButtonBuilder>[] {
+export function shopButtons(
+  view: Pick<ShopView, 'snapshot' | 'sectionIndex'>,
+  options: { includeActivityButton?: boolean } = {},
+): ActionRowBuilder<ButtonBuilder>[] {
   const { snapshot, sectionIndex } = view;
-  if (snapshot.sections.length < 2) return [];
-  const buttons = snapshot.sections.slice(0, SHOP_MAX_SECTIONS).map((section, index) => new ButtonBuilder()
-    .setCustomId(shopButtonId(snapshot.id, index))
-    .setLabel(section.title.slice(0, MAX_LABEL))
-    .setStyle(index === sectionIndex ? ButtonStyle.Primary : ButtonStyle.Secondary)
-    .setDisabled(index === sectionIndex));
+  const sectionButtons = snapshot.sections.length >= 2
+    ? snapshot.sections.slice(0, SHOP_MAX_SECTIONS).map((section, index) => new ButtonBuilder()
+      .setCustomId(shopButtonId(snapshot.id, index))
+      .setLabel(section.title.slice(0, MAX_LABEL))
+      .setStyle(index === sectionIndex ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setDisabled(index === sectionIndex))
+    : [];
+  const buttons = [...sectionButtons];
+  if (options.includeActivityButton && buttons.length < SHOP_MAX_SECTIONS) {
+    buttons.push(new ButtonBuilder()
+      .setCustomId(activityLaunchButtonId('rocket-league', { section: 'shop' }))
+      .setLabel("Ouvrir dans l'Activity")
+      .setEmoji('🚀')
+      .setStyle(ButtonStyle.Secondary));
+  }
   const rows: ActionRowBuilder<ButtonBuilder>[] = [];
   for (let i = 0; i < buttons.length; i += BUTTONS_PER_ROW) {
     rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(i, i + BUTTONS_PER_ROW)));
@@ -50,14 +63,23 @@ function earliestEnd(lines: ShopLine[]): number | null {
   return ends.length ? Math.min(...ends) : null;
 }
 
-export function expirationFields(section: ShopSection): APIEmbedField[] {
+export interface ExpirationGroup {
+  label: string;
+  endsAt: number;
+}
+
+export function expirationGroups(section: ShopSection): ExpirationGroup[] {
   const othersLabel = section.title === DAILY_SECTION_TITLE ? 'Expiration des objets du jour' : 'Expiration de la vitrine';
   const groups = [
     { label: 'Expiration des objets à la une', end: earliestEnd(section.lines.filter((line) => line.featured)) },
     { label: othersLabel, end: earliestEnd(section.lines.filter((line) => !line.featured)) },
   ];
-  return groups.filter((group) => group.end !== null)
-    .map((group) => ({ name: group.label, value: `<t:${group.end}:f>`, inline: true }));
+  return groups.filter((group): group is { label: string; end: number } => group.end !== null)
+    .map((group) => ({ label: group.label, endsAt: group.end }));
+}
+
+export function expirationFields(section: ShopSection): APIEmbedField[] {
+  return expirationGroups(section).map((group) => ({ name: group.label, value: `<t:${group.endsAt}:f>`, inline: true }));
 }
 
 function priceLabel(line: ShopLine): string {
@@ -123,7 +145,11 @@ export interface ShopMessage {
   components: ActionRowBuilder<ButtonBuilder>[];
 }
 
-export function shopMessage(view: ShopView, logo: Buffer | null): ShopMessage {
+export function shopMessage(
+  view: ShopView,
+  logo: Buffer | null,
+  options: { includeActivityButton?: boolean } = {},
+): ShopMessage {
   const section = view.snapshot.sections[view.sectionIndex];
   const header = headerEmbed(view, section, logo !== null);
   const { embeds, hidden } = view.images
@@ -138,6 +164,6 @@ export function shopMessage(view: ShopView, logo: Buffer | null): ShopMessage {
   return {
     embeds,
     files: [...pages, ...(logo ? [new AttachmentBuilder(logo, { name: LOGO_FILE })] : [])],
-    components: shopButtons(view),
+    components: shopButtons(view, options),
   };
 }

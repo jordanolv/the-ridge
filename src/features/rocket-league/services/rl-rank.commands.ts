@@ -41,7 +41,7 @@ export class RlRankCommands {
       console.error('[Rocket League] Carte de rank non rendue :', error);
       return null;
     });
-    await interaction.editReply({ ...rankMessage(view, image), allowedMentions: { parse: [] } });
+    await interaction.editReply({ ...rankMessage(view, image, !interaction.channel?.isThread()), allowedMentions: { parse: [] } });
   }
 
   async leaderboard(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -72,7 +72,7 @@ export class RlRankCommands {
       console.error('[Rocket League] Classement non rendu :', error);
       return null;
     });
-    await interaction.editReply({ ...leaderboardMessage(result.linkedCount, result.standings, image), allowedMentions: { parse: [] } });
+    await interaction.editReply({ ...leaderboardMessage(result.linkedCount, result.standings, image, !interaction.channel?.isThread()), allowedMentions: { parse: [] } });
   }
 
   async link(interaction: ChatInputCommandInteraction): Promise<void> {

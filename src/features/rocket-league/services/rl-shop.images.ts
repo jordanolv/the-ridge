@@ -33,7 +33,7 @@ export class ShopImages implements ShopImageSource {
     return mapLimit(lines, PARALLEL_DOWNLOADS, (line) => this.imageFor(line));
   }
 
-  private imageFor(line: ShopLine): Promise<Buffer | null> {
+  imageFor(line: ShopLine): Promise<Buffer | null> {
     if (line.imageUrl?.startsWith('https://')) return this.cached(line.imageUrl, () => this.download(line.imageUrl!));
     if (line.productId && this.prime) {
       const { productId, paintId } = line;

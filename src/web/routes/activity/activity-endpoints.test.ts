@@ -26,6 +26,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/parties',
     'get /api/activity/parties/:id/image',
     'get /api/activity/profile',
+    'get /api/activity/rocket-league',
+    'get /api/activity/rocket-league/shop/:snapshotId/:section/:item/image',
     'get /api/activity/shop',
     'get /api/activity/stats',
     'post /api/activity/daily/claim',
@@ -35,6 +37,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/packs/open',
     'post /api/activity/packs/openings/:openingId/revealed',
     'post /api/activity/parties/:id/:action',
+    'post /api/activity/rocket-league/tournaments/:id/registration',
     'post /api/activity/shop/buy',
   ]);
 });

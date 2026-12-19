@@ -88,6 +88,7 @@ export interface StoredTournament extends TournamentSlot {
   announcementMessageId: string | null;
   announcementRoleId: string | null;
   announcedAt: number | null;
+  announcementDeleted?: boolean;
   test?: boolean;
   fictiveSecondChance?: boolean;
 }
