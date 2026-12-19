@@ -155,3 +155,13 @@ test('un pseudo vide, trop long ou avec des caractères de contrôle est refusé
   assert.equal(cleanEpicName('a'.repeat(65)), null);
   assert.equal(cleanEpicName('bad\nname'), null);
 });
+
+test('chaque relevé de ranks (liaison, rank d un membre, classement) est transmis à la Vie du serveur', async () => {
+  const h = rankHarness();
+  h.prime.player('acc-a', 'Alpha', 30, 120, 30, 16);
+  await h.services.ranks.link('a', 'Alpha');
+  await h.services.ranks.rankOf('a');
+  await h.services.ranks.standings();
+  assert.equal(h.observed.length, 3);
+  for (const members of h.observed) assert.deepEqual(members.map((m) => [m.discordId, m.ranks[0]?.tier]), [['a', 16]]);
+});

@@ -15,6 +15,8 @@ import { RlPodiumRepository, RlRewardRepository } from '../repositories/rl-podiu
 import { RlRankDiscordAdapter } from './rl-rank.discord';
 import { TakumiRankImages } from './rl-rank.renderer';
 import { RlRankServices, createRlRankServices } from './rl-ranks.services';
+import { BotEventBus } from '../../../shared/events/bot-event-bus';
+import { observedRanks } from './rank.rules';
 
 const log: RlLogger = (level, title, message) =>
   LogService[level](message, { feature: LOG_FEATURE, title }).catch(() => {});
@@ -51,6 +53,9 @@ export function rlRankServices(): RlRankServices {
       mint: mintToPlayer,
       log,
       now: () => new Date(),
+      observeRanks: (members) => BotEventBus.emit('rocket-league:ranks:observed', {
+        members: members.map((member) => ({ discordId: member.discordId, ranks: observedRanks(member.ranks) })),
+      }),
     });
   }
   return rankServices;

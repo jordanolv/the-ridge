@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestRank, displayedMmr, divisionLabel, playlistRanks, rankLabel, tierInfo } from './rank.rules';
+import { bestRank, displayedMmr, divisionLabel, observedRanks, playlistRanks, rankLabel, tierInfo } from './rank.rules';
 
 test('les tiers Prime donnent le bon rank, valeurs inattendues comprises', () => {
   assert.equal(tierInfo(0).label, 'Non classé');
@@ -51,4 +51,13 @@ test('le meilleur rank compare tier, division puis MMR, et ignore les non class�
   assert.equal(bestRank([rank('duel', 0, 0, 900), rank('doubles', 2, 0, 250)])?.playlist, 'doubles');
   assert.equal(bestRank([rank('duel', 0, 0, 900)]), null);
   assert.equal(bestRank([rank('duel', 23, 0, 2000), rank('doubles', 5, 0, 400)])?.playlist, 'doubles');
+});
+
+test('les ranks transmis à la Vie du serveur ignorent la division et les playlists non classées', () => {
+  const rank = (playlist: 'duel' | 'doubles' | 'standard', tier: number, division: number) => ({ playlist, tier, division, mmr: 1000, matches: 0, winStreak: 0 });
+  assert.deepEqual(observedRanks([rank('doubles', 16, 0), rank('duel', 0, 0), rank('standard', 15, 3)]), [
+    { playlist: 'doubles', playlistLabel: 'Doubles', tier: 16, label: 'Champion I', color: '#a463f5' },
+    { playlist: 'standard', playlistLabel: 'Standard', tier: 15, label: 'Diamant III', color: '#4b8ef7' },
+  ]);
+  assert.deepEqual(observedRanks([rank('doubles', 16, 3)]), observedRanks([rank('doubles', 16, 0)]));
 });

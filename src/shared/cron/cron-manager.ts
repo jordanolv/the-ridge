@@ -11,6 +11,7 @@ import { ShopCronManager } from '../../features/shop/cron';
 import { ChallengesCronManager } from '../../features/challenges/cron';
 import { RocketLeagueCronManager } from '../../features/rocket-league/cron';
 import { ActivityCronManager } from '../../features/activity/cron';
+import { HighlightsCronManager } from '../../features/highlights/cron';
 import { BaseCronManager, IStartStoppable } from './base-cron-manager';
 import { BotClient } from '../../bot/client';
 
@@ -54,6 +55,7 @@ export class CronManager extends BaseCronManager {
         this.addCron(this.challengesCronManager);
         this.addCron(this.rocketLeagueCronManager);
         this.addCron(new ActivityCronManager(client));
+        this.addCron(new HighlightsCronManager(client));
     }
 
     public getUserCronManager(): UserCronManager {
