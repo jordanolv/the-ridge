@@ -126,7 +126,6 @@ function buildDiscoverGuide(
 
   if (signals.features.challenges) {
     const active = signals.challenges.userContributedBefore;
-    const targetView = resolveAvailableView(['games'], registeredViews);
     const activeCount = signals.challenges.active.length;
     guide.push({
       id: 'challenges',
@@ -139,15 +138,14 @@ function buildDiscoverGuide(
           ? `${plural(activeCount, 'défi')} en cours sur le serveur`
           : 'Aucun défi publié en ce moment',
       discordCommand: '#challenges',
-      targetView,
-      actionLabel: targetView ? 'Voir les challenges' : null,
+      targetView: null,
+      actionLabel: null,
     });
   }
 
   if (signals.features.miniGames) {
     const totalPlayed = signals.user.quizAnswered + signals.user.arcadePlayed;
     const active = totalPlayed > 0;
-    const targetView = resolveAvailableView(['games'], registeredViews);
     guide.push({
       id: 'mini-games',
       title: 'Mini-jeux',
@@ -157,8 +155,8 @@ function buildDiscoverGuide(
         ? `${plural(totalPlayed, 'partie')} ou quiz joué${totalPlayed > 1 ? 's' : ''}`
         : 'Aucune partie enregistrée pour le moment',
       discordCommand: '/shifumi',
-      targetView,
-      actionLabel: targetView ? 'Ouvrir les mini-jeux' : null,
+      targetView: null,
+      actionLabel: null,
     });
   }
 

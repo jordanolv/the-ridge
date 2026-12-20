@@ -127,7 +127,6 @@ function buildActions(
     ? signals.challenges.active.find(challenge => challenge.needsProofToday)
     : undefined;
   if (relayChallenge) {
-    const targetView = resolveAvailableView(['games'], registeredViews);
     const targetText = `${relayChallenge.currentTarget}${relayChallenge.unit ? ` ${relayChallenge.unit}` : ''}`;
     const rewardText = relayChallenge.rewardAmount > 0 ? ` · +${relayChallenge.rewardAmount} RC` : '';
     candidates.push({
@@ -138,14 +137,12 @@ function buildActions(
       title: relayChallenge.title,
       subtitle: `Preuve attendue aujourd'hui : palier ${targetText} (série ${relayChallenge.streak})${rewardText}`,
       badge: 'Challenge Relais',
-      targetView,
-      actionLabel: targetView ? 'Voir le challenge' : undefined,
-      discordCommand: targetView ? undefined : '#challenges',
+      targetView: null,
+      discordCommand: '#challenges',
     });
   }
 
   if (signals.enigme.actionable) {
-    const targetView = resolveAvailableView(['games'], registeredViews);
     const endsText = signals.enigme.endsAt
       ? `Ouverte jusqu'à ${parisTimeFormat.format(signals.enigme.endsAt)} · réponses et chronos secrets jusqu'à la révélation.`
       : "Énigme active aujourd'hui · réponses et chronos secrets jusqu'à la révélation.";
@@ -157,14 +154,12 @@ function buildActions(
       title: 'Énigme du jour en cours',
       subtitle: endsText,
       badge: 'Énigme',
-      targetView,
-      actionLabel: targetView ? 'Voir les mini-jeux' : undefined,
-      discordCommand: targetView ? undefined : 'Salon jeux',
+      targetView: null,
+      discordCommand: 'Salon jeux',
     });
   }
 
   if (signals.quiz.actionable) {
-    const targetView = resolveAvailableView(['games'], registeredViews);
     const themeText =
       signals.quiz.themeCount > 1
         ? `${signals.quiz.themeCount} thèmes au choix`
@@ -178,9 +173,8 @@ function buildActions(
       title: 'Question du jour ouverte',
       subtitle: `${themeText}${endsText}`,
       badge: 'Quiz',
-      targetView,
-      actionLabel: targetView ? 'Voir les mini-jeux' : undefined,
-      discordCommand: targetView ? undefined : 'Salon jeux',
+      targetView: null,
+      discordCommand: 'Salon jeux',
     });
   }
 

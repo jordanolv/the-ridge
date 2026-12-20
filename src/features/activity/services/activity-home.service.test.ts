@@ -18,7 +18,6 @@ const ALL_GROUPED_VIEWS = [
   'leaderboards',
   'inventory',
   'rocket-league',
-  'games',
   'discover',
 ] as const;
 
@@ -170,7 +169,7 @@ test('profil riche : priorise récompenses puis événements puis soirée et pla
   );
   assert.deepEqual(
     home.actions.map(card => card.targetView),
-    ['inventory', 'packs', 'expeditions', 'games'],
+    ['inventory', 'packs', 'expeditions', null],
   );
   assert.equal(home.emptyState, null);
 });
