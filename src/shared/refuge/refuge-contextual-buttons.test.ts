@@ -50,7 +50,7 @@ const opening: PackOpeningRecord = {
   cards: [{ mountainId: 'Everest', rarity: 'legendary', isDuplicate: false, fragmentsGained: 0, expeditionsAwarded: 0 }],
 };
 
-test('carte de rank RL : Mon rank et Classement RL ajoutés, le bouton Activity existant tient lieu d Ouvrir RL', () => {
+test('carte de rank RL : Mon rank et Classement RL ajoutés, le bouton Activity existant tient lieu d Espace RL', () => {
   const message = rankMessage(sampleRankCard(), null, true);
   assert.deepEqual(customIds(merged(message.components, 'rl-rank')), [RL_RANKS_TAB, 'refuge:action:rl-rank', 'refuge:action:rl-leaderboard']);
 });
@@ -62,12 +62,12 @@ test('classement RL et podium dans un fil : actions seules, aucun bouton d Activ
   assert.deepEqual(customIds(merged(podium.components, 'rl-podium', true)), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard']);
 });
 
-test('podium hebdo hors fil : Ouvrir RL déjà présent, pas de doublon', () => {
+test('podium hebdo hors fil : Espace RL déjà présent, pas de doublon', () => {
   const podium = podiumMessage(samplePodium(), null, true);
   assert.deepEqual(customIds(merged(podium.components, 'rl-podium')), [RL_RANKS_TAB, 'refuge:action:rl-rank', 'refuge:action:rl-leaderboard']);
 });
 
-test('boutique du jour : vitrines intactes, Mon rank ajouté, Ouvrir RL seulement s il manque', () => {
+test('boutique du jour : vitrines intactes, Mon rank ajouté, Espace RL seulement s il manque', () => {
   const withActivity = shopButtons(shopView(2), { includeActivityButton: true });
   const result = merged(withActivity, 'rl-shop');
   assert.deepEqual(customIds(result.slice(0, withActivity.length)), customIds(withActivity));
@@ -84,7 +84,7 @@ test('boutique avec 25 vitrines : 5 lignes déjà prises, rien n est ajouté', (
   assert.deepEqual(merged(rows, 'rl-shop'), rows);
 });
 
-test('annonce de tournoi : boutons d inscription intacts, Ouvrir RL jamais en double', () => {
+test('annonce de tournoi : boutons d inscription intacts, Espace RL jamais en double', () => {
   const announcement = tournamentComponents(tournament(), { includeActivityButton: true });
   assert.deepEqual(merged(announcement, 'rl-tournament'), announcement);
   const inThread = tournamentComponents(tournament(), { includeActivityButton: false });
@@ -92,7 +92,7 @@ test('annonce de tournoi : boutons d inscription intacts, Ouvrir RL jamais en do
   assert.ok(customIds(announcement).every(id => id.length <= 100));
 });
 
-test('annonce de tournoi sans bouton Activity : Ouvrir RL ajouté sur une ligne à part', () => {
+test('annonce de tournoi sans bouton Activity : Espace RL ajouté sur une ligne à part', () => {
   const bare = tournamentComponents(tournament(), { includeActivityButton: false });
   const result = merged(bare, 'rl-tournament');
   assert.equal(actionRows(result).length, 2);

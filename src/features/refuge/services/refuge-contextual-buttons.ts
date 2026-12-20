@@ -21,7 +21,7 @@ const LEADERBOARD = action('leaderboard', '🏆', 'Classement');
 const OPEN_THE_RIDGE = activity('home', '🚀', 'Ouvrir The Ridge');
 const MY_RL_RANK = action('rl-rank', '🚗', 'Mon rank');
 const RL_LEADERBOARD = action('rl-leaderboard', '📊', 'Classement RL');
-const OPEN_RL = activity('rocket-league', '📱', 'Ouvrir RL');
+const OPEN_RL = activity('rocket-league', '📱', 'Espace RL (app)');
 
 const SERVER_CARD = [MY_PROFILE, LEADERBOARD, OPEN_THE_RIDGE];
 const RL_CARD = [MY_RL_RANK, RL_LEADERBOARD, OPEN_RL];

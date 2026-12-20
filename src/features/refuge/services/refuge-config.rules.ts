@@ -23,6 +23,8 @@ export const MAX_COOLDOWN_SECONDS = 7 * 24 * 3600;
 export const MAX_MILESTONES = 20;
 export const MAX_MILESTONE = 10_000;
 
+const DISABLED_BY_DEFAULT: readonly RefugeActionKey[] = ['rl-tournaments'];
+
 const DEFAULT_ECHO: Record<RefugeActionKey, PublicEchoMode> = {
   profile: 'always',
   balance: 'off',
@@ -47,7 +49,7 @@ export function defaultRefugeSettings(): RefugeSettings {
     collectionChannelId: null,
     challengesChannelId: null,
     actions: Object.fromEntries(
-      REFUGE_ACTION_KEYS.map(key => [key, { enabled: true, publicEcho: DEFAULT_ECHO[key], cooldownSeconds: DEFAULT_COOLDOWN_SECONDS }]),
+      REFUGE_ACTION_KEYS.map(key => [key, { enabled: !DISABLED_BY_DEFAULT.includes(key), publicEcho: DEFAULT_ECHO[key], cooldownSeconds: DEFAULT_COOLDOWN_SECONDS }]),
     ) as RefugeSettings['actions'],
     contextualButtonsEnabled: true,
     highlights: {
