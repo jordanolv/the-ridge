@@ -66,6 +66,7 @@ export class QuizConfigRepository {
   static async clearActiveQuestion(): Promise<void> {
     const doc = await this.getOrCreate();
     doc.activeMessageId = undefined;
+    doc.activeChannelId = undefined;
     doc.activeQuestions = [];
     doc.activeUntil = undefined;
     doc.activeThemeChoices = {};

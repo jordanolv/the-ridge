@@ -8,6 +8,10 @@ export class QuizConfig {
   @prop()
   activeMessageId?: string;
 
+  /** Salon où le quiz actif a été publié : sa révélation y reste même si le routage change entre-temps */
+  @prop()
+  activeChannelId?: string;
+
   /** Une question par thème proposé aujourd'hui */
   @prop({ type: () => [Object], default: [] })
   activeQuestions!: QuizQuestion[];

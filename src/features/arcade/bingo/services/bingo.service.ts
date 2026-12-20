@@ -225,7 +225,6 @@ export class BingoService {
     const target = Math.floor(Math.random() * BINGO_NUMBER_MAX) + BINGO_NUMBER_MIN;
     const bonusNumbers = this.pickBonusNumbers(target);
 
-    // Salon unique des jeux, ou post permanent 🎯 Bingo du forum
     if (destination) {
       const post = destination.channel;
       await GamesForumService.setThreadLocked(client, post.id, false);

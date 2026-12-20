@@ -22,6 +22,7 @@ import { IQuizConfigDoc } from '../models/quiz-config.model';
 import { AppConfigService } from '../../discord/services/app-config.service';
 import { GamesForumService } from '../../discord/services/games-forum.service';
 import { resolveHubChannel } from '../../../shared/games/game-channel';
+import { activeQuizChannel } from './quiz-channel';
 import UserModel from '../../user/models/user.model';
 
 export interface QuizQuestion {
@@ -59,6 +60,17 @@ export class QuizService {
     const guild = client.guilds.cache.get(process.env.GUILD_ID!);
     const channel = await guild?.channels.fetch(channelId).catch(() => null) ?? null;
     return channel?.isTextBased() ? (channel as GuildTextBasedChannel) : null;
+  }
+
+  private static getActiveChannel(client: BotClient, config: IQuizConfigDoc): Promise<GuildTextBasedChannel | null> {
+    return activeQuizChannel(config.activeChannelId, {
+      fetch: async channelId => {
+        const guild = client.guilds.cache.get(process.env.GUILD_ID!);
+        const channel = await guild?.channels.fetch(channelId).catch(() => null) ?? null;
+        return channel?.isTextBased() ? (channel as GuildTextBasedChannel) : null;
+      },
+      route: () => this.getChannel(client),
+    });
   }
 
   /** Message principal : le choix de thème du jour. */
@@ -222,6 +234,7 @@ export class QuizService {
     });
 
     config.activeMessageId = message.id;
+    config.activeChannelId = channel.id;
     await config.save();
 
     if (channel.isThread() || (await resolveHubChannel(client))?.channel.id === channel.id) {
@@ -236,12 +249,12 @@ export class QuizService {
 
   /** Supprime la question active (message compris) et en poste une nouvelle immédiatement. */
   static async repost(client: BotClient): Promise<boolean> {
-    const channel = await this.getChannel(client);
-    if (!channel) return false;
+    if (!(await this.getChannel(client))) return false;
 
     const config = await QuizConfigRepository.getOrCreate();
-    if (config.activeMessageId && config.activeMessageId !== 'pending') {
-      const message = await channel.messages.fetch(config.activeMessageId).catch(() => null);
+    const activeChannel = await this.getActiveChannel(client, config);
+    if (activeChannel && config.activeMessageId && config.activeMessageId !== 'pending') {
+      const message = await activeChannel.messages.fetch(config.activeMessageId).catch(() => null);
       await message?.delete().catch(() => {});
     }
     await GamesForumService.deleteAnnounce(client, config.announceMessageId);
@@ -268,22 +281,20 @@ export class QuizService {
   }
 
   static async reveal(client: BotClient): Promise<void> {
-    const channel = await this.getChannel(client);
-    if (!channel) return;
-
     const config = await QuizConfigRepository.getOrCreate();
     if (!config.activeMessageId) return;
 
-    const message = await channel.messages.fetch(config.activeMessageId).catch(() => null);
+    const channel = await this.getActiveChannel(client, config);
+    const message = channel ? await channel.messages.fetch(config.activeMessageId).catch(() => null) : null;
+    const extras = await this.buildRecapExtras();
     if (message) {
-      const extras = await this.buildRecapExtras();
       await message.edit({
         components: [this.buildReveal(config, extras)],
         flags: MessageFlags.IsComponentsV2,
       });
-      if (extras.isSunday) {
-        await UserModel.updateMany({}, { $set: { 'stats.quiz.weeklyCorrect': 0 } });
-      }
+    }
+    if (extras.isSunday) {
+      await UserModel.updateMany({}, { $set: { 'stats.quiz.weeklyCorrect': 0 } });
     }
 
     if (config.activeQuestions?.length) {
@@ -295,9 +306,10 @@ export class QuizService {
   }
 
   private static async refreshChooser(client: BotClient): Promise<void> {
-    const channel = await this.getChannel(client);
     const config = await QuizConfigRepository.getOrCreate();
-    if (!channel || !config.activeMessageId) return;
+    if (!config.activeMessageId) return;
+    const channel = await this.getActiveChannel(client, config);
+    if (!channel) return;
 
     const message = await channel.messages.fetch(config.activeMessageId).catch(() => null);
     if (!message) return;
