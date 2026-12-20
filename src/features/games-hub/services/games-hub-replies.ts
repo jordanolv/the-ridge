@@ -5,6 +5,7 @@ export const WINNERS_SHOWN = 8;
 const EXPLANATION_MAX = 280;
 const MEDALS = ['🥇', '🥈', '🥉'];
 const ACCENT_COLOR = 0xf4a261;
+const PODIUM_WINDOW_MS = 60 * 60 * 1000;
 
 const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 const medal = (rank: number) => MEDALS[rank - 1] ?? `#${rank}`;
@@ -24,6 +25,28 @@ export function settledResults(results: HubResult[], active: ActiveHubGame[], no
   });
 }
 
+function belongsToPodium(podium: HubResult[], result: HubResult): boolean {
+  return result.game === 'enigme'
+    && podium[0].game === 'enigme'
+    && podium.every(entry => entry.rank !== result.rank && Math.abs(entry.at.getTime() - result.at.getTime()) < PODIUM_WINDOW_MS);
+}
+
+export function groupPodiums(results: HubResult[]): HubResult[][] {
+  const groups: HubResult[][] = [];
+  for (const result of results) {
+    const last = groups.at(-1);
+    if (last && belongsToPodium(last, result)) last.push(result);
+    else groups.push([result]);
+  }
+  return groups.map(group => [...group].sort((a, b) => a.rank - b.rank));
+}
+
+function winnerLine(group: HubResult[]): string {
+  const places = group.map(r => `${medal(r.rank)} <@${r.userId}>`).join(' · ');
+  const latest = Math.max(...group.map(r => r.at.getTime()));
+  return `${HUB_GAME_LABELS[group[0].game]} · ${places} · <t:${unix(new Date(latest))}:R>`;
+}
+
 function card(title: string, sections: string[]): ContainerBuilder {
   const container = new ContainerBuilder().setAccentColor(ACCENT_COLOR).addTextDisplayComponents(text => text.setContent(title));
   for (const section of sections.filter(Boolean)) {
@@ -35,9 +58,9 @@ function card(title: string, sections: string[]): ContainerBuilder {
 }
 
 export function winnersReply(input: { results: HubResult[]; active: ActiveHubGame[]; quiz: HubQuizState; now: Date }): ContainerBuilder {
-  const results = settledResults(input.results, input.active, input.now).slice(0, WINNERS_SHOWN);
-  const midday = results.length
-    ? ['### 🍽️ Jeux du midi', ...results.map(r => `${HUB_GAME_LABELS[r.game]} · ${medal(r.rank)} <@${r.userId}> · <t:${unix(r.at)}:R>`)].join('\n')
+  const lines = groupPodiums(settledResults(input.results, input.active, input.now)).slice(0, WINNERS_SHOWN).map(winnerLine);
+  const midday = lines.length
+    ? ['### 🍽️ Jeux du midi', ...lines].join('\n')
     : '### 🍽️ Jeux du midi\n-# Aucun gagnant récent pour l’instant.';
 
   const quiz = revealedQuiz(input.quiz, input.now);
