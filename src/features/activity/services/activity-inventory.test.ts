@@ -38,6 +38,7 @@ test('buildInventorySummary renvoie stocks, thèmes possédés, rôle coloré et
   });
 
   const summary = await buildInventorySummary('alice', deps);
+  assert.equal(summary.balance, 240);
   assert.deepEqual(summary.peakHunters.packs, { sentier: 2, falaise: 1, sommet: 0 });
   assert.deepEqual(summary.peakHunters.expeditions, { sentier: 3, falaise: 0, sommet: 1 });
   assert.equal(summary.peakHunters.fragments, 42);

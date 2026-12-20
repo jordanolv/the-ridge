@@ -216,6 +216,9 @@ export function fakeInventoryFixture(options: {
       match.variantId = variantId;
       return true;
     },
+    async readBalance(userId) {
+      return accounts.get(userId)?.money ?? 0;
+    },
     async readCardTheme(userId) {
       const account = accounts.get(userId);
       return account ? { hasAccount: true, cardTheme: account.cardTheme } : { hasAccount: false, cardTheme: null };

@@ -73,7 +73,7 @@ export interface ColorRoleState {
 }
 
 export interface InventorySummary {
-  daily: DailyStatus;
+  balance: number;
   peakHunters: {
     packs: Record<ExpeditionTierName, number>;
     expeditions: Record<ExpeditionTierName, number>;

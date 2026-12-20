@@ -77,7 +77,6 @@ function buildActions(
   const candidates: HomeActionCard[] = [];
 
   if (signals.user.dailyAvailable) {
-    const targetView = resolveAvailableView(['inventory'], registeredViews);
     candidates.push({
       id: 'daily',
       kind: 'daily',
@@ -86,8 +85,8 @@ function buildActions(
       title: 'Récompense du jour disponible',
       subtitle: `Récupère tes ${getBranding().currencyName}, ton XP et peut-être des expéditions.`,
       badge: 'Récompense',
-      targetView,
-      actionLabel: targetView ? 'Réclamer mon daily' : undefined,
+      targetView: null,
+      actionLabel: 'Réclamer mon daily',
       discordCommand: '/daily',
     });
   }

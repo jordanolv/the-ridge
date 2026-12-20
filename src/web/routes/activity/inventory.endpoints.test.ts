@@ -82,6 +82,7 @@ test('toutes les routes inventaire et daily exigent un jeton Discord valide (401
     assert.equal((await get('/api/activity/inventory', null)).status, 401);
     assert.equal((await get('/api/activity/inventory', 'invalide')).status, 401);
     assert.equal((await get('/api/activity/inventory/themes/classique/preview', null)).status, 401);
+    assert.equal((await get('/api/activity/daily', null)).status, 401);
     assert.equal((await post('/api/activity/daily/claim', null)).status, 401);
     assert.equal((await post('/api/activity/inventory/theme', null, { themeId: 'classique' })).status, 401);
     assert.equal((await post('/api/activity/inventory/color-role', null, { primary: '#ff8800' })).status, 401);
@@ -101,6 +102,12 @@ test('confidentialité stricte : bob ne peut ni lire ni modifier l’inventaire,
     assert.deepEqual(bobInventory.body.peakHunters.packs, { sentier: 0, falaise: 0, sommet: 0 });
     assert.equal(bobInventory.body.themes.hasOwnedPaidThemes, false);
     assert.equal(bobInventory.body.colorRole.active, false);
+    assert.equal(bobInventory.body.balance, 80);
+
+    const bobDailyStatus = await get('/api/activity/daily?userId=alice', 'jeton-bob');
+    assert.equal(bobDailyStatus.status, 200);
+    assert.equal(bobDailyStatus.cacheControl, 'private, no-store');
+    assert.equal(bobDailyStatus.body.canClaim, true);
 
     const bobDaily = await post('/api/activity/daily/claim', 'jeton-bob', { userId: 'alice' });
     assert.equal(bobDaily.status, 200);

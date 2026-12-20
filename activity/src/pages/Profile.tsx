@@ -18,7 +18,7 @@ const QUICK_LINKS: { view: string; params?: Record<string, string>; label: strin
   { view: PEAK_HUNTERS_VIEW_ID, params: { section: 'packs' }, label: 'Ouvrir mes packs', icon: Package },
   { view: PEAK_HUNTERS_VIEW_ID, params: { section: 'collection' }, label: 'Ma collection', icon: Mountain },
   { view: 'shop', label: 'Boutique', icon: Store },
-  { view: 'inventory', label: 'Inventaire & daily', icon: Backpack },
+  { view: 'inventory', label: 'Inventaire', icon: Backpack },
   { view: 'stats', label: 'Mes stats', icon: BarChart3 },
   { view: 'leaderboards', label: 'Classements', icon: Trophy },
   { view: 'parties', label: 'Soirées', icon: PartyPopper },

@@ -3,6 +3,7 @@ import {
   buildInventorySummary,
   claimActivityDaily,
   equipInventoryTheme,
+  readActivityDailyStatus,
   renderInventoryThemePreview,
   updateInventoryColorRole,
   type ActivityInventoryDeps,
@@ -16,6 +17,10 @@ export const inventoryEndpoints = (depsFor: (client: BotClient) => ActivityInven
 
     router.get('/api/activity/inventory', requireActivityUser, async (_req, res) => {
       res.set('Cache-Control', 'private, no-store').json(await buildInventorySummary(activityUser(res).id, deps));
+    });
+
+    router.get('/api/activity/daily', requireActivityUser, async (_req, res) => {
+      res.set('Cache-Control', 'private, no-store').json(await readActivityDailyStatus(activityUser(res).id, deps));
     });
 
     router.post('/api/activity/daily/claim', requireActivityUser, async (_req, res) => {

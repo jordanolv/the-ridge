@@ -169,7 +169,7 @@ test('profil riche : priorise récompenses puis événements puis soirée et pla
   );
   assert.deepEqual(
     home.actions.map(card => card.targetView),
-    ['inventory', 'packs', 'expeditions', null],
+    [null, 'packs', 'expeditions', null],
   );
   assert.equal(home.emptyState, null);
 });
