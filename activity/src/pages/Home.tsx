@@ -226,8 +226,7 @@ function MyProgress({ profile, onRetry, onNavigate }: { profile: Resource<Profil
 export function Home({ session, home, onNavigate }: { session: Session; home: HomeSummary; onNavigate: Navigate }) {
   const { currencyName, currencySymbol } = useBranding();
   const features = useInstanceFeatures();
-  const { claimedThisSession } = useDaily();
-  const loadProfile = useCallback(() => fetchProfile(session), [session, claimedThisSession]);
+  const loadProfile = useCallback(() => fetchProfile(session), [session, home]);
   const { resource: myProfile, reload: reloadProfile } = useResource(loadProfile);
   const fresh = myProfile.status === 'ready' ? myProfile.data : home;
   const { user } = home;
