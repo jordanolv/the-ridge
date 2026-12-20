@@ -1,18 +1,7 @@
 import type { Client } from 'discord.js';
-import { getGuildId } from '../../../shared/guild';
-import { ActivityCollectionService, type CollectionMembers } from './activity-collection.service';
+import { ActivityCollectionService } from './activity-collection.service';
+import { guildMembers } from './activity-members.runtime';
 import { peakHuntersCollection } from './collections/peak-hunters.collection';
-
-function guildMembers(client: Client): CollectionMembers {
-  return {
-    async find(userId) {
-      const guild = client.guilds.cache.get(getGuildId());
-      const member = await guild?.members.fetch(userId).catch(() => null);
-      if (!member || member.user.bot) return null;
-      return { id: member.id, username: member.user.username, displayName: member.displayName };
-    },
-  };
-}
 
 let service: ActivityCollectionService | null = null;
 

@@ -83,6 +83,17 @@ function salaryOf({ lastPayslip: payslip, threshold, estimate }: SalaryOverview)
   };
 }
 
+export const ranksOf = (leaderboards: LeaderboardsSummary): ProfileSummary['ranks'] => ({
+  players: leaderboards.players,
+  entries: leaderboards.boards.map(board => ({
+    id: board.id,
+    label: board.label,
+    unit: board.unit,
+    value: board.me?.value ?? 0,
+    rank: board.me?.rank ?? null,
+  })),
+});
+
 export function buildProfileSummary(sources: ProfileSources, now = new Date()): ProfileSummary {
   const { home, account, leaderboards } = sources;
   return {
@@ -93,15 +104,6 @@ export function buildProfileSummary(sources: ProfileSources, now = new Date()): 
     week: account ? weekActivity(account, now) : null,
     streak: streakOf(account, now),
     birthday: birthdayOf(account?.birthDate ?? null, now),
-    ranks: {
-      players: leaderboards.players,
-      entries: leaderboards.boards.map(board => ({
-        id: board.id,
-        label: board.label,
-        unit: board.unit,
-        value: board.me?.value ?? 0,
-        rank: board.me?.rank ?? null,
-      })),
-    },
+    ranks: ranksOf(leaderboards),
   };
 }

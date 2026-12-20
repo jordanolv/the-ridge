@@ -18,6 +18,7 @@ import type {
   ColorRoleBlockReason,
   ColorRoleState,
   DailyClaimResult,
+  DailyStatus,
   EquipThemeResult,
   InventorySummary,
   UpdateColorRoleResult,
@@ -36,6 +37,7 @@ export interface ActivityInventoryDeps {
   readRentals: (userId: string, now: Date) => Promise<MemberRentalSnapshot[]>;
   findActiveRental: (userId: string, itemId: string, now: Date) => Promise<{ variantId?: string; expiresAt: Date } | null>;
   updateRentalVariant: (userId: string, itemId: string, variantId: string, now: Date) => Promise<boolean>;
+  readBalance: (userId: string) => Promise<number>;
   readCardTheme: (userId: string) => Promise<{ hasAccount: boolean; cardTheme: string | null }>;
   writeCardTheme: (userId: string, themeId: string | null) => Promise<boolean>;
   replaceCardThemeIf: (userId: string, expectedThemeId: string, nextThemeId: string | null) => Promise<void>;
@@ -89,8 +91,8 @@ function buildColorRoleState(
 
 export async function buildInventorySummary(userId: string, deps: ActivityInventoryDeps): Promise<InventorySummary> {
   const now = deps.now();
-  const [daily, peakHunters, rentals, cardThemeState, isMember] = await Promise.all([
-    deps.readDailyStatus(userId, now),
+  const [balance, peakHunters, rentals, cardThemeState, isMember] = await Promise.all([
+    deps.readBalance(userId),
     deps.readStock(userId),
     deps.readRentals(userId, now),
     deps.readCardTheme(userId),
@@ -129,7 +131,7 @@ export async function buildInventorySummary(userId: string, deps: ActivityInvent
   });
 
   return {
-    daily,
+    balance,
     peakHunters,
     themes: {
       activeId,
@@ -142,6 +144,10 @@ export async function buildInventorySummary(userId: string, deps: ActivityInvent
       supportsGradient: deps.supportsGradient(),
     }),
   };
+}
+
+export function readActivityDailyStatus(userId: string, deps: ActivityInventoryDeps): Promise<DailyStatus> {
+  return deps.readDailyStatus(userId, deps.now());
 }
 
 export async function claimActivityDaily(user: ActivityUser, deps: ActivityInventoryDeps): Promise<DailyClaimResult> {

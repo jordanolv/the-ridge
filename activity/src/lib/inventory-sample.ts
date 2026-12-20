@@ -1,6 +1,7 @@
 import type {
   ColorRoleState,
   DailyClaimResult,
+  DailyStatus,
   EquipThemeResult,
   InventorySummary,
   UpdateColorRoleResult,
@@ -35,15 +36,19 @@ function normalizeSampleHex(input: string): string | null {
   return `#${value.toString(16).padStart(6, '0').toUpperCase()}`;
 }
 
+const SAMPLE_BALANCE = SAMPLE_HOME.profile?.money ?? 2480;
+
+let previewDaily: DailyStatus = {
+  hasAccount: true,
+  canClaim: true,
+  nextAvailableAt: null,
+  lastClaimedAt: Date.now() - DAY,
+  totalDailies: 24,
+  streak: SAMPLE_HOME.profile?.streak ?? 12,
+};
+
 let previewState: InventorySummary = {
-  daily: {
-    hasAccount: true,
-    canClaim: true,
-    nextAvailableAt: null,
-    lastClaimedAt: Date.now() - DAY,
-    totalDailies: 24,
-    streak: SAMPLE_HOME.profile?.streak ?? 12,
-  },
+  balance: SAMPLE_BALANCE,
   peakHunters: {
     packs: { ...SAMPLE_HOME.peakHunters.packs },
     expeditions: { ...SAMPLE_HOME.peakHunters.expeditions },
@@ -96,25 +101,59 @@ let previewState: InventorySummary = {
   },
 };
 
+const EMPTY_TIERS = { sentier: 0, falaise: 0, sommet: 0 };
+
+const EMPTY_LOCKER: InventorySummary = {
+  balance: 0,
+  peakHunters: { packs: EMPTY_TIERS, expeditions: EMPTY_TIERS, fragments: 0, fragmentsPerExpedition: 20 },
+  themes: {
+    activeId: 'classique',
+    hasOwnedPaidThemes: false,
+    items: previewState.themes.items.map(theme => ({
+      ...theme,
+      owned: theme.isDefault,
+      equipped: theme.isDefault,
+      expiresAt: null,
+    })),
+  },
+  colorRole: {
+    ...previewState.colorRole,
+    active: false,
+    canEdit: false,
+    blockedReason: 'no-rental',
+    primaryHex: null,
+    secondaryHex: null,
+    label: null,
+    expiresAt: null,
+  },
+};
+
+/** `#inventaire-vide` montre en aperçu le casier d'un nouveau membre. */
+const isEmptyLockerPreview = () => window.location.hash === '#inventaire-vide';
+
 export function sampleInventory(): InventorySummary {
-  return structuredClone(previewState);
+  return structuredClone(isEmptyLockerPreview() ? EMPTY_LOCKER : previewState);
+}
+
+export function sampleDailyStatus(): DailyStatus {
+  return { ...previewDaily };
 }
 
 export function sampleClaimDaily(): DailyClaimResult {
-  if (!previewState.daily.canClaim) {
-    return { ok: false, reason: 'already-claimed', daily: { ...previewState.daily } };
+  if (!previewDaily.canClaim) {
+    return { ok: false, reason: 'already-claimed', daily: { ...previewDaily } };
   }
-  const now = Date.now();
-  const nextAvailableAt = nextLocalMidnight();
+  previewDaily = {
+    ...previewDaily,
+    canClaim: false,
+    lastClaimedAt: Date.now(),
+    nextAvailableAt: nextLocalMidnight(),
+    totalDailies: previewDaily.totalDailies + 1,
+    streak: previewDaily.streak + 1,
+  };
   previewState = {
     ...previewState,
-    daily: {
-      ...previewState.daily,
-      canClaim: false,
-      lastClaimedAt: now,
-      nextAvailableAt,
-      totalDailies: previewState.daily.totalDailies + 1,
-    },
+    balance: previewState.balance + 8,
     peakHunters: {
       ...previewState.peakHunters,
       expeditions: { ...previewState.peakHunters.expeditions, falaise: previewState.peakHunters.expeditions.falaise + 1 },
@@ -122,8 +161,8 @@ export function sampleClaimDaily(): DailyClaimResult {
   };
   return {
     ok: true,
-    balance: (SAMPLE_HOME.profile?.money ?? 2480) + 8,
-    daily: { ...previewState.daily },
+    balance: previewState.balance,
+    daily: { ...previewDaily },
     reward: {
       money: 8,
       xp: 74,

@@ -11,6 +11,7 @@ import type {
   ExpeditionTierOdds,
   LaunchExpeditionResult,
 } from '../activity.types';
+import type { LaunchedExpedition } from './expedition-publication.view';
 import { hexColor } from './hex-color';
 import { mountainImagePath } from './mountain-image';
 
@@ -46,6 +47,12 @@ function toResultCard(gateway: PeakHuntersGateway, card: PeakHuntersCardDraw): E
     fragmentsGained: card.fragmentsGained,
     expeditionsAwarded: card.expeditionsAwarded,
   };
+}
+
+function publishInBackground(publication: () => Promise<unknown>): void {
+  void Promise.resolve()
+    .then(publication)
+    .catch(error => console.error('[Activity] publication de l’expédition :', error));
 }
 
 export class ActivityExpeditionsService {
@@ -130,6 +137,7 @@ export class ActivityExpeditionsService {
     tier: ExpeditionTierName,
     requestId: string,
     gateway: PeakHuntersGateway = peakHuntersGateway,
+    publish: (expedition: LaunchedExpedition) => Promise<unknown> = async () => undefined,
   ): Promise<LaunchExpeditionResult> {
     const launched = await gateway.launchExpedition(userId, tier, {
       count: 1,
@@ -141,6 +149,7 @@ export class ActivityExpeditionsService {
     const [card] = launched.cards;
     if (!card) return { ok: false, reason: 'draw-failed' };
 
+    if (!launched.alreadyCommitted) publishInBackground(() => publish({ userId, tier: launched.tier, card }));
     const tierMeta = gateway.tierMeta(launched.tier);
 
     return {

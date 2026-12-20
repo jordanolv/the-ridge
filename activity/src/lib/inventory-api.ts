@@ -1,21 +1,15 @@
 import type {
-  DailyClaimResult,
   EquipThemeResult,
   InventorySummary,
   UpdateColorRoleResult,
 } from '../../../src/features/activity/inventory.types';
 import { getJson, postJson } from './http';
-import { sampleClaimDaily, sampleEquipTheme, sampleInventory, sampleUpdateColorRole } from './inventory-sample';
+import { sampleEquipTheme, sampleInventory, sampleUpdateColorRole } from './inventory-sample';
 import type { Session } from './session';
 
 export async function fetchInventory(session: Session): Promise<InventorySummary> {
   if (session.mode === 'preview') return sampleInventory();
   return getJson<InventorySummary>('/api/activity/inventory', session.accessToken);
-}
-
-export async function claimDaily(session: Session): Promise<DailyClaimResult> {
-  if (session.mode === 'preview') return sampleClaimDaily();
-  return postJson<DailyClaimResult>('/api/activity/daily/claim', {}, session.accessToken);
 }
 
 export async function equipTheme(session: Session, themeId: string): Promise<EquipThemeResult> {

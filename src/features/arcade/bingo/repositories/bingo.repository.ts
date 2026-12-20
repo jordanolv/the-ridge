@@ -77,14 +77,13 @@ export class BingoRepository {
     return res.modifiedCount === 1;
   }
 
-  static async registerGuess(userId: string, guess: number): Promise<IBingoStateDoc | null> {
-    return BingoStateModel.findOneAndUpdate(
-      {},
-      {
-        $set: { activeLastGuesserId: userId },
-        $push: { activeGuesses: guess, activeGuessers: userId },
-      },
-      { new: true },
-    );
+  static async registerGuess(userId: string, guess: number): Promise<{ state: IBingoStateDoc | null; firstOfGame: boolean }> {
+    const update = {
+      $set: { activeLastGuesserId: userId },
+      $push: { activeGuesses: guess, activeGuessers: userId },
+    };
+    const first = await BingoStateModel.findOneAndUpdate({ activeGuessers: { $ne: userId } }, update, { new: true });
+    if (first) return { state: first, firstOfGame: true };
+    return { state: await BingoStateModel.findOneAndUpdate({}, update, { new: true }), firstOfGame: false };
   }
 }

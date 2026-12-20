@@ -29,7 +29,7 @@ export function Admin({ section, ...context }: AdminSectionContext & { section?:
           </span>
         }
       />
-      <nav className="animate-rise -mx-4 overflow-x-auto px-4 md:mx-0 md:overflow-visible md:px-0" aria-label="Sections admin">
+      <nav className="-mx-4 overflow-x-auto px-4 md:mx-0 md:overflow-visible md:px-0" aria-label="Sections admin">
         <div className="inline-flex gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1 md:flex md:flex-wrap">
           {sections.map(({ id, label, icon: Icon }) => (
             <button
@@ -47,7 +47,9 @@ export function Admin({ section, ...context }: AdminSectionContext & { section?:
           ))}
         </div>
       </nav>
-      <div key={active.id}>{active.render(context)}</div>
+      <div key={active.id} className="animate-fade-in">
+        {active.render(context)}
+      </div>
     </div>
   );
 }

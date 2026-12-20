@@ -1,16 +1,10 @@
 import type { ActivityUser, CollectionMountain, CollectionOwner, CollectionSummary } from '../activity.types';
+import { findVisibleMember, type ActivityMembers } from './activity-members';
 import type { CollectionProvider } from './collections/collection-provider';
-
-const SNOWFLAKE = /^\d{17,20}$/;
-
-export interface CollectionMembers {
-  /** Un membre du serveur (pas un bot), ou `null`. */
-  find(userId: string): Promise<ActivityUser | null>;
-}
 
 export interface ActivityCollectionDeps {
   provider: CollectionProvider<CollectionMountain>;
-  members: CollectionMembers;
+  members: ActivityMembers;
 }
 
 type ResolvedOwner = { owner: CollectionOwner; notice: CollectionSummary['notice'] };
@@ -34,11 +28,8 @@ export class ActivityCollectionService {
     const own: ResolvedOwner = { owner: { id: viewer.id, displayName: viewer.displayName, self: true }, notice: null };
     if (requestedId === undefined || requestedId === '' || requestedId === viewer.id) return own;
 
-    const unavailable: ResolvedOwner = { ...own, notice: 'member-unavailable' };
-    if (typeof requestedId !== 'string' || !SNOWFLAKE.test(requestedId)) return unavailable;
-
-    const [viewerMember, member] = await Promise.all([this.deps.members.find(viewer.id), this.deps.members.find(requestedId)]).catch(() => [null, null]);
-    if (!viewerMember || !member) return unavailable;
+    const member = await findVisibleMember(this.deps.members, viewer, requestedId);
+    if (!member) return { ...own, notice: 'member-unavailable' };
     return { owner: { id: member.id, displayName: member.displayName, self: false }, notice: null };
   }
 }

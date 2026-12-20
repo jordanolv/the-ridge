@@ -57,11 +57,16 @@ const MEMBERS: Record<string, { displayName: string; bot: boolean; permissions?:
   [BOT]: { displayName: 'Robot', bot: true },
 };
 
-async function fetchMember(id: string) {
+function memberOf(id: string) {
   const member = MEMBERS[id];
   if (!member) throw new Error('Unknown Member');
   const granted = member.permissions ?? [];
   return { id, displayName: member.displayName, user: { id, username: id, bot: member.bot }, permissions: { has: (flag: bigint) => granted.includes(flag) } };
+}
+
+async function fetchMember(id?: string) {
+  if (id === undefined) return new Map(Object.keys(MEMBERS).map(memberId => [memberId, memberOf(memberId)]));
+  return memberOf(id);
 }
 
 const channelFor = (channelId: string) => ({

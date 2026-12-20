@@ -19,7 +19,7 @@ export function Leaderboards({ session, myId, board }: { session: Session; myId:
       />
       {resource.status === 'loading' && <Skeleton className="h-[34rem]" />}
       {resource.status === 'error' && <LoadFailure onRetry={reload} />}
-      {resource.status === 'ready' && <LeaderboardCard boards={resource.data.boards} myId={myId} delay={60} initial={board} />}
+      {resource.status === 'ready' && <LeaderboardCard key={board} boards={resource.data.boards} myId={myId} delay={60} initial={board} />}
     </div>
   );
 }

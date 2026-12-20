@@ -3,6 +3,7 @@ import { Ellipsis, X } from 'lucide-react';
 import type { ActivityUser } from '../../../src/features/activity/activity.types';
 import type { ActivityView } from '../views/view';
 import { Avatar } from './Avatar';
+import { DailyPill } from './daily/DailyPill';
 import { Logo } from './Logo';
 import { useBranding } from '../lib/branding';
 
@@ -49,14 +50,27 @@ export function Sidebar({ views, active, onSelect, user, unreadViews }: Navigati
         })}
       </nav>
 
-      <div className="flex items-center gap-3 rounded-xl bg-white/5 p-2.5">
+      <div className="flex items-center gap-2.5 rounded-xl bg-white/5 p-2.5">
         <Avatar userId={user.id} name={user.displayName} size={36} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{user.displayName}</p>
-          <p className="truncate text-xs text-white/50">@{user.username}</p>
+          <div className="mt-1 flex items-center gap-2">
+            <DailyPill />
+            <p className="min-w-0 truncate text-xs text-white/50">@{user.username}</p>
+          </div>
         </div>
       </div>
     </aside>
+  );
+}
+
+export function MobileIdentityBar({ user }: { user: ActivityUser }) {
+  return (
+    <div className="mb-4 flex items-center gap-2.5 md:hidden">
+      <Avatar userId={user.id} name={user.displayName} size={28} />
+      <p className="min-w-0 flex-1 truncate text-sm font-semibold">{user.displayName}</p>
+      <DailyPill />
+    </div>
   );
 }
 

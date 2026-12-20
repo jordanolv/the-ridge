@@ -282,6 +282,13 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   les boutons déjà publiés, le Refuge et les annonces de packs les emploient toujours. Ne pas les
   remplacer par `peak-hunters?section=` dans ces messages : le Refuge dédoublonne les boutons
   Activity par vue en ignorant la query, « Ouvrir un booster » et « Ma collection » fusionneraient.
+- **Accueil** : Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
+  publiés). `profile` ouvre l'Accueil, `profile?user=<id>` la fiche publique du membre (`home?user=<id>`,
+  `GET /api/activity/members/:id/profile` : ni solde, ni salaire, ni anniversaire ; mêmes règles de serveur
+  que la collection d'un autre membre), `discover` la sous-page `home?section=discover` avec « Retour à l'accueil ».
+- **Sous-onglets** : la page n'est remontée que quand la vue change, jamais pour un paramètre (`section`,
+  `user`…). Une barre de sous-onglets reste donc fixe ; seul le conteneur du contenu porte une `key` et
+  `animate-fade-in`. Une page qui lit un paramètre doit suivre ses changements sans compter sur un remontage.
 - **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
   message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*
   (`LaunchIntentStore`, en mémoire, 2 min) puis répond `LAUNCH_ACTIVITY` — en toute première
@@ -319,11 +326,18 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   fige le salon avant d'envoyer avec `nonce` + `enforceNonce`, et une tentative dont l'issue est
   inconnue pagine l'historique Discord (jusqu'à 1 000 messages) avant de renvoyer — si la
   vérification est incertaine ou si l'ouverture a dépassé 24 h sans publication confirmée, aucun
-  renvoi aveugle n'est fait et l'échec est journalisé en `warning`. Salon réglé dans le dashboard
-  (Peak Hunters → *Channel des packs ouverts dans l'Activity*) ; le bot y a besoin de *Voir*,
-  *Envoyer*, *Joindre des fichiers* et *Lire l'historique*. Sans salon ou sans permission :
+  renvoi aveugle n'est fait et l'échec est journalisé en `warning`. Le bot a besoin de *Voir*,
+  *Envoyer*, *Joindre des fichiers* et *Lire l'historique* dans le salon. Sans salon ou sans permission :
   l'ouverture réussit, l'échec est journalisé une fois. Boutons du message : « Ouvrir mes packs »
   (`packs`) et « Voir sa collection » (`collection?user=<id>`).
+- **Salon des publications Peak Hunters** (packs et expéditions de l'Activity) :
+  `src/shared/refuge/peak-hunters-channel.ts`, dans l'ordre salon collection du Refuge → salon des
+  packs du dashboard Peak Hunters → salon activité du Refuge → son repli `#commandes`. Le salon du
+  panneau du Refuge est toujours sauté, même configuré ou même si l'Activity y a été lancée.
+- **Publication des expéditions** (`expedition-publication.*`) : après le tirage atomique de
+  `POST /api/activity/expeditions/launch`, en arrière-plan et jamais pour une requête rejouée.
+  Boutons `expeditions` et `collection?user=<id>` seulement si `contextualButtonsEnabled` et hors
+  fil. Un échec (salon absent, droits, Discord) est journalisé et ne touche pas la réponse HTTP.
 - **Collection d'un autre membre** : `GET /api/activity/collection?userId=<id>`, en lecture seule.
   Le membre visé et celui qui consulte doivent être sur le serveur (`GUILD_ID`), sinon la réponse
   est la collection du joueur avec `notice: 'member-unavailable'`. La source des cartes est un

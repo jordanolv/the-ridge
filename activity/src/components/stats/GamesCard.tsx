@@ -3,7 +3,7 @@ import type { GameScore } from '../../../../src/features/activity/activity.types
 import { formatNumber, plural } from '../../lib/format';
 import { Card, CardTitle } from '../ui';
 
-export function GamesCard({ games, delay }: { games: GameScore[]; delay: number }) {
+export function GamesCard({ games, delay, note, self = true }: { games: GameScore[]; delay: number; note?: string; self?: boolean }) {
   const played = games.filter(g => g.played > 0).sort((a, b) => b.wins - a.wins || b.played - a.played);
   const wins = games.reduce((total, g) => total + g.wins, 0);
 
@@ -16,7 +16,7 @@ export function GamesCard({ games, delay }: { games: GameScore[]; delay: number 
         <div className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center">
           <Gamepad2 size={32} className="text-white/25" />
           <p className="font-semibold">Aucune partie pour l'instant</p>
-          <p className="text-sm text-white/50">Shifumi, Puissance 4, Bingo… tes scores s'afficheront ici.</p>
+          <p className="text-sm text-white/50">Shifumi, Puissance 4, Bingo… {self ? 'tes' : 'ses'} scores s'afficheront ici.</p>
         </div>
       ) : (
         <ul className="flex flex-col gap-3">
@@ -41,7 +41,7 @@ export function GamesCard({ games, delay }: { games: GameScore[]; delay: number 
           })}
         </ul>
       )}
-      {played.length > 0 && <p className="mt-4 text-xs text-white/40">Victoires / parties jouées, et taux de victoire.</p>}
+      {played.length > 0 && <p className="mt-4 text-xs text-white/40">Victoires / parties jouées, et taux de victoire{note ? ` · ${note}` : ''}.</p>}
     </Card>
   );
 }

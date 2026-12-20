@@ -49,7 +49,7 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
   const views = activityViews();
   assert.deepEqual(
     views.map(view => view.id),
-    ['home', 'profile', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'inventory', 'rocket-league', 'discover'],
+    ['home', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'inventory', 'rocket-league'],
   );
   const pagesDir = path.resolve(__dirname, '../../../activity/src/views');
   for (const view of allActivityViews()) {
@@ -166,4 +166,42 @@ test('un sous-onglet absent ou inconnu retombe sur Packs', () => {
 test('un alias mal formé ou qui impose un paramètre non prévu est refusé dès sa déclaration', () => {
   assert.throws(() => defineActivityView({ id: 'hub', label: 'Hub', emoji: '🏔️', order: 1, params: ['section'], aliases: { Old: { section: 'a' } } }));
   assert.throws(() => defineActivityView({ id: 'hub', label: 'Hub', emoji: '🏔️', order: 1, params: ['section'], aliases: { old: { tab: 'a' } } }));
+});
+
+test('la boutique accepte les anciens liens vers un sous-onglet au lieu de retomber sur l’accueil', () => {
+  const views = activityViews();
+  assert.deepEqual(normalizeLaunchTarget({ view: 'shop', params: { section: 'cosmetics' } }, views), { view: 'shop', params: { section: 'cosmetics' } });
+  assert.deepEqual(normalizeLaunchTarget({ view: 'shop', params: { tab: 'packs' } }, views), { view: 'shop', params: { tab: 'packs' } });
+  assert.deepEqual(parseLaunchButtonId('activity:open:shop?section=cosmetics', views), { view: 'shop', params: { section: 'cosmetics' } });
+});
+
+const HOME = (params: Record<string, string>) => ({ view: 'home', params });
+const MEMBER_ID = '123456789012345678';
+
+test('Profil et Nouveautés ne sont plus des onglets : ni vue, ni bouton du panneau', () => {
+  const views = activityViews();
+  const home = views.find(view => view.id === 'home');
+  assert.equal(home?.label, 'Accueil');
+  assert.equal(home?.emoji, '🏠');
+  for (const legacy of ['profile', 'discover']) {
+    assert.ok(!allActivityViews().some(view => view.id === legacy), `vue ${legacy} encore déclarée`);
+    assert.ok(!JSON.stringify(activityPanel(views).toJSON()).includes(`activity:open:${legacy}`));
+    assert.ok(launchableViewIds(views).includes(legacy));
+  }
+});
+
+test('les boutons déjà publiés vers le profil ouvrent l’Accueil, ou la fiche du membre visé', () => {
+  const views = activityViews();
+  assert.deepEqual(parseLaunchButtonId('activity:open:profile', views), HOME({}));
+  assert.deepEqual(parseLaunchButtonId(`activity:open:profile?user=${MEMBER_ID}`, views), HOME({ user: MEMBER_ID }));
+  assert.deepEqual(normalizeLaunchTarget({ view: 'profile', params: { user: MEMBER_ID } }, views), HOME({ user: MEMBER_ID }));
+  assert.equal(normalizeLaunchTarget({ view: 'profile', params: { user: '../x' } }, views), null);
+  assert.ok(launchButtonId(HOME({ user: MEMBER_ID })).length <= 100);
+});
+
+test('un lien vers Nouveautés ouvre la sous-page de l’Accueil', () => {
+  const views = activityViews();
+  assert.deepEqual(parseLaunchButtonId('activity:open:discover', views), HOME({ section: 'discover' }));
+  assert.deepEqual(normalizeLaunchTarget({ view: 'discover' }, views), HOME({ section: 'discover' }));
+  assert.deepEqual(normalizeLaunchTarget({ view: 'home', params: { section: 'discover' } }, views), HOME({ section: 'discover' }));
 });

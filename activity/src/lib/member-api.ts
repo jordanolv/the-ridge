@@ -1,6 +1,6 @@
-import type { LeaderboardsSummary, PartyActionResult, ProfileSummary } from '../../../src/features/activity/profile.types';
+import type { LeaderboardsSummary, MemberProfileResponse, PartyActionResult, ProfileSummary } from '../../../src/features/activity/profile.types';
 import { getJson, postJson } from './http';
-import { SAMPLE_LEADERBOARDS, SAMPLE_PROFILE, samplePartyAction } from './member-sample';
+import { SAMPLE_LEADERBOARDS, SAMPLE_PROFILE, sampleMemberProfile, samplePartyAction } from './member-sample';
 import type { Session } from './session';
 
 export type PartyAction = 'join' | 'leave';
@@ -8,6 +8,11 @@ export type PartyAction = 'join' | 'leave';
 export async function fetchProfile(session: Session): Promise<ProfileSummary> {
   if (session.mode === 'preview') return SAMPLE_PROFILE;
   return getJson<ProfileSummary>('/api/activity/profile', session.accessToken);
+}
+
+export async function fetchMemberProfile(session: Session, userId: string): Promise<MemberProfileResponse> {
+  if (session.mode === 'preview') return sampleMemberProfile(userId);
+  return getJson<MemberProfileResponse>(`/api/activity/members/${encodeURIComponent(userId)}/profile`, session.accessToken);
 }
 
 export async function fetchLeaderboards(session: Session): Promise<LeaderboardsSummary> {

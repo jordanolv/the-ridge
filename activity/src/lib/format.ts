@@ -1,3 +1,5 @@
+import type { StatsGranularity } from '../../../src/features/activity/activity.types';
+
 const number = new Intl.NumberFormat('fr-FR');
 
 export const formatNumber = (value: number) => number.format(Math.round(value));
@@ -48,6 +50,16 @@ const dateFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'lo
 const hourFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
 export const formatDay = (date: Date) => dayFormat.format(date);
+
+const weekStartFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+const monthFormat = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
+
+export function formatBucket(day: string, granularity: StatsGranularity): string {
+  const date = new Date(`${day}T12:00:00`);
+  if (granularity === 'week') return `sem. du ${weekStartFormat.format(date)}`;
+  if (granularity === 'month') return monthFormat.format(date);
+  return formatDay(date);
+}
 export const formatDate = (timestamp: number) => dateFormat.format(timestamp);
 
 const startOfDay = (timestamp: number) => new Date(timestamp).setHours(0, 0, 0, 0);

@@ -11,6 +11,8 @@ import type {
   PartiesSummary,
   ShopBuyResult,
   ShopSummary,
+  StatsMembers,
+  StatsPeriod,
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
@@ -25,10 +27,10 @@ import {
   SAMPLE_PACKS,
   SAMPLE_PARTIES,
   sampleShop,
-  SAMPLE_STATS,
   samplePackShow,
 } from './sample';
 import type { Session } from './session';
+import { SAMPLE_STATS_MEMBERS, sampleStats } from './stats-sample';
 
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
 export const brandUrl = (asset: 'logo' | 'background') => `/api/activity/brand/${asset}`;
@@ -79,9 +81,14 @@ export async function fetchCollection(session: Session, userId?: string): Promis
   return getJson<CollectionSummary>(`/api/activity/collection${query}`, session.accessToken);
 }
 
-export async function fetchStats(session: Session): Promise<StatsSummary> {
-  if (session.mode === 'preview') return SAMPLE_STATS;
-  return getJson<StatsSummary>('/api/activity/stats', session.accessToken);
+export async function fetchStats(session: Session, filters: { userId: string; period: StatsPeriod }): Promise<StatsSummary> {
+  if (session.mode === 'preview') return sampleStats(filters.userId, filters.period);
+  return getJson<StatsSummary>(`/api/activity/stats?${new URLSearchParams(filters)}`, session.accessToken);
+}
+
+export async function fetchStatsMembers(session: Session): Promise<StatsMembers> {
+  if (session.mode === 'preview') return SAMPLE_STATS_MEMBERS;
+  return getJson<StatsMembers>('/api/activity/stats/members', session.accessToken);
 }
 
 export async function fetchParties(session: Session): Promise<PartiesSummary> {

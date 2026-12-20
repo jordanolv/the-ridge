@@ -77,7 +77,6 @@ function buildActions(
   const candidates: HomeActionCard[] = [];
 
   if (signals.user.dailyAvailable) {
-    const targetView = resolveAvailableView(['inventory'], registeredViews);
     candidates.push({
       id: 'daily',
       kind: 'daily',
@@ -86,8 +85,8 @@ function buildActions(
       title: 'Récompense du jour disponible',
       subtitle: `Récupère tes ${getBranding().currencyName}, ton XP et peut-être des expéditions.`,
       badge: 'Récompense',
-      targetView,
-      actionLabel: targetView ? 'Réclamer mon daily' : undefined,
+      targetView: null,
+      actionLabel: 'Réclamer mon daily',
       discordCommand: '/daily',
     });
   }
@@ -276,13 +275,13 @@ function buildEmptyState(
     const earnDetail = signals.features.payroll
       ? 'Participe en vocal, écris des messages et joue aux mini-jeux pour toucher ta paie chaque lundi.'
       : `Participe en vocal, écris des messages et joue aux mini-jeux pour accumuler des ${currencyName}.`;
-    const profileView = resolveAvailableView(['profile', 'stats'], registeredViews);
+    const statsView = resolveAvailableView(['stats'], registeredViews);
     tips.push({
       id: 'earn-rc',
       title: `Gagner des ${currencyName}`,
       detail: earnDetail,
-      targetView: profileView,
-      actionLabel: profileView === 'profile' ? 'Voir mon profil' : profileView === 'stats' ? 'Voir mes stats' : undefined,
+      targetView: statsView,
+      actionLabel: statsView ? 'Voir mes stats' : undefined,
       discordCommand: signals.commands.daily ? '/daily' : undefined,
     });
 
