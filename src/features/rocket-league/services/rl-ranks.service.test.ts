@@ -109,41 +109,6 @@ test('le classement interroge Prime en un seul lot pour tous les membres liés',
   assert.deepEqual(h.prime.calls, ['skills:2']);
 });
 
-test('les ranks connus (overlay) se lisent sans appel Prime : relevé en base ou cache, le plus récent', async () => {
-  const h = rankHarness();
-  h.prime.player('acc-a', 'Alpha', 30, 1, 1, 12);
-  h.links.add('a', 'acc-a', baseline(NOW_S - 6 * 86400, 600, 1, 1));
-  h.links.add('b', 'acc-b', baseline(NOW_S - 2 * 86400, 900, 1, 1));
-  h.links.add('c', 'acc-c', null);
-  await h.services.ranks.rankOf('a');
-  const calls = h.prime.calls.length;
-
-  const known = await h.services.ranks.knownStandings();
-  assert.equal(h.prime.calls.length, calls);
-  assert.ok(known);
-  assert.equal(known.linkedCount, 3);
-  assert.deepEqual(known.standings[1].rows.map((r) => [r.discordId, r.rank.mmr]), [['a', 700], ['b', 900]]);
-  assert.deepEqual([...known.takenAt], [['a', NOW_S], ['b', NOW_S - 2 * 86400]]);
-  assert.equal(await rankHarness({ token: null }).services.ranks.knownStandings(), null);
-});
-
-test('les ranks connus d un seul membre (overlay) se lisent sans appel Prime', async () => {
-  const h = rankHarness();
-  h.prime.player('acc-a', 'Alpha', 30, 1, 1, 12);
-  h.links.add('a', 'acc-a', baseline(NOW_S - 6 * 86400, 600, 1, 1));
-  h.links.add('c', 'acc-c', null);
-  await h.services.ranks.rankOf('a');
-  const calls = h.prime.calls.length;
-
-  const mine = await h.services.ranks.knownRanksOf('a');
-  assert.equal(mine?.known?.takenAt, NOW_S);
-  assert.equal(mine?.known?.ranks[0].mmr, 700);
-  assert.deepEqual(await h.services.ranks.knownRanksOf('z'), { link: null, known: null });
-  assert.equal((await h.services.ranks.knownRanksOf('c'))?.known, null);
-  assert.equal(h.prime.calls.length, calls);
-  assert.equal(await rankHarness({ token: null }).services.ranks.knownRanksOf('a'), null);
-});
-
 test('la synchro des rôles retire les rôles des non-liés mais pas des liés dont Prime n a rien renvoyé', async () => {
   const h = rankHarness();
   h.prime.player('acc-a', 'Alpha', 30, 1, 1, 11);
@@ -189,4 +154,14 @@ test('un pseudo vide, trop long ou avec des caractères de contrôle est refusé
   assert.equal(cleanEpicName(''), null);
   assert.equal(cleanEpicName('a'.repeat(65)), null);
   assert.equal(cleanEpicName('bad\nname'), null);
+});
+
+test('chaque relevé de ranks (liaison, rank d un membre, classement) est transmis à la Vie du serveur', async () => {
+  const h = rankHarness();
+  h.prime.player('acc-a', 'Alpha', 30, 120, 30, 16);
+  await h.services.ranks.link('a', 'Alpha');
+  await h.services.ranks.rankOf('a');
+  await h.services.ranks.standings();
+  assert.equal(h.observed.length, 3);
+  for (const members of h.observed) assert.deepEqual(members.map((m) => [m.discordId, m.ranks[0]?.tier]), [['a', 16]]);
 });

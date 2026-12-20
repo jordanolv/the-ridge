@@ -98,6 +98,14 @@ export function matchesFilters(slot: Pick<TournamentSlot, 'mode' | 'teamSize'>, 
   return modeOk && sizeOk;
 }
 
+/** Un tournoi hors des filtres reste visible tant que des membres y sont inscrits. */
+export function isFollowedTournament(
+  tournament: Pick<StoredTournament, 'mode' | 'teamSize' | 'participants' | 'secondChanceParticipants'>,
+  filters: TournamentFilters,
+): boolean {
+  return matchesFilters(tournament, filters) || tournament.participants.length > 0 || tournament.secondChanceParticipants.length > 0;
+}
+
 export function announcementDue(tournament: Pick<StoredTournament, 'startTime' | 'announcedAt'>, nowS: number): boolean {
   const left = tournament.startTime - nowS;
   return tournament.announcedAt === null && left > 0 && left <= ANNOUNCE_LEAD_S;

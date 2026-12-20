@@ -8,27 +8,12 @@ import {
   PermissionFlagsBits,
   TextChannel,
 } from 'discord.js';
-import * as fs from 'fs/promises';
-import * as path from 'path';
 import { withCurrency } from '../../../shared/economy/currency';
-
-type SectionType = 'new' | 'update' | 'fix';
-
-interface PatchBlock {
-  title: string;
-  items: string[];
-}
-
-interface PatchSection {
-  type: SectionType;
-  blocks: PatchBlock[];
-}
-
-interface Patchnote {
-  version: string;
-  timestamp: number;
-  sections: PatchSection[];
-}
+import {
+  loadPatchnotes,
+  type Patchnote,
+  type PatchSectionType as SectionType,
+} from '../../../shared/patchnotes/patchnotes.service';
 
 /** Discord refuse un message Components V2 dont le texte dépasse 4 000 caractères au total. */
 const MESSAGE_TEXT_LIMIT = 4000;
@@ -109,17 +94,6 @@ export function packIntoMessages(containers: ContainerBuilder[]): ContainerBuild
   }
   if (current.length) messages.push(current);
   return messages;
-}
-
-async function loadPatchnotes(): Promise<Patchnote[]> {
-  const srcPath = path.resolve(process.cwd(), 'src', 'features', 'admin', 'data', 'patchnotes.json');
-  const distPath = path.resolve(process.cwd(), 'dist', 'features', 'admin', 'data', 'patchnotes.json');
-
-  try {
-    return JSON.parse(await fs.readFile(srcPath, 'utf-8'));
-  } catch {
-    return JSON.parse(await fs.readFile(distPath, 'utf-8'));
-  }
 }
 
 export default {

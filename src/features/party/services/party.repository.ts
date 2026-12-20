@@ -74,40 +74,28 @@ export class PartyRepository {
     return this.update(eventId, updateData);
   }
 
-  async addParticipant(eventId: string, userId: string): Promise<PartyEvent> {
-    if (!Types.ObjectId.isValid(eventId)) {
-      throw new NotFoundError('Événement non trouvé');
-    }
-
-    const updatedEvent = await PartyEventModel.findByIdAndUpdate(
-      eventId,
-      { $addToSet: { participants: userId } },
-      { new: true }
+  /** Null si la soirée est terminée, complète ou si le membre y est déjà : tout est vérifié dans le filtre, au moment de l'écriture. */
+  async joinIfOpen(eventId: string, userId: string): Promise<PartyEvent | null> {
+    if (!Types.ObjectId.isValid(eventId)) return null;
+    return PartyEventModel.findOneAndUpdate(
+      {
+        _id: eventId,
+        status: { $ne: 'ended' },
+        participants: { $ne: userId },
+        $expr: { $lt: [{ $size: '$participants' }, '$eventInfo.maxSlots'] },
+      },
+      { $push: { participants: userId } },
+      { new: true },
     );
-
-    if (!updatedEvent) {
-      throw new NotFoundError('Événement non trouvé');
-    }
-
-    return updatedEvent;
   }
 
-  async removeParticipant(eventId: string, userId: string): Promise<PartyEvent> {
-    if (!Types.ObjectId.isValid(eventId)) {
-      throw new NotFoundError('Événement non trouvé');
-    }
-
-    const updatedEvent = await PartyEventModel.findByIdAndUpdate(
-      eventId,
+  async leaveIfOpen(eventId: string, userId: string): Promise<PartyEvent | null> {
+    if (!Types.ObjectId.isValid(eventId)) return null;
+    return PartyEventModel.findOneAndUpdate(
+      { _id: eventId, status: { $ne: 'ended' }, participants: userId },
       { $pull: { participants: userId } },
-      { new: true }
+      { new: true },
     );
-
-    if (!updatedEvent) {
-      throw new NotFoundError('Événement non trouvé');
-    }
-
-    return updatedEvent;
   }
 
   async delete(eventId: string): Promise<boolean> {

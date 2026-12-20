@@ -5,6 +5,7 @@ import {
   ButtonInteraction,
   ButtonStyle,
   ContainerBuilder,
+  Message,
   MessageFlags,
   ModalBuilder,
   ModalSubmitInteraction,
@@ -13,13 +14,14 @@ import {
   TextInputBuilder,
   TextInputStyle,
   Guild,
-  ThreadChannel,
+  GuildTextBasedChannel,
 } from 'discord.js';
 import { BotClient } from '../../../../bot/client';
 import { getGuildId } from '../../../../shared/guild';
 import { todayAtParis } from '../../../../shared/time/day-split';
 import { LogService } from '../../../../shared/logs/logs.service';
 import { GamesForumService } from '../../../discord/services/games-forum.service';
+import { resolveGameChannel } from '../../../../shared/games/game-channel';
 import { AppConfigService } from '../../../discord/services/app-config.service';
 import { UserService } from '../../../user/services/user.service';
 import { LevelingService } from '../../../leveling/services/leveling.service';
@@ -202,7 +204,7 @@ export class EnigmeService {
     return { container, hiddenChronos };
   }
 
-  private static async sendChronoPages(thread: ThreadChannel, lines: string[]): Promise<boolean> {
+  private static async sendChronoPages(thread: GuildTextBasedChannel, lines: string[]): Promise<boolean> {
     for (const page of paginateLines([MORE_CHRONOS_TITLE, ...lines], MESSAGE_CONTENT_LIMIT)) {
       const sent = await thread.send({ content: page, allowedMentions: { parse: [] } }).then(() => true, () => false);
       if (!sent) return false;
@@ -218,6 +220,16 @@ export class EnigmeService {
     const title = `Énigme du ${state.startedAt?.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) ?? ''} · réponse : ${state.riddle!.answers[0]}`;
     const text = buildChronosFile(title, ranked, this.podiumSolvers(state).map((s) => s.userId), nameOf);
     return new AttachmentBuilder(Buffer.from(text, 'utf8'), { name: CHRONOS_FILE_NAME });
+  }
+
+  /** Une énigme en cours se joue en secret : dans son salon, les messages des joueurs sont retirés pour ne rien divulguer. */
+  static async removeSpoilerMessage(message: Message): Promise<boolean> {
+    if (message.author.bot) return false;
+    const state = await EnigmeRepository.get();
+    if (!state?.activeThreadId || state.activeThreadId !== message.channelId) return false;
+    if (state.endsAt && state.endsAt.getTime() <= Date.now()) return false;
+    await message.delete().catch(() => {});
+    return true;
   }
 
   static async planDay(client: BotClient): Promise<void> {
@@ -274,19 +286,13 @@ export class EnigmeService {
     const state = await EnigmeRepository.getOrCreate();
     if (state.activeThreadId) return;
 
-    const forumConfig = await GamesForumService.getConfig();
-    if (!forumConfig.enigmeThreadId) {
-      LogService.warning('Post forum 🧩 Énigme non configuré, énigme annulée (configure le forum des jeux).', { feature: LOG_FEATURE, title: '⚠️ Spawn annulé' }).catch(() => {});
+    const destination = await resolveGameChannel(client, 'enigme');
+    if (!destination) {
+      LogService.warning('Ni salon des jeux ni post forum 🧩 Énigme utilisable, énigme annulée (configure le salon ou le forum des jeux).', { feature: LOG_FEATURE, title: '⚠️ Spawn annulé' }).catch(() => {});
       await EnigmeRepository.setNextSpawn(null);
       return;
     }
-
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const post = guild ? await guild.channels.fetch(forumConfig.enigmeThreadId).catch(() => null) : null;
-    if (!post?.isThread()) {
-      await EnigmeRepository.setNextSpawn(null);
-      return;
-    }
+    const post = destination.channel;
 
     const endsAt = todayAtParis(ENIGME_REVEAL_HOUR);
     if (endsAt.getTime() <= Date.now()) {
@@ -300,7 +306,7 @@ export class EnigmeService {
       components: [this.buildSpawnContainer(riddle, endsAt), this.buildRevealRow()],
       flags: MessageFlags.IsComponentsV2,
     });
-    await GamesForumService.pingInThread(post as ThreadChannel, 'enigme', `Une énigme vient de tomber (${ENIGME_TYPE_LABELS[riddle.type]}) — ton chrono part quand tu l'ouvres, révélation à ${ENIGME_REVEAL_HOUR}h !`);
+    await GamesForumService.pingGameRole(post, 'enigme', `Une énigme vient de tomber (${ENIGME_TYPE_LABELS[riddle.type]}) — ton chrono part quand tu l'ouvres, révélation à ${ENIGME_REVEAL_HOUR}h !`);
     const announceMessageId = await GamesForumService.announce(
       client,
       `🧩 **L'énigme du jour est là !** ${ENIGME_TYPE_LABELS[riddle.type]} · révélation à ${ENIGME_REVEAL_HOUR}h → <#${post.id}>`,
@@ -431,7 +437,7 @@ export class EnigmeService {
 
     const guild = await interaction.client.guilds.fetch(getGuildId()).catch(() => null);
     const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
-    if (thread?.isThread()) {
+    if (thread?.isTextBased()) {
       await thread.send(usedHint
         ? `💡 <@${userId}> a trouvé, avec l'indice.`
         : `🧠 <@${userId}> a trouvé, sans indice !`,
@@ -468,7 +474,7 @@ export class EnigmeService {
     if (winners[0]) await UserService.recordArcadeWin(winners[0].userId, 'enigme');
     await ArcadeStatsService.incrementTotalGames('enigme');
 
-    if (guild && thread?.isThread()) {
+    if (guild && thread?.isTextBased()) {
       const { hiddenChronos } = this.buildResultContainer(state);
       const others = solvers.length - winners.length;
       const revelation = [
@@ -487,7 +493,7 @@ export class EnigmeService {
         const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
         await mainMessage?.edit({ components: [this.buildResultContainer(state, hiddenPublished).container], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
       }
-      await thread.setLocked(true).catch(() => {});
+      if (thread.isThread()) await thread.setLocked(true).catch(() => {});
     }
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);

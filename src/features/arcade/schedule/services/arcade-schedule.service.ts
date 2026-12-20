@@ -24,7 +24,7 @@ const THREAD_KEYS: Record<ScheduledGame, 'bingoThreadId' | 'justePrixThreadId' |
   avalanche: 'avalancheThreadId',
   enigme: 'enigmeThreadId',
 };
-const GAME_HOURS: Record<ScheduledGame, string> = {
+export const GAME_HOURS: Record<ScheduledGame, string> = {
   bingo: `${BINGO_SPAWN_HOUR}h`,
   justePrix: `${JP_SPAWN_HOUR}h`,
   avalanche: `inscriptions jusqu'à ${AVALANCHE_REGISTRATION_END_HOUR}h`,

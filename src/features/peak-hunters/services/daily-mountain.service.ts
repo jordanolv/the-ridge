@@ -13,6 +13,21 @@ import { MountainService, type MountainInfo } from './mountain.service';
  */
 export class DailyMountainService {
   private static cached: { date: string; mountain: MountainInfo } | null = null;
+  private static grantedToday = new Map<string, string>();
+
+  static hasRewardGranted(userId: string, date: string): boolean {
+    return this.grantedToday.get(userId) === date;
+  }
+
+  static markRewardGranted(userId: string, date: string): void {
+    this.grantedToday.set(userId, date);
+  }
+
+  static pruneGrantedOtherThan(date: string): void {
+    for (const [uid, day] of this.grantedToday) {
+      if (day !== date) this.grantedToday.delete(uid);
+    }
+  }
 
   static async init(): Promise<void> {
     const today = toParisDayYMD(new Date());
@@ -46,5 +61,18 @@ export class DailyMountainService {
     const today = toParisDayYMD(new Date());
     if (!this.cached || this.cached.date !== today) return null;
     return this.cached.mountain;
+  }
+
+  static async getOrLoadTodayMountain(): Promise<{ date: string; mountain: MountainInfo } | null> {
+    const today = toParisDayYMD(new Date());
+    if (this.cached && this.cached.date === today) {
+      return { date: today, mountain: this.cached.mountain };
+    }
+    const stored = await PeakHuntersConfigRepository.getDailyMountain();
+    if (!stored || stored.date !== today) return null;
+    const mountain = MountainService.getById(stored.mountainId);
+    if (!mountain) return null;
+    this.cached = { date: today, mountain };
+    return { date: today, mountain };
   }
 }

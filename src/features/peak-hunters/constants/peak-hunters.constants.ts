@@ -1,4 +1,5 @@
 import type { MountainRarity, RarityConfig, RaidRarityConfig, ExpeditionTier, ExpeditionTierConfig } from '../types/peak-hunters.types';
+import { customEmoji } from '../../../shared/discord/custom-emojis';
 
 export const FRAGMENTS_PER_EXPEDITION = 20;
 export const MOUNTAIN_UNLOCK_SECONDS = 3600;
@@ -9,18 +10,16 @@ export const SPAWN_HOUR_START = 7;
 export const SPAWN_HOUR_END = 23;
 
 export const RARITY_CONFIG: Record<MountainRarity, RarityConfig> = {
-  common:    { label: 'Commune',    emoji: '<:iconcommon:1493913972590510170>', nameEmoji: '⬜', color: 0x95a5a6, fragmentsOnDuplicate: 1,  expeditionWeight: 60 },
-  rare:      { label: 'Rare',       emoji: '<:iconrare:1493913954622378075>', nameEmoji: '🟦', color: 0x3498db, fragmentsOnDuplicate: 3,  expeditionWeight: 25 },
-  epic:      { label: 'Épique',     emoji: '<:iconepic:1493913951346491512>', nameEmoji: '🟪', color: 0x9b59b6, fragmentsOnDuplicate: 8,  expeditionWeight: 12 },
-  legendary: { label: 'Légendaire', emoji: '<:iconleg:1493913953254903909>', nameEmoji: '⭐', color: 0xf1c40f, fragmentsOnDuplicate: 20, expeditionWeight: 3  },
+  common:    { label: 'Commune',    get emoji() { return customEmoji('iconcommon', '⬜'); }, nameEmoji: '⬜', color: 0x95a5a6, fragmentsOnDuplicate: 1,  expeditionWeight: 60 },
+  rare:      { label: 'Rare',       get emoji() { return customEmoji('iconrare', '🟦'); },   nameEmoji: '🟦', color: 0x3498db, fragmentsOnDuplicate: 3,  expeditionWeight: 25 },
+  epic:      { label: 'Épique',     get emoji() { return customEmoji('iconepic', '🟪'); },   nameEmoji: '🟪', color: 0x9b59b6, fragmentsOnDuplicate: 8,  expeditionWeight: 12 },
+  legendary: { label: 'Légendaire', get emoji() { return customEmoji('iconleg', '⭐'); },    nameEmoji: '⭐', color: 0xf1c40f, fragmentsOnDuplicate: 20, expeditionWeight: 3  },
 };
 
-// ─── Tiers d'expédition ───────────────────────────────────────────────────────
-
 export const EXPEDITION_TIER_CONFIG: Record<ExpeditionTier, ExpeditionTierConfig> = {
-  sentier:  { label: 'Sentier',  emoji: '<:sentierTier:1493914305824034907>', color: 0xe67e22, description: 'Probabilités normales' },
-  falaise:  { label: 'Falaise',  emoji: '<:falaiseTier:1493914310282448916>',  color: 0x3498db, description: 'Meilleures chances de rare et épique' },
-  sommet:   { label: 'Sommet',   emoji: '<:sommetTier:1493914307698884608>', color: 0x9b59b6, description: 'Garantit une montagne Épique ou Légendaire' },
+  sentier:  { label: 'Sentier',  get emoji() { return customEmoji('sentierTier', '🥾'); }, color: 0xe67e22, description: 'Probabilités normales' },
+  falaise:  { label: 'Falaise',  get emoji() { return customEmoji('falaiseTier', '🧗'); }, color: 0x3498db, description: 'Meilleures chances de rare et épique' },
+  sommet:   { label: 'Sommet',   get emoji() { return customEmoji('sommetTier', '🏔️'); },  color: 0x9b59b6, description: 'Garantit une montagne Épique ou Légendaire' },
 };
 
 /** Poids de rareté par tier d'expédition */

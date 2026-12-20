@@ -17,9 +17,6 @@ export const COLORS = {
   SUCCESS: 0x2ecc71  // Vert
 };
 
-// IDs Discord
-export const ADMIN_ROLE_ID = '1160997258247032963';
-
 // Chemins de fichiers
 export const UPLOADS_DIR = 'uploads';
 

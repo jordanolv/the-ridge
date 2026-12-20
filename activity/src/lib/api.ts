@@ -1,14 +1,61 @@
-import type { CollectionSummary, ExpeditionTierName, HomeSummary, OpenPackResult, PackTierInfo, PartiesSummary, StatsSummary } from '../../../src/features/activity/activity.types';
+import type {
+  ActivityLaunchContext,
+  ChangelogSummary,
+  CollectionSummary,
+  ExpeditionsSummary,
+  ExpeditionTierName,
+  HomeSummary,
+  LaunchExpeditionResult,
+  OpenPackResult,
+  PackTierInfo,
+  PartiesSummary,
+  ShopBuyResult,
+  ShopSummary,
+  StatsSummary,
+} from '../../../src/features/activity/activity.types';
+import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
 import { getJson, postJson } from './http';
-import { SAMPLE_COLLECTION, SAMPLE_HOME, SAMPLE_PACKS, SAMPLE_PARTIES, SAMPLE_STATS, samplePackShow } from './sample';
+import {
+  SAMPLE_CHANGELOG,
+  sampleBuyShopItem,
+  sampleCollection,
+  sampleExpeditions,
+  SAMPLE_HOME,
+  sampleLaunchExpedition,
+  SAMPLE_PACKS,
+  SAMPLE_PARTIES,
+  sampleShop,
+  SAMPLE_STATS,
+  samplePackShow,
+} from './sample';
 import type { Session } from './session';
 
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
 export const brandUrl = (asset: 'logo' | 'background') => `/api/activity/brand/${asset}`;
 
+/** L'aperçu n'a que des données d'exemple : `?as=admin` y affiche l'onglet Admin, sans rien demander au serveur. */
+const PREVIEW_ROLE_PARAM = 'as';
+
 export async function fetchHome(session: Session): Promise<HomeSummary> {
-  if (session.mode === 'preview') return SAMPLE_HOME;
+  if (session.mode === 'preview') {
+    const isAdmin = new URLSearchParams(window.location.search).get(PREVIEW_ROLE_PARAM) === 'admin';
+    return { ...SAMPLE_HOME, isAdmin };
+  }
   return getJson<HomeSummary>('/api/activity/home', session.accessToken);
+}
+
+/** Hors Discord, l'URL fait office de bouton : `?view=packs` ouvre l'aperçu sur les packs. */
+function previewLaunchTarget(): ActivityLaunchTarget | null {
+  const { view, platform: _platform, [PREVIEW_ROLE_PARAM]: _role, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
+  return view ? { view, params } : null;
+}
+
+/** Consomme la vue demandée par le bouton Discord de ce membre ; chaque appel la retire du serveur. */
+export async function fetchLaunchTarget(session: Session): Promise<ActivityLaunchTarget | null> {
+  if (session.mode === 'preview') return previewLaunchTarget();
+  const query = new URLSearchParams({ instanceId: session.instanceId, guildId: session.guildId ?? '', channelId: session.channelId ?? '' });
+  const { target } = await getJson<ActivityLaunchContext>(`/api/activity/launch-context?${query}`, session.accessToken);
+  return target;
 }
 
 export async function fetchPacks(session: Session): Promise<PackTierInfo[]> {
@@ -16,14 +63,20 @@ export async function fetchPacks(session: Session): Promise<PackTierInfo[]> {
   return getJson<PackTierInfo[]>('/api/activity/packs', session.accessToken);
 }
 
-export async function openPack(session: Session, tier: ExpeditionTierName): Promise<OpenPackResult> {
+export async function openPack(session: Session, tier: ExpeditionTierName, requestId: string): Promise<OpenPackResult> {
   if (session.mode === 'preview') return { ok: true, show: samplePackShow(tier), packs: SAMPLE_PACKS };
-  return postJson<OpenPackResult>('/api/activity/packs/open', { tier, instanceId: session.instanceId }, session.accessToken);
+  return postJson<OpenPackResult>('/api/activity/packs/open', { tier, requestId, instanceId: session.instanceId }, session.accessToken);
 }
 
-export async function fetchCollection(session: Session): Promise<CollectionSummary> {
-  if (session.mode === 'preview') return SAMPLE_COLLECTION;
-  return getJson<CollectionSummary>('/api/activity/collection', session.accessToken);
+export async function revealPack(session: Session, openingId: string): Promise<void> {
+  if (session.mode === 'preview') return;
+  await postJson('/api/activity/packs/openings/' + encodeURIComponent(openingId) + '/revealed', {}, session.accessToken);
+}
+
+export async function fetchCollection(session: Session, userId?: string): Promise<CollectionSummary> {
+  if (session.mode === 'preview') return sampleCollection(userId);
+  const query = userId ? `?${new URLSearchParams({ userId })}` : '';
+  return getJson<CollectionSummary>(`/api/activity/collection${query}`, session.accessToken);
 }
 
 export async function fetchStats(session: Session): Promise<StatsSummary> {
@@ -34,4 +87,36 @@ export async function fetchStats(session: Session): Promise<StatsSummary> {
 export async function fetchParties(session: Session): Promise<PartiesSummary> {
   if (session.mode === 'preview') return SAMPLE_PARTIES;
   return getJson<PartiesSummary>('/api/activity/parties', session.accessToken);
+}
+
+export async function fetchChangelog(session: Session): Promise<ChangelogSummary> {
+  if (session.mode === 'preview') return SAMPLE_CHANGELOG;
+  return getJson<ChangelogSummary>('/api/activity/changelog', session.accessToken);
+}
+
+export async function fetchShop(session: Session): Promise<ShopSummary> {
+  if (session.mode === 'preview') return sampleShop();
+  return getJson<ShopSummary>('/api/activity/shop', session.accessToken);
+}
+
+export async function buyShopItem(
+  session: Session,
+  input: { itemId: string; variantId?: string; quantity: number; requestId: string },
+): Promise<ShopBuyResult> {
+  if (session.mode === 'preview') return sampleBuyShopItem(input);
+  return postJson<ShopBuyResult>('/api/activity/shop/buy', input, session.accessToken);
+}
+
+export async function fetchExpeditions(session: Session): Promise<ExpeditionsSummary> {
+  if (session.mode === 'preview') return sampleExpeditions();
+  return getJson<ExpeditionsSummary>('/api/activity/expeditions', session.accessToken);
+}
+
+export async function launchExpedition(
+  session: Session,
+  tier: ExpeditionTierName,
+  requestId: string,
+): Promise<LaunchExpeditionResult> {
+  if (session.mode === 'preview') return sampleLaunchExpedition(tier);
+  return postJson<LaunchExpeditionResult>('/api/activity/expeditions/launch', { tier, requestId }, session.accessToken);
 }

@@ -73,3 +73,15 @@ export function timeUntil(timestamp: number, now = Date.now()): string {
 export function elapsedSince(timestamp: number, now = Date.now()): string {
   return formatDuration(Math.max(0, (now - timestamp) / 1000));
 }
+
+const dateTimeFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+export function formatLogTime(timestamp: number, now = Date.now()): string {
+  return now - timestamp < 12 * 3600_000 ? timeAgo(timestamp, now) : dateTimeFormat.format(timestamp);
+}
+
+export function formatUptime(seconds: number): string {
+  const days = Math.floor(seconds / 86_400);
+  if (days === 0) return formatDuration(seconds);
+  return `${days} j ${Math.floor((seconds % 86_400) / 3600)} h`;
+}

@@ -1,13 +1,15 @@
 import { APIEmbed, APIEmbedField, ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { ShopLine, ShopSection, ShopView } from '../rocket-league.types';
 import { CREDITS_CURRENCY_ID, RL_SHOP_BUTTON_PREFIX, SHOP_MAX_SECTIONS } from '../rocket-league.constants';
 import { DEFAULT_COLOR } from '../../../shared/constants';
+import { getBranding } from '../../../shared/config/branding';
 import { DAILY_SECTION_TITLE } from './shop.rules';
 import { displayName, kindLabel, priceText, rarityEmoji, rarityLabel } from './shop.labels';
 
 const SHOP_COLOR = Number.parseInt(DEFAULT_COLOR.slice(1), 16);
 const LOGO_FILE = 'the-ridge.png';
-const FOOTER_TEXT = 'The Ridge · Boutique Rocket League';
+const footerText = () => `${getBranding().brandName} · Boutique Rocket League`;
 const MAX_FIELDS = 25;
 const MAX_EMBEDS = 10;
 const MAX_CHARS = 5800;
@@ -23,14 +25,26 @@ export function parseShopButtonId(customId: string): { snapshotId: string; secti
   return match ? { snapshotId: match[1], sectionIndex: Number(match[2]) } : null;
 }
 
-export function shopButtons(view: Pick<ShopView, 'snapshot' | 'sectionIndex'>): ActionRowBuilder<ButtonBuilder>[] {
+export function shopButtons(
+  view: Pick<ShopView, 'snapshot' | 'sectionIndex'>,
+  options: { includeActivityButton?: boolean } = {},
+): ActionRowBuilder<ButtonBuilder>[] {
   const { snapshot, sectionIndex } = view;
-  if (snapshot.sections.length < 2) return [];
-  const buttons = snapshot.sections.slice(0, SHOP_MAX_SECTIONS).map((section, index) => new ButtonBuilder()
-    .setCustomId(shopButtonId(snapshot.id, index))
-    .setLabel(section.title.slice(0, MAX_LABEL))
-    .setStyle(index === sectionIndex ? ButtonStyle.Primary : ButtonStyle.Secondary)
-    .setDisabled(index === sectionIndex));
+  const sectionButtons = snapshot.sections.length >= 2
+    ? snapshot.sections.slice(0, SHOP_MAX_SECTIONS).map((section, index) => new ButtonBuilder()
+      .setCustomId(shopButtonId(snapshot.id, index))
+      .setLabel(section.title.slice(0, MAX_LABEL))
+      .setStyle(index === sectionIndex ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setDisabled(index === sectionIndex))
+    : [];
+  const buttons = [...sectionButtons];
+  if (options.includeActivityButton && buttons.length < SHOP_MAX_SECTIONS) {
+    buttons.push(new ButtonBuilder()
+      .setCustomId(activityLaunchButtonId('rocket-league', { section: 'shop' }))
+      .setLabel("Ouvrir dans l'Activity")
+      .setEmoji('🚀')
+      .setStyle(ButtonStyle.Secondary));
+  }
   const rows: ActionRowBuilder<ButtonBuilder>[] = [];
   for (let i = 0; i < buttons.length; i += BUTTONS_PER_ROW) {
     rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(i, i + BUTTONS_PER_ROW)));
@@ -50,14 +64,23 @@ function earliestEnd(lines: ShopLine[]): number | null {
   return ends.length ? Math.min(...ends) : null;
 }
 
-export function expirationFields(section: ShopSection): APIEmbedField[] {
+export interface ExpirationGroup {
+  label: string;
+  endsAt: number;
+}
+
+export function expirationGroups(section: ShopSection): ExpirationGroup[] {
   const othersLabel = section.title === DAILY_SECTION_TITLE ? 'Expiration des objets du jour' : 'Expiration de la vitrine';
   const groups = [
     { label: 'Expiration des objets à la une', end: earliestEnd(section.lines.filter((line) => line.featured)) },
     { label: othersLabel, end: earliestEnd(section.lines.filter((line) => !line.featured)) },
   ];
-  return groups.filter((group) => group.end !== null)
-    .map((group) => ({ name: group.label, value: `<t:${group.end}:f>`, inline: true }));
+  return groups.filter((group): group is { label: string; end: number } => group.end !== null)
+    .map((group) => ({ label: group.label, endsAt: group.end }));
+}
+
+export function expirationFields(section: ShopSection): APIEmbedField[] {
+  return expirationGroups(section).map((group) => ({ name: group.label, value: `<t:${group.endsAt}:f>`, inline: true }));
 }
 
 function priceLabel(line: ShopLine): string {
@@ -98,7 +121,7 @@ function imageEmbeds(header: EmbedBuilder, images: Buffer[], sectionIndex: numbe
 
 function textEmbeds(header: EmbedBuilder, section: ShopSection): { embeds: EmbedBuilder[]; hidden: number } {
   const embeds = [header];
-  let chars = embedChars(header.data) + FOOTER_TEXT.length;
+  let chars = embedChars(header.data) + footerText().length;
   let shown = 0;
 
   for (const field of section.lines.map(shopField)) {
@@ -123,14 +146,18 @@ export interface ShopMessage {
   components: ActionRowBuilder<ButtonBuilder>[];
 }
 
-export function shopMessage(view: ShopView, logo: Buffer | null): ShopMessage {
+export function shopMessage(
+  view: ShopView,
+  logo: Buffer | null,
+  options: { includeActivityButton?: boolean } = {},
+): ShopMessage {
   const section = view.snapshot.sections[view.sectionIndex];
   const header = headerEmbed(view, section, logo !== null);
   const { embeds, hidden } = view.images
     ? { embeds: imageEmbeds(header, view.images, view.sectionIndex), hidden: 0 }
     : textEmbeds(header, section);
 
-  const footer = [hidden > 0 ? `… et ${hidden} autre(s) objet(s)` : null, FOOTER_TEXT].filter(Boolean).join(' · ');
+  const footer = [hidden > 0 ? `… et ${hidden} autre(s) objet(s)` : null, footerText()].filter(Boolean).join(' · ');
   embeds[embeds.length - 1].setFooter({ text: footer }).setTimestamp(view.snapshot.takenAt * 1000);
 
   const pages = (view.images ?? []).map((image, page) => new AttachmentBuilder(image, { name: imageName(view.sectionIndex, page) })
@@ -138,6 +165,6 @@ export function shopMessage(view: ShopView, logo: Buffer | null): ShopMessage {
   return {
     embeds,
     files: [...pages, ...(logo ? [new AttachmentBuilder(logo, { name: LOGO_FILE })] : [])],
-    components: shopButtons(view),
+    components: shopButtons(view, options),
   };
 }

@@ -6,6 +6,7 @@ import {
   RlDiscordGateway,
   RlLogger,
   RlShopSnapshotStore,
+  ShopLine,
   ShopRenderer,
   ShopSnapshot,
   ShopView,
@@ -31,6 +32,7 @@ export interface ShopServiceDeps {
   config: RlConfigStore;
   snapshots: RlShopSnapshotStore;
   renderer: ShopRenderer;
+  images?: { imageFor(line: ShopLine): Promise<Buffer | null> };
   discord: RlDiscordGateway;
   log: RlLogger;
   now: () => Date;
@@ -76,6 +78,14 @@ export class RlShopService {
     const snapshot = await this.deps.snapshots.find(snapshotId);
     if (!snapshot?.sections[sectionIndex]) return null;
     return this.render(snapshot, sectionIndex);
+  }
+
+  async itemImage(snapshotId: string, sectionIndex: number, itemIndex: number): Promise<Buffer | null> {
+    if (!this.deps.images) return null;
+    const snapshot = await this.deps.snapshots.find(snapshotId);
+    const line = snapshot?.sections[sectionIndex]?.lines[itemIndex];
+    if (!line) return null;
+    return this.deps.images.imageFor(line);
   }
 
   private async publish(prime: PrimeApi, channelId: string): Promise<PublishOutcome> {

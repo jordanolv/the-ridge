@@ -15,6 +15,9 @@ import { RlPodiumRepository, RlRewardRepository } from '../repositories/rl-podiu
 import { RlRankDiscordAdapter } from './rl-rank.discord';
 import { TakumiRankImages } from './rl-rank.renderer';
 import { RlRankServices, createRlRankServices } from './rl-ranks.services';
+import { BotEventBus } from '../../../shared/events/bot-event-bus';
+import { observedRanks } from './rank.rules';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
 const log: RlLogger = (level, title, message) =>
   LogService[level](message, { feature: LOG_FEATURE, title }).catch(() => {});
@@ -24,7 +27,7 @@ let rankServices: RlRankServices | null = null;
 
 export function rlServices(): RlServices {
   services ??= createRlServices({
-    token: primeToken(),
+    token: isRocketLeagueEnabled() ? primeToken() : null,
     config: RlConfigRepository,
     tournaments: RlTournamentRepository,
     testTournaments: RlTestTournamentRepository,
@@ -40,7 +43,7 @@ export function rlRankServices(): RlRankServices {
   if (!rankServices) {
     const discord = new RlRankDiscordAdapter(() => BotClient.getGuild(), rlChannels);
     rankServices = createRlRankServices({
-      token: primeToken(),
+      token: isRocketLeagueEnabled() ? primeToken() : null,
       links: RlLinkRepository,
       config: RlConfigRepository,
       podiums: RlPodiumRepository,
@@ -51,6 +54,9 @@ export function rlRankServices(): RlRankServices {
       mint: mintToPlayer,
       log,
       now: () => new Date(),
+      observeRanks: (members) => BotEventBus.emit('rocket-league:ranks:observed', {
+        members: members.map((member) => ({ discordId: member.discordId, ranks: observedRanks(member.ranks) })),
+      }),
     });
   }
   return rankServices;

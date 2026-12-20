@@ -21,6 +21,13 @@ const listeners = new Set<() => void>();
 let clockOffset = 0;
 let socket: WebSocket | null = null;
 let me: ActivityUser | null = null;
+const launchListeners = new Set<() => void>();
+
+/** Un bouton Discord cliqué alors que l'Activity de ce membre est déjà ouverte dans ce salon. */
+export function onLaunchRequest(listener: () => void): () => void {
+  launchListeners.add(listener);
+  return () => launchListeners.delete(listener);
+}
 
 function update(patch: Partial<LiveState>): void {
   state = { ...state, ...patch };
@@ -61,6 +68,9 @@ function receive(message: LiveServerMessage): void {
       break;
     case 'feed':
       update({ feed: [message.entry, ...state.feed.filter(e => e.id !== message.entry.id)].slice(0, 15) });
+      break;
+    case 'launch':
+      for (const listener of launchListeners) listener();
       break;
   }
 }
@@ -105,7 +115,8 @@ export function startLive(session: Session, user: ActivityUser): () => void {
     socket = ws;
     ws.onopen = () => {
       attempt = 0;
-      ws.send(JSON.stringify({ type: 'join', token: session.accessToken, instanceId: session.instanceId } satisfies LiveClientMessage));
+      const join: LiveClientMessage = { type: 'join', token: session.accessToken, instanceId: session.instanceId, guildId: session.guildId, channelId: session.channelId };
+      ws.send(JSON.stringify(join));
     };
     ws.onmessage = event => receive(JSON.parse(event.data as string) as LiveServerMessage);
     ws.onclose = () => {

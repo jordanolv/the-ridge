@@ -12,6 +12,7 @@ import {
   CardNode, MUTED, ONE_LINE, RIDGE_ACCENT, SOFT, TEXT, box, chip, coin, image, panel, rgba, text,
 } from './rl-card.kit';
 import { PODIUM_CATEGORIES } from './podium.rules';
+import { getBranding } from '../../../shared/config/branding';
 import { RANKED_PLAYLISTS, UNRANKED_COLOR, bestRank, divisionLabel, tierInfo } from './rank.rules';
 import { rankBadge } from './rl-rank.badges';
 
@@ -67,7 +68,7 @@ function footer(left: CardNode): CardNode {
   return box(
     { ...panel, height: FOOTER_HEIGHT, alignItems: 'center', justifyContent: 'space-between', padding: '0 30px' },
     left,
-    text({ fontSize: 22, fontWeight: 900, color: TEXT, letterSpacing: 3 }, 'THE RIDGE'),
+    text({ fontSize: 22, fontWeight: 900, color: TEXT, letterSpacing: 3 }, getBranding().brandName.toUpperCase()),
   );
 }
 

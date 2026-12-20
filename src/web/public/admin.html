@@ -139,11 +139,38 @@
   .dpreview .h { font-size: 17px; font-weight: 700; }
   .dpreview .sm { color: var(--muted); font-size: 12px; }
   .dpreview .btns { display: flex; gap: 8px; margin-top: 10px; }
+  .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+  .check input { width: auto; }
+  .rf-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .rf-section { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; }
+  .rf-section.off .rf-buttons { opacity: .45; }
+  .rf-section .row { gap: 8px; }
+  .rf-buttons { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+  .rf-order { display: flex; gap: 4px; }
+  .rf-tag { font-size: 11px; color: var(--muted); }
+  #rfEchoTable select, #rfEchoTable input { margin-top: 0; }
+  #rfEchoTable input { width: 110px; }
+  .activity-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    background: rgba(88,101,242,.12); border: 1px solid rgba(88,101,242,.32);
+    border-radius: 10px; padding: 10px 14px; margin-top: 14px; font-size: 13px; color: var(--text);
+  }
+  .activity-banner span { color: var(--muted); }
+  @media (max-width: 640px) {
+    .wrap { padding: 20px 10px; }
+    .rf-actions button { flex: 1 1 100%; }
+    #rfEchoTable tr:first-child { display: none; }
+    #rfEchoTable tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    #rfEchoTable td { border: 0; padding: 0; }
+    #rfEchoTable td:first-child { grid-column: 1 / -1; font-weight: 600; }
+    #rfEchoTable td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    #rfEchoTable input, #rfEchoTable select { width: 100%; }
+  }
 </style>
 </head>
 <body>
 <div id="login" class="card">
-  <h1>🏔️ The Ridge — Admin</h1>
+  <h1 id="loginBrandTitle">🏔️ The Ridge — Admin</h1>
   <p class="muted" style="margin:12px 0">Entre le mot de passe admin pour continuer.</p>
   <form id="loginForm">
     <input id="password" type="password" placeholder="Mot de passe" autofocus>
@@ -154,12 +181,16 @@
 
 <div id="app" class="wrap hidden">
   <div class="row">
-    <h1><span class="dot"></span> The Ridge — Admin</h1>
+    <h1 id="appBrandTitle"><span class="dot"></span> The Ridge — Admin</h1>
     <div style="display:flex;gap:8px">
       <button class="ghost" id="navUsers" onclick="switchTab('users')">👥 Joueurs</button>
       <button class="ghost" id="navLogs" onclick="switchTab('logs')">📋 Logs</button>
       <button class="ghost" onclick="logout()">Déconnexion</button>
     </div>
+  </div>
+  <div class="activity-banner" role="status">
+    <div>⚙️ Toutes les fonctionnalités du dashboard sont désormais disponibles dans l'onglet <strong>⚙️ Admin</strong> de l'Activity Discord.</div>
+    <span>Interface web conservée en secours</span>
   </div>
 
   <!-- ═══════════ Accueil ═══════════ -->
@@ -172,27 +203,6 @@
     <div class="card">
       <strong>🔥 Top activité (semaine en cours)</strong>
       <table id="ovTop"></table>
-    </div>
-    <div class="card">
-      <div class="row">
-        <div>
-          <strong>🖥️ Overlay Windows</strong>
-          <div class="muted" style="margin-top:4px">Jeton en lecture seule (présence vocale), valable 180 jours. À coller dans <code>overlay.toml</code> sur le PC, jamais dans le dépôt. Pour révoquer tous les jetons : changer <code>WEB_JWT_SECRET</code>.</div>
-        </div>
-        <button class="ghost" onclick="createOverlayToken()">Générer un jeton</button>
-      </div>
-      <div id="overlayToken" class="hidden" style="margin-top:12px">
-        <input id="overlayTokenValue" readonly onclick="this.select()">
-        <div id="overlayTokenExpiry" class="muted" style="margin-top:6px"></div>
-      </div>
-      <div class="row" style="margin-top:16px">
-        <div>
-          <strong>Membres connectés</strong>
-          <div class="muted" style="margin-top:4px">Une session par overlay connecté avec Discord (90 jours). Révoquer déconnecte cet overlay tout de suite ; quitter le serveur révoque toutes les sessions du membre.</div>
-        </div>
-        <button class="ghost" onclick="loadOverlaySessions()">Afficher</button>
-      </div>
-      <table id="overlaySessions" class="hidden" style="margin-top:12px"></table>
     </div>
   </section>
 
@@ -281,7 +291,7 @@
         Règles et invariants : <code>economy.md</code>.
       </p>
       <div class="row" style="margin-top:14px;justify-content:flex-start;gap:18px;flex-wrap:wrap">
-        <label class="muted">Budget par actif (RC/sem) <input id="pBudget" class="small" type="number" min="1" max="100000"></label>
+        <label class="muted">Budget par actif (<span class="js-currency-symbol">RC</span>/sem) <input id="pBudget" class="small" type="number" min="1" max="100000"></label>
         <label class="muted">Part SMIC (%) <input id="pSmic" class="small" type="number" min="0" max="100"></label>
         <label class="muted">Seuil de qualification (pts) <input id="pSeuil" class="small" type="number" min="0"></label>
       </div>
@@ -328,8 +338,26 @@
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
     <div class="card">
       <strong>🎮 Jeux du jour</strong>
-      <p class="muted" style="margin-top:4px">Un jeu par jour selon le planning hebdo, chacun dans son post du forum. Le quiz a son propre onglet.</p>
+      <p class="muted" style="margin-top:4px">Un jeu par jour selon le planning hebdo, dans le salon unique des jeux s’il est choisi, sinon dans son post du forum. Le quiz a son propre onglet.</p>
       <table id="dailyGamesTable"></table>
+    </div>
+    <div class="card">
+      <strong>🕹️ Salon unique des jeux</strong>
+      <p class="muted" style="margin-top:6px">
+        Quand un salon est choisi, les jeux du midi et le Quiz du jour y sont publiés au lieu des posts du forum,
+        sous un panneau permanent (programme de la semaine, boutons 🏆 Gagnants, ❓ Réponses du quiz, 📖 FAQ).
+        Sans salon, le forum reste utilisé comme avant.
+      </p>
+      <div id="hubStatus" class="muted" style="margin-top:12px"></div>
+      <div class="grid2" style="margin-top:14px">
+        <label class="muted">Salon des jeux (vide = forum)<select id="hubChannel" class="cfg"></select></label>
+        <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hubCleanup" style="width:auto"> Nettoyage automatique à minuit (le panneau est toujours conservé)</label>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+        <button class="success" onclick="saveHub()">💾 Enregistrer</button>
+        <button id="hubPublishBtn" onclick="publishHubPanel()">📌 Publier le panneau</button>
+        <button id="hubCleanBtn" class="ghost" onclick="cleanHub()">🧹 Nettoyer maintenant</button>
+      </div>
     </div>
     <div class="card">
       <div class="row">
@@ -678,7 +706,7 @@
         <label class="muted" id="rlPodiumChannelPostWrap" style="display:none">Post du forum<select id="rlPodiumChannelPost" class="cfg" onchange="rlPostChanged('rlPodiumChannel')"></select></label>
       </div>
       <div id="rlPodiumChannelWarn"></div>
-      <div class="muted" style="margin-top:12px">Récompenses en RC (1ᵉʳ / 2ᵉ / 3ᵉ, de 0 à 50) : une seule par membre et par semaine, la plus haute, 150 RC au plus par semaine pour tout le serveur.</div>
+      <div class="muted" style="margin-top:12px">Récompenses en <span class="js-currency-symbol">RC</span> (1ᵉʳ / 2ᵉ / 3ᵉ, de 0 à 50) : une seule par membre et par semaine, la plus haute, 150 <span class="js-currency-symbol">RC</span> au plus par semaine pour tout le serveur.</div>
       <table id="rlPodiumRewards" style="margin-top:6px"></table>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <button class="ghost" onclick="testRlPodium()">Tester le podium</button>
@@ -695,6 +723,56 @@
     <div class="card">
       <strong>📅 Prochains tournois</strong>
       <table id="rlUpcoming" style="margin-top:12px"></table>
+    </div>
+  </section>
+
+  <section id="tab-refuge" class="hidden">
+    <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
+    <div class="card">
+      <div class="row">
+        <strong id="refugeCardHeading">🧭 Panneau Le Refuge</strong>
+        <span id="rfStatus" class="badge pending">…</span>
+      </div>
+      <p class="muted" id="rfStatusText" style="margin-top:8px"></p>
+      <div class="grid2">
+        <label class="muted">Salon du panneau (salon ou fil)<select id="rfPanelChannel" class="cfg"></select></label>
+        <label class="muted">Titre<input id="rfTitle" maxlength="80"></label>
+      </div>
+      <label class="muted" style="margin-top:12px">Description<textarea id="rfDescription" rows="3" maxlength="1000"></textarea></label>
+      <div class="muted" style="margin-top:14px">Sections et boutons affichés (5 lignes de 5 boutons au plus, imposé par Discord)</div>
+      <div id="rfSections"></div>
+      <p class="muted" style="margin-top:10px">Les boutons <span class="rf-tag">Activity</span> ouvrent directement la page correspondante du camp de base. Les autres répondent en privé au membre.</p>
+      <div class="rf-actions" style="margin-top:14px">
+        <button onclick="saveRefuge()">Enregistrer</button>
+        <button class="success" id="rfPublishBtn" onclick="publishRefuge()">Publier le panneau</button>
+        <button class="danger" id="rfRemoveBtn" onclick="removeRefuge()">Retirer le panneau</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>📣 Salons publics & écho par action</strong>
+        <button onclick="saveRefuge()">Enregistrer</button>
+      </div>
+      <p class="muted" style="margin-top:8px">La réponse au membre reste toujours privée et immédiate. L'écho publie en plus le résultat dans le salon cible, au plus une fois par membre et par action pendant le délai anti-spam.</p>
+      <div class="grid2" id="rfTargets"></div>
+      <div style="overflow-x:auto"><table id="rfEchoTable" style="margin-top:14px"></table></div>
+      <label class="muted check" style="margin-top:14px"><input type="checkbox" id="rfContextual"> Boutons « faire pareil en 1 clic » sous les publications publiques</label>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>🎉 Vie du serveur (annonces automatiques)</strong>
+        <button onclick="saveRefuge()">Enregistrer</button>
+      </div>
+      <label class="muted check" style="margin-top:12px"><input type="checkbox" id="rfHlEnabled"> Annonces automatiques activées</label>
+      <div class="rf-buttons" style="margin-top:10px">
+        <label class="muted check" id="rfHlRlRankUpWrap"><input type="checkbox" id="rfHlRlRankUp"> Montée de rank Rocket League</label>
+        <label class="muted check"><input type="checkbox" id="rfHlLeader"> Nouveau n°1 du classement</label>
+        <label class="muted check"><input type="checkbox" id="rfHlDaily"> Paliers de série Daily</label>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <label class="muted">Paliers de série Daily (jours, séparés par des virgules)<input id="rfHlMilestones" placeholder="7, 14, 30, 60, 100"></label>
+        <label class="muted">Délai minimum entre deux annonces (secondes)<input id="rfHlCooldown" type="number" min="0" step="60"></label>
+      </div>
     </div>
   </section>
 
@@ -800,7 +878,24 @@ function switchTab(id) {
   (TAB_LOADERS[id] ?? (() => Promise.resolve()))().catch((err) => toast(err.message));
 }
 
-// ── Accueil : grille de features ──
+let INSTANCE_BRANDING = { brandName: 'The Ridge', displayName: 'Ridgy', refugeDefaultName: 'Le Refuge', currencyName: 'RidgeCoins', currencySymbol: 'RC' };
+let INSTANCE_FEATURES = { rocketLeague: true };
+
+function applyInstanceConfig(cfg) {
+  if (cfg && cfg.branding) INSTANCE_BRANDING = { ...INSTANCE_BRANDING, ...cfg.branding };
+  if (cfg && cfg.features) INSTANCE_FEATURES = { ...INSTANCE_FEATURES, ...cfg.features };
+  document.title = `${INSTANCE_BRANDING.brandName} — Admin`;
+  if ($('loginBrandTitle')) $('loginBrandTitle').textContent = `🏔️ ${INSTANCE_BRANDING.brandName} — Admin`;
+  if ($('appBrandTitle')) $('appBrandTitle').innerHTML = `<span class="dot"></span> ${esc(INSTANCE_BRANDING.brandName)} — Admin`;
+  if ($('refugeCardHeading')) $('refugeCardHeading').textContent = `🧭 Panneau ${INSTANCE_BRANDING.refugeDefaultName}`;
+  document.querySelectorAll('.js-currency-symbol').forEach((el) => { el.textContent = INSTANCE_BRANDING.currencySymbol; });
+}
+
+const instanceConfigReady = fetch('/api/activity/config')
+  .then((res) => (res.ok ? res.json() : null))
+  .then((cfg) => { if (cfg) applyInstanceConfig(cfg); })
+  .catch(() => {});
+
 const FEATURES = [
   { key: 'quiz', name: 'Quiz', ico: '❓', tab: 'quiz', kind: 'config' },
   { key: 'arcade', name: 'Arcade', ico: '🕹️', tab: 'arcade', kind: 'arcade' },
@@ -817,10 +912,12 @@ const FEATURES = [
   { key: 'daily-games', name: 'Jeux du jour', ico: '🎮', tab: 'games', kind: null },
   { key: 'challenges', name: 'Challenges', ico: '🏁', tab: 'challenges', kind: null },
   { key: 'rocket-league', name: 'Rocket League', ico: '🚀', tab: 'rl', kind: 'config' },
+  { key: 'refuge', name: 'Le Refuge', ico: '🧭', tab: 'refuge', kind: null },
   { key: 'general', name: 'Général', ico: '⚙️', tab: 'general', kind: null },
 ];
 
 async function loadHome() {
+  await instanceConfigReady;
   const [cfg, arcade, roles, voice, payroll, o] = await Promise.all([
     api('/api/admin/config'), api('/api/admin/arcade'), api('/api/admin/activity-roles'),
     api('/api/admin/voice'), api('/api/admin/payroll'), api('/api/admin/overview'),
@@ -833,7 +930,10 @@ async function loadHome() {
     if (f.kind === 'config') return cfg[f.key]?.enabled ?? false;
     return null;
   };
-  $('featGrid').innerHTML = FEATURES.map((f) => {
+  const visibleFeatures = FEATURES
+    .filter((f) => f.key !== 'rocket-league' || INSTANCE_FEATURES.rocketLeague)
+    .map((f) => (f.key === 'refuge' ? { ...f, name: INSTANCE_BRANDING.refugeDefaultName } : f));
+  $('featGrid').innerHTML = visibleFeatures.map((f) => {
     const state = stateOf(f);
     const cls = state === null ? 'neutral' : state ? 'on' : '';
     const st = state === null ? '' : `<div class="st">${state ? 'Activé' : 'Désactivé'}</div>`;
@@ -858,32 +958,6 @@ async function loadHome() {
     o.topActivity.map((u, i) => `<tr><td>${i + 1}</td><td>${esc(u.name)}</td><td>${fmt(u.activityPoints)}</td><td>${fmt(u.totalMsg)}</td><td>${fmtVoice(u.voiceTime)}</td></tr>`).join('');
 }
 
-async function createOverlayToken() {
-  try {
-    const { token: overlayToken, expiresAt } = await api('/api/admin/overlay/token', { method: 'POST' });
-    $('overlayTokenValue').value = overlayToken;
-    $('overlayTokenExpiry').textContent = 'Expire le ' + new Date(expiresAt).toLocaleDateString('fr-FR') + '. Il ne sera plus affiché après fermeture de la page.';
-    $('overlayToken').classList.remove('hidden');
-  } catch (err) { toast(err.message); }
-}
-async function loadOverlaySessions() {
-  try {
-    const sessions = await api('/api/admin/overlay/sessions');
-    const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
-    $('overlaySessions').innerHTML = sessions.length === 0
-      ? '<tr><td class="muted">Aucun membre connecté.</td></tr>'
-      : '<tr><th>Membre</th><th>Connecté le</th><th>Vu le</th><th>Expire le</th><th></th></tr>' +
-        sessions.map((s) => `<tr><td>${esc(s.name)}</td><td>${date(s.createdAt)}</td><td>${date(s.lastSeenAt)}</td><td>${date(s.expiresAt)}</td>` +
-          `<td><button class="danger" onclick="revokeOverlaySession('${esc(s.sessionId)}')">Révoquer</button></td></tr>`).join('');
-    $('overlaySessions').classList.remove('hidden');
-  } catch (err) { toast(err.message); }
-}
-async function revokeOverlaySession(sessionId) {
-  try {
-    await api('/api/admin/overlay/sessions/' + encodeURIComponent(sessionId) + '/revoke', { method: 'POST' });
-    await loadOverlaySessions();
-  } catch (err) { toast(err.message); }
-}
 async function featClick(key, state) {
   const f = FEATURES.find((x) => x.key === key);
   if (state === null) { switchTab(f.tab); return; }
@@ -1124,7 +1198,7 @@ async function previewPayroll() {
     });
     const r = await api('/api/admin/payroll/preview?' + q);
     $('pvSummary').textContent =
-      `${r.qualified} qualifiés sur ${r.scored} · masse ${fmt(r.totalPaid)} RC · médiane ${fmt(r.median)} · min ${fmt(r.min)} · max ${fmt(r.max)}`;
+      `${r.qualified} qualifiés sur ${r.scored} · masse ${fmt(r.totalPaid)} ${INSTANCE_BRANDING.currencySymbol} · médiane ${fmt(r.median)} · min ${fmt(r.min)} · max ${fmt(r.max)}`;
     $('pvTable').innerHTML =
       '<tr><th>#</th><th>Joueur</th><th>Points</th><th>Part</th><th>Base</th><th>Variable</th><th>Paie</th></tr>' +
       (r.slips.length
@@ -1175,6 +1249,51 @@ async function setupForum() {
     await loadForum();
   } catch (err) { toast(err.message); }
   finally { $('forumSetupBtn').disabled = false; }
+}
+
+function hubApply(data) {
+  fillSelect($('hubChannel'), data.channels, data.config.channelId, '#');
+  $('hubCleanup').checked = data.config.midnightCleanupEnabled;
+  const p = data.panel;
+  $('hubPublishBtn').textContent = p.published ? '📌 Mettre à jour le panneau' : '📌 Publier le panneau';
+  $('hubCleanBtn').disabled = !data.config.channelId;
+  const channel = (id) => '#' + esc(data.channels.find((c) => c.id === id)?.name ?? id);
+  $('hubStatus').innerHTML = !data.config.channelId
+    ? 'Aucun salon choisi : les jeux restent dans les posts du forum.'
+    : [
+        'Salon : <b>' + channel(data.config.channelId) + '</b>',
+        p.published ? 'Panneau publié dans <b>' + channel(p.channelId) + '</b>' : '⚠️ panneau pas encore publié',
+        data.config.midnightCleanupEnabled ? '🧹 nettoyage à minuit' : 'nettoyage à minuit désactivé',
+      ].join(' · ');
+}
+async function loadHub() { hubApply(await api('/api/games-hub/config')); }
+async function saveHub() {
+  try {
+    const data = await api('/api/games-hub/config', {
+      method: 'PUT',
+      body: JSON.stringify({ channelId: $('hubChannel').value || null, midnightCleanupEnabled: $('hubCleanup').checked }),
+    });
+    hubApply(data);
+    toast(data.panelSync?.outcome === 'failed' ? 'Enregistré, mais panneau non déplacé : ' + data.panelSync.error : 'Salon des jeux enregistré ✅');
+  } catch (err) { toast(err.message); }
+}
+async function publishHubPanel() {
+  $('hubPublishBtn').disabled = true;
+  try {
+    const data = await api('/api/games-hub/panel/publish', { method: 'POST' });
+    hubApply(data);
+    toast({ created: 'Panneau publié ✅', updated: 'Panneau mis à jour ✅', moved: 'Panneau déplacé ✅' }[data.outcome] ?? 'Panneau publié ✅');
+  } catch (err) { toast(err.message); }
+  finally { $('hubPublishBtn').disabled = false; }
+}
+async function cleanHub() {
+  if (!confirm('Supprimer tous les messages du salon des jeux, y compris ceux d’un jeu en cours ? Le panneau et les messages épinglés sont conservés.')) return;
+  $('hubCleanBtn').disabled = true;
+  try {
+    const data = await api('/api/games-hub/clean', { method: 'POST' });
+    hubApply(data);
+    toast('🧹 ' + data.summary);
+  } catch (err) { toast(err.message); $('hubCleanBtn').disabled = false; }
 }
 
 // ── Soirées ──
@@ -1411,6 +1530,217 @@ async function saveGeneral() {
   } catch (err) { toast(err.message); }
 }
 
+const RF_ECHO_MODES = [['off', 'Désactivé'], ['always', 'Toujours'], ['milestone_only', 'Paliers uniquement']];
+const RF_TARGETS = [
+  ['activityChannelId', 'Salon activité / commandes'],
+  ['rocketLeagueChannelId', 'Salon ou fil Rocket League'],
+  ['collectionChannelId', 'Salon collection'],
+  ['challengesChannelId', 'Salon challenges'],
+];
+const rfChannelInput = (key) => (key === 'panelChannelId' ? $('rfPanelChannel') : $('rfTarget-' + key));
+let rf = null;
+let rfDraft = null;
+
+function rfChannelLabel(id) {
+  const c = rf.channels.find((x) => x.id === id);
+  if (!c) return id ? 'salon introuvable (' + id + ')' : '';
+  return c.kind === 'thread' ? '🧵 ' + (c.parentName ? c.parentName + ' › ' : '') + c.name : '#' + c.name;
+}
+function rfChannelOptions(current, emptyLabel) {
+  const missing = current && !rf.channels.some((c) => c.id === current);
+  return `<option value="">${esc(emptyLabel)}</option>` +
+    (missing ? `<option value="${esc(current)}" selected>⚠️ ${esc(rfChannelLabel(current))}</option>` : '') +
+    rf.channels.map((c) => `<option value="${c.id}" ${c.id === current ? 'selected' : ''}>${esc(rfChannelLabel(c.id))}</option>`).join('');
+}
+function rfButtonEnabled(b) {
+  return b.kind === 'action' ? rfDraft.actions[b.key].enabled : rfDraft.activityButtons[b.key];
+}
+function rfVisibleSectionIndices() {
+  return rfDraft.sections.flatMap((s, i) => (rf.catalog.sections.some((x) => x.id === s.id) ? [i] : []));
+}
+function rfRenderSections() {
+  const visible = rfVisibleSectionIndices();
+  const lastPos = visible.length - 1;
+  $('rfSections').innerHTML = visible.map((sectionIndex, visiblePos) => {
+    const s = rfDraft.sections[sectionIndex];
+    const section = rf.catalog.sections.find((x) => x.id === s.id);
+    if (!section) return '';
+    const buttons = section.buttons.map((b) => `
+      <label class="muted check"><input type="checkbox" data-rf-kind="${b.kind}" data-rf-key="${b.key}" ${rfButtonEnabled(b) ? 'checked' : ''}>
+        ${esc(b.emoji)} ${esc(b.label)} ${b.kind === 'activity' ? '<span class="rf-tag">Activity</span>' : ''}</label>`).join('');
+    return `
+      <div class="rf-section ${s.enabled ? '' : 'off'}">
+        <div class="row">
+          <label class="check"><input type="checkbox" data-rf-section="${s.id}" ${s.enabled ? 'checked' : ''} onchange="rfReadPanelInputs(); rfRenderSections()"> <strong>${esc(section.label)}</strong></label>
+          <div class="rf-order">
+            <button class="ghost mini" title="Monter" onclick="rfMoveSection(${visiblePos}, -1)" ${visiblePos === 0 ? 'disabled' : ''}>↑</button>
+            <button class="ghost mini" title="Descendre" onclick="rfMoveSection(${visiblePos}, 1)" ${visiblePos === lastPos ? 'disabled' : ''}>↓</button>
+          </div>
+        </div>
+        <div class="rf-buttons">${buttons}</div>
+      </div>`;
+  }).join('');
+}
+function rfReadPanelInputs() {
+  rfDraft.sections = rfDraft.sections.map((s) => {
+    const el = document.querySelector(`[data-rf-section="${s.id}"]`);
+    return { id: s.id, enabled: el ? el.checked : s.enabled };
+  });
+  document.querySelectorAll('[data-rf-key]').forEach((el) => {
+    if (el.dataset.rfKind === 'action') rfDraft.actions[el.dataset.rfKey].enabled = el.checked;
+    else rfDraft.activityButtons[el.dataset.rfKey] = el.checked;
+  });
+}
+function rfMoveSection(visiblePos, delta) {
+  rfReadPanelInputs();
+  const visible = rfVisibleSectionIndices();
+  const fromIndex = visible[visiblePos];
+  const toIndex = visible[visiblePos + delta];
+  if (fromIndex === undefined || toIndex === undefined) return;
+  const sections = rfDraft.sections;
+  [sections[fromIndex], sections[toIndex]] = [sections[toIndex], sections[fromIndex]];
+  rfRenderSections();
+}
+function rfActionLabel(key) {
+  const b = rf.catalog.sections.flatMap((s) => s.buttons).find((x) => x.kind === 'action' && x.key === key);
+  return b ? b.emoji + ' ' + b.label : key;
+}
+function rfRenderStatus(p) {
+  const badge = $('rfStatus');
+  let text;
+  if (!p.published) {
+    badge.className = 'badge off';
+    badge.textContent = 'Non publié';
+    text = p.configuredChannelId ? 'Prêt à être publié dans ' + rfChannelLabel(p.configuredChannelId) + '.' : 'Choisis un salon, enregistre, puis publie le panneau.';
+  } else if (p.upToDate) {
+    badge.className = 'badge on';
+    badge.textContent = 'Publié · à jour';
+    text = 'Publié dans ' + rfChannelLabel(p.channelId) + ' (message ' + p.messageId + ').';
+  } else {
+    badge.className = 'badge pending';
+    badge.textContent = 'Publié · à mettre à jour';
+    text = p.configuredChannelId && p.configuredChannelId !== p.channelId
+      ? 'Publié dans ' + rfChannelLabel(p.channelId) + ' : la mise à jour le déplacera dans ' + rfChannelLabel(p.configuredChannelId) + '.'
+      : 'Publié dans ' + rfChannelLabel(p.channelId) + ' : le message ne reflète pas encore les derniers réglages.';
+  }
+  $('rfStatusText').textContent = text;
+  $('rfPublishBtn').textContent = p.published ? 'Mettre à jour le panneau' : 'Publier le panneau';
+  $('rfRemoveBtn').disabled = !p.published;
+}
+function rfApply(data) {
+  rf = data;
+  rfDraft = structuredClone(data.config);
+  const c = data.config;
+  $('rfPanelChannel').innerHTML = rfChannelOptions(c.panelChannelId, '— aucun —');
+  $('rfTitle').value = c.title;
+  $('rfDescription').value = c.description;
+  rfRenderSections();
+  const visibleTargets = RF_TARGETS.filter(([key]) => INSTANCE_FEATURES.rocketLeague || key !== 'rocketLeagueChannelId');
+  $('rfTargets').innerHTML = visibleTargets.map(([key, label]) => {
+    const target = data.targets[key];
+    const empty = target.source === 'fallback' ? 'Par défaut : ' + rfChannelLabel(target.channelId) : target.source === 'refuge' ? 'Par défaut (réglage existant)' : '— aucun —';
+    return `<label class="muted">${esc(label)}<select id="rfTarget-${key}" class="cfg">${rfChannelOptions(c[key], empty)}</select></label>`;
+  }).join('');
+  $('rfEchoTable').innerHTML = '<tr><th>Action</th><th>Écho public</th><th>Anti-spam (s)</th></tr>' + data.catalog.actions.map((key) => {
+    const rule = c.actions[key];
+    const modes = RF_ECHO_MODES.map(([v, l]) => `<option value="${v}" ${rule.publicEcho === v ? 'selected' : ''}>${l}</option>`).join('');
+    return `<tr>
+      <td>${esc(rfActionLabel(key))}${rule.enabled ? '' : ' <span class="rf-tag">masqué du panneau</span>'}</td>
+      <td data-label="Écho public"><select class="cfg" data-rf-echo="${key}">${modes}</select></td>
+      <td data-label="Anti-spam (s)"><input type="number" min="0" max="${data.catalog.limits.maxCooldownSeconds}" step="30" data-rf-cooldown="${key}" value="${rule.cooldownSeconds}"></td>
+    </tr>`;
+  }).join('');
+  $('rfContextual').checked = c.contextualButtonsEnabled;
+  $('rfHlEnabled').checked = c.highlights.enabled;
+  $('rfHlRlRankUp').checked = c.highlights.rlRankUpEnabled;
+  if ($('rfHlRlRankUpWrap')) $('rfHlRlRankUpWrap').classList.toggle('hidden', !INSTANCE_FEATURES.rocketLeague);
+  $('rfHlLeader').checked = c.highlights.leaderboardLeaderEnabled;
+  $('rfHlDaily').checked = c.highlights.dailyStreakEnabled;
+  $('rfHlMilestones').value = c.highlights.dailyStreakMilestones.join(', ');
+  $('rfHlCooldown').value = c.highlights.highlightCooldownSeconds;
+  rfRenderStatus(data.panel);
+}
+async function loadRefuge() {
+  rfApply(await api('/api/refuge/config'));
+}
+async function refreshRefugeStatus() {
+  if (!rf) return;
+  const data = await api('/api/refuge/config');
+  rf.panel = data.panel;
+  rfRenderStatus(data.panel);
+}
+function rfCollect() {
+  rfReadPanelInputs();
+  const milestones = $('rfHlMilestones').value.split(/[\s,;]+/).filter(Boolean).map(Number);
+  if (milestones.some((n) => !Number.isInteger(n) || n < 1)) throw new Error('Paliers Daily : uniquement des nombres entiers positifs');
+  const actions = {};
+  for (const key of rf.catalog.actions) {
+    actions[key] = {
+      enabled: rfDraft.actions[key].enabled,
+      publicEcho: document.querySelector(`[data-rf-echo="${key}"]`).value,
+      cooldownSeconds: parseInt(document.querySelector(`[data-rf-cooldown="${key}"]`).value, 10),
+    };
+  }
+  const patch = {
+    title: $('rfTitle').value,
+    description: $('rfDescription').value,
+    sections: rfDraft.sections,
+    activityButtons: rfDraft.activityButtons,
+    actions,
+    contextualButtonsEnabled: $('rfContextual').checked,
+    highlights: {
+      enabled: $('rfHlEnabled').checked,
+      rlRankUpEnabled: $('rfHlRlRankUp').checked,
+      leaderboardLeaderEnabled: $('rfHlLeader').checked,
+      dailyStreakEnabled: $('rfHlDaily').checked,
+      dailyStreakMilestones: milestones,
+      highlightCooldownSeconds: parseInt($('rfHlCooldown').value, 10),
+    },
+  };
+  for (const key of ['panelChannelId', ...RF_TARGETS.map(([k]) => k)]) {
+    const input = rfChannelInput(key);
+    if (!input) continue;
+    const value = input.value || null;
+    if (value !== (rf.config[key] ?? null)) patch[key] = value;
+  }
+  return patch;
+}
+const RF_SYNC_TOASTS = {
+  created: 'Refuge enregistré, panneau publié ✅',
+  updated: 'Refuge enregistré, panneau mis à jour ✅',
+  moved: 'Refuge enregistré, panneau déplacé ✅',
+  removed: 'Refuge enregistré, panneau retiré',
+  none: 'Refuge enregistré ✅',
+};
+async function rfSave() {
+  const data = await api('/api/refuge/config', { method: 'PUT', body: JSON.stringify(rfCollect()) });
+  rfApply(data);
+  return data.panelSync;
+}
+async function saveRefuge() {
+  try {
+    const sync = await rfSave();
+    toast(sync.outcome === 'failed' ? 'Enregistré, mais panneau non mis à jour : ' + sync.error : RF_SYNC_TOASTS[sync.outcome]);
+  } catch (err) { toast(err.message); }
+}
+async function publishRefuge() {
+  try {
+    const sync = await rfSave();
+    if (sync.outcome === 'failed') throw new Error(sync.error);
+    const data = await api('/api/refuge/panel/publish', { method: 'POST' });
+    rfApply(data);
+    toast({ created: 'Panneau publié ✅', updated: 'Panneau mis à jour ✅', moved: 'Panneau déplacé ✅' }[data.outcome]);
+  } catch (err) { toast(err.message); }
+}
+async function removeRefuge() {
+  if (!confirm('Retirer le panneau du Refuge de Discord ? Les réglages sont conservés.')) return;
+  try {
+    const data = await api('/api/refuge/panel', { method: 'DELETE' });
+    rfApply(data);
+    toast(data.removed ? 'Panneau retiré' : 'Aucun panneau publié');
+  } catch (err) { toast(err.message); }
+}
+
 const rlCheckbox = (cls, value, label, checked) =>
   `<label class="muted" style="display:inline-flex;gap:6px;margin-right:14px;cursor:pointer"><input type="checkbox" class="${cls}" value="${esc(String(value))}" style="width:auto" ${checked ? 'checked' : ''}> ${esc(label)}</label>`;
 async function loadRl() {
@@ -1592,6 +1922,7 @@ const CONFIG_FEATURES = [
     { key: 'spawnChannelId', type: 'channel', label: 'Channel spawn (montagnes + fallback quiz)' },
     { key: 'notificationChannelId', type: 'channel', label: 'Channel notifications' },
     { key: 'raidChannelId', type: 'channel', label: 'Channel raid' },
+    { key: 'activityPacksChannelId', type: 'channel', label: 'Channel des packs ouverts dans l’Activity' },
   ]},
   { id: 'birthday', title: '🎂 Anniversaires', fields: [
     { key: 'channelId', type: 'channel', label: 'Channel des anniversaires' },
@@ -2106,7 +2437,7 @@ const TAB_LOADERS = {
   users: loadUsers,
   roles: loadRolesTab,
   payroll: loadPayrollTab,
-  games: () => Promise.all([loadArcade(), loadForum()]),
+  games: () => Promise.all([loadArcade(), loadForum(), loadHub()]),
   party: loadParty,
   birthday: () => loadFeatureCard('birthday'),
   suggestion: () => loadFeatureCard('suggestion'),
@@ -2117,6 +2448,7 @@ const TAB_LOADERS = {
   general: loadGeneral,
   challenges: loadChallenges,
   rl: loadRl,
+  refuge: loadRefuge,
   logs: () => Promise.all([loadEconomy(), loadLogs()]),
 };
 
@@ -2150,6 +2482,7 @@ setInterval(() => {
   if (token && !$('app').classList.contains('hidden') && ['overview', 'quiz', 'logs', 'challenges'].includes(currentTab)) {
     (TAB_LOADERS[currentTab] ?? (() => Promise.resolve()))().catch(() => {});
   }
+  if (token && !$('app').classList.contains('hidden') && currentTab === 'refuge') refreshRefugeStatus().catch(() => {});
 }, 30000);
 </script>
 </body>

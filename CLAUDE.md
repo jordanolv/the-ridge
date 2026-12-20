@@ -266,24 +266,85 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   la même image sert staging et prod.
 - Ouverte hors Discord (pas de `frame_id` dans l'URL), elle passe en aperçu avec
   `activity/src/lib/sample.ts`.
-- Onglets : une page par section (`activity/src/pages/`), chacune charge son endpoint
+- Vues : une page par section (`activity/src/pages/`), chacune charge son endpoint
   (`/api/activity/home|packs|collection|stats|parties`) via `useResource`, avec ses données
-  d'aperçu dans `sample.ts`. Ajouter un onglet = une entrée dans `navigation.ts`, une page,
-  un endpoint + son service dans `src/features/activity/services/`.
+  d'aperçu dans `sample.ts`. **Ajouter une vue = des fichiers neufs, aucun fichier partagé à
+  modifier** :
+  - `src/features/activity/views/<id>.view.ts` : id, libellé, emoji, ordre, paramètres acceptés
+    (`params`, ex. `['user']`). Lu par le bot (boutons du panneau, validation) et par le front ;
+  - `activity/src/views/<id>.view.tsx` : icône + rendu de la page (`ViewContext` : session,
+    accueil, `params`, `navigate`). Un test vérifie que chaque vue a sa page ;
+  - `src/web/routes/activity/<section>.endpoints.ts` (`defineActivityEndpoints`, protégé par
+    `requireActivityUser`) + son service dans `src/features/activity/services/`.
+  Navigation (barre latérale, barre du bas avec « Plus » au-delà de 5 vues) et panneau suivent seuls.
+- **Peak Hunters** : un seul onglet `peak-hunters` (`section=packs|expeditions|collection`, `user`
+  pour l'album d'un membre). `packs`, `expeditions` et `collection` restent des `aliases` de la vue :
+  les boutons déjà publiés, le Refuge et les annonces de packs les emploient toujours. Ne pas les
+  remplacer par `peak-hunters?section=` dans ces messages : le Refuge dédoublonne les boutons
+  Activity par vue en ignorant la query, « Ouvrir un booster » et « Ma collection » fusionneraient.
+- **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
+  message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*
+  (`LaunchIntentStore`, en mémoire, 2 min) puis répond `LAUNCH_ACTIVITY` — en toute première
+  réponse, rien n'est différé avant. Au démarrage, l'Activity lit `GET /api/activity/launch-context`,
+  qui rend la vue une seule fois. Le salon vient de Discord (`/applications/:id/activity-instances/:id`,
+  le membre doit être dans l'instance), sinon de ce qu'annonce le SDK ; dans les deux cas le membre doit
+  voir le salon (`activity-context.ts`). Le direct refuse la même chose. Activity déjà ouverte par ce
+  membre dans ce salon : le direct lui envoie `launch` et elle change de page. Sans intention (lanceur
+  natif, délai dépassé, cible inconnue) : Accueil, sans erreur. Hors Discord : `?view=packs`.
+- Panneau persistant : `/panneau-activite publier|retirer [salon]` (*Gérer le serveur*). Un panneau
+  par salon (`activity_panels`), toujours édité en place ; au démarrage, les panneaux dont les vues
+  ont changé sont réédités.
 - Images relayées : sommets (`/api/activity/mountains/:id/image`, `?size=thumb` pour la
   grille, redimensionnée par Cloudinary) et affiches de soirées (`/api/activity/parties/:id/image`).
 - **Direct** (`activity-live.service.ts`, WebSocket sur `/api/activity/live`) : une salle par
-  Activity lancée (`instanceId` du SDK). Une ouverture de pack est tirée côté serveur puis
-  diffusée avec une heure de départ ; chaque écran la joue au même instant d'après
-  `pack-show.timeline.ts`, partagé avec le front. Les ouvertures d'un même joueur passent en file ;
-  celles de joueurs différents se jouent en même temps, la sienne en plein écran, les autres en bandeau.
-  Celui qui ouvre peut passer en ×2 / ×4 (`speed` + `paceAnchor` sur le `PackShow`, repris pour ses
-  packs suivants) ; le récap reste toujours à vitesse normale.
-  Le fil du camp écoute `peak-hunters:pack:opened` sur le bus : il voit aussi les packs
-  ouverts depuis Discord.
+  Activity lancée (`instanceId` du SDK). Une ouverture de pack est tirée côté serveur puis envoyée
+  **aux seuls écrans de son auteur** avec une heure de départ, d'après `pack-show.timeline.ts`,
+  partagé avec le front : les autres membres de la salle ne voient ni bandeau ni aperçu. Les
+  ouvertures d'un même joueur passent en file. Il peut passer en ×2 / ×4 (`speed` + `paceAnchor`
+  sur le `PackShow`, repris pour ses packs suivants) ; le récap reste toujours à vitesse normale.
+  Le fil du camp écoute `peak-hunters:pack:opened` sur le bus (packs ouverts depuis Discord) ; une
+  ouverture de l'Activity (`origin: 'activity'`) n'y entre qu'une fois révélée à son auteur.
+- **Ouverture de packs** (`pack-opening.service.ts`, collection `activity_pack_openings`) : chaque
+  clic envoie une clé `requestId` ; la paire membre + clé est unique en base, donc un double clic ou
+  un renvoi réseau retrouve la même ouverture au lieu de dépenser un second pack. Le débit du pack,
+  les cartes débloquées, les fragments, les expéditions bonus et un reçu durable (`user_mountains.packOpenings`)
+  sont écrits atomiquement en un seul document MongoDB via `src/shared/peak-hunters/` : un crash ou
+  un échec transitoire de `settle` est réconcilié au rejeu, à la révélation ou par le cron sans
+  nouveau tirage ni double débit.
+- **Publication dans Discord** (`pack-publication.service.ts`) : à la fin de l'animation (récap,
+  « Passer »), le front appelle `POST /api/activity/packs/openings/:id/revealed` ; sans signal,
+  `PackPublicationCron` (toutes les 5 s) réconcilie d'abord les ouvertures en attente puis publie
+  seul après l'échéance `publishDeadlineAt`, y compris au redémarrage. Statuts
+  `pending → publishing → published | skipped | failed` : chaque tentative prend un bail en base,
+  fige le salon avant d'envoyer avec `nonce` + `enforceNonce`, et une tentative dont l'issue est
+  inconnue pagine l'historique Discord (jusqu'à 1 000 messages) avant de renvoyer — si la
+  vérification est incertaine ou si l'ouverture a dépassé 24 h sans publication confirmée, aucun
+  renvoi aveugle n'est fait et l'échec est journalisé en `warning`. Salon réglé dans le dashboard
+  (Peak Hunters → *Channel des packs ouverts dans l'Activity*) ; le bot y a besoin de *Voir*,
+  *Envoyer*, *Joindre des fichiers* et *Lire l'historique*. Sans salon ou sans permission :
+  l'ouverture réussit, l'échec est journalisé une fois. Boutons du message : « Ouvrir mes packs »
+  (`packs`) et « Voir sa collection » (`collection?user=<id>`).
+- **Collection d'un autre membre** : `GET /api/activity/collection?userId=<id>`, en lecture seule.
+  Le membre visé et celui qui consulte doivent être sur le serveur (`GUILD_ID`), sinon la réponse
+  est la collection du joueur avec `notice: 'member-unavailable'`. La source des cartes est un
+  `CollectionProvider` (`services/collections/`), branché sur Peak Hunters via `src/shared/peak-hunters/`.
 - **Mapbox** : la cinématique vole vers chaque sommet. Styles et tuiles passent par
   `/api/activity/mapbox/*` (CSP) ; `MAPBOX_TOKEN` (jeton public `pk.`) dans l'env, sans lui
   l'ouverture se joue sur un fond étoilé.
+- **Onglet ⚙️ Admin** (migration du dashboard dans l'Activity) : vue `admin` marquée
+  `audience: 'admins'`. `activityViews()` ne rend que les vues publiques (panneau, Refuge, lancements,
+  raccourcis) ; `allActivityViews()` les rend toutes. Côté front, `viewsFor(home.isAdmin)` ; `isAdmin`
+  vient de `GET /api/activity/home`, calculé par `isActivityAdmin` (membre de `GUILD_ID` **et**
+  Administrator, Gérer le serveur, `OWNER_DISCORD_ID` ou `ADMIN_USER_IDS`). Un non-admin sur `?view=admin`
+  retombe sur l'Accueil sans appel admin.
+  - API sous `/api/activity/admin/*` seulement : `admin.endpoints.ts` monte un routeur derrière
+    `requireActivityUser` + `requireActivityAdmin` (401 / 403, `Cache-Control: no-store`). **Ajouter une
+    route admin** = un fichier `src/web/routes/activity/admin/<section>.admin.ts`
+    (`defineActivityAdminEndpoints`, chemins relatifs) ; le test HTTP vérifie 401/403 sur chacune.
+  - La logique est partagée avec `/admin` web (`src/web/admin/` : vue d'ensemble, santé, logs) : ne pas la
+    dupliquer dans une route.
+  - **Ajouter une sous-section** = un fichier `activity/src/components/admin/sections/<id>.section.tsx`
+    (`defineAdminSection`), la coque `pages/Admin.tsx` suit seule. Aperçu : `?view=admin&as=admin`.
 
 ```bash
 npm run dev   # bot + serveur web (3001) + Vite (5173, proxy /api → 3001) + tunnel
@@ -302,9 +363,103 @@ Le tunnel de dev ne tourne que pendant `npm run dev` (sinon Cloudflare répond 1
 faut `cloudflared` et ses identifiants (`cloudflared tunnel login`) sur la machine de dev.
 
 Dans chaque application : *Activities → Settings* activé, *URL Mappings* comme ci-dessus,
-*OAuth2 → Redirects* : `https://127.0.0.1`, plus `<WEB_BASE_URL>/api/overlay/auth/callback` pour la
-connexion des membres depuis l'overlay Windows (`overlay/README.md`). `DISCORD_CLIENT_ID` et
-`DISCORD_CLIENT_SECRET` de cette application dans l'env correspondant.
+*OAuth2 → Redirects* : `https://127.0.0.1`. `DISCORD_CLIENT_ID` et `DISCORD_CLIENT_SECRET` de
+cette application dans l'env correspondant.
+
+## Le Refuge (`src/features/refuge/`)
+
+Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refuge* du dashboard
+(`/api/refuge/*`, `src/web/routes/refuge.route.ts`) ou par `/refuge publier|retirer`.
+
+- Config : un document `refuge_configs` par `guildId`. `settings` (validés par
+  `refuge-config.rules.ts`, patch strict, champ inconnu refusé) et l'état du message publié
+  (`panelMessageId`, salon, signature du rendu) s'écrivent séparément : un PUT ne peut pas
+  écraser un panneau en cours de publication.
+- Les salons cibles vides retombent sur les réglages existants (`src/shared/refuge/refuge-channel-fallbacks.ts`) :
+  `config.channels.commandes`, salon des annonces RL, salon des packs Activity, `config.channels.challenges`.
+- Boutons : Activity via `activityLaunchButtonId` (même customId que `launchButtonId`),
+  actions Discord en `refuge:action:<clé>`. Sans handler, le clic répond « Action bientôt disponible ».
+- **« Le Refuge déclenche en éphémère, les salons racontent en public. »** Une action (`actions/`,
+  catalogue dans `actions/index.ts`) rend `{ reply, echo? }` ; le runner répond en éphémère puis confie
+  l'écho à `RefugeEchoService`. Les données viennent de `RefugeActionSources`, branché sur les services
+  existants (`/me`, `/daily`, `/leaderboard`, `/rl`) par `src/shared/refuge/refuge-action-sources.ts`.
+- Écho public (`services/refuge-echo.service.ts`) : `publicEcho` (`off` | `always` | `milestone_only`),
+  cooldown par serveur × membre × action pris *avant* l'envoi (un double clic = un seul message) et rendu
+  si l'envoi échoue, jamais dans le salon du Refuge, salon absent ou sans droits = avertissement journalisé
+  une fois par heure. Posté : la réponse éphémère gagne « Partagé dans #salon ». Les boutons sous un écho
+  passent par l'option `components` du service.
+- **Boutons contextualisés** (« faire pareil en 1 clic », `services/refuge-contextual-buttons.ts`) : un jeu de
+  boutons par publication (`CONTEXTUAL_BUTTONS`), posé sous les échos du Refuge et, via
+  `src/shared/refuge/refuge-contextual-buttons.ts`, sous `/rl rank`, `/rl classement`, le podium et la boutique RL.
+  Rien si `contextualButtonsEnabled` est coupé ; jamais de doublon (une vue d'Activity déjà ouverte par un bouton
+  métier compte), pas d'Activity dans un fil, rien au-delà de 5 lignes. Les boutons métier restent intacts.
+- Clic sur une action dans le salon où partirait son écho : l'écho public suffit, la réponse éphémère est retirée ;
+  sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
+- `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
+  serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
+- Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le
+  rendu a changé est édité en place ; supprimé à la main, il est oublié, pas reposté.
+
+### Mise en place d'un serveur : `npm run setup:refuge`
+
+```bash
+npm run setup:refuge                                   # plan seul (--dry-run par défaut)
+npm run setup:refuge -- --guild <id> --apply           # applique sur Discord + MongoDB
+npm run setup:refuge -- --help                         # --rename-activity, --force-config
+```
+
+Crée ou réutilise `#🧭・le-refuge` (lecture seule pour `@everyone`, Activités autorisées, droits
+d'envoi du bot), le salon d'activité et la catégorie d'accueil, pré-remplit les salons de
+`RefugeConfig` puis publie le panneau en place. Ne supprime jamais rien : seul un panneau déjà publié
+dans un autre salon est déplacé, comme depuis le dashboard. Les salons déjà choisis sont conservés sauf
+`--force-config` ; `--apply` exige `--guild` dès que le bot voit plusieurs serveurs. La logique est pure
+dans `services/refuge-setup.planner.ts` (testée), `scripts/setup-discord-refuge.ts` ne fait que brancher
+Discord et MongoDB.
+
+## Salon unique des jeux (`src/features/games-hub/`)
+
+Un seul salon (`#🕹️・jeux`) pour les jeux du midi et le Quiz du jour, sous un panneau permanent édité en
+place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/api/games-hub/*`) ou par
+`/jeux-panneau publier|nettoyer`. Config : un document `games_hub_configs` par `guildId` (`channelId`,
+`midnightCleanupEnabled`, état du panneau).
+
+- **Routage** : `src/shared/games/game-channel.ts`. Salon réglé et joignable (texte ou annonces) → les
+  quatre jeux du midi et le quiz y publient ; sinon chaque jeu garde son post du forum, comme avant. Le
+  champ `activeThreadId` des états de jeux contient alors l'id du salon (pas de migration). Énigme en
+  cours dans le salon : les messages des joueurs y sont retirés (anti-spoiler, comme le post forum).
+  Bingo y pose la lenteur de 5 min et la retire en fin de partie.
+- **Panneau** : programme de la semaine (planning réel, jour mis en avant), créneau du quiz, trois boutons
+  éphémères `games-hub:winners|quiz|faq`. Pas de bouton Activity. Données via `src/shared/games/games-hub-sources.ts`.
+- **Anti-spoiler** : « Réponses du quiz » ne lit que le dernier quiz archivé à la révélation
+  (`quiz_config.lastRevealed*`), jamais `activeQuestions`. « Gagnants » écarte tout résultat d'un jeu en cours.
+- **Minuit** : `GamesMidnightCron` (`src/shared/cron/games-midnight.cron.ts`) enchaîne nettoyage du salon
+  puis `planDay` de chaque jeu, l'un après l'autre : le nettoyage ne peut pas effacer un message du jour.
+  Supprime tout sauf le panneau (protégé par id) et les épinglés : `bulkDelete` par 100 sous 14 jours,
+  unitaire au-delà ; 404 ignoré, permission ou salon manquant = arrêt journalisé, jamais d'exception.
+  Puis le panneau est réédité (ou reposté en haut du salon vide). Interrupteur coupé : simple rafraîchissement.
+- Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon.
+
+## Vie du serveur (`src/features/highlights/`)
+
+Annonces automatiques de moments marquants, pilotées par `RefugeConfig.highlights` (onglet *Le Refuge*
+du dashboard). `ServerHighlightsService` ne lève jamais : toute erreur (config, Mongo, Discord) est
+journalisée et le flux appelant continue.
+
+- **Montée de rank RL** : `RlRanksService` transmet chaque relevé (`observeRanks` → bus
+  `rocket-league:ranks:observed`). Annonce seulement un tier strictement supérieur au record du membre
+  sur la playlist (`highlight_rl_ranks`), jamais une division. Publie dans `rocketLeagueChannelId`.
+- **Nouveau n°1** (classement par `profil.exp`, `src/shared/leaderboard/general-leader.ts`) : vérifié
+  chaque minute par `HighlightsCron` (`highlight_leaders`), publié dans `activityChannelId`. Un changement
+  pendant le cooldown attend sa fin et n'est annoncé que s'il tient encore.
+- **Palier de série** : `claimDailyWith` (slash, Activity, Refuge) appelle `announceDailyStreak`
+  (`src/shared/highlights/`) ; le résultat du daily porte `streakHighlight`. Dédupliqué par membre,
+  palier et date de départ de la série (`highlight_daily_streaks`). Une série dont le dernier jour actif
+  précède hier est rompue (`dailyStreak` n'est remis à zéro qu'au message ou vocal suivant) : pas d'annonce. Quand `streakHighlight` est
+  présent, aucune autre entrée ne republie le palier.
+- **Premier relevé = référence silencieuse** : sans état connu, le rang ou le leader est enregistré sans
+  annonce. Interrupteur coupé ou salon absent : l'état avance quand même, rien ne ressort à la réactivation.
+- Jamais de publication dans `panelChannelId`. Boutons `refuge:action:*` seulement si
+  `contextualButtonsEnabled` et l'action Refuge active.
 
 ## Peak Hunters (montagnes)
 
@@ -382,7 +537,7 @@ avant d'y toucher.
 
 ## Rocket League (`src/features/rocket-league/`)
 
-Annonce des tournois en jeu (Europe, PC), un seul message à T-30, et boutique du jour, via l'API tierce Prime.
+Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au début du tournoi, et boutique du jour, via l'API tierce Prime.
 **Quotas, repli, jeton et routes Prime dans [`docs/rocket-league.md`](docs/rocket-league.md).**
 
 - `PRIME_API_TOKEN` absent → feature désactivée (aucun cron), jamais d'erreur au démarrage.

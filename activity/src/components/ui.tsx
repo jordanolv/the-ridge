@@ -10,8 +10,8 @@ export function Card({ children, className = '', delay = 0, flush = false }: { c
 
 export function CardTitle({ icon, children, aside }: { icon?: ReactNode; children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="mb-4 flex items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-white/60">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+      <h2 className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold uppercase tracking-wider text-white/60">
         {icon}
         {children}
       </h2>

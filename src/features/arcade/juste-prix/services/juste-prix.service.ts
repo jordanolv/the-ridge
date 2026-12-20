@@ -4,7 +4,6 @@ import {
   SeparatorBuilder,
   Message,
   MessageFlags,
-  ThreadChannel,
 } from 'discord.js';
 import { BotClient } from '../../../../bot/client';
 import { getGuildId } from '../../../../shared/guild';
@@ -12,6 +11,7 @@ import { ArcadeScheduleService } from '../../schedule/services/arcade-schedule.s
 import { todayAtParis } from '../../../../shared/time/day-split';
 import { LogService } from '../../../../shared/logs/logs.service';
 import { GamesForumService } from '../../../discord/services/games-forum.service';
+import { resolveGameChannel } from '../../../../shared/games/game-channel';
 import { AppConfigService } from '../../../discord/services/app-config.service';
 import { UserService } from '../../../user/services/user.service';
 import { LevelingService } from '../../../leveling/services/leveling.service';
@@ -156,22 +156,16 @@ export class JustePrixService {
     const state = await JustePrixRepository.getOrCreate();
     if (state.activeThreadId) return;
 
-    const forumConfig = await GamesForumService.getConfig();
-    if (!forumConfig.justePrixThreadId) {
-      LogService.warning('Post forum 💰 Juste Prix non configuré, manche annulée (configure le forum des jeux).', {
+    const destination = await resolveGameChannel(client, 'justePrix');
+    if (!destination) {
+      LogService.warning('Ni salon des jeux ni post forum 💰 Juste Prix utilisable, manche annulée (configure le salon ou le forum des jeux).', {
         feature: LOG_FEATURE,
         title: '⚠️ Spawn annulé',
       }).catch(() => {});
       await JustePrixRepository.setNextSpawn(null);
       return;
     }
-
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const post = guild ? await guild.channels.fetch(forumConfig.justePrixThreadId).catch(() => null) : null;
-    if (!post?.isThread()) {
-      await JustePrixRepository.setNextSpawn(null);
-      return;
-    }
+    const post = destination.channel;
 
     const endsAt = todayAtParis(JP_REVEAL_HOUR);
     if (endsAt.getTime() <= Date.now()) {
@@ -185,7 +179,7 @@ export class JustePrixService {
       components: [this.buildSpawnContainer(endsAt)],
       flags: MessageFlags.IsComponentsV2,
     });
-    await GamesForumService.pingInThread(post as ThreadChannel, 'justePrix', `Une manche du Juste Prix démarre — un nombre entre ${JP_NUMBER_MIN} et ${JP_NUMBER_MAX}, révélation à ${JP_REVEAL_HOUR}h !`);
+    await GamesForumService.pingGameRole(post, 'justePrix', `Une manche du Juste Prix démarre — un nombre entre ${JP_NUMBER_MIN} et ${JP_NUMBER_MAX}, révélation à ${JP_REVEAL_HOUR}h !`);
     const announceMessageId = await GamesForumService.announce(
       client,
       `💰 **Le Juste Prix est lancé !** Propose ton nombre avant ${JP_REVEAL_HOUR}h → <#${post.id}>`,
@@ -208,7 +202,7 @@ export class JustePrixService {
 
   static async handleMessage(message: Message, _client: BotClient): Promise<void> {
     if (message.author.bot) return;
-    if (!message.channel.isThread()) return;
+    if (!message.inGuild()) return;
 
     const state = await JustePrixRepository.get();
     if (!state?.activeThreadId || !state.activeTarget) return;
@@ -246,7 +240,7 @@ export class JustePrixService {
 
     const winner = ranking[0];
 
-    if (thread?.isThread()) {
+    if (thread?.isTextBased()) {
       if (state.activeMessageId) {
         const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
         await mainMessage?.edit({

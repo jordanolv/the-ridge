@@ -1,6 +1,7 @@
 import { ChatInputCommandInteraction, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { rlRankServices } from '../services/rl.runtime';
 import { RlRankCommands } from '../services/rl-rank.commands';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
 export default {
   data: new SlashCommandBuilder()
@@ -22,6 +23,10 @@ export default {
       .setDescription('Retire le lien avec ton compte Epic')),
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
+    if (!isRocketLeagueEnabled()) {
+      await interaction.reply({ content: 'Le module Rocket League est désactivé sur ce serveur.', flags: MessageFlags.Ephemeral });
+      return;
+    }
     const commands = new RlRankCommands(rlRankServices());
     try {
       switch (interaction.options.getSubcommand()) {

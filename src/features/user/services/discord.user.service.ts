@@ -66,7 +66,6 @@ export class DiscordUserService {
         `🎂 C'est l'anniversaire de **${user.name}**${ageText} !\n\n` +
         `${emojis.party} Souhaitons-lui un très bon anniversaire ! ${emojis.party}`
       )
-      .setThumbnail('https://cdn.discordapp.com/emojis/823699833029902366.gif') // Emoji gâteau animé
       .setFooter({
         text: `Serveur: ${notification.guild.name}`,
         iconURL: undefined

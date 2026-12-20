@@ -25,6 +25,7 @@ import {
 import { RlLogger } from '../rocket-league.types';
 import { PODIUM_MAX_ATTEMPTS } from '../rocket-league.constants';
 import { RlRankServices, createRlRankServices } from '../services/rl-ranks.services';
+import { RankedMember } from '../services/ranking.rules';
 
 export const MONDAY_10H_PARIS = new Date('2026-12-14T09:05:00Z');
 
@@ -260,6 +261,7 @@ export interface RankHarness {
   logs: { level: string; title: string; message: string }[];
   clock: { now: Date };
   failMintFor: Set<string>;
+  observed: RankedMember[][];
 }
 
 export function rankHarness(options: { token?: string | null; now?: Date; shared?: RankHarness } = {}): RankHarness {
@@ -274,6 +276,7 @@ export function rankHarness(options: { token?: string | null; now?: Date; shared
   const logs: RankHarness['logs'] = [];
   const clock = { now: options.now ?? MONDAY_10H_PARIS };
   const failMintFor = new Set<string>();
+  const observed: RankedMember[][] = [];
   const log: RlLogger = (level, title, message) => logs.push({ level, title, message });
   const services = createRlRankServices({
     token: options.token === undefined ? 'secret-token' : options.token,
@@ -292,8 +295,9 @@ export function rankHarness(options: { token?: string | null; now?: Date; shared
     log,
     now: () => clock.now,
     sleep: async () => {},
+    observeRanks: (members) => observed.push(members),
   });
-  return { services, prime, links, config, podiums, rewards, roles, discord, minted, logs, clock, failMintFor };
+  return { services, prime, links, config, podiums, rewards, roles, discord, minted, logs, clock, failMintFor, observed };
 }
 
 export function baseline(takenAt: number, doublesMmr: number, wins: number, mvps: number): PlayerSnapshot {

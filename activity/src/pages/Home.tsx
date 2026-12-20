@@ -1,10 +1,38 @@
-import { Coins, Flame, Mountain, Package, PartyPopper, Sparkles, TrendingDown, TrendingUp, Zap } from 'lucide-react';
-import type { ExpeditionTierName, HomeSummary } from '../../../src/features/activity/activity.types';
+import {
+  ArrowRight,
+  Coins,
+  Compass,
+  Flag,
+  Flame,
+  Gift,
+  HelpCircle,
+  Link2,
+  Mountain,
+  Package,
+  PartyPopper,
+  Sparkles,
+  TrendingDown,
+  TrendingUp,
+  Trophy,
+  Zap,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import type {
+  ExpeditionTierName,
+  HomeActionCard,
+  HomeActionKind,
+  HomeEmptyState,
+  HomeSummary,
+} from '../../../src/features/activity/activity.types';
 import { Avatar } from '../components/Avatar';
-import { Badge, Card, CardTitle, Kpi, ProgressBar } from '../components/ui';
 import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
+import { Badge, Card, CardTitle, Kpi, ProgressBar } from '../components/ui';
+import { useBranding, useInstanceFeatures } from '../lib/branding';
+import { useHasUnreadChangelog } from '../lib/changelog-seen';
 import { formatNumber, formatPartyDate, greeting, percentChange, plural } from '../lib/format';
-import type { SectionId } from '../navigation';
+import { hasView, VIEWS } from '../views/registry';
+import type { Navigate } from '../views/view';
+import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 
 const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sentier', label: 'Sentier', color: 'bg-tier-sentier' },
@@ -12,12 +40,153 @@ const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sommet', label: 'Sommet', color: 'bg-tier-sommet' },
 ];
 
+const SHORTCUT_ORDER = [
+  PEAK_HUNTERS_VIEW_ID,
+  'shop',
+  'profile',
+  'parties',
+  'leaderboards',
+  'inventory',
+  'rocket-league',
+  'discover',
+] as const;
+
+const ACTION_ICONS: Record<HomeActionKind, ReactNode> = {
+  daily: <Gift size={18} />,
+  packs: <Package size={18} />,
+  expeditions: <Compass size={18} />,
+  challenge: <Flag size={18} />,
+  enigme: <HelpCircle size={18} />,
+  quiz: <HelpCircle size={18} />,
+  'rl-tournament': <Trophy size={18} />,
+  party: <PartyPopper size={18} />,
+  'rl-link': <Link2 size={18} />,
+};
+
+const CATEGORY_STYLE: Record<HomeActionCard['category'], string> = {
+  reward: 'border-glow-cyan/25 bg-gradient-to-br from-glow-cyan/[0.08] via-white/[0.03] to-transparent',
+  event: 'border-glow-violet/25 bg-gradient-to-br from-glow-violet/[0.09] via-white/[0.03] to-transparent',
+  party: 'border-glow-pink/25 bg-gradient-to-br from-glow-pink/[0.08] via-white/[0.03] to-transparent',
+  setup: 'border-white/10 bg-white/[0.03]',
+};
+
+const ICON_ACCENT: Record<HomeActionCard['category'], string> = {
+  reward: 'bg-glow-cyan/15 text-glow-cyan',
+  event: 'bg-glow-violet/15 text-glow-violet',
+  party: 'bg-glow-pink/15 text-glow-pink',
+  setup: 'bg-white/10 text-white/75',
+};
+
 const today = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: (id: SectionId) => void }) {
+function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate: Navigate }) {
+  const canOpen = hasView(action.targetView);
+  const target = canOpen ? action.targetView : null;
+
+  return (
+    <article
+      className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition hover:border-white/20 ${CATEGORY_STYLE[action.category]}`}
+    >
+      <div className="flex items-start gap-3">
+        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${ICON_ACCENT[action.category]}`}>
+          {ACTION_ICONS[action.kind]}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate font-bold leading-snug text-white">{action.title}</h3>
+            {action.badge && <Badge className="shrink-0 text-[11px] text-white/75">{action.badge}</Badge>}
+          </div>
+          <p className="mt-1 text-sm leading-relaxed text-white/60">{action.subtitle}</p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        {action.discordCommand ? (
+          <code className="rounded-lg border border-white/10 bg-night-950/60 px-2.5 py-1 text-xs font-semibold text-glow-cyan">
+            {action.discordCommand}
+          </code>
+        ) : (
+          <span />
+        )}
+        {target && (
+          <button
+            onClick={() => onNavigate(target)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              action.category === 'setup'
+                ? 'border border-white/15 text-white/85 hover:bg-white/10'
+                : 'bg-gradient-to-r from-glow-violet to-glow-cyan text-night-950 hover:brightness-110'
+            }`}
+          >
+            {action.actionLabel ?? 'Ouvrir'}
+            <ArrowRight size={14} />
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function EmptyStateCard({ emptyState, onNavigate }: { emptyState: HomeEmptyState; onNavigate: Navigate }) {
+  return (
+    <Card delay={60} className="border-glow-violet/25">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-glow-cyan">
+            {emptyState.variant === 'new-member' ? 'Premiers pas' : 'À jour'}
+          </p>
+          <h2 className="mt-1 text-xl font-black tracking-tight">{emptyState.title}</h2>
+          <p className="mt-1 text-sm text-white/65">{emptyState.description}</p>
+        </div>
+      </div>
+
+      {emptyState.tips.length > 0 && (
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
+          {emptyState.tips.map(tip => {
+            const target = hasView(tip.targetView) ? tip.targetView : null;
+            return (
+              <div key={tip.id} className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                <div>
+                  <p className="font-semibold text-white">{tip.title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-white/60">{tip.detail}</p>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {tip.discordCommand && (
+                    <code className="rounded-md border border-white/10 bg-night-950/60 px-2 py-0.5 text-xs font-semibold text-glow-cyan">
+                      {tip.discordCommand}
+                    </code>
+                  )}
+                  {target && (
+                    <button
+                      onClick={() => onNavigate(target)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/85 transition hover:bg-white/10"
+                    >
+                      {tip.actionLabel ?? 'Ouvrir'}
+                      <ArrowRight size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navigate }) {
+  const { currencyName, currencySymbol } = useBranding();
+  const features = useInstanceFeatures();
   const { user, profile, peakHunters } = home;
   const packCount = TIERS.reduce((total, tier) => total + peakHunters.packs[tier.id], 0);
   const trend = profile ? percentChange(profile.weeklyPoints, profile.lastWeekPoints) : null;
+  const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
+  const canOpenPeakHunters = hasView(PEAK_HUNTERS_VIEW_ID, features);
+  const canOpenParties = hasView('parties', features);
+  const canOpenDiscover = hasView('discover', features);
+  const shortcutViews = SHORTCUT_ORDER.map(id => VIEWS.find(view => view.id === id && hasView(view.id, features))).filter(
+    (view): view is (typeof VIEWS)[number] => Boolean(view),
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -31,20 +200,51 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: (id:
             {greeting()}, <span className="text-gradient">{user.displayName}</span>
           </h1>
         </div>
+        {canOpenDiscover && (
+          <button
+            onClick={() => onNavigate('discover')}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/10"
+          >
+            <Compass size={15} className="text-glow-cyan" />
+            <span>Nouveautés{home.latestVersion ? ` v${home.latestVersion}` : ''}</span>
+            {hasUnreadChangelog && <span className="h-2 w-2 rounded-full bg-glow-cyan" aria-label="Nouveauté non lue" />}
+          </button>
+        )}
       </header>
 
-      {!profile && (
-        <Card className="border-glow-violet/30">
-          <p className="font-semibold">Ton profil n'existe pas encore.</p>
-          <p className="text-sm text-white/60">Écris un message sur le serveur ou passe en vocal : il se crée tout seul.</p>
+      {home.actions.length > 0 && (
+        <Card delay={40}>
+          <CardTitle
+            icon={<Sparkles size={16} />}
+            aside={<Badge className="text-glow-cyan">{plural(home.actions.length, 'action')}</Badge>}
+          >
+            Quoi faire maintenant
+          </CardTitle>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {home.actions.map(action => (
+              <ActionTile key={action.id} action={action} onNavigate={onNavigate} />
+            ))}
+          </div>
         </Card>
       )}
 
+      {home.emptyState && <EmptyStateCard emptyState={home.emptyState} onNavigate={onNavigate} />}
+
       {profile && (
-        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          <Kpi delay={60} icon={<Coins size={14} />} label="Solde" value={`${formatNumber(profile.money)} RC`} detail="RidgeCoins" />
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <Kpi
-            delay={120}
+            delay={100}
+            icon={<Coins size={14} />}
+            label="Solde"
+            value={`${formatNumber(profile.money)} ${currencySymbol}`}
+            detail={
+              profile.packBudget
+                ? `Budget packs : ${formatNumber(profile.packBudget.remaining)} / ${formatNumber(profile.packBudget.cap)} ${currencySymbol}`
+                : currencyName
+            }
+          />
+          <Kpi
+            delay={150}
             icon={<Sparkles size={14} />}
             label="Niveau"
             value={String(profile.level)}
@@ -57,9 +257,15 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: (id:
               </div>
             }
           />
-          <Kpi delay={180} icon={<Flame size={14} />} label="Série active" value={plural(profile.streak, 'jour')} detail={profile.streak > 0 ? 'Continue comme ça !' : 'Passe sur le serveur pour la lancer'} />
           <Kpi
-            delay={240}
+            delay={200}
+            icon={<Flame size={14} />}
+            label="Série active"
+            value={plural(profile.streak, 'jour')}
+            detail={profile.streak > 0 ? 'Continue comme ça !' : 'Passe sur le serveur pour la lancer'}
+          />
+          <Kpi
+            delay={250}
             icon={<Zap size={14} />}
             label="Activité de la semaine"
             value={`${formatNumber(profile.weeklyPoints)} pts`}
@@ -98,9 +304,11 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: (id:
               </div>
             ))}
           </div>
-          <button onClick={() => onNavigate('packs')} className="mt-4 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan py-2.5 font-semibold text-night-950 transition hover:brightness-110">
-            Ouvrir mes packs
-          </button>
+          {canOpenPeakHunters && (
+            <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })} className="mt-4 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan py-2.5 font-semibold text-night-950 transition hover:brightness-110">
+              Ouvrir mes packs
+            </button>
+          )}
         </Card>
 
         <Card delay={360} className="flex flex-col">
@@ -133,6 +341,11 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: (id:
               </span>
             </div>
             <ProgressBar value={peakHunters.fragments} max={peakHunters.fragmentsPerExpedition} className="from-emerald-300 to-glow-cyan" />
+            {canOpenPeakHunters && (
+              <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })} className="mt-4 w-full rounded-xl border border-white/15 py-2.5 text-sm font-semibold text-white/80 transition hover:bg-white/5">
+                Explorer la collection
+              </button>
+            )}
           </div>
         </Card>
 
@@ -158,11 +371,37 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: (id:
               <p className="text-sm text-white/55">Les soirées du serveur apparaîtront ici dès qu'elles sont annoncées.</p>
             </div>
           )}
-          <button onClick={() => onNavigate('parties')} className="mt-4 rounded-xl border border-white/15 py-2.5 font-semibold text-white/80 transition hover:bg-white/5">
-            Voir les soirées
-          </button>
+          {canOpenParties && (
+            <button onClick={() => onNavigate('parties')} className="mt-4 rounded-xl border border-white/15 py-2.5 font-semibold text-white/80 transition hover:bg-white/5">
+              Voir les soirées
+            </button>
+          )}
         </Card>
       </div>
+
+      {shortcutViews.length > 0 && (
+        <Card delay={460}>
+          <CardTitle icon={<Compass size={16} />}>Raccourcis rapides</CardTitle>
+          <div className="flex flex-wrap gap-2">
+            {shortcutViews.map(view => {
+              const Icon = view.icon;
+              return (
+                <button
+                  key={view.id}
+                  onClick={() => onNavigate(view.id)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-white/80 transition hover:border-white/25 hover:bg-white/10 hover:text-white"
+                >
+                  <Icon size={15} className="text-glow-cyan" />
+                  <span>{view.label}</span>
+                  {view.id === 'discover' && hasUnreadChangelog && (
+                    <span className="h-2 w-2 rounded-full bg-glow-cyan" aria-label="Nouveauté non lue" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

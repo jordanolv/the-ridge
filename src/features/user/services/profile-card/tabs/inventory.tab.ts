@@ -1,4 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { getBranding } from '../../../../../shared/config/branding';
 import { EXPEDITION_TIER_CONFIG, FRAGMENTS_PER_EXPEDITION, PACK_CARDS } from '../../../../peak-hunters/constants/peak-hunters.constants';
 import { UserMountainsRepository } from '../../../../peak-hunters/repositories/user-mountains.repository';
 import { packStartId } from '../../../../peak-hunters/services/pack.service';
@@ -89,7 +90,7 @@ function packPanel(row: InventoryData['tiers'][number], index: number, style: Th
       text({ fontSize: 19, color: MUTED }, hasStock ? 'prêt à ouvrir' : 'aucun en stock'),
     ),
     text({ fontSize: 16, color: SOFT, textAlign: 'center' }, item?.description ?? ''),
-    text({ fontSize: 15, color: MUTED, textAlign: 'center' }, item ? `En vente dans /shop · ${formatNumber(item.price)} RC` : ''),
+    text({ fontSize: 15, color: MUTED, textAlign: 'center' }, item ? `En vente dans /shop · ${formatNumber(item.price)} ${getBranding().currencySymbol}` : ''),
     box({ position: 'absolute', left: 0, right: 0, bottom: 0, height: 6, backgroundColor: formatHex(color) }),
   );
 }

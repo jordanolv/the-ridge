@@ -1,7 +1,14 @@
 import path from 'node:path';
 import { createCanvas, loadImage, GlobalFonts, type Image, type SKRSContext2D } from '@napi-rs/canvas';
 import { RARITY_CONFIG } from '../constants/peak-hunters.constants';
-import type { CardDraw } from './mountain.service';
+import type { MountainRarity } from '../types/peak-hunters.types';
+
+export interface StripCard {
+  mountain: { mountainLabel: string; image: string };
+  rarity: MountainRarity;
+  isDuplicate: boolean;
+  fragmentsGained: number;
+}
 
 const CARD_W = 210;
 const CARD_H = 290;
@@ -55,7 +62,7 @@ function drawBadge(ctx: SKRSContext2D, label: string, color: string, right: numb
   ctx.fillText(label, right - w + 8, top + 16);
 }
 
-function drawCard(ctx: SKRSContext2D, card: CardDraw, img: Image | null, x: number, y: number): void {
+function drawCard(ctx: SKRSContext2D, card: StripCard, img: Image | null, x: number, y: number): void {
   const { color, label } = RARITY_CONFIG[card.rarity];
   const rarityColor = hex(color);
 
@@ -102,7 +109,7 @@ function drawCard(ctx: SKRSContext2D, card: CardDraw, img: Image | null, x: numb
 }
 
 /** Les cartes du pack côte à côte, dans l'ordre de révélation. */
-export async function renderPackStrip(cards: CardDraw[]): Promise<Buffer> {
+export async function renderPackStrip(cards: StripCard[]): Promise<Buffer> {
   const images = await Promise.all(cards.map(c => loadImage(c.mountain.image).catch(() => null)));
   const canvas = createCanvas(PAD * 2 + cards.length * CARD_W + (cards.length - 1) * GAP, PAD * 2 + CARD_H);
   const ctx = canvas.getContext('2d');

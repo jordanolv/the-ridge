@@ -13,6 +13,7 @@ import UserModel from '../models/user.model';
 import { UserMountainsRepository } from '../../peak-hunters/repositories/user-mountains.repository';
 import { LogService } from '../../../shared/logs/logs.service';
 import { rc } from '../../../shared/economy/currency';
+import { getBranding } from '../../../shared/config/branding';
 
 export const BIRTHDAY_TZ = 'Europe/Paris';
 export const BIRTHDAY_EXPEDITIONS = 5;
@@ -57,7 +58,7 @@ export async function sendBirthdayAnnouncement(
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `Toute l'équipe de **The Ridge** souhaite un joyeux anniversaire à <@${discordId}> ! 🎂`
+        `Toute l'équipe de **${getBranding().brandName}** souhaite un joyeux anniversaire à <@${discordId}> ! 🎂`
       ),
     )
     .addSeparatorComponents(new SeparatorBuilder().setDivider(false))

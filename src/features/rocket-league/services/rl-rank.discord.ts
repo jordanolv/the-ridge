@@ -4,6 +4,7 @@ import { roleChanges } from './ranking.rules';
 import { RlChannelDirectory } from './rl-channels';
 import { podiumMessage } from './rl-rank.views';
 import { chunk } from './shop.rules';
+import { contextualTargetOf, withRefugeContextualButtons } from '../../../shared/refuge/refuge-contextual-buttons';
 
 const AVATAR_SIZE = 128;
 const AVATAR_TIMEOUT_MS = 5_000;
@@ -59,7 +60,9 @@ export class RlRankDiscordAdapter implements RlRankDiscord, RankRolesGateway {
 
   async postPodium(channelId: string, view: PodiumView, image: Buffer | null): Promise<void> {
     const channel = await this.channels.openForPosting(channelId, 'podium');
-    await channel.send({ ...podiumMessage(view, image), allowedMentions: { parse: [] } });
+    const message = podiumMessage(view, image, !channel.isThread());
+    const components = view.test ? message.components : await withRefugeContextualButtons(message.components, 'rl-podium', contextualTargetOf(channel));
+    await channel.send({ ...message, components, allowedMentions: { parse: [] } });
   }
 
   async problem(roleIds: string[]): Promise<string | null> {
