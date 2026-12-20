@@ -33,14 +33,20 @@ import type { Session } from './session';
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
 export const brandUrl = (asset: 'logo' | 'background') => `/api/activity/brand/${asset}`;
 
+/** L'aperçu n'a que des données d'exemple : `?as=admin` y affiche l'onglet Admin, sans rien demander au serveur. */
+const PREVIEW_ROLE_PARAM = 'as';
+
 export async function fetchHome(session: Session): Promise<HomeSummary> {
-  if (session.mode === 'preview') return SAMPLE_HOME;
+  if (session.mode === 'preview') {
+    const isAdmin = new URLSearchParams(window.location.search).get(PREVIEW_ROLE_PARAM) === 'admin';
+    return { ...SAMPLE_HOME, isAdmin };
+  }
   return getJson<HomeSummary>('/api/activity/home', session.accessToken);
 }
 
 /** Hors Discord, l'URL fait office de bouton : `?view=packs` ouvre l'aperçu sur les packs. */
 function previewLaunchTarget(): ActivityLaunchTarget | null {
-  const { view, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
+  const { view, platform: _platform, [PREVIEW_ROLE_PARAM]: _role, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
   return view ? { view, params } : null;
 }
 

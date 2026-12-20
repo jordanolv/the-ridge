@@ -4,6 +4,7 @@ export interface ActivityViewDefinition {
   emoji: string;
   order: number;
   params?: readonly string[];
+  audience?: 'admins';
 }
 
 export interface ActivityLaunchTarget {
@@ -55,6 +56,11 @@ export function parseLaunchButtonId(customId: string, views: readonly ActivityVi
   const [view, query = ''] = customId.slice(LAUNCH_BUTTON_PREFIX.length).split('?', 2);
   return normalizeLaunchTarget({ view, params: Object.fromEntries(new URLSearchParams(query)) }, views);
 }
+
+export const isAdminOnlyView = (view: Pick<ActivityViewDefinition, 'audience'>) => view.audience === 'admins';
+
+/** Panneaux, boutons de lancement et raccourcis sont publics : une vue réservée aux admins n'y figure jamais. */
+export const publicViews = <T extends ActivityViewDefinition>(views: readonly T[]): T[] => views.filter(view => !isAdminOnlyView(view));
 
 export const byViewOrder = (a: ActivityViewDefinition, b: ActivityViewDefinition) =>
   a.order - b.order || a.id.localeCompare(b.id);

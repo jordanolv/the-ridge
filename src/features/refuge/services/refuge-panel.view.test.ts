@@ -40,6 +40,7 @@ test('les boutons Activity ouvrent des vues réellement déclarées, avec le mê
   const json = refugePanel(defaultRefugeSettings()).toJSON();
   const launchIds = buttonIds(json).flat().filter(id => id.startsWith('activity:open:'));
   assert.equal(launchIds.length, 5);
+  assert.ok(!launchIds.includes('activity:open:admin'));
   for (const id of launchIds) {
     const view = id.slice('activity:open:'.length);
     assert.ok(views.some(v => v.id === view), `vue Activity inconnue : ${view}`);

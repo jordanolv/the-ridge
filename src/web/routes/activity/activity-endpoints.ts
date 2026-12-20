@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response, Router } from 'express';
 import type { BotClient } from '../../../bot/client';
 import type { ActivityUser } from '../../../features/activity/activity.types';
 import { ActivityAuthService } from '../../../features/activity/services/activity-auth.service';
+import { isActivityAdmin } from '../../../features/activity/services/activity-admin-access.runtime';
 
 export interface ActivityEndpointContext {
   client: BotClient;
@@ -26,6 +27,22 @@ export async function requireActivityUser(req: Request, res: Response, next: Nex
   }
   res.locals.activityUser = user;
   next();
+}
+
+export function requireActivityAdmin(client: BotClient) {
+  return async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    res.set('Cache-Control', 'no-store');
+    const user: ActivityUser | undefined = res.locals.activityUser;
+    if (!user) {
+      res.status(401).json({ error: 'Session Discord invalide' });
+      return;
+    }
+    if (!(await isActivityAdmin(client, user.id).catch(() => false))) {
+      res.status(403).json({ error: 'Accès réservé aux admins du serveur' });
+      return;
+    }
+    next();
+  };
 }
 
 const ENDPOINTS_FILE = /\.endpoints\.(ts|js)$/;

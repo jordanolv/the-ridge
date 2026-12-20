@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Ellipsis, X } from 'lucide-react';
 import type { ActivityUser } from '../../../src/features/activity/activity.types';
-import { VIEWS } from '../views/registry';
 import type { ActivityView } from '../views/view';
 import { Avatar } from './Avatar';
 import { Logo } from './Logo';
 
 interface NavigationProps {
+  views: readonly ActivityView[];
   active: string;
   onSelect: (view: string) => void;
   user: ActivityUser;
@@ -16,7 +16,7 @@ interface NavigationProps {
 /** Au-delà, la barre du bas devient illisible à 390 px : les vues suivantes passent dans « Plus ». */
 const BOTTOM_NAV_SLOTS = 5;
 
-export function Sidebar({ active, onSelect, user, unreadViews }: NavigationProps) {
+export function Sidebar({ views, active, onSelect, user, unreadViews }: NavigationProps) {
   return (
     <aside className="glass m-3 mt-below-overlay-3 hidden w-60 shrink-0 flex-col p-4 md:flex">
       <div className="flex items-center gap-3 px-2 pb-6 pt-1">
@@ -28,7 +28,7 @@ export function Sidebar({ active, onSelect, user, unreadViews }: NavigationProps
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
-        {VIEWS.map(({ id, label, icon: Icon }) => {
+        {views.map(({ id, label, icon: Icon }) => {
           const selected = id === active;
           const hasUnread = unreadViews?.has(id) ?? false;
           return (
@@ -84,11 +84,11 @@ function TabButton({
   );
 }
 
-export function BottomNav({ active, onSelect, unreadViews }: Omit<NavigationProps, 'user'>) {
+export function BottomNav({ views, active, onSelect, unreadViews }: Omit<NavigationProps, 'user'>) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const overflowing = VIEWS.length > BOTTOM_NAV_SLOTS;
-  const tabs = overflowing ? VIEWS.slice(0, BOTTOM_NAV_SLOTS - 1) : VIEWS;
-  const more = overflowing ? VIEWS.slice(BOTTOM_NAV_SLOTS - 1) : [];
+  const overflowing = views.length > BOTTOM_NAV_SLOTS;
+  const tabs = overflowing ? views.slice(0, BOTTOM_NAV_SLOTS - 1) : views;
+  const more = overflowing ? views.slice(BOTTOM_NAV_SLOTS - 1) : [];
   const moreHasUnread = more.some(view => unreadViews?.has(view.id));
   const select = (view: string) => {
     setMoreOpen(false);

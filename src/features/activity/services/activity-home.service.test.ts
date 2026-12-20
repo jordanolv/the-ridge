@@ -368,3 +368,10 @@ test('isDailyAvailable respecte le changement de jour à minuit Europe/Paris', (
   assert.equal(isDailyAvailable(new Date('2026-12-17T23:55:00+01:00'), parisDay), true);
   assert.equal(isDailyAvailable(new Date('2026-12-18T00:05:00+01:00'), parisDay), false);
 });
+
+test('sans vérification admin, l’accueil dit isAdmin: false ; la vérification serveur seule l’active', () => {
+  const input = { user: ALICE, signals: makeSignals(), nextParty: null, latestVersion: null, registeredViews: ALL_GROUPED_VIEWS };
+  assert.equal(buildHomeSummary(input).isAdmin, false);
+  assert.equal(buildHomeSummary({ ...input, isAdmin: true }).isAdmin, true);
+  assert.ok(!buildHomeSummary({ ...input, isAdmin: true }).availableViews.includes('admin'));
+});
