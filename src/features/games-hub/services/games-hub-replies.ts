@@ -10,7 +10,6 @@ const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 const medal = (rank: number) => MEDALS[rank - 1] ?? `#${rank}`;
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-/** Seul un quiz révélé, et dont la révélation est passée, peut sortir. */
 export function revealedQuiz(quiz: HubQuizState, now: Date): RevealedQuiz | null {
   const last = quiz.lastRevealed;
   if (!last || last.revealedAt.getTime() > now.getTime() || last.questions.length === 0) return null;

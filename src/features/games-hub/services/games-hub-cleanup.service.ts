@@ -57,7 +57,6 @@ export class GamesHubCleanupService {
     private readonly onError: (error: unknown) => void = () => {},
   ) {}
 
-  /** Vide le salon sauf les messages protégés (le panneau) et épinglés. Ne lève jamais. */
   async clean(channelId: string, protectedIds: Iterable<string>, now = Date.now()): Promise<CleanupReport> {
     const report: CleanupReport = { scanned: 0, deleted: 0, kept: 0, failed: 0, stoppedBy: null };
     const keep = new Set(protectedIds);

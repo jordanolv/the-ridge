@@ -91,7 +91,6 @@ export class GamesHubPanelService {
     });
   }
 
-  /** Au démarrage : réédite en place un panneau dont le rendu a changé, oublie celui supprimé à la main. */
   async syncPublishedPanels(): Promise<PanelSyncFailure[]> {
     const failures: PanelSyncFailure[] = [];
     for (const guildId of await this.deps.config.guildsWithChannel()) {
