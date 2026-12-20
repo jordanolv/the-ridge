@@ -8,11 +8,11 @@ import {
   Package,
   Palette,
   Plus,
-  ShoppingBag,
   Sparkles,
   X,
+  type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type {
   ActivityShopCategoryId,
   ActivityUser,
@@ -24,7 +24,7 @@ import type {
   ShopVariantInfo,
 } from '../../../src/features/activity/activity.types';
 import { Logo } from '../components/Logo';
-import { Badge, Card, CardTitle, LoadFailure, PageHeader, ProgressBar, Segmented, Skeleton } from '../components/ui';
+import { Badge, Card, CardTitle, LoadFailure, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { buyShopItem, fetchShop } from '../lib/api';
 import { useBranding } from '../lib/branding';
 import { useDaily } from '../lib/daily';
@@ -762,13 +762,68 @@ function PurchaseReceiptBanner({
   );
 }
 
-export function Shop({ session, user, navigate }: { session: Session; user: ActivityUser; navigate: Navigate }) {
+const SHOP_SECTIONS: Record<ActivityShopCategoryId, { icon: LucideIcon; title: string; subtitle: string; accent: string; tint: string }> = {
+  packs: {
+    icon: Package,
+    title: 'Packs Peak Hunters',
+    subtitle: 'Des cartes de sommets à collectionner, dans la limite de ton budget hebdomadaire.',
+    accent: 'from-glow-cyan/25',
+    tint: 'text-glow-cyan',
+  },
+  cosmetics: {
+    icon: Palette,
+    title: 'Cosmétiques & Rôle coloré',
+    subtitle: 'Thèmes de profil /me et couleur de pseudo sur le serveur.',
+    accent: 'from-glow-pink/25',
+    tint: 'text-glow-pink',
+  },
+};
+
+const shopSectionAnchor = (category: ActivityShopCategoryId) => `shop-${category}`;
+
+function requestedSection(params: Record<string, string>): ActivityShopCategoryId | null {
+  const requested = params.section ?? params.tab;
+  return requested && Object.hasOwn(SHOP_SECTIONS, requested) ? (requested as ActivityShopCategoryId) : null;
+}
+
+function ShopSection({ category, children }: { category: ActivityShopCategoryId; children: ReactNode }) {
+  const { icon: Icon, title, subtitle, accent, tint } = SHOP_SECTIONS[category];
+  const headingId = `${shopSectionAnchor(category)}-title`;
+
+  return (
+    <section id={shopSectionAnchor(category)} aria-labelledby={headingId} className="flex scroll-mt-4 flex-col gap-4">
+      <header className={`animate-rise flex items-center gap-3 rounded-2xl border border-white/10 bg-gradient-to-r ${accent} to-transparent px-4 py-3`}>
+        <span aria-hidden className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 ${tint}`}>
+          <Icon size={20} />
+        </span>
+        <div className="min-w-0">
+          <h2 id={headingId} className="text-lg font-black tracking-tight sm:text-xl">
+            {title}
+          </h2>
+          <p className="text-sm text-white/60">{subtitle}</p>
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function Shop({
+  session,
+  user,
+  params,
+  navigate,
+}: {
+  session: Session;
+  user: ActivityUser;
+  params: Record<string, string>;
+  navigate: Navigate;
+}) {
   const { claimedThisSession } = useDaily();
   const loader = useCallback(() => fetchShop(session), [session, claimedThisSession]);
   const { resource, reload } = useResource(loader);
   const [shop, setShop] = useState<ShopSummary | null>(null);
   const { currencyName, currencySymbol } = useBranding();
-  const [category, setCategory] = useState<ActivityShopCategoryId>('packs');
   const [pending, setPending] = useState<PendingPurchase | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<SuccessfulBuy | null>(null);
@@ -779,6 +834,13 @@ export function Shop({ session, user, navigate }: { session: Session; user: Acti
       setShop(resource.data);
     }
   }, [resource]);
+
+  const focusedSection = requestedSection(params);
+  const shopLoaded = shop !== null;
+  useEffect(() => {
+    if (!shopLoaded || !focusedSection) return;
+    document.getElementById(shopSectionAnchor(focusedSection))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [shopLoaded, focusedSection]);
 
   const confirmPurchase = async () => {
     if (!pending || !shop || submitting) return;
@@ -860,7 +922,7 @@ export function Shop({ session, user, navigate }: { session: Session; user: Acti
     );
   }
 
-  const visibleItems = shop.items.filter(item => item.category === category);
+  const itemsOf = (category: ActivityShopCategoryId) => shop.items.filter(item => item.category === category);
 
   return (
     <div className="flex flex-col gap-5">
@@ -895,33 +957,18 @@ export function Shop({ session, user, navigate }: { session: Session; user: Acti
 
       {receipt && <PurchaseReceiptBanner receipt={receipt} navigate={navigate} onDismiss={() => setReceipt(null)} />}
 
-      <PackBudgetCard shop={shop} />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          options={shop.categories.map(cat => ({
-            id: cat.id,
-            label: (
-              <>
-                {cat.id === 'packs' ? <Package size={15} /> : <ShoppingBag size={15} />}
-                {cat.label}
-              </>
-            ),
-          }))}
-          value={category}
-          onChange={setCategory}
-        />
-      </div>
-
-      {category === 'packs' ? (
+      <ShopSection category="packs">
+        <PackBudgetCard shop={shop} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleItems.map((item, index) => (
+          {itemsOf('packs').map((item, index) => (
             <PackItemCard key={item.id} item={item} shop={shop} delay={100 + index * 50} onRequestBuy={setPending} />
           ))}
         </div>
-      ) : (
+      </ShopSection>
+
+      <ShopSection category="cosmetics">
         <div className="grid gap-4 lg:grid-cols-2">
-          {visibleItems.map((item, index) =>
+          {itemsOf('cosmetics').map((item, index) =>
             item.colorPicker ? (
               <ColorRoleCard key={item.id} item={item} shop={shop} user={user} delay={100 + index * 60} onRequestBuy={setPending} />
             ) : (
@@ -929,7 +976,7 @@ export function Shop({ session, user, navigate }: { session: Session; user: Acti
             ),
           )}
         </div>
-      )}
+      </ShopSection>
 
       {pending && (
         <ConfirmPurchaseModal

@@ -1,6 +1,7 @@
 import { AttachmentBuilder, DiscordAPIError, MessageFlags, PermissionFlagsBits, type Client, type Message, type SendableChannels } from 'discord.js';
 import { LogService } from '../../../shared/logs/logs.service';
 import { peakHuntersGateway } from '../../../shared/peak-hunters';
+import { peakHuntersPublicationTarget } from '../../../shared/refuge/peak-hunters-channel';
 import { ActivityPackOpeningRepository } from '../repositories/activity-pack-opening.repository';
 import { ActivityLiveService } from './activity-live.service';
 import { openedCards } from './opening-cards';
@@ -175,7 +176,7 @@ export function packPublications(client: Client): PackPublicationService {
   service ??= new PackPublicationService({
     store: ActivityPackOpeningRepository,
     gateway: discordGateway(client),
-    channelId: () => peakHuntersGateway.activityPacksChannelId(),
+    channelId: async opening => (await peakHuntersPublicationTarget(opening.guildId)).channelId,
     announce: opening =>
       ActivityLiveService.announce({
         userId: opening.userId,

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { HubQuizState, HubResult, RevealedQuiz } from '../games-hub.types';
 import { textsOf } from '../testing/games-hub-fakes';
-import { faqReply, quizAnswersReply, revealedQuiz, settledResults, winnersReply } from './games-hub-replies';
+import { faqReply, groupPodiums, quizAnswersReply, revealedQuiz, settledResults, winnersReply } from './games-hub-replies';
 import { gamesHubReply, type GamesHubSources } from './games-hub-buttons.service';
 import { samplePanelData } from '../testing/games-hub-fakes';
 
@@ -75,10 +75,66 @@ test('Gagnants : jeux du midi et premiers du dernier quiz révélé, jamais ceux
     now: NOW,
   }));
   assert.match(text, /💰 Juste Prix · 🥇 <@900000000000000002>/);
-  assert.match(text, /🧩 Énigme · 🥈 <@900000000000000003>/);
+  assert.match(text, /🧩 Énigme · 🥇 <@900000000000000004> · 🥈 <@900000000000000003> · <t:\d+:R>/);
   assert.match(text, /Montagne · ⚡ <@900000000000000001>/);
   assert.match(text, /En cours : 🎯 Bingo, ❓ Quiz du jour/);
   assert.doesNotMatch(text, /Mont Blanc/);
+});
+
+const podiumResult = (userId: string, rank: number, iso: string): HubResult => ({ game: 'enigme', userId, rank, at: at(iso) });
+const winnersText = (list: HubResult[]) => textsOf(winnersReply({ results: list, active: [], quiz: quiz(), now: NOW }));
+const lineOf = (text: string, label: string) => text.split('\n').filter(line => line.startsWith(label));
+
+test('Gagnants : le podium complet d’une énigme tient sur une ligne, du 1er au 3e', () => {
+  const lines = lineOf(winnersText([
+    podiumResult('900000000000000013', 3, '2026-12-15T17:00:02Z'),
+    podiumResult('900000000000000012', 2, '2026-12-15T17:00:01Z'),
+    podiumResult('900000000000000011', 1, '2026-12-15T17:00:00Z'),
+  ]), '🧩 Énigme');
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^🧩 Énigme · 🥇 <@900000000000000011> · 🥈 <@900000000000000012> · 🥉 <@900000000000000013> · <t:\d+:R>$/);
+});
+
+test('Gagnants : un podium partiel n’affiche que les places occupées', () => {
+  const solo = lineOf(winnersText([podiumResult('900000000000000011', 1, '2026-12-15T17:00:00Z')]), '🧩 Énigme');
+  assert.deepEqual(solo.map(line => line.replace(/<t:\d+:R>/, 'T')), ['🧩 Énigme · 🥇 <@900000000000000011> · T']);
+
+  const duo = lineOf(winnersText([
+    podiumResult('900000000000000011', 1, '2026-12-15T17:00:00Z'),
+    podiumResult('900000000000000012', 2, '2026-12-15T17:00:01Z'),
+  ]), '🧩 Énigme');
+  assert.equal(duo.length, 1);
+  assert.match(duo[0], /^🧩 Énigme · 🥇 <@900000000000000011> · 🥈 <@900000000000000012> · <t:\d+:R>$/);
+  assert.doesNotMatch(duo[0], /🥉/);
+});
+
+test('Gagnants : deux énigmes différentes restent sur deux lignes, chacune dans l’ordre du podium', () => {
+  const groups = groupPodiums([
+    podiumResult('900000000000000022', 2, '2026-12-15T17:00:01Z'),
+    podiumResult('900000000000000021', 1, '2026-12-15T17:00:00Z'),
+    podiumResult('900000000000000012', 2, '2026-12-14T17:00:01Z'),
+    podiumResult('900000000000000011', 1, '2026-12-14T17:00:00Z'),
+  ]);
+  assert.deepEqual(groups.map(group => group.map(r => `${r.rank}:${r.userId}`)), [
+    ['1:900000000000000021', '2:900000000000000022'],
+    ['1:900000000000000011', '2:900000000000000012'],
+  ]);
+});
+
+test('Gagnants : le podium de l’énigme en cours reste caché, le précédent s’affiche', () => {
+  const text = textsOf(winnersReply({
+    results: [
+      podiumResult('900000000000000031', 1, '2026-12-16T13:00:00Z'),
+      podiumResult('900000000000000011', 1, '2026-12-15T17:00:00Z'),
+      podiumResult('900000000000000012', 2, '2026-12-15T17:00:01Z'),
+    ],
+    active: [{ game: 'enigme', startedAt: at('2026-12-16T11:00:00Z') }],
+    quiz: quiz(),
+    now: NOW,
+  }));
+  assert.doesNotMatch(text, /900000000000000031/);
+  assert.match(text, /🧩 Énigme · 🥇 <@900000000000000011> · 🥈 <@900000000000000012>/);
+  assert.match(text, /En cours : 🧩 Énigme/);
 });
 
 test('Gagnants : message clair quand personne n’a encore gagné', () => {
