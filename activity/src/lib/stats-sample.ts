@@ -22,7 +22,6 @@ const sampleMonths = (count: number) =>
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-/** Chaque membre d'exemple a son propre rythme, pour que changer de membre se voie. */
 export function sampleStats(userId: string, period: StatsPeriod): StatsSummary {
   const index = Math.max(0, members.findIndex(member => member.id === userId));
   const member = members[index];

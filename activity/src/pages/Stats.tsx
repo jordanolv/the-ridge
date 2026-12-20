@@ -30,7 +30,6 @@ interface StatsFilter {
   period: StatsPeriod;
 }
 
-/** Le libellé dit déjà quoi : seules les durées et les jours gardent leur unité, abrégée pour tenir sur mobile. */
 function kpiValue(total: StatTotal): string {
   if (total.unit === 'seconds') return formatStat(total.value, total.unit);
   if (total.unit === 'days') return `${formatNumber(total.value)} j`;
@@ -42,7 +41,6 @@ function chartSpan(stats: StatsSummary): string {
   return stats.granularity === 'day' ? 'Depuis toujours' : `Depuis ${formatBucket(stats.buckets[0], 'month')}`;
 }
 
-/** Les compteurs que la base ne date pas restent cumulés : on le dit dès qu'une période est choisie. */
 function scopeHint(total: StatTotal, period: StatsPeriod): string | null {
   if (total.scope === 'period' || (total.scope === 'lifetime' && period === 'all')) return null;
   return SCOPE_HINT[total.scope];

@@ -17,9 +17,7 @@ interface LeaderboardCardProps {
   myId: string;
   delay: number;
   initial?: string;
-  /** Mention sur la ligne surlignée ; `null` quand on regarde un autre membre. */
   markLabel?: string | null;
-  /** Sous-titre des classements qui suivent la période choisie. */
   periodLabel?: string;
 }
 

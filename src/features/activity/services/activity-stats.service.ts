@@ -39,7 +39,6 @@ interface RankedStat {
   unit: StatUnit;
   field: RankedField;
   read: (account: StatsAccount | null) => number;
-  /** Historique journalier qui permet de restreindre le chiffre à la période. */
   history?: DailyHistory;
   scope: Exclude<StatScope, 'period'>;
 }
@@ -144,7 +143,6 @@ class Standings {
 export class ActivityStatsService {
   constructor(private readonly deps: ActivityStatsDeps) {}
 
-  /** Classements depuis toujours, sans filtre : ceux du profil. */
   static async leaderboards(userId: string, fallbackName: string): Promise<LeaderboardsSummary> {
     const account = await mongoStatsSource.account(userId);
     const standings = new Standings(mongoStatsSource, account, null);
@@ -152,7 +150,6 @@ export class ActivityStatsService {
     return { players, boards };
   }
 
-  /** Les membres du serveur qui ont un compte ; rien pour qui n'est pas sur le serveur. */
   async members(viewer: ActivityUser): Promise<StatsMembers> {
     const { members, source } = this.deps;
     if (!(await members.find(viewer.id).catch(() => null))) return { members: [] };

@@ -54,7 +54,6 @@ export const formatDay = (date: Date) => dayFormat.format(date);
 const weekStartFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 const monthFormat = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
 
-/** Une colonne de graphique d'après son premier jour (`YYYY-MM-DD`). */
 export function formatBucket(day: string, granularity: StatsGranularity): string {
   const date = new Date(`${day}T12:00:00`);
   if (granularity === 'week') return `sem. du ${weekStartFormat.format(date)}`;

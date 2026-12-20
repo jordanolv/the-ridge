@@ -64,10 +64,6 @@ export function periodStart(period: StatsPeriod, now = new Date()): Date | null 
   return parisMidnightUTC(addDays(toParisDayYMD(now), 1 - PERIOD_DAYS[period]));
 }
 
-/**
- * Colonnes des graphiques. « Tout » part de la première activité datée : en jours sur
- * un mois, en semaines jusqu'à six mois, en mois au-delà, pour garder des barres lisibles.
- */
 export function statsTimeline(period: StatsPeriod, firstActivity: Date | null, now = new Date()): StatsTimeline {
   const today = toParisDayYMD(now);
   if (period !== 'all') return { granularity: 'day', buckets: lastDays(today, PERIOD_DAYS[period]) };
@@ -79,7 +75,6 @@ export function statsTimeline(period: StatsPeriod, firstActivity: Date | null, n
   return { granularity: 'month', buckets: series(monthOf(first), monthOf(today), ymd => addMonths(ymd, 1)) };
 }
 
-/** Somme par colonne ; ce qui tombe hors de la frise est ignoré. */
 export function bucketTotals(entries: DatedAmount[], timeline: StatsTimeline): number[] {
   const bucketOf = BUCKET_OF[timeline.granularity];
   const totals = new Map(timeline.buckets.map(bucket => [bucket, 0]));

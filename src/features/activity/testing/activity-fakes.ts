@@ -64,7 +64,6 @@ function memberOf(id: string) {
   return { id, displayName: member.displayName, user: { id, username: id, bot: member.bot }, permissions: { has: (flag: bigint) => granted.includes(flag) } };
 }
 
-/** Comme `guild.members.fetch` : un membre par identifiant, ou tout le serveur sans argument. */
 async function fetchMember(id?: string) {
   if (id === undefined) return new Map(Object.keys(MEMBERS).map(memberId => [memberId, memberOf(memberId)]));
   return memberOf(id);
