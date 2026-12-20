@@ -1,5 +1,5 @@
 import { ScrollText } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DashboardLogEntry, DashboardLogLevel } from '../../../../../src/features/activity/admin.types';
 import { fetchAdminLogs } from '../../../lib/admin-api';
 import { formatLogTime } from '../../../lib/format';
@@ -57,43 +57,39 @@ export function RecentLogsCard({ session }: { session: Session }) {
   const [state, setState] = useState<LogsState>({ status: 'loading' });
   const level = filter === 'all' ? undefined : filter;
 
+  const query = useRef(0);
+
   useEffect(() => {
-    let cancelled = false;
+    const ticket = ++query.current;
+    const current = () => ticket === query.current;
     setState({ status: 'loading' });
     fetchAdminLogs(session, { level, limit: PAGE_SIZE })
-      .then(
-        page =>
-          !cancelled &&
-          setState({
-            status: 'ready',
-            logs: page.logs,
-            complete: page.logs.length < PAGE_SIZE,
-            loadingMore: false,
-          }),
-      )
+      .then(page => current() && setState({ status: 'ready', logs: page.logs, complete: page.logs.length < PAGE_SIZE, loadingMore: false }))
       .catch(error => {
         console.error(error);
-        if (!cancelled) setState({ status: 'error' });
+        if (current()) setState({ status: 'error' });
       });
     return () => {
-      cancelled = true;
+      query.current++;
     };
   }, [session, level]);
 
   const loadMore = useCallback(() => {
     if (state.status !== 'ready' || state.complete || state.loadingMore) return;
+    const ticket = query.current;
+    const current = () => ticket === query.current;
     const before = state.logs[state.logs.length - 1]?.createdAt;
     setState({ ...state, loadingMore: true });
     fetchAdminLogs(session, { level, before, limit: PAGE_SIZE })
-      .then(page =>
-        setState({
-          status: 'ready',
-          logs: [...state.logs, ...page.logs],
-          complete: page.logs.length < PAGE_SIZE,
-          loadingMore: false,
-        }),
-      )
-      .catch(() => setState({ ...state, loadingMore: false }));
+      .then(page => {
+        if (!current()) return;
+        setState(previous =>
+          previous.status === 'ready'
+            ? { status: 'ready', logs: [...previous.logs, ...page.logs], complete: page.logs.length < PAGE_SIZE, loadingMore: false }
+            : previous,
+        );
+      })
+      .catch(() => current() && setState(previous => (previous.status === 'ready' ? { ...previous, loadingMore: false } : previous)));
   }, [session, level, state]);
 
   return (
