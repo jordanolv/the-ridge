@@ -1,3 +1,4 @@
+import { PermissionFlagsBits } from 'discord.js';
 import type { BotClient } from '../../../bot/client';
 
 export const GUILD = '111111111111111111';
@@ -8,8 +9,23 @@ export const MEMBER = '444444444444444444';
 export const BOT = '555555555555555555';
 export const STRANGER = '666666666666666666';
 
-/** `intrus` a un compte Discord valide mais n'est pas sur le serveur. */
-const TOKENS: Record<string, string> = { 'jeton-alice': 'alice', 'jeton-bob': 'bob', 'jeton-eve': 'eve', 'jeton-intrus': 'intrus' };
+/** Membre configuré comme admin dans l'env (`ADMIN_USER_IDS`), sans permission Discord. */
+export const CONFIGURED_ADMIN = '777777777777777777';
+
+/**
+ * `intrus` et `STRANGER` ont un compte Discord valide mais ne sont pas sur le serveur.
+ * `ada` a la permission Administrator, `gerant` Gérer le serveur.
+ */
+const TOKENS: Record<string, string> = {
+  'jeton-alice': 'alice',
+  'jeton-bob': 'bob',
+  'jeton-eve': 'eve',
+  'jeton-intrus': 'intrus',
+  'jeton-ada': 'ada',
+  'jeton-gerant': 'gerant',
+  'jeton-configure': CONFIGURED_ADMIN,
+  'jeton-etranger': STRANGER,
+};
 
 /** `i-voc` : le salon vocal où tout le monde est ; `i-secret` : un salon que seule alice voit. */
 const INSTANCES: Record<string, { channel: string; users: string[] }> = {
@@ -30,10 +46,13 @@ export function stubDiscordIdentity(): void {
   }) as typeof fetch;
 }
 
-const MEMBERS: Record<string, { displayName: string; bot: boolean }> = {
+const MEMBERS: Record<string, { displayName: string; bot: boolean; permissions?: bigint[] }> = {
   alice: { displayName: 'Alice', bot: false },
   bob: { displayName: 'Bob', bot: false },
   eve: { displayName: 'Eve', bot: false },
+  ada: { displayName: 'Ada', bot: false, permissions: [PermissionFlagsBits.Administrator] },
+  gerant: { displayName: 'Gérant', bot: false, permissions: [PermissionFlagsBits.ManageGuild] },
+  [CONFIGURED_ADMIN]: { displayName: 'Owner', bot: false },
   [MEMBER]: { displayName: 'Zoé', bot: false },
   [BOT]: { displayName: 'Robot', bot: true },
 };
@@ -41,7 +60,8 @@ const MEMBERS: Record<string, { displayName: string; bot: boolean }> = {
 async function fetchMember(id: string) {
   const member = MEMBERS[id];
   if (!member) throw new Error('Unknown Member');
-  return { id, displayName: member.displayName, user: { id, username: id, bot: member.bot } };
+  const granted = member.permissions ?? [];
+  return { id, displayName: member.displayName, user: { id, username: id, bot: member.bot }, permissions: { has: (flag: bigint) => granted.includes(flag) } };
 }
 
 const channelFor = (channelId: string) => ({
@@ -50,6 +70,9 @@ const channelFor = (channelId: string) => ({
 
 export const fakeActivityClient = {
   application: { id: 'app' },
+  ws: { ping: 42 },
+  uptime: 3_600_000,
+  isReady: () => true,
   rest: {
     async get(route: string) {
       const instance = INSTANCES[route.split('/').pop()!];
@@ -63,7 +86,10 @@ export const fakeActivityClient = {
       [
         GUILD,
         {
-          members: { fetch: fetchMember },
+          name: 'The Ridge',
+          memberCount: 8,
+          members: { fetch: fetchMember, cache: new Map() },
+          roles: { cache: new Map() },
           channels: { cache: new Map([VOICE, SECRET].map(id => [id, channelFor(id)])), fetch: async () => null },
         },
       ],

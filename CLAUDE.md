@@ -326,6 +326,20 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
 - **Mapbox** : la cinématique vole vers chaque sommet. Styles et tuiles passent par
   `/api/activity/mapbox/*` (CSP) ; `MAPBOX_TOKEN` (jeton public `pk.`) dans l'env, sans lui
   l'ouverture se joue sur un fond étoilé.
+- **Onglet ⚙️ Admin** (migration du dashboard dans l'Activity) : vue `admin` marquée
+  `audience: 'admins'`. `activityViews()` ne rend que les vues publiques (panneau, Refuge, lancements,
+  raccourcis) ; `allActivityViews()` les rend toutes. Côté front, `viewsFor(home.isAdmin)` ; `isAdmin`
+  vient de `GET /api/activity/home`, calculé par `isActivityAdmin` (membre de `GUILD_ID` **et**
+  Administrator, Gérer le serveur, `OWNER_DISCORD_ID` ou `ADMIN_USER_IDS`). Un non-admin sur `?view=admin`
+  retombe sur l'Accueil sans appel admin.
+  - API sous `/api/activity/admin/*` seulement : `admin.endpoints.ts` monte un routeur derrière
+    `requireActivityUser` + `requireActivityAdmin` (401 / 403, `Cache-Control: no-store`). **Ajouter une
+    route admin** = un fichier `src/web/routes/activity/admin/<section>.admin.ts`
+    (`defineActivityAdminEndpoints`, chemins relatifs) ; le test HTTP vérifie 401/403 sur chacune.
+  - La logique est partagée avec `/admin` web (`src/web/admin/` : vue d'ensemble, santé, logs) : ne pas la
+    dupliquer dans une route.
+  - **Ajouter une sous-section** = un fichier `activity/src/components/admin/sections/<id>.section.tsx`
+    (`defineAdminSection`), la coque `pages/Admin.tsx` suit seule. Aperçu : `?view=admin&as=admin`.
 
 ```bash
 npm run dev   # bot + serveur web (3001) + Vite (5173, proxy /api → 3001) + tunnel

@@ -1,15 +1,22 @@
 import fs from 'fs';
 import path from 'path';
-import { byViewOrder, type ActivityViewDefinition } from './activity-views';
+import { byViewOrder, publicViews, type ActivityViewDefinition } from './activity-views';
 
 const VIEWS_DIR = path.join(__dirname, 'views');
 const VIEW_FILE = /\.view\.(ts|js)$/;
 
 let catalog: ActivityViewDefinition[] | null = null;
+let publicCatalog: ActivityViewDefinition[] | null = null;
 
-export function activityViews(): readonly ActivityViewDefinition[] {
+export function allActivityViews(): readonly ActivityViewDefinition[] {
   catalog ??= loadViews();
   return catalog;
+}
+
+/** Les vues ouvertes à tous les membres : seules celles-ci peuvent servir de bouton, de cible de lancement ou de raccourci. */
+export function activityViews(): readonly ActivityViewDefinition[] {
+  publicCatalog ??= publicViews(allActivityViews());
+  return publicCatalog;
 }
 
 function loadViews(): ActivityViewDefinition[] {

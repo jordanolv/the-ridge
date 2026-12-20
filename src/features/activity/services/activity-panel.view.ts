@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder } from 'discord.js';
-import { HOME_VIEW_ID, launchButtonId, type ActivityViewDefinition } from '../activity-views';
+import { HOME_VIEW_ID, launchButtonId, publicViews, type ActivityViewDefinition } from '../activity-views';
 
 const BUTTONS_PER_ROW = 5;
 
@@ -17,9 +17,10 @@ function viewButton(view: ActivityViewDefinition): ButtonBuilder {
 }
 
 export function activityPanel(views: readonly ActivityViewDefinition[]): ContainerBuilder {
+  const buttons = publicViews(views);
   const container = new ContainerBuilder().addTextDisplayComponents(text => text.setContent(PANEL_INTRO));
-  for (let start = 0; start < views.length; start += BUTTONS_PER_ROW) {
-    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(views.slice(start, start + BUTTONS_PER_ROW).map(viewButton));
+  for (let start = 0; start < buttons.length; start += BUTTONS_PER_ROW) {
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(start, start + BUTTONS_PER_ROW).map(viewButton));
     container.addActionRowComponents(row);
   }
   return container;

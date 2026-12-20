@@ -41,6 +41,7 @@ import { parseShopTime } from '../../features/rocket-league/services/shop.rules'
 import { rlChannels } from '../../features/rocket-league/services/rl-discord.gateway';
 import { channelChoiceProblem } from '../../features/rocket-league/services/rl-channels';
 import { rankSettingsPatch } from '../../features/rocket-league/services/rank-settings.rules';
+import { loadDashboardOverview } from '../admin/overview';
 
 const ARCADE_GAMES = ['shifumi', 'puissance4', 'morpion', 'battle', 'bingo', 'justePrix', 'avalanche', 'enigme'] as const;
 
@@ -91,34 +92,7 @@ export default function adminRoute(client: BotClient): Router {
   // ───────────────────────── Vue d'ensemble ─────────────────────────
 
   router.get('/api/admin/overview', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
-    const [userCount, totals, topActivity] = await Promise.all([
-      UserModel.countDocuments(),
-      UserModel.aggregate([{
-        $group: {
-          _id: null,
-          totalMsg: { $sum: '$stats.totalMsg' },
-          voiceTime: { $sum: '$stats.voiceTime' },
-          totalDailies: { $sum: '$stats.totalDailies' },
-          activityPoints: { $sum: '$stats.activityPoints' },
-        },
-      }]),
-      UserModel.find().sort({ 'stats.activityPoints': -1 }).limit(5)
-        .select('name stats.activityPoints stats.totalMsg stats.voiceTime').lean(),
-    ]);
-
-    const guild = client.guilds.cache.get(process.env.GUILD_ID!);
-
-    res.json({
-      guild: guild ? { name: guild.name, memberCount: guild.memberCount } : null,
-      userCount,
-      totals: totals[0] ?? { totalMsg: 0, voiceTime: 0, totalDailies: 0, activityPoints: 0 },
-      topActivity: topActivity.map((u: any) => ({
-        name: u.name,
-        activityPoints: u.stats?.activityPoints ?? 0,
-        totalMsg: u.stats?.totalMsg ?? 0,
-        voiceTime: u.stats?.voiceTime ?? 0,
-      })),
-    });
+    res.json(await loadDashboardOverview(client));
   });
 
   // ───────────────────────── Joueurs ─────────────────────────

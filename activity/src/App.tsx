@@ -9,7 +9,7 @@ import { fetchHome, fetchLaunchTarget } from './lib/api';
 import { useHasUnreadChangelog } from './lib/changelog-seen';
 import { onLaunchRequest, startLive } from './lib/live';
 import { connect, describeError, type Session } from './lib/session';
-import { HOME_TARGET, resolveTarget, viewOf } from './views/registry';
+import { HOME_TARGET, resolveTarget, viewOf, viewsFor } from './views/registry';
 import type { Navigate } from './views/view';
 
 type State = { status: 'loading' } | { status: 'error'; message: string; detail: string } | { status: 'ready'; session: Session; home: HomeSummary };
@@ -32,8 +32,9 @@ export function App() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [route, setRoute] = useState<ActivityLaunchTarget>(HOME_TARGET);
 
-  const navigate = useCallback<Navigate>((view, params = {}) => setRoute(resolveTarget({ view, params })), []);
-  const goTo = useCallback((target: ActivityLaunchTarget | null) => target && setRoute(resolveTarget(target)), []);
+  const isAdmin = state.status === 'ready' && state.home.isAdmin;
+  const navigate = useCallback<Navigate>((view, params = {}) => setRoute(resolveTarget({ view, params }, isAdmin)), [isAdmin]);
+  const goTo = useCallback((target: ActivityLaunchTarget | null, admin: boolean) => target && setRoute(resolveTarget(target, admin)), []);
 
   const start = useCallback(async () => {
     setState({ status: 'loading' });
@@ -41,7 +42,7 @@ export function App() {
       const session = await connect();
       const [home, target] = await Promise.all([fetchHome(session), initialTarget(session)]);
       setState({ status: 'ready', session, home });
-      goTo(target);
+      goTo(target, home.isAdmin);
     } catch (error) {
       console.error(error);
       setState({ status: 'error', message: 'La connexion avec Discord a échoué. Vérifie ta connexion puis réessaie.', detail: describeError(error) });
@@ -61,15 +62,17 @@ export function App() {
 
   useEffect(() => {
     if (!session) return;
-    return onLaunchRequest(() => void fetchLaunchTarget(session).then(goTo, () => undefined));
-  }, [session, goTo]);
+    return onLaunchRequest(() => void fetchLaunchTarget(session).then(target => goTo(target, isAdmin), () => undefined));
+  }, [session, goTo, isAdmin]);
 
   const refreshHome = useCallback(() => {
     if (!session) return;
     void fetchHome(session).then(home => setState({ status: 'ready', session, home }));
   }, [session]);
 
-  const view = viewOf(route);
+  const view = viewOf(route, isAdmin);
+  const params = view.id === route.view ? route.params : {};
+  const views = viewsFor(isAdmin);
   const latestVersion = state.status === 'ready' ? state.home.latestVersion : null;
   const hasUnreadDiscover = useHasUnreadChangelog(latestVersion);
   const unreadViews = useMemo(
@@ -84,18 +87,18 @@ export function App() {
       {state.status === 'error' && <ErrorScreen message={state.message} detail={state.detail} onRetry={start} />}
       {state.status === 'ready' && (
         <div className="flex h-full">
-          <Sidebar active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />
+          <Sidebar views={views} active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />
           <main className="min-w-0 flex-1 overflow-y-auto pt-below-overlay-5 px-4 pb-28 md:px-8 md:pb-8">
             {state.session.mode === 'preview' && (
               <p className="mb-4 inline-block rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">
                 Aperçu hors Discord — données d'exemple
               </p>
             )}
-            <div key={routeKey(route)} className="mx-auto max-w-6xl">
-              {view.render({ session: state.session, home: state.home, params: route.params, navigate })}
+            <div key={routeKey({ view: view.id, params })} className="mx-auto max-w-6xl">
+              {view.render({ session: state.session, home: state.home, params, navigate })}
             </div>
           </main>
-          <BottomNav active={view.id} onSelect={navigate} unreadViews={unreadViews} />
+          <BottomNav views={views} active={view.id} onSelect={navigate} unreadViews={unreadViews} />
           <PackTheater session={state.session} me={state.home.user} mapboxToken={state.session.config.mapboxToken} onOwnShowEnd={refreshHome} />
         </div>
       )}
