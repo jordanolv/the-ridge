@@ -45,10 +45,11 @@ beforeEach(() => {
   attempts = new Map();
   mock.method(BingoRepository, 'get', async () => snapshot());
   mock.method(BingoRepository, 'registerGuess', async (userId: string, num: number) => {
+    const firstOfGame = !bingo.activeGuessers.includes(userId);
     bingo.activeLastGuesserId = userId;
     bingo.activeGuesses.push(num);
     bingo.activeGuessers.push(userId);
-    return snapshot();
+    return { state: snapshot(), firstOfGame };
   });
   mock.method(UserService, 'recordArcadeAttempt', async (userId: string, game: string) => {
     assert.equal(game, 'bingo');
@@ -97,4 +98,11 @@ test('une nouvelle partie recompte le joueur une fois', async () => {
   await guess('alice', 12);
 
   assert.deepEqual(Object.fromEntries(attempts), { alice: 2, bob: 2 });
+});
+
+test('deux premiers messages du même joueur traités en même temps ne comptent qu’une partie', async () => {
+  await Promise.all([guess('alice', 21), guess('alice', 22)]);
+
+  assert.equal(bingo.activeGuessers.filter(id => id === 'alice').length, 2);
+  assert.deepEqual(Object.fromEntries(attempts), { alice: 1 });
 });

@@ -233,7 +233,6 @@ export class UserRepository {
     return users.map(u => ({ discordId: u.discordId, name: u.name, value: Number(u[group]?.[key] ?? 0) }));
   }
 
-  /** Cumul de l'historique journalier depuis `since`, par joueur, du plus actif au moins actif. */
   async historyTotalsSince(history: DailyHistory, since: Date): Promise<{ discordId: string; name: string; value: number }[]> {
     const { path, amount } = DAILY_HISTORIES[history];
     return UserModel.aggregate([

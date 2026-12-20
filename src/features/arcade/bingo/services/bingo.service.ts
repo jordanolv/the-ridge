@@ -334,9 +334,8 @@ export class BingoService {
     }
 
     const isDuplicateGuess = state.activeGuesses?.includes(num) ?? false;
-    const isFirstGuessOfGame = !state.activeGuessers?.includes(message.author.id);
-    const updatedState = await BingoRepository.registerGuess(message.author.id, num);
-    if (isFirstGuessOfGame) await UserService.recordArcadeAttempt(message.author.id, 'bingo');
+    const { state: updatedState, firstOfGame } = await BingoRepository.registerGuess(message.author.id, num);
+    if (firstOfGame) await UserService.recordArcadeAttempt(message.author.id, 'bingo');
     const guessCount = updatedState?.activeGuesses?.length ?? (state.activeGuesses?.length ?? 0) + 1;
 
     if (num === state.activeTarget) {
