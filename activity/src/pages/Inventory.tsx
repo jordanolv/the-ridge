@@ -1,50 +1,16 @@
-import { IdCard, Lock, Palette, ShoppingBag } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ActivityUser } from '../../../src/features/activity/activity.types';
 import type { ColorRoleState, DailyStatus, InventorySummary } from '../../../src/features/activity/inventory.types';
 import { ColorRoleCard } from '../components/inventory/ColorRoleCard';
-import { DailyCard } from '../components/inventory/DailyCard';
+import { DailyStrip } from '../components/inventory/DailyStrip';
 import { StockCard } from '../components/inventory/StockCard';
 import { ThemesCard } from '../components/inventory/ThemesCard';
-import { Badge, Card, CardTitle, LoadFailure, PageHeader, Skeleton } from '../components/ui';
-import { formatDate } from '../lib/format';
+import { Badge, LoadFailure, PageHeader, Skeleton } from '../components/ui';
 import { fetchInventory } from '../lib/inventory-api';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
 import type { Navigate } from '../views/view';
-
-function ActiveRentalsCard({ rentals }: { rentals: InventorySummary['rentals'] }) {
-  if (rentals.length === 0) return null;
-  return (
-    <Card delay={240} className="flex flex-col gap-3">
-      <CardTitle icon={<ShoppingBag size={16} />}>Locations actives</CardTitle>
-      <ul className="grid gap-2.5 sm:grid-cols-2">
-        {rentals.map(rental => (
-          <li
-            key={rental.itemId}
-            className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5"
-          >
-            {rental.swatch ? (
-              <span
-                className="h-7 w-7 shrink-0 rounded-full border border-white/25"
-                style={{ background: rental.swatch }}
-              />
-            ) : (
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-glow-cyan">
-                {rental.itemId === 'profile-theme' ? <IdCard size={15} /> : rental.itemId === 'role-color' ? <Palette size={15} /> : <ShoppingBag size={15} />}
-              </span>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{rental.label}</p>
-              {rental.variantLabel && <p className="truncate text-xs text-white/55">{rental.variantLabel}</p>}
-            </div>
-            <span className="shrink-0 text-xs text-white/55">jusqu’au {formatDate(rental.expiresAt)}</span>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
 
 function InventoryContent({
   initial,
@@ -98,10 +64,19 @@ function InventoryContent({
 
   return (
     <>
-      <DailyCard session={session} daily={data.daily} onClaimed={handleDailyClaimed} />
+      <DailyStrip session={session} daily={data.daily} onClaimed={handleDailyClaimed} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <StockCard peakHunters={data.peakHunters} onNavigate={onNavigate} />
+        <div className="lg:order-last lg:col-span-2">
+          <ThemesCard
+            session={session}
+            user={user}
+            themes={data.themes}
+            onEquipped={handleThemeEquipped}
+            onNavigate={onNavigate}
+          />
+        </div>
         <ColorRoleCard
           session={session}
           user={user}
@@ -110,16 +85,6 @@ function InventoryContent({
           onNavigate={onNavigate}
         />
       </div>
-
-      <ThemesCard
-        session={session}
-        user={user}
-        themes={data.themes}
-        onEquipped={handleThemeEquipped}
-        onNavigate={onNavigate}
-      />
-
-      <ActiveRentalsCard rentals={data.rentals} />
     </>
   );
 }
@@ -139,8 +104,8 @@ export function Inventory({
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Inventaire & Daily"
-        subtitle="Ta récompense quotidienne, tes stocks et ta personnalisation /me."
+        title="Mon inventaire"
+        subtitle="Ce que tu possèdes, prêt à ouvrir ou à équiper."
         aside={
           <Badge className="text-white/60">
             <Lock size={12} /> Visible par toi seul
@@ -150,7 +115,7 @@ export function Inventory({
 
       {resource.status === 'loading' && (
         <>
-          <Skeleton className="h-36" />
+          <Skeleton className="h-16" />
           <div className="grid gap-4 lg:grid-cols-2">
             <Skeleton className="h-64" />
             <Skeleton className="h-64" />

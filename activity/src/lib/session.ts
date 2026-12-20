@@ -9,6 +9,12 @@ export type Session =
 /** Discord ajoute `frame_id` à l'URL de l'Activity ; ouverte ailleurs, on passe en aperçu. */
 const isInsideDiscord = () => new URLSearchParams(window.location.search).has('frame_id');
 
+/** Sur mobile, la barre flottante de Discord recouvre le haut de l'Activity, tablette comprise : `index.css` s'en écarte. */
+export function markDiscordPlatform(): void {
+  const platform = new URLSearchParams(window.location.search).get('platform');
+  if (platform) document.documentElement.dataset.discordPlatform = platform;
+}
+
 /**
  * Une seule poignée de main par fenêtre : un second `DiscordSDK` (double montage de React
  * en dev, bouton « Réessayer ») attendrait indéfiniment sa réponse.

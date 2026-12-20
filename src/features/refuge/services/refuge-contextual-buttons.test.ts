@@ -45,7 +45,7 @@ test('jeux de boutons par publication : profil, classement, ranks RL, podium, bo
 test('libellés attendus sous les cartes', () => {
   const labels = (publication: ContextualPublication) => contextualButtons(publication, settingsWith(), OUTSIDE).map(b => `${b.emoji} ${b.label}`);
   assert.deepEqual(labels('profile'), ['👤 Mon profil', '🏆 Classement', '🚀 Ouvrir The Ridge']);
-  assert.deepEqual(labels('rl-rank'), ['🚗 Mon rank', '📊 Classement RL', '📱 Ouvrir RL']);
+  assert.deepEqual(labels('rl-rank'), ['🚗 Mon rank', '📊 Classement RL', '📱 Espace RL (app)']);
   assert.deepEqual(labels('collection'), ['📦 Ouvrir un booster', '🃏 Ma collection']);
 });
 

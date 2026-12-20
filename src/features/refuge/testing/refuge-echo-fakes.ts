@@ -42,6 +42,10 @@ export function setEcho(settings: RefugeSettings, key: RefugeActionKey, publicEc
   settings.actions[key] = { ...settings.actions[key], publicEcho, cooldownSeconds };
 }
 
+export function enableAllActions(settings: RefugeSettings): void {
+  for (const rule of Object.values(settings.actions)) rule.enabled = true;
+}
+
 export interface EchoHarness {
   echo: RefugeEchoService;
   publisher: FakeEchoPublisher;

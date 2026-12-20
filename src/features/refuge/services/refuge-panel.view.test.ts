@@ -20,7 +20,7 @@ test('le panneau par défaut : 4 lignes de boutons dans l’ordre du ticket', ()
   assert.deepEqual(buttonIds(json), [
     ['refuge:action:profile', 'refuge:action:balance', 'refuge:action:daily'],
     ['refuge:action:leaderboard', 'activity:open:inventory', 'activity:open:shop'],
-    ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard', 'refuge:action:rl-tournaments'],
+    ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard'],
     ['activity:open:collection', 'activity:open:packs', 'activity:open:home'],
   ]);
   const header = json.components[0];
@@ -45,6 +45,12 @@ test('les boutons Activity ouvrent des vues réellement déclarées, avec le mê
     assert.ok(views.some(v => v.id === view), `vue Activity inconnue : ${view}`);
     assert.equal(id, launchButtonId({ view, params: {} }));
   }
+});
+
+test('Tournois, coupé par défaut, retrouve sa place sur la ligne RL une fois réactivé', () => {
+  const settings = defaultRefugeSettings();
+  settings.actions['rl-tournaments'].enabled = true;
+  assert.deepEqual(buttonIds(refugePanel(settings).toJSON())[2], ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard', 'refuge:action:rl-tournaments']);
 });
 
 test('sections et boutons désactivés disparaissent, l’ordre des sections est respecté', () => {

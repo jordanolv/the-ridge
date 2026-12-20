@@ -141,14 +141,6 @@ export async function buildInventorySummary(userId: string, deps: ActivityInvent
       canManage,
       supportsGradient: deps.supportsGradient(),
     }),
-    rentals: rentals.map(rental => ({
-      itemId: rental.itemId,
-      label: rental.label,
-      emoji: rental.emoji,
-      variantLabel: rental.variantLabel,
-      swatch: rental.swatch,
-      expiresAt: rental.expiresAt.getTime(),
-    })),
   };
 }
 

@@ -133,7 +133,7 @@ function Theater({ session, show, now, mapboxToken, onHide }: { session: Session
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(7,8,20,0.8))]" />
       {impact && <div key={key} className="reveal-flash pointer-events-none absolute inset-0" style={{ '--tint': card.color } as React.CSSProperties} />}
 
-      <header className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-night-950/90 to-transparent p-4 pb-10">
+      <header className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-night-950/90 to-transparent p-4 pb-10 pt-below-overlay-4">
         <Avatar userId={show.opener.id} name={show.opener.displayName} size={40} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm sm:text-base">
@@ -159,7 +159,7 @@ function Theater({ session, show, now, mapboxToken, onHide }: { session: Session
         )}
       </header>
 
-      <div className={`absolute inset-x-0 bottom-24 top-24 flex justify-center px-4 ${segment.kind === 'intro' ? 'items-center' : 'items-end'}`}>
+      <div className={`absolute inset-x-0 bottom-24 top-below-overlay-24 flex justify-center px-4 ${segment.kind === 'intro' ? 'items-center' : 'items-end'}`}>
         {segment.kind === 'intro' && <PackStage show={show} progress={progress} />}
         {segment.kind === 'flight' && card && <CardBack key={key} card={card} index={segment.card} total={show.cards.length} progress={progress} />}
         {segment.kind === 'reveal' && card && <CardFront key={key} card={card} />}

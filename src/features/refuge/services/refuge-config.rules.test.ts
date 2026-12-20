@@ -34,7 +34,11 @@ test('valeurs par défaut du ticket', () => {
     Object.fromEntries(Object.entries(settings.actions).map(([key, rule]) => [key, rule.publicEcho])),
     { profile: 'always', balance: 'off', daily: 'milestone_only', leaderboard: 'always', 'rl-rank': 'always', 'rl-leaderboard': 'always', 'rl-tournaments': 'off' },
   );
-  assert.ok(Object.values(settings.actions).every(rule => rule.enabled && rule.cooldownSeconds === 300));
+  assert.ok(Object.values(settings.actions).every(rule => rule.cooldownSeconds === 300));
+  assert.deepEqual(
+    Object.entries(settings.actions).filter(([, rule]) => !rule.enabled).map(([key]) => key),
+    ['rl-tournaments'],
+  );
   assert.equal(settings.contextualButtonsEnabled, true);
   assert.deepEqual(settings.highlights, {
     enabled: true,

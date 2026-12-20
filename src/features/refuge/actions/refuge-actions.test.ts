@@ -17,7 +17,7 @@ import { refugeActionButtonId } from '../refuge-action-id';
 import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig } from '../refuge.types';
 import { FAILED_MESSAGE, RefugeActionRegistry } from '../services/refuge-action.registry';
 import { contextualEchoRows } from '../services/refuge-contextual-buttons';
-import { ACTIVITY_CHANNEL, echoHarness, GUILD, REFUGE_CHANNEL, refugeConfigWith, RL_CHANNEL, setEcho, type EchoHarness } from '../testing/refuge-echo-fakes';
+import { ACTIVITY_CHANNEL, echoHarness, GUILD, REFUGE_CHANNEL, enableAllActions, refugeConfigWith, RL_CHANNEL, setEcho, type EchoHarness } from '../testing/refuge-echo-fakes';
 import { balanceText } from './balance.action';
 import { dailyEchoPlan } from './daily.action';
 import { registerRefugeActions } from './index';
@@ -119,7 +119,7 @@ function harness(options: { sources?: Partial<RefugeActionSources>; config?: Ref
 }
 
 test('les 7 actions du Refuge sont branchées et répondent en éphémère', async () => {
-  const h = harness();
+  const h = harness({ config: refugeConfigWith(enableAllActions) });
   for (const key of REFUGE_ACTION_KEYS) {
     const interaction = await h.click(key);
     assert.deepEqual(interaction.calls[0], { via: 'defer', payload: { flags: MessageFlags.Ephemeral } }, key);
@@ -171,8 +171,8 @@ test('classement (Components V2) : la mention du partage s ajoute en bas de la r
   assert.equal(note.flags, MessageFlags.IsComponentsV2);
 });
 
-test('solde, tournois et daily ordinaire restent privés avec la config par défaut', async () => {
-  const h = harness();
+test('solde, tournois et daily ordinaire restent privés avec les échos par défaut', async () => {
+  const h = harness({ config: refugeConfigWith(enableAllActions) });
   const balance = await h.click('balance');
   assert.match(String(balance.edits()[0].content), /1\s234/);
   await h.click('rl-tournaments');
@@ -281,7 +281,10 @@ test('daily en always hors palier : écho ordinaire', async () => {
 });
 
 test('tournois : publiés dans le salon RL si le dashboard l active', async () => {
-  const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'rl-tournaments', 'always')) });
+  const h = harness({ config: refugeConfigWith(settings => {
+    enableAllActions(settings);
+    setEcho(settings, 'rl-tournaments', 'always');
+  }) });
   await h.click('rl-tournaments');
   assert.equal(h.publisher.in(RL_CHANNEL).length, 1);
 });
