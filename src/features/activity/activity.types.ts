@@ -541,6 +541,20 @@ export interface ExpeditionResultCard {
   expeditionsAwarded: number;
 }
 
+export const MAX_EXPEDITIONS_PER_LAUNCH = 10;
+
+export const isExpeditionCount = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_EXPEDITIONS_PER_LAUNCH;
+
+export interface ExpeditionBatchSummary {
+  count: number;
+  discoveries: number;
+  duplicates: number;
+  fragmentsGained: number;
+  expeditionsAwarded: number;
+}
+
+/** `card` reste le tirage mis en avant (le seul quand `count = 1`) ; `cards` liste tout le lot dans l'ordre du tirage. */
 export type LaunchExpeditionResult =
   | {
       ok: true;
@@ -549,6 +563,8 @@ export type LaunchExpeditionResult =
       tierLabel: string;
       tierColor: string;
       card: ExpeditionResultCard;
+      cards: ExpeditionResultCard[];
+      batch: ExpeditionBatchSummary;
       tickets: Record<ExpeditionTierName, number>;
       fragments: number;
       fragmentsPerExpedition: number;

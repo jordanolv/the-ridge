@@ -3,7 +3,7 @@ import type { ActivityFeatures, HomeSummary } from '../../src/features/activity/
 import type { ActivityLaunchTarget } from '../../src/features/activity/activity-views';
 import { Backdrop } from './components/Backdrop';
 import { DailyNoticeToast } from './components/daily/DailyNoticeToast';
-import { BottomNav, MobileIdentityBar, Sidebar } from './components/Navigation';
+import { BottomNav, Sidebar, TopBar } from './components/Navigation';
 import { PackTheater } from './components/theater/PackTheater';
 import { ErrorScreen, SplashScreen } from './components/Screens';
 import { fetchHome, fetchLaunchTarget } from './lib/api';
@@ -98,14 +98,14 @@ export function App() {
           <div className="flex h-full">
             <Sidebar views={views} active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />
             <main className="min-w-0 flex-1 overflow-y-auto pt-below-overlay-5 px-4 pb-28 md:px-8 md:pb-8">
-              <MobileIdentityBar user={state.home.user} />
-              {state.session.mode === 'preview' && (
-                <p className="mb-4 inline-block rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">
-                  Aperçu hors Discord — données d'exemple
-                </p>
-              )}
-              <div key={view.id} className="mx-auto max-w-6xl">
-                {view.render({ session: state.session, home: state.home, params, navigate })}
+              <div className="mx-auto max-w-6xl">
+                <TopBar user={state.home.user} />
+                {state.session.mode === 'preview' && (
+                  <p className="mb-4 inline-block rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">
+                    Aperçu hors Discord — données d'exemple
+                  </p>
+                )}
+                <div key={view.id}>{view.render({ session: state.session, home: state.home, params, navigate })}</div>
               </div>
             </main>
             <BottomNav views={views} active={view.id} onSelect={navigate} unreadViews={unreadViews} />

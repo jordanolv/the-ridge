@@ -75,6 +75,34 @@ test('routes boutique et expéditions : authentification obligatoire et validati
   }
 });
 
+test('lancement d’expéditions : count optionnel (1 par défaut), entier de 1 à 10, transmis tel quel au service', async () => {
+  const { post, close } = await server();
+  const original = ActivityExpeditionsService.launch;
+  const requests: unknown[] = [];
+  ActivityExpeditionsService.launch = async (_userId, request) => {
+    requests.push(request);
+    return { ok: false, reason: 'no-ticket' };
+  };
+  try {
+    for (const count of [0, 11, 1.5, '5', -1, null]) {
+      assert.equal(await post('/api/activity/expeditions/launch', 'jeton-alice', { tier: 'sentier', requestId: 'clic-0001', count }), 400, `count ${count}`);
+    }
+    assert.deepEqual(requests, []);
+
+    assert.equal(await post('/api/activity/expeditions/launch', 'jeton-alice', { tier: 'sentier', requestId: 'clic-0002' }), 200);
+    assert.equal(await post('/api/activity/expeditions/launch', 'jeton-alice', { tier: 'falaise', requestId: 'clic-0003', count: 5 }), 200);
+    assert.equal(await post('/api/activity/expeditions/launch', 'jeton-alice', { tier: 'sommet', requestId: 'clic-0004', count: 10 }), 200);
+    assert.deepEqual(requests, [
+      { tier: 'sentier', requestId: 'clic-0002', count: 1 },
+      { tier: 'falaise', requestId: 'clic-0003', count: 5 },
+      { tier: 'sommet', requestId: 'clic-0004', count: 10 },
+    ]);
+  } finally {
+    ActivityExpeditionsService.launch = original;
+    close();
+  }
+});
+
 test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200 RC et mise à jour immédiate', async () => {
   let balance = 120;
   let spent = 40;
@@ -197,7 +225,7 @@ test('ActivityExpeditionsService.summary et launch renvoient les tickets, l’é
   assert.equal(summary.dailyMountain?.voiceSecondsToday, 1800);
   assert.equal(summary.tiers.find(t => t.id === 'sentier')?.tickets, 2);
 
-  const launched = await ActivityExpeditionsService.launch('alice', 'sentier', 'exp-activity-01', fakeGateway);
+  const launched = await ActivityExpeditionsService.launch('alice', { tier: 'sentier', requestId: 'exp-activity-01' }, fakeGateway);
   assert.equal(launched.ok, true);
   if (!launched.ok) return;
   assert.equal(launched.card.id, 'Everest');

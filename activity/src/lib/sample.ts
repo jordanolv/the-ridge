@@ -2,6 +2,7 @@ import type {
   ChangelogSummary,
   CollectionMountain,
   CollectionSummary,
+  ExpeditionResultCard,
   ExpeditionsSummary,
   ExpeditionTierName,
   FeedEntry,
@@ -17,6 +18,7 @@ import type {
   StatScope,
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
+import { batchHighlight, summarizeBatch } from '../../../src/features/activity/services/expedition-batch';
 
 /** Données d'aperçu, quand l'Activity est ouverte hors de Discord (navigateur, développement). */
 export const SAMPLE_PACKS: PackTierInfo[] = [
@@ -49,6 +51,7 @@ const card = (id: string, label: string, altitude: string, countries: string[], 
 });
 
 const SAMPLE_CARDS: ShowCard[] = [
+  card('Hvannadalshnj%C3%BAkur', 'Hvannadalshnjúkur', '2 110 m', ['Islande'], 'common', 64.01472, -16.67722, true),
   card('V%C3%A9suve', 'Vésuve', '1 281 m', ['Italie'], 'common', 40.82261, 14.42919),
   card('Mont_Fuji', 'Mont Fuji', '3 777 m', ['Japon'], 'rare', 35.360555555, 138.7275, true),
   card('Cervin', 'Cervin', '4 478 m', ['Suisse', 'Italie'], 'epic', 45.976388888, 7.658611111),
@@ -670,7 +673,7 @@ const sampleExpeditionsState: ExpeditionsSummary = {
       label: 'Sentier',
       description: 'Probabilités normales',
       color: '#e67e22',
-      tickets: 3,
+      tickets: 24,
       opened: 24,
       odds: [
         { rarity: 'legendary', label: 'Légendaire', color: '#f1c40f', chance: 3 },
@@ -750,36 +753,25 @@ export function sampleExpeditions(): ExpeditionsSummary {
   return structuredClone(sampleExpeditionsState);
 }
 
-export function sampleLaunchExpedition(tier: ExpeditionTierName): LaunchExpeditionResult {
+export function sampleLaunchExpedition(tier: ExpeditionTierName, count = 1): LaunchExpeditionResult {
   const target = sampleExpeditionsState.tiers.find(t => t.id === tier);
-  if (!target || target.tickets < 1) return { ok: false, reason: 'no-ticket' };
+  if (!target || target.tickets < count) return { ok: false, reason: 'no-ticket' };
 
-  target.tickets -= 1;
-  target.opened += 1;
+  target.tickets -= count;
+  target.opened += count;
 
-  const picked = SAMPLE_CARDS[(SAMPLE_CARDS.length - 1 - (sampleExpeditionDrawIndex++ % SAMPLE_CARDS.length))];
-  const isDuplicate = picked.isDuplicate;
-  let expeditionsAwarded = 0;
-  const fragmentsGained = isDuplicate ? picked.fragmentsGained : 0;
-
-  if (isDuplicate) {
-    sampleExpeditionsState.fragments += fragmentsGained;
-    if (sampleExpeditionsState.fragments >= sampleExpeditionsState.fragmentsPerExpedition) {
+  const cards = Array.from({ length: count }, (): ExpeditionResultCard => {
+    const picked = SAMPLE_CARDS[SAMPLE_CARDS.length - 1 - (sampleExpeditionDrawIndex++ % SAMPLE_CARDS.length)];
+    let expeditionsAwarded = 0;
+    if (picked.isDuplicate) {
+      sampleExpeditionsState.fragments += picked.fragmentsGained;
       expeditionsAwarded = Math.floor(sampleExpeditionsState.fragments / sampleExpeditionsState.fragmentsPerExpedition);
       sampleExpeditionsState.fragments %= sampleExpeditionsState.fragmentsPerExpedition;
       sampleExpeditionsState.tiers[0].tickets += expeditionsAwarded;
+    } else {
+      sampleExpeditionsState.totalUnlocked += 1;
     }
-  } else {
-    sampleExpeditionsState.totalUnlocked += 1;
-  }
-
-  return {
-    ok: true,
-    replayed: false,
-    tier,
-    tierLabel: target.label,
-    tierColor: target.color,
-    card: {
+    return {
       id: picked.id,
       label: picked.label,
       altitude: picked.altitude,
@@ -789,10 +781,21 @@ export function sampleLaunchExpedition(tier: ExpeditionTierName): LaunchExpediti
       rarityLabel: picked.rarityLabel,
       color: picked.color,
       image: picked.image,
-      isDuplicate,
-      fragmentsGained,
+      isDuplicate: picked.isDuplicate,
+      fragmentsGained: picked.isDuplicate ? picked.fragmentsGained : 0,
       expeditionsAwarded,
-    },
+    };
+  });
+
+  return {
+    ok: true,
+    replayed: false,
+    tier,
+    tierLabel: target.label,
+    tierColor: target.color,
+    card: batchHighlight(cards)!,
+    cards,
+    batch: summarizeBatch(cards),
     tickets: {
       sentier: sampleExpeditionsState.tiers[0].tickets,
       falaise: sampleExpeditionsState.tiers[1].tickets,

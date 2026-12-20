@@ -1,3 +1,4 @@
+import { isExpeditionCount } from '../../../features/activity/activity.types';
 import { ActivityExpeditionsService } from '../../../features/activity/services/activity-expeditions.service';
 import { expeditionPublications } from '../../../features/activity/services/expedition-publication.runtime';
 import { isPackTier } from '../../../features/activity/services/activity-packs.service';
@@ -11,13 +12,13 @@ export default defineActivityEndpoints((router, { client }) => {
   });
 
   router.post('/api/activity/expeditions/launch', requireActivityUser, async (req, res) => {
-    const { tier, requestId } = req.body ?? {};
-    if (!isPackTier(tier) || !isRequestId(requestId)) {
+    const { tier, requestId, count = 1 } = req.body ?? {};
+    if (!isPackTier(tier) || !isRequestId(requestId) || !isExpeditionCount(count)) {
       res.status(400).json({ error: 'Demande d’expédition invalide' });
       return;
     }
     res.json(
-      await ActivityExpeditionsService.launch(activityUser(res).id, tier, requestId, peakHuntersGateway, expedition =>
+      await ActivityExpeditionsService.launch(activityUser(res).id, { tier, requestId, count }, peakHuntersGateway, expedition =>
         expeditionPublications(client).publish(expedition),
       ),
     );
