@@ -229,7 +229,9 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
   const { claimedThisSession } = useDaily();
   const loadProfile = useCallback(() => fetchProfile(session), [session, claimedThisSession]);
   const { resource: myProfile, reload: reloadProfile } = useResource(loadProfile);
-  const { user, profile, peakHunters } = home;
+  const fresh = myProfile.status === 'ready' ? myProfile.data : home;
+  const { user } = home;
+  const { profile, peakHunters } = fresh;
   const packCount = TIERS.reduce((total, tier) => total + peakHunters.packs[tier.id], 0);
   const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
   const canOpenPeakHunters = hasView(PEAK_HUNTERS_VIEW_ID, features);
