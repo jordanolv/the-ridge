@@ -8,6 +8,7 @@ import { loadPatchnotes } from '../../../shared/patchnotes/patchnotes.service';
 import { getBranding } from '../../../shared/config/branding';
 import { PARIS_TZ } from '../../../shared/time/day-split';
 import { activityViews } from '../activity-view-catalog';
+import { launchableViewIds } from '../activity-views';
 import { isActivityAdmin } from './activity-admin-access.runtime';
 import type {
   ActivityUser,
@@ -453,7 +454,7 @@ export class ActivityHomeService {
       signals,
       nextParty,
       latestVersion,
-      registeredViews: activityViews().map(view => view.id),
+      registeredViews: launchableViewIds(activityViews()),
       isAdmin,
     });
   }

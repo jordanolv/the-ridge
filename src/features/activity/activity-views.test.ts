@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { activityLaunchButtonId } from '../../shared/activity/launch-button';
 import { activityViews, allActivityViews } from './activity-view-catalog';
-import { byViewOrder, defineActivityView, launchButtonId, normalizeLaunchTarget, parseLaunchButtonId, publicViews, type ActivityViewDefinition } from './activity-views';
+import { byViewOrder, defineActivityView, launchableViewIds, launchButtonId, normalizeLaunchTarget, parseLaunchButtonId, publicViews, type ActivityViewDefinition } from './activity-views';
+import { peakHuntersSection } from './views/peak-hunters.view';
 import { activityPanel } from './services/activity-panel.view';
 
 const VIEWS: ActivityViewDefinition[] = [
@@ -48,7 +49,7 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
   const views = activityViews();
   assert.deepEqual(
     views.map(view => view.id),
-    ['home', 'profile', 'packs', 'shop', 'expeditions', 'parties', 'stats', 'leaderboards', 'collection', 'inventory', 'rocket-league', 'discover'],
+    ['home', 'profile', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'inventory', 'rocket-league', 'discover'],
   );
   const pagesDir = path.resolve(__dirname, '../../../activity/src/views');
   for (const view of allActivityViews()) {
@@ -104,4 +105,65 @@ test('le panneau /panneau-activite n’affiche jamais de bouton Admin, même si 
   assert.ok(!json.includes('activity:open:admin'));
   assert.ok(!json.includes('"Admin"'));
   assert.ok(json.includes('activity:open:home'));
+});
+
+const PEAK_HUNTERS = (params: Record<string, string>) => ({ view: 'peak-hunters', params });
+
+test('Packs, Expéditions et Collection ne forment plus qu’un onglet Peak Hunters', () => {
+  const views = activityViews();
+  for (const legacy of ['packs', 'expeditions', 'collection']) assert.ok(!views.some(view => view.id === legacy), `vue ${legacy} encore déclarée`);
+  const peakHunters = views.find(view => view.id === 'peak-hunters');
+  assert.equal(peakHunters?.label, 'Peak Hunters');
+  assert.equal(peakHunters?.emoji, '🏔️');
+  assert.deepEqual(
+    JSON.stringify(activityPanel(views).toJSON()).match(/activity:open:[\w-]+/g)?.filter(id => /packs|expeditions|collection|peak-hunters/.test(id)),
+    ['activity:open:peak-hunters'],
+  );
+});
+
+test('les boutons déjà publiés vers Packs, Expéditions et Collection ouvrent le bon sous-onglet', () => {
+  const views = activityViews();
+  assert.deepEqual(parseLaunchButtonId('activity:open:packs', views), PEAK_HUNTERS({ section: 'packs' }));
+  assert.deepEqual(parseLaunchButtonId('activity:open:expeditions', views), PEAK_HUNTERS({ section: 'expeditions' }));
+  assert.deepEqual(parseLaunchButtonId('activity:open:collection', views), PEAK_HUNTERS({ section: 'collection' }));
+  assert.deepEqual(
+    parseLaunchButtonId('activity:open:collection?user=123456789012345678', views),
+    PEAK_HUNTERS({ section: 'collection', user: '123456789012345678' }),
+  );
+});
+
+test('les raccourcis internes vers les anciennes vues se résolvent comme côté Activity', () => {
+  const views = activityViews();
+  assert.deepEqual(normalizeLaunchTarget({ view: 'packs' }, views), PEAK_HUNTERS({ section: 'packs' }));
+  assert.deepEqual(normalizeLaunchTarget({ view: 'expeditions', params: {} }, views), PEAK_HUNTERS({ section: 'expeditions' }));
+  assert.deepEqual(normalizeLaunchTarget({ view: 'collection', params: { user: '123' } }, views), PEAK_HUNTERS({ section: 'collection', user: '123' }));
+  assert.deepEqual(normalizeLaunchTarget({ view: 'collection', params: { section: 'packs' } }, views), PEAK_HUNTERS({ section: 'collection' }));
+  assert.equal(normalizeLaunchTarget({ view: 'collection', params: { user: '../x' } }, views), null);
+  assert.equal(normalizeLaunchTarget({ view: 'collection', params: { board: 'x' } }, views), null);
+  for (const id of ['packs', 'expeditions', 'collection', 'peak-hunters']) assert.ok(launchableViewIds(views).includes(id));
+});
+
+test('peak-hunters se lance directement sur chaque sous-onglet, album d’un membre compris', () => {
+  const views = activityViews();
+  for (const section of ['packs', 'expeditions', 'collection']) {
+    const customId = launchButtonId(PEAK_HUNTERS({ section }));
+    assert.equal(customId, `activity:open:peak-hunters?section=${section}`);
+    assert.deepEqual(parseLaunchButtonId(customId, views), PEAK_HUNTERS({ section }));
+  }
+  const album = launchButtonId(PEAK_HUNTERS({ section: 'collection', user: '123456789012345678' }));
+  assert.ok(album.length <= 100);
+  assert.deepEqual(parseLaunchButtonId(album, views), PEAK_HUNTERS({ section: 'collection', user: '123456789012345678' }));
+  assert.deepEqual(parseLaunchButtonId('activity:open:peak-hunters', views), PEAK_HUNTERS({}));
+});
+
+test('un sous-onglet absent ou inconnu retombe sur Packs', () => {
+  assert.equal(peakHuntersSection(undefined), 'packs');
+  assert.equal(peakHuntersSection('inconnu'), 'packs');
+  assert.equal(peakHuntersSection('expeditions'), 'expeditions');
+  assert.equal(peakHuntersSection('collection'), 'collection');
+});
+
+test('un alias mal formé ou qui impose un paramètre non prévu est refusé dès sa déclaration', () => {
+  assert.throws(() => defineActivityView({ id: 'hub', label: 'Hub', emoji: '🏔️', order: 1, params: ['section'], aliases: { Old: { section: 'a' } } }));
+  assert.throws(() => defineActivityView({ id: 'hub', label: 'Hub', emoji: '🏔️', order: 1, params: ['section'], aliases: { old: { tab: 'a' } } }));
 });

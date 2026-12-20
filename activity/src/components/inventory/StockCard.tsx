@@ -5,6 +5,7 @@ import type { InventorySummary } from '../../../../src/features/activity/invento
 import { formatNumber, plural } from '../../lib/format';
 import type { Navigate } from '../../views/view';
 import { Badge, Card, CardTitle, ProgressBar } from '../ui';
+import { PEAK_HUNTERS_VIEW_ID } from '../../../../src/features/activity/views/peak-hunters.view';
 
 const TIERS: { id: ExpeditionTierName; label: string; dot: string }[] = [
   { id: 'sentier', label: 'Sentier', dot: 'bg-tier-sentier' },
@@ -86,10 +87,10 @@ export function StockCard({
       </div>
 
       <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
-        <StockButton onClick={() => onNavigate('packs')} highlighted={totalPacks > 0}>
+        <StockButton onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })} highlighted={totalPacks > 0}>
           <Package size={14} /> Packs
         </StockButton>
-        <StockButton onClick={() => onNavigate('expeditions')} highlighted={totalPacks === 0 && totalExpeditions > 0}>
+        <StockButton onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'expeditions' })} highlighted={totalPacks === 0 && totalExpeditions > 0}>
           <Compass size={14} /> Expéditions
         </StockButton>
       </div>

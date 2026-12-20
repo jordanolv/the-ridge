@@ -32,6 +32,7 @@ import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
 import { VIEWS } from '../views/registry';
 import type { Navigate } from '../views/view';
+import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 
 const PACK_TIER_COLORS: Record<ExpeditionTierName, string> = {
   sentier: '#e67e22',
@@ -721,7 +722,7 @@ function PurchaseReceiptBanner({
           {isPack ? (
             <button
               type="button"
-              onClick={() => navigate('packs')}
+              onClick={() => navigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })}
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-4 py-2 text-sm font-bold text-night-950 transition hover:brightness-110"
             >
               <Package size={16} />

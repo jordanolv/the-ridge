@@ -277,6 +277,11 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   - `src/web/routes/activity/<section>.endpoints.ts` (`defineActivityEndpoints`, protégé par
     `requireActivityUser`) + son service dans `src/features/activity/services/`.
   Navigation (barre latérale, barre du bas avec « Plus » au-delà de 5 vues) et panneau suivent seuls.
+- **Peak Hunters** : un seul onglet `peak-hunters` (`section=packs|expeditions|collection`, `user`
+  pour l'album d'un membre). `packs`, `expeditions` et `collection` restent des `aliases` de la vue :
+  les boutons déjà publiés, le Refuge et les annonces de packs les emploient toujours. Ne pas les
+  remplacer par `peak-hunters?section=` dans ces messages : le Refuge dédoublonne les boutons
+  Activity par vue en ignorant la query, « Ouvrir un booster » et « Ma collection » fusionneraient.
 - **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
   message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*
   (`LaunchIntentStore`, en mémoire, 2 min) puis répond `LAUNCH_ACTIVITY` — en toute première

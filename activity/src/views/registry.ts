@@ -28,4 +28,4 @@ export const viewOf = (target: ActivityLaunchTarget, isAdmin = false, features?:
 };
 
 export const hasView = (id: string | null | undefined, features?: ActivityFeatures): id is string =>
-  Boolean(id && VIEWS.some(view => view.id === id && isEnabledView(view, features)));
+  Boolean(id && normalizeLaunchTarget({ view: id }, viewsFor(false, features)));
