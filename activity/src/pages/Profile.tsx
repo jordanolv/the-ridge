@@ -6,6 +6,7 @@ import { formatYmd, PeakHuntersCard, RanksCard, SalaryCard, WeekCard } from '../
 import { Badge, Card, Kpi, LoadFailure, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { formatNumber, plural } from '../lib/format';
 import { useBranding } from '../lib/branding';
+import { useDaily } from '../lib/daily';
 import { fetchProfile } from '../lib/member-api';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
@@ -125,7 +126,8 @@ function ProfileContent({ data, onNavigate }: { data: ProfileSummary; onNavigate
 }
 
 export function Profile({ session, onNavigate }: { session: Session; onNavigate: Navigate }) {
-  const load = useCallback(() => fetchProfile(session), [session]);
+  const { claimedThisSession } = useDaily();
+  const load = useCallback(() => fetchProfile(session), [session, claimedThisSession]);
   const { resource, reload } = useResource(load);
 
   return (

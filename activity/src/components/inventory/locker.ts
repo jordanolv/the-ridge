@@ -25,8 +25,8 @@ export type LockerItem =
   | { key: 'currency'; kind: 'currency'; balance: number }
   | { key: 'fragments'; kind: 'fragments'; fragments: number; perTicket: number };
 
-export const BAG_COLUMNS = { mobile: 4, desktop: 5 } as const;
-const BAG_ROW_BLOCK = BAG_COLUMNS.mobile * BAG_COLUMNS.desktop;
+const BAG_COLUMNS = { mobile: 4, desktop: 5 } as const;
+const SLOTS_FILLING_BOTH_GRIDS = BAG_COLUMNS.mobile * BAG_COLUMNS.desktop;
 
 export function bagItems(summary: InventorySummary): LockerItem[] {
   const { packs, expeditions } = summary.peakHunters;
@@ -44,8 +44,10 @@ export function bagItems(summary: InventorySummary): LockerItem[] {
   ];
 }
 
-/** Toujours une rangée libre au moins, en multiple de 4 et de 5 pour remplir la grille mobile comme desktop. */
-export const bagCapacity = (itemCount: number) => Math.max(BAG_ROW_BLOCK, Math.ceil((itemCount + 1) / BAG_ROW_BLOCK) * BAG_ROW_BLOCK);
+export function bagCapacity(itemCount: number): number {
+  const withOneFreeSlot = itemCount + 1;
+  return Math.ceil(withOneFreeSlot / SLOTS_FILLING_BOTH_GRIDS) * SLOTS_FILLING_BOTH_GRIDS;
+}
 
 export function equippedTheme(summary: InventorySummary): InventoryTheme | null {
   return summary.themes.items.find(theme => theme.id === summary.themes.activeId) ?? null;
