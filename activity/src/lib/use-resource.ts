@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-type Resource<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T };
+export type Resource<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T };
 
 /** Charge les données d'une section ; `reload` relance le chargement sans repasser par l'état vide. */
 export function useResource<T>(load: () => Promise<T>) {

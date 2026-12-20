@@ -21,7 +21,7 @@ function SectionTabs({ active, onSelect }: { active: PeakHuntersSection; onSelec
     <div
       role="tablist"
       aria-label="Peak Hunters"
-      className="animate-rise grid w-full grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/[0.04] p-1 md:inline-grid md:w-auto md:self-start"
+      className="grid w-full grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/[0.04] p-1 md:inline-grid md:w-auto md:self-start"
     >
       {PEAK_HUNTERS_SECTIONS.map(section => {
         const selected = section === active;
@@ -52,9 +52,11 @@ export function PeakHunters({ session, params, navigate }: { session: Session; p
   return (
     <div className="flex flex-col gap-5">
       <SectionTabs active={section} onSelect={open} />
-      {section === 'packs' && <Packs session={session} />}
-      {section === 'expeditions' && <Expeditions session={session} navigate={navigate} />}
-      {section === 'collection' && <Collection session={session} userId={params.user} onShowMine={() => open('collection')} />}
+      <div key={`${section}:${params.user ?? ''}`} className="animate-fade-in">
+        {section === 'packs' && <Packs session={session} />}
+        {section === 'expeditions' && <Expeditions session={session} navigate={navigate} />}
+        {section === 'collection' && <Collection session={session} userId={params.user} onShowMine={() => open('collection')} />}
+      </div>
     </div>
   );
 }

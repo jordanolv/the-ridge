@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Cake,
   Coins,
   Compass,
   Flag,
@@ -8,16 +9,14 @@ import {
   HelpCircle,
   Link2,
   Loader2,
+  Lock,
   Mountain,
   Package,
   PartyPopper,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
   Trophy,
-  Zap,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import type {
   ExpeditionTierName,
   HomeActionCard,
@@ -25,16 +24,25 @@ import type {
   HomeEmptyState,
   HomeSummary,
 } from '../../../src/features/activity/activity.types';
+import { HOME_VIEW_ID } from '../../../src/features/activity/activity-views';
+import type { ProfileSummary } from '../../../src/features/activity/profile.types';
+import { HOME_DISCOVER_SECTION } from '../../../src/features/activity/views/home.view';
+import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 import { Avatar } from '../components/Avatar';
+import { WhatsNewBanner } from '../components/home/WhatsNewBanner';
 import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
-import { Badge, Card, CardTitle, Kpi, ProgressBar } from '../components/ui';
+import { birthdayKpi, RanksCard, SalaryCard, WeekCard } from '../components/profile/ProfileCards';
+import { RarityProgressList } from '../components/profile/RarityProgressList';
+import { Badge, Card, CardTitle, Kpi, LoadFailure, ProgressBar, Skeleton } from '../components/ui';
 import { useBranding, useInstanceFeatures } from '../lib/branding';
 import { useHasUnreadChangelog } from '../lib/changelog-seen';
 import { useDaily } from '../lib/daily';
-import { formatNumber, formatPartyDate, greeting, percentChange, plural } from '../lib/format';
+import { formatNumber, formatPartyDate, greeting, plural } from '../lib/format';
+import { fetchProfile } from '../lib/member-api';
+import type { Session } from '../lib/session';
+import { useResource, type Resource } from '../lib/use-resource';
 import { hasView, VIEWS } from '../views/registry';
 import type { Navigate } from '../views/view';
-import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 
 const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sentier', label: 'Sentier', color: 'bg-tier-sentier' },
@@ -42,16 +50,7 @@ const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sommet', label: 'Sommet', color: 'bg-tier-sommet' },
 ];
 
-const SHORTCUT_ORDER = [
-  PEAK_HUNTERS_VIEW_ID,
-  'shop',
-  'profile',
-  'parties',
-  'leaderboards',
-  'inventory',
-  'rocket-league',
-  'discover',
-] as const;
+const SHORTCUT_ORDER = [PEAK_HUNTERS_VIEW_ID, 'shop', 'parties', 'leaderboards', 'stats', 'inventory', 'rocket-league'] as const;
 
 const ACTION_ICONS: Record<HomeActionKind, ReactNode> = {
   daily: <Gift size={18} />,
@@ -101,7 +100,7 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
 
   return (
     <article
-      className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition hover:border-white/20 ${CATEGORY_STYLE[action.category]}`}
+      className={`flex min-w-0 flex-col justify-between gap-3 rounded-2xl border p-4 transition hover:border-white/20 ${CATEGORY_STYLE[action.category]}`}
     >
       <div className="flex items-start gap-3">
         <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${ICON_ACCENT[action.category]}`}>
@@ -192,16 +191,49 @@ function EmptyStateCard({ emptyState, onNavigate }: { emptyState: HomeEmptyState
   );
 }
 
-export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navigate }) {
+function MyProgress({ profile, onRetry, onNavigate }: { profile: Resource<ProfileSummary>; onRetry: () => void; onNavigate: Navigate }) {
+  return (
+    <section aria-labelledby="my-progress" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="my-progress" className="text-lg font-black tracking-tight">
+          Ma progression
+        </h2>
+        <Badge className="text-white/60">
+          <Lock size={12} /> Visible par toi seul
+        </Badge>
+      </div>
+      {profile.status === 'loading' && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Skeleton className="h-64" />
+          <Skeleton className="h-64" />
+          <Skeleton className="h-64" />
+        </div>
+      )}
+      {profile.status === 'error' && <LoadFailure onRetry={onRetry} />}
+      {profile.status === 'ready' && (
+        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          {profile.data.week && <WeekCard week={profile.data.week} delay={260} />}
+          <SalaryCard salary={profile.data.salary} delay={300} />
+          <div className="lg:col-span-2 xl:col-span-1">
+            <RanksCard ranks={profile.data.ranks} delay={340} onNavigate={onNavigate} />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function Home({ session, home, onNavigate }: { session: Session; home: HomeSummary; onNavigate: Navigate }) {
   const { currencyName, currencySymbol } = useBranding();
   const features = useInstanceFeatures();
+  const { claimedThisSession } = useDaily();
+  const loadProfile = useCallback(() => fetchProfile(session), [session, claimedThisSession]);
+  const { resource: myProfile, reload: reloadProfile } = useResource(loadProfile);
   const { user, profile, peakHunters } = home;
   const packCount = TIERS.reduce((total, tier) => total + peakHunters.packs[tier.id], 0);
-  const trend = profile ? percentChange(profile.weeklyPoints, profile.lastWeekPoints) : null;
   const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
   const canOpenPeakHunters = hasView(PEAK_HUNTERS_VIEW_ID, features);
   const canOpenParties = hasView('parties', features);
-  const canOpenDiscover = hasView('discover', features);
   const shortcutViews = SHORTCUT_ORDER.map(id => VIEWS.find(view => view.id === id && hasView(view.id, features))).filter(
     (view): view is (typeof VIEWS)[number] => Boolean(view),
   );
@@ -217,18 +249,15 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
           <h1 className="truncate text-3xl font-black tracking-tight md:text-4xl">
             {greeting()}, <span className="text-gradient">{user.displayName}</span>
           </h1>
+          <p className="truncate text-sm text-white/45">@{user.username}</p>
         </div>
-        {canOpenDiscover && (
-          <button
-            onClick={() => onNavigate('discover')}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/10"
-          >
-            <Compass size={15} className="text-glow-cyan" />
-            <span>Nouveautés{home.latestVersion ? ` v${home.latestVersion}` : ''}</span>
-            {hasUnreadChangelog && <span className="h-2 w-2 rounded-full bg-glow-cyan" aria-label="Nouveauté non lue" />}
-          </button>
-        )}
       </header>
+
+      <WhatsNewBanner
+        version={home.latestVersion}
+        unread={hasUnreadChangelog}
+        onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
+      />
 
       {home.actions.length > 0 && (
         <Card delay={40}>
@@ -238,7 +267,7 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
           >
             Quoi faire maintenant
           </CardTitle>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {home.actions.map(action => (
               <ActionTile key={action.id} action={action} onNavigate={onNavigate} />
             ))}
@@ -282,25 +311,15 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
             value={plural(profile.streak, 'jour')}
             detail={profile.streak > 0 ? 'Continue comme ça !' : 'Passe sur le serveur pour la lancer'}
           />
-          <Kpi
-            delay={250}
-            icon={<Zap size={14} />}
-            label="Activité de la semaine"
-            value={`${formatNumber(profile.weeklyPoints)} pts`}
-            detail={
-              trend === null ? (
-                'Première semaine comptée'
-              ) : (
-                <span className={`flex items-center gap-1 ${trend >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                  {trend >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-                  {trend >= 0 ? '+' : ''}
-                  {trend} % vs semaine dernière
-                </span>
-              )
-            }
-          />
+          {myProfile.status === 'loading' ? (
+            <Skeleton className="min-h-28" />
+          ) : (
+            <Kpi delay={250} icon={<Cake size={14} />} {...birthdayKpi(myProfile.status === 'ready' ? myProfile.data.birthday : null)} />
+          )}
         </div>
       )}
+
+      {profile && <MyProgress profile={myProfile} onRetry={reloadProfile} onNavigate={onNavigate} />}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card delay={300} className="flex flex-col">
@@ -338,18 +357,8 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
           <div className="mt-3">
             <ProgressBar value={peakHunters.owned} max={peakHunters.total} />
           </div>
-          <div className="mt-5 flex flex-col gap-2.5">
-            {peakHunters.byRarity.map(rarity => (
-              <div key={rarity.id} className="flex items-center gap-3 text-sm">
-                <span className="w-24 text-white/70">{rarity.label}</span>
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                  <div className="h-full rounded-full" style={{ width: `${(rarity.owned / Math.max(1, rarity.total)) * 100}%`, backgroundColor: rarity.color }} />
-                </div>
-                <span className="w-14 text-right font-semibold tabular-nums">
-                  {rarity.owned}/{rarity.total}
-                </span>
-              </div>
-            ))}
+          <div className="mt-5">
+            <RarityProgressList rarities={peakHunters.byRarity} />
           </div>
           <div className="mt-auto pt-5">
             <div className="mb-1.5 flex justify-between text-sm text-white/55">
@@ -411,9 +420,6 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
                 >
                   <Icon size={15} className="text-glow-cyan" />
                   <span>{view.label}</span>
-                  {view.id === 'discover' && hasUnreadChangelog && (
-                    <span className="h-2 w-2 rounded-full bg-glow-cyan" aria-label="Nouveauté non lue" />
-                  )}
                 </button>
               );
             })}

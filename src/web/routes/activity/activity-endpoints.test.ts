@@ -22,6 +22,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/inventory/themes/:id/preview',
     'get /api/activity/launch-context',
     'get /api/activity/leaderboards',
+    'get /api/activity/members/:id/profile',
     'get /api/activity/mountains/:id/image',
     'get /api/activity/packs',
     'get /api/activity/parties',

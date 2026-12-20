@@ -1,5 +1,5 @@
 import type { PartyCard } from '../../../src/features/activity/activity.types';
-import type { LeaderboardsSummary, PartyActionResult, ProfileSummary } from '../../../src/features/activity/profile.types';
+import type { LeaderboardsSummary, MemberProfileResponse, PartyActionResult, ProfileSummary } from '../../../src/features/activity/profile.types';
 import { SAMPLE_HOME, SAMPLE_PARTIES, SAMPLE_STATS } from './sample';
 
 const DAY = 86_400_000;
@@ -52,4 +52,30 @@ export function samplePartyAction(partyId: string, action: 'join' | 'leave'): Pa
   const result = toggled(party, action);
   if (result.ok) previewParties.set(partyId, result.party);
   return result;
+}
+
+export function sampleMemberProfile(userId: string): MemberProfileResponse {
+  const entry = SAMPLE_STATS.leaderboards.flatMap(board => board.entries).find(candidate => candidate.userId === userId);
+  if (!entry) return { member: null, notice: 'member-unavailable' };
+  const { peakHunters } = SAMPLE_HOME;
+  return {
+    member: {
+      user: { id: userId, username: entry.name.toLowerCase(), displayName: entry.name },
+      level: { level: 37, xp: { current: 410, required: 900 } },
+      streak: 9,
+      collection: {
+        owned: Math.min(peakHunters.total, peakHunters.owned + 14),
+        total: peakHunters.total,
+        byRarity: peakHunters.byRarity.map(rarity => ({ ...rarity, owned: Math.min(rarity.total, rarity.owned + 4) })),
+      },
+      ranks: {
+        players: SAMPLE_STATS.players,
+        entries: SAMPLE_STATS.leaderboards.map(board => {
+          const mine = board.entries.find(candidate => candidate.userId === userId);
+          return { id: board.id, label: board.label, unit: board.unit, value: mine?.value ?? 0, rank: mine?.rank ?? null };
+        }),
+      },
+    },
+    notice: null,
+  };
 }
