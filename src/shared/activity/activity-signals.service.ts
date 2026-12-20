@@ -23,6 +23,7 @@ import { UserService } from '../../features/user/services/user.service';
 import { xpProgress } from '../../features/user/services/xp-progress';
 import { parisMidnightUTC, toParisDayYMD } from '../time/day-split';
 import { parisWeekKey } from '../time/week-key';
+import { isRocketLeagueEnabled } from '../config/features';
 
 export type SignalTierName = 'sentier' | 'falaise' | 'sommet';
 
@@ -271,6 +272,7 @@ export async function loadActivitySignals(userId: string, client?: BotClient, no
   const currentWeek = parisWeekKey(now);
   const today = parisDay(now);
 
+  const rlEnabledByFlag = isRocketLeagueEnabled();
   const [
     account,
     mountains,
@@ -294,8 +296,8 @@ export async function loadActivitySignals(userId: string, client?: BotClient, no
     QuizConfigModel.findOne().lean().catch(() => null),
     EnigmeRepository.get().catch(() => null),
     PayrollConfigModel.findOne().lean().catch(() => null),
-    RlConfigModel.findOne({ key: RL_CONFIG_KEY }).lean().catch(() => null),
-    RlLinkRepository.findByDiscordId(userId).catch(() => null),
+    rlEnabledByFlag ? RlConfigModel.findOne({ key: RL_CONFIG_KEY }).lean().catch(() => null) : Promise.resolve(null),
+    rlEnabledByFlag ? RlLinkRepository.findByDiscordId(userId).catch(() => null) : Promise.resolve(null),
     ChallengeRepository.list().catch(() => []),
   ]);
 
@@ -332,7 +334,7 @@ export async function loadActivitySignals(userId: string, client?: BotClient, no
   const enigmeEnabled = (arcadeConfig.enigme?.enabled ?? true) && access.inGuild && access.canViewChannel(enigmeChannelId);
   const quizEnabled = (quizConfig?.enabled !== false) && access.inGuild && access.canViewChannel(quizChannelId);
 
-  const rlFeatureActive = Boolean(primeToken()) && Boolean(rlConfig?.enabled || rlConfig?.shopEnabled || rlConfig?.podiumEnabled || rlConfig?.rankRolesEnabled);
+  const rlFeatureActive = rlEnabledByFlag && Boolean(primeToken()) && Boolean(rlConfig?.enabled || rlConfig?.shopEnabled || rlConfig?.podiumEnabled || rlConfig?.rankRolesEnabled);
   const rlAllowed = rlFeatureActive && access.inGuild && access.canViewChannel(rlChannelId) && canUseCommand('rl');
 
   const partyEnabled = Boolean(appConfig?.features?.party?.enabled ?? true);
@@ -421,7 +423,7 @@ export async function loadActivitySignals(userId: string, client?: BotClient, no
       shop: canUseCommand('shop'),
       expedition: canUseCommand('expedition'),
       peakHunters: canUseCommand('peak-hunters'),
-      rl: canUseCommand('rl'),
+      rl: rlEnabledByFlag && canUseCommand('rl'),
       me: canUseCommand('me'),
     },
     user: {

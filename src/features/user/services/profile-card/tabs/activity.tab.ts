@@ -1,3 +1,4 @@
+import { getBranding } from '../../../../../shared/config/branding';
 import { estimateWeeklySalary, type SalaryEstimate } from '../../../../../shared/economy/salary-estimate';
 import { LogService } from '../../../../../shared/logs/logs.service';
 import { UserRepository } from '../../user.repository';
@@ -146,8 +147,8 @@ export const activityTab = defineTab<ActivityData>({
         '💰 Économie',
         box(
           { alignItems: 'baseline', gap: 12 },
-          text({ fontSize: 30, fontWeight: 900, color: 'white' }, `${formatNumber(balanceNow)} RC`),
-          text({ fontSize: 17, color: MUTED }, `${signed(balanceDelta)} RC sur 30 jours`),
+          text({ fontSize: 30, fontWeight: 900, color: 'white' }, `${formatNumber(balanceNow)} ${getBranding().currencySymbol}`),
+          text({ fontSize: 17, color: MUTED }, `${signed(balanceDelta)} ${getBranding().currencySymbol} sur 30 jours`),
         ),
         lineChart(data.balance, PANELS.economy.width - 56, 130, '#f5c542', axisLabels(data.days)),
         box(
@@ -155,7 +156,7 @@ export const activityTab = defineTab<ActivityData>({
           text({ fontSize: 18, color: MUTED }, 'Salaire estimé cette semaine'),
           text(
             { fontSize: 22, fontWeight: 900, color: 'white' },
-            data.salary ? `≈ ${formatNumber(data.salary.estimate)} RC` : 'Non éligible',
+            data.salary ? `≈ ${formatNumber(data.salary.estimate)} ${getBranding().currencySymbol}` : 'Non éligible',
           ),
         ),
       ),

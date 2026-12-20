@@ -3,6 +3,8 @@ import { Router } from 'express';
 import { BotClient } from '../../bot/client';
 import { ActivityAuthService } from '../../features/activity/services/activity-auth.service';
 import type { ActivityConfig } from '../../features/activity/activity.types';
+import { getBranding } from '../../shared/config/branding';
+import { getInstanceFeatures } from '../../shared/config/features';
 import { defaultTheme } from '../../features/user/services/profile-card/engine/themes';
 import { fetchImage } from '../../features/user/services/profile-card/engine/remote-image';
 import { registerActivityEndpoints } from './activity/activity-endpoints';
@@ -22,7 +24,12 @@ export default function activityRoute(client: BotClient): Router {
   const router = Router();
 
   router.get('/api/activity/config', (_req, res) => {
-    const config: ActivityConfig = { clientId: ActivityAuthService.clientId(), mapboxToken: process.env.MAPBOX_TOKEN ?? null };
+    const config: ActivityConfig = {
+      clientId: process.env.DISCORD_CLIENT_ID?.trim() ?? '',
+      mapboxToken: process.env.MAPBOX_TOKEN ?? null,
+      branding: getBranding(),
+      features: getInstanceFeatures(),
+    };
     res.json(config);
   });
 

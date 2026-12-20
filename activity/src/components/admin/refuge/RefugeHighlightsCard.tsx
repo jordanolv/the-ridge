@@ -1,6 +1,7 @@
 import { Save, Sparkles } from 'lucide-react';
 import type { RefugeHighlights, RefugeSettings } from '../../../../../src/features/refuge/refuge.types';
 import { Card, CardTitle } from '../../ui';
+import { useInstanceFeatures } from '../../../lib/branding';
 import { ActionButton, CheckRow, Field, Input } from '../shared/AdminControls';
 
 interface RefugeHighlightsCardProps {
@@ -13,6 +14,7 @@ interface RefugeHighlightsCardProps {
 }
 
 export function RefugeHighlightsCard({ highlights, milestonesText, busy, onMilestonesTextChange, onChange, onSave }: RefugeHighlightsCardProps) {
+  const { rocketLeague } = useInstanceFeatures();
   const update = (patch: Partial<RefugeHighlights>) => {
     onChange(current => ({ ...current, highlights: { ...current.highlights, ...patch } }));
   };
@@ -36,9 +38,11 @@ export function RefugeHighlightsCard({ highlights, milestonesText, busy, onMiles
         </CheckRow>
 
         <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-          <CheckRow checked={highlights.rlRankUpEnabled} onChange={rlRankUpEnabled => update({ rlRankUpEnabled })}>
-            Montée de rank Rocket League
-          </CheckRow>
+          {rocketLeague && (
+            <CheckRow checked={highlights.rlRankUpEnabled} onChange={rlRankUpEnabled => update({ rlRankUpEnabled })}>
+              Montée de rank Rocket League
+            </CheckRow>
+          )}
           <CheckRow checked={highlights.leaderboardLeaderEnabled} onChange={leaderboardLeaderEnabled => update({ leaderboardLeaderEnabled })}>
             Nouveau n°1 du classement
           </CheckRow>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { PayrollConfigView, PayrollPreviewView } from '../../../../../src/web/admin/admin-parity.types';
 import { errorText, type AdminApi } from '../../../lib/admin-sections-api';
 import { formatNumber } from '../../../lib/format';
+import { useBranding } from '../../../lib/branding';
 import { Card, CardTitle } from '../../ui';
 import { ActionButton, CheckRow, Field, Input, StatusPill, type NoticeTone } from '../shared/AdminControls';
 
@@ -17,6 +18,7 @@ export function PayrollCard({
   onReload: () => Promise<void>;
   notify: (tone: NoticeTone, text: string) => void;
 }) {
+  const { currencySymbol } = useBranding();
   const [enabled, setEnabled] = useState(payroll.enabled);
   const [budget, setBudget] = useState(String(payroll.budgetPerActive));
   const [smic, setSmic] = useState(String(payroll.smicPercent));
@@ -85,7 +87,7 @@ export function PayrollCard({
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <Field label="Budget par actif (RC/sem)">
+        <Field label={`Budget par actif (${currencySymbol}/sem)`}>
           <Input type="number" min={1} max={100000} value={budget} onChange={(e) => setBudget(e.target.value)} />
         </Field>
         <Field label="Part SMIC (%)">
@@ -110,7 +112,7 @@ export function PayrollCard({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <strong className="text-sm">Simulation</strong>
             <span className="text-xs text-white/65">
-              {preview.qualified} qualifiés sur {preview.scored} · masse {formatNumber(preview.totalPaid)} RC · médiane {formatNumber(preview.median)} · min {formatNumber(preview.min)} · max {formatNumber(preview.max)}
+              {preview.qualified} qualifiés sur {preview.scored} · masse {formatNumber(preview.totalPaid)} {currencySymbol} · médiane {formatNumber(preview.median)} · min {formatNumber(preview.min)} · max {formatNumber(preview.max)}
             </span>
           </div>
           <div className="mt-3 overflow-x-auto">
@@ -142,7 +144,7 @@ export function PayrollCard({
                       <td className="px-2 py-1.5 text-right text-white/65">{(slip.share * 100).toFixed(1)} %</td>
                       <td className="px-2 py-1.5 text-right text-white/75">{formatNumber(slip.base)}</td>
                       <td className="px-2 py-1.5 text-right text-white/75">{formatNumber(slip.variable)}</td>
-                      <td className="px-2 py-1.5 text-right font-bold text-emerald-300">{formatNumber(slip.total)} RC</td>
+                      <td className="px-2 py-1.5 text-right font-bold text-emerald-300">{formatNumber(slip.total)} {currencySymbol}</td>
                     </tr>
                   ))
                 )}

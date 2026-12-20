@@ -9,6 +9,7 @@ import type {
   RlRankKey,
 } from '../highlights.types';
 import { dailyStreakAnnouncement, leaderAnnouncement, rlRankUpAnnouncement } from './highlight.views';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
 export type HighlightLogger = (level: 'warning' | 'error', title: string, message: string) => Promise<void> | void;
 
@@ -34,6 +35,7 @@ export class ServerHighlightsService {
   constructor(private readonly deps: ServerHighlightsDeps) {}
 
   async rlRanksObserved(guildId: string, members: ObservedRlMember[]): Promise<number> {
+    if (!isRocketLeagueEnabled()) return 0;
     try {
       const fresh = members.flatMap(member =>
         member.ranks.filter(rank => this.isFreshRlObservation(guildId, member.discordId, rank)).map(rank => ({ userId: member.discordId, rank })),

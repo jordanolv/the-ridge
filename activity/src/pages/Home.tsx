@@ -27,6 +27,7 @@ import type {
 import { Avatar } from '../components/Avatar';
 import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
 import { Badge, Card, CardTitle, Kpi, ProgressBar } from '../components/ui';
+import { useBranding, useInstanceFeatures } from '../lib/branding';
 import { useHasUnreadChangelog } from '../lib/changelog-seen';
 import { formatNumber, formatPartyDate, greeting, percentChange, plural } from '../lib/format';
 import { hasView, VIEWS } from '../views/registry';
@@ -175,15 +176,17 @@ function EmptyStateCard({ emptyState, onNavigate }: { emptyState: HomeEmptyState
 }
 
 export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navigate }) {
+  const { currencyName, currencySymbol } = useBranding();
+  const features = useInstanceFeatures();
   const { user, profile, peakHunters } = home;
   const packCount = TIERS.reduce((total, tier) => total + peakHunters.packs[tier.id], 0);
   const trend = profile ? percentChange(profile.weeklyPoints, profile.lastWeekPoints) : null;
   const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
-  const canOpenPacks = hasView('packs');
-  const canOpenCollection = hasView('collection');
-  const canOpenParties = hasView('parties');
-  const canOpenDiscover = hasView('discover');
-  const shortcutViews = SHORTCUT_ORDER.map(id => VIEWS.find(view => view.id === id)).filter(
+  const canOpenPacks = hasView('packs', features);
+  const canOpenCollection = hasView('collection', features);
+  const canOpenParties = hasView('parties', features);
+  const canOpenDiscover = hasView('discover', features);
+  const shortcutViews = SHORTCUT_ORDER.map(id => VIEWS.find(view => view.id === id && hasView(view.id, features))).filter(
     (view): view is (typeof VIEWS)[number] => Boolean(view),
   );
 
@@ -235,11 +238,11 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
             delay={100}
             icon={<Coins size={14} />}
             label="Solde"
-            value={`${formatNumber(profile.money)} RC`}
+            value={`${formatNumber(profile.money)} ${currencySymbol}`}
             detail={
               profile.packBudget
-                ? `Budget packs : ${formatNumber(profile.packBudget.remaining)} / ${formatNumber(profile.packBudget.cap)} RC`
-                : 'RidgeCoins'
+                ? `Budget packs : ${formatNumber(profile.packBudget.remaining)} / ${formatNumber(profile.packBudget.cap)} ${currencySymbol}`
+                : currencyName
             }
           />
           <Kpi

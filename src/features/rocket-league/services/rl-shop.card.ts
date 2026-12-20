@@ -1,4 +1,5 @@
 import { ShopLine } from '../rocket-league.types';
+import { getBranding } from '../../../shared/config/branding';
 import {
   CardNode, MUTED, ONE_LINE, RIDGE_ACCENT, RIDGE_ART, SOFT, TEXT, box, chip, coin, image, panel, rgba, sceneNode, text,
 } from './rl-card.kit';
@@ -137,7 +138,7 @@ function footer(page: ShopPage): CardNode {
   return box(
     { ...panel, height: FOOTER_HEIGHT, alignItems: 'center', justifyContent: 'space-between', padding: '0 32px' },
     text({ fontSize: 20, color: SOFT }, page.endsAt ? `Prochaine rotation : ${formatParisDateTime(page.endsAt)} (Paris)` : 'Boutique en cours'),
-    text({ fontSize: 20, fontWeight: 900, color: TEXT, letterSpacing: 3 }, 'THE RIDGE'),
+    text({ fontSize: 20, fontWeight: 900, color: TEXT, letterSpacing: 3 }, getBranding().brandName.toUpperCase()),
   );
 }
 

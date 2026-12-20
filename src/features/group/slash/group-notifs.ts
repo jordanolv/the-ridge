@@ -26,6 +26,13 @@ export default {
     }
 
     const gamesWithRole = GAMES.filter((g) => g.roleId);
+    if (gamesWithRole.length === 0) {
+      await interaction.reply({
+        content: 'Aucun rôle de notification de groupe n’est configuré sur ce serveur.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
 
     const options = gamesWithRole.map((g) =>
       new StringSelectMenuOptionBuilder()
@@ -64,6 +71,13 @@ export default {
     }
 
     const gamesWithRole = GAMES.filter((g) => g.roleId);
+    if (gamesWithRole.length === 0) {
+      await interaction.reply({
+        content: 'Aucun rôle de notification de groupe n’est configuré sur ce serveur.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
     const selectedGameIds: string[] = interaction.values;
 
     await Promise.all(

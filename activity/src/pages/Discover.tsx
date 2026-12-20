@@ -24,6 +24,7 @@ import type {
 } from '../../../src/features/activity/activity.types';
 import { Badge, Card, CardTitle, LoadFailure, PageHeader, Segmented, Skeleton } from '../components/ui';
 import { fetchChangelog } from '../lib/api';
+import { useBranding } from '../lib/branding';
 import { markVersionSeen } from '../lib/changelog-seen';
 import { formatDate, plural } from '../lib/format';
 import type { Session } from '../lib/session';
@@ -182,6 +183,7 @@ function GuideCard({ item, onNavigate }: { item: DiscoverGuideItem; onNavigate: 
 }
 
 function DiscoverContent({ data, onNavigate }: { data: ChangelogSummary; onNavigate: Navigate }) {
+  const { brandName } = useBranding();
   const [filter, setFilter] = useState<GuideFilter>('all');
   const [showAllHistory, setShowAllHistory] = useState(false);
 
@@ -204,7 +206,7 @@ function DiscoverContent({ data, onNavigate }: { data: ChangelogSummary; onNavig
             </Badge>
           }
         >
-          Découvrir The Ridge
+          Découvrir {brandName}
         </CardTitle>
 
         {data.guide.length > 0 && (

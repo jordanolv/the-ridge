@@ -1,5 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, TextDisplayBuilder } from 'discord.js';
 import { DEFAULT_COLOR } from '../../../shared/constants';
+import { getBranding } from '../../../shared/config/branding';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { StoredTournament } from '../rocket-league.types';
 import { RL_TOURNAMENT_BUTTON_PREFIX, TEST_TOURNAMENT_ID_PREFIX } from '../rocket-league.constants';
@@ -61,7 +62,7 @@ export function upcomingTournamentsEmbed(tournaments: StoredTournament[], guildI
     .setColor(Number.parseInt(DEFAULT_COLOR.slice(1), 16))
     .setTitle('🏅 Prochains tournois Rocket League')
     .setDescription(blocks.length ? blocks.join('\n\n') : NO_UPCOMING_TOURNAMENT)
-    .setFooter({ text: 'The Ridge · Tournois Rocket League' });
+    .setFooter({ text: `${getBranding().brandName} · Tournois Rocket League` });
 }
 
 export function tournamentComponents(

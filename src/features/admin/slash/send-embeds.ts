@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction, PermissionFlagsBits, EmbedBuilder, TextChannel, AutocompleteInteraction, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { getBranding } from '../../../shared/config/branding';
 
 interface ButtonData {
   label: string;
@@ -133,6 +134,9 @@ export default {
         flags: [64] 
       });
 
+      const { brandName } = getBranding();
+      const applyBranding = (value: string) => value.replace(/\{\{BRAND_NAME\}\}/g, brandName);
+
       // Envoyer chaque embed
       let sentCount = 0;
       for (const embedData of embedsData.embeds) {
@@ -159,22 +163,18 @@ export default {
           // Créer l'embed principal avec le contenu
           const contentEmbed = new EmbedBuilder();
 
-          // Ajouter le titre seulement s'il existe
           if (embedData.titre && embedData.titre.trim() !== '') {
-            contentEmbed.setTitle(embedData.titre);
+            contentEmbed.setTitle(applyBranding(embedData.titre));
           }
 
-          // Ajouter la description seulement si elle existe
           if (embedData.description && embedData.description.trim() !== '') {
-            contentEmbed.setDescription(embedData.description);
+            contentEmbed.setDescription(applyBranding(embedData.description));
           }
 
-          // Si l'image ne doit PAS être séparée, l'ajouter à cet embed
           if (embedData.image && !shouldSeparateImage) {
             contentEmbed.setImage(embedData.image);
-          } else {
-            // Ajouter l'image transparente par défaut
-            contentEmbed.setImage('https://cdn.discordapp.com/attachments/793461443668344852/1411718552507121825/barre-transparent.png?ex=68b5acdb&is=68b45b5b&hm=a02b1b4219c8ff3fcc755f66cf472558d129c00e67b51c52ad55c75b6331756f&');
+          } else if (process.env.EMBED_SPACER_IMAGE_URL?.trim()) {
+            contentEmbed.setImage(process.env.EMBED_SPACER_IMAGE_URL.trim());
           }
 
           if (embedData.color) {

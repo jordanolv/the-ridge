@@ -3,10 +3,12 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AdminUserRow, AdminUsersSort } from '../../../../../src/web/admin/admin-parity.types';
 import { errorText, type AdminApi } from '../../../lib/admin-sections-api';
 import { formatDuration, formatNumber } from '../../../lib/format';
+import { useBranding } from '../../../lib/branding';
 import { Card, CardTitle, Skeleton } from '../../ui';
 import { Select, type NoticeTone } from '../shared/AdminControls';
 
 export function UsersCard({ api, notify }: { api: AdminApi; notify: (tone: NoticeTone, text: string) => void }) {
+  const { currencySymbol } = useBranding();
   const [sort, setSort] = useState<AdminUsersSort>('activity');
   const [users, setUsers] = useState<AdminUserRow[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,7 +60,7 @@ export function UsersCard({ api, notify }: { api: AdminApi; notify: (tone: Notic
                 <th className="px-3 py-2 text-right font-semibold">Messages</th>
                 <th className="px-3 py-2 text-right font-semibold">Vocal</th>
                 <th className="px-3 py-2 text-right font-semibold">Streak</th>
-                <th className="px-3 py-2 text-right font-semibold">RC</th>
+                <th className="px-3 py-2 text-right font-semibold">{currencySymbol}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">

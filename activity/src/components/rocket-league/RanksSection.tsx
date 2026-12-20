@@ -9,6 +9,7 @@ import type {
   RocketLeagueSummary,
 } from '../../../../src/features/activity/rocket-league.types';
 import { formatDate, formatNumber, plural } from '../../lib/format';
+import { useBranding } from '../../lib/branding';
 import { Avatar } from '../Avatar';
 import { Badge, Card, CardTitle, Segmented } from '../ui';
 import { RankBadge } from './RankBadge';
@@ -235,6 +236,7 @@ function StandingsCard({
 }
 
 function PodiumCard({ podium, restricted, myId }: { podium: RlWeeklyPodiumInfo | null; restricted: boolean; myId: string }) {
+  const { currencySymbol } = useBranding();
   return (
     <Card delay={180} className="min-w-0 flex flex-col">
       <CardTitle
@@ -295,7 +297,7 @@ function PodiumCard({ podium, restricted, myId }: { podium: RlWeeklyPodiumInfo |
                           </div>
                           {entry.reward > 0 ? (
                             <span className="shrink-0 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] font-bold text-emerald-200">
-                              +{entry.reward} RC
+                              +{entry.reward} {currencySymbol}
                             </span>
                           ) : entry.alreadyRewarded ? (
                             <span className="shrink-0 text-[11px] text-white/45">Déjà primé</span>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { EconomyOverviewView } from '../../../../../src/web/admin/admin-parity.types';
 import { errorText, type AdminApi } from '../../../lib/admin-sections-api';
 import { formatNumber } from '../../../lib/format';
+import { useBranding } from '../../../lib/branding';
 import { Card, CardTitle, Skeleton } from '../../ui';
 import { Select, type NoticeTone } from '../shared/AdminControls';
 
@@ -13,6 +14,7 @@ const FLOW_LABELS: Record<string, string> = {
 };
 
 export function EconomyCard({ api, notify }: { api: AdminApi; notify: (tone: NoticeTone, text: string) => void }) {
+  const { currencySymbol } = useBranding();
   const [days, setDays] = useState(30);
   const [data, setData] = useState<EconomyOverviewView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -94,9 +96,9 @@ export function EconomyCard({ api, notify }: { api: AdminApi; notify: (tone: Not
 
           <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-2 text-xs text-white/65">
             <span>Détenteurs : <strong className="text-white">{formatNumber(data.distribution.holders)}</strong></span>
-            <span>Médiane : <strong className="text-white">{formatNumber(data.distribution.median)} RC</strong></span>
-            <span>P90 : <strong className="text-white">{formatNumber(data.distribution.p90)} RC</strong></span>
-            <span>Max : <strong className="text-white">{formatNumber(data.distribution.max)} RC</strong></span>
+            <span>Médiane : <strong className="text-white">{formatNumber(data.distribution.median)} {currencySymbol}</strong></span>
+            <span>P90 : <strong className="text-white">{formatNumber(data.distribution.p90)} {currencySymbol}</strong></span>
+            <span>Max : <strong className="text-white">{formatNumber(data.distribution.max)} {currencySymbol}</strong></span>
             <span>Top 10 % : <strong className="text-white">{(data.distribution.topDecileShare * 100).toFixed(1)} %</strong></span>
           </div>
 

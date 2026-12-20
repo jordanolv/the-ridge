@@ -1,10 +1,21 @@
 import type { PermissionsString } from 'discord.js';
 import { REFUGE_TARGET_CHANNELS, type RefugeConfig, type RefugeTargetChannel } from '../refuge.types';
 import { SNOWFLAKE } from './refuge-config.rules';
+import { getBranding } from '../../../shared/config/branding';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
 export const REFUGE_CHANNEL_NAME = '🧭・le-refuge';
 export const ACTIVITY_CHANNEL_NAME = '📡・activité';
 export const WELCOME_CATEGORY_NAME = '🏔️ THE RIDGE';
+
+export function refugeChannelName(env: NodeJS.ProcessEnv = process.env): string {
+  const slug = normalizeChannelName(getBranding(env).refugeDefaultName) || 'le-refuge';
+  return `🧭・${slug}`;
+}
+
+export function welcomeCategoryName(env: NodeJS.ProcessEnv = process.env): string {
+  return `🏔️ ${getBranding(env).brandName.toUpperCase()}`;
+}
 
 export interface RefugeSetupOptions {
   guildId: string | null;
@@ -223,9 +234,9 @@ export function normalizeChannelName(name: string): string {
 
 const nameMatches = (name: string, keyword: string) => new RegExp(`(^|-)${keyword}(-|$)`).test(normalizeChannelName(name));
 
-const REFUGE_KEYWORDS = ['le-refuge'];
+const refugeKeywords = (): string[] => [normalizeChannelName(getBranding().refugeDefaultName) || 'le-refuge'];
 const ACTIVITY_KEYWORDS = ['activite', 'vie-du-serveur', 'commandes'];
-const WELCOME_CATEGORY_KEYWORDS = ['the-ridge'];
+const welcomeCategoryKeywords = (): string[] => [normalizeChannelName(getBranding().brandName) || 'the-ridge'];
 const WELCOME_CHANNEL_KEYWORDS = ['annonces?', 'patchnotes?'];
 const SPECIALIZED_KEYWORDS: Record<Exclude<RefugeTargetChannel, 'activityChannelId'>, string[]> = {
   rocketLeagueChannelId: ['rocket-league'],
@@ -285,7 +296,7 @@ class GuildChannels {
     const holding = categories.find(category =>
       this.channels.some(channel => channel.parentId === category.id && WELCOME_CHANNEL_KEYWORDS.some(keyword => nameMatches(channel.name, keyword))),
     );
-    return named(WELCOME_CATEGORY_KEYWORDS) ?? named(WELCOME_CHANNEL_KEYWORDS) ?? holding;
+    return named(welcomeCategoryKeywords()) ?? named(WELCOME_CHANNEL_KEYWORDS) ?? holding;
   }
 }
 
@@ -332,8 +343,10 @@ export function planDiscordRefugeSetup({ guild, config, configuredChannels, opti
   const notes: string[] = [];
   const steps: SetupStep[] = [];
 
-  const existingRefuge = channels.textByKeywords(REFUGE_KEYWORDS, settings.panelChannelId);
-  const refuge: ChannelRef = existingRefuge ? refOf(existingRefuge) : { planned: 'refuge', name: REFUGE_CHANNEL_NAME };
+  const targetRefugeName = refugeChannelName();
+  const targetCategoryName = welcomeCategoryName();
+  const existingRefuge = channels.textByKeywords(refugeKeywords(), settings.panelChannelId);
+  const refuge: ChannelRef = existingRefuge ? refOf(existingRefuge) : { planned: 'refuge', name: targetRefugeName };
 
   const activityDetection = channels.detect(ACTIVITY_KEYWORDS, configuredChannels.activityChannelId, CONFIGURED_SOURCES.activityChannelId);
   let activity = decideField('activityChannelId', settings.activityChannelId, channels, activityDetection, options.forceConfig);
@@ -346,7 +359,9 @@ export function planDiscordRefugeSetup({ guild, config, configuredChannels, opti
     };
   }
 
-  const specialized = (Object.keys(SPECIALIZED_KEYWORDS) as (keyof typeof SPECIALIZED_KEYWORDS)[]).map(field =>
+  const specializedFields = (Object.keys(SPECIALIZED_KEYWORDS) as (keyof typeof SPECIALIZED_KEYWORDS)[])
+    .filter(field => isRocketLeagueEnabled() || field !== 'rocketLeagueChannelId');
+  const specialized = specializedFields.map(field =>
     decideField(field, settings[field], channels, channels.detect(SPECIALIZED_KEYWORDS[field], configuredChannels[field], CONFIGURED_SOURCES[field]), options.forceConfig),
   );
 
@@ -354,10 +369,10 @@ export function planDiscordRefugeSetup({ guild, config, configuredChannels, opti
   let parent: ChannelRef | null = null;
   if (creations.length) {
     const category = channels.welcomeCategory();
-    parent = category ? refOf(category) : { planned: 'welcome-category', name: WELCOME_CATEGORY_NAME };
-    if (!category) steps.push({ kind: 'create-category', key: 'welcome-category', name: WELCOME_CATEGORY_NAME });
+    parent = category ? refOf(category) : { planned: 'welcome-category', name: targetCategoryName };
+    if (!category) steps.push({ kind: 'create-category', key: 'welcome-category', name: targetCategoryName });
   }
-  if (isPlanned(refuge)) steps.push({ kind: 'create-text-channel', key: 'refuge', name: REFUGE_CHANNEL_NAME, parent });
+  if (isPlanned(refuge)) steps.push({ kind: 'create-text-channel', key: 'refuge', name: targetRefugeName, parent });
   if (activity.next && isPlanned(activity.next)) steps.push({ kind: 'create-text-channel', key: 'activity', name: ACTIVITY_CHANNEL_NAME, parent });
 
   if (options.renameActivity) {

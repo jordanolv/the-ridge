@@ -1,3 +1,4 @@
+import { getBranding } from '../../../../../shared/config/branding';
 import { UserMountainsRepository } from '../../../../peak-hunters/repositories/user-mountains.repository';
 import { MountainService } from '../../../../peak-hunters/services/mountain.service';
 import { activityChart } from '../components/activity-chart';
@@ -51,8 +52,13 @@ export interface ProfileData {
   xp: { current: number; required: number; percent: number };
 }
 
-const STATS: { panel: keyof typeof PANELS; icon: IconName; label: string; value: (d: ProfileData) => string; size: number }[] = [
-  { panel: 'ridgecoin', icon: 'ridgecoin', label: 'RidgeCoin', value: d => d.ridgecoin, size: 32 },
+function currencyCardLabel(): string {
+  const { currencyName } = getBranding();
+  return currencyName === 'RidgeCoins' ? 'RidgeCoin' : currencyName;
+}
+
+const STATS: { panel: keyof typeof PANELS; icon: IconName; label: string | (() => string); value: (d: ProfileData) => string; size: number }[] = [
+  { panel: 'ridgecoin', icon: 'ridgecoin', label: currencyCardLabel, value: d => d.ridgecoin, size: 32 },
   { panel: 'level', icon: 'level', label: 'Niveaux', value: d => d.level, size: 32 },
   { panel: 'messages', icon: 'messages', label: 'Messages', value: d => d.messages, size: 32 },
   { panel: 'voice', icon: 'voice', label: 'Temps Voc', value: d => d.voice, size: 32 },
@@ -123,7 +129,7 @@ export const profileTab = defineTab<ProfileData>({
         image(iconSrc('chart'), { position: 'absolute', right: 70, top: 26, width: 44, height: 44 }),
       ),
       panel(PANELS.profile, style, { justifyContent: 'center', paddingTop: 16 }, profileHeader(data.avatar, data.pseudo, data.bio, PANELS.profile.width - 50)),
-      ...STATS.map(stat => statCard(PANELS[stat.panel], style, stat.icon, stat.label, stat.value(data), stat.size)),
+      ...STATS.map(stat => statCard(PANELS[stat.panel], style, stat.icon, typeof stat.label === 'function' ? stat.label() : stat.label, stat.value(data), stat.size)),
       panel(PANELS.logo, style, { alignItems: 'center', justifyContent: 'center' }, image(iconSrc('logo'), { width: 162, height: 168 })),
     );
   },

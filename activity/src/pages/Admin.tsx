@@ -1,11 +1,15 @@
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { ADMIN_SECTIONS, adminSectionOf } from '../components/admin/registry';
+import { adminSectionOf, adminSectionsFor } from '../components/admin/registry';
 import type { AdminSectionContext } from '../components/admin/section';
 import { PageHeader } from '../components/ui';
+import { useBranding, useInstanceFeatures } from '../lib/branding';
 
 export function Admin({ section, ...context }: AdminSectionContext & { section?: string }) {
-  const active = adminSectionOf(section);
+  const branding = useBranding();
+  const features = useInstanceFeatures();
+  const sections = adminSectionsFor(features);
+  const active = adminSectionOf(section, features);
   const select = (id: string) => context.navigate('admin', { section: id });
   const activeTabRef = useRef<HTMLButtonElement>(null);
 
@@ -27,7 +31,7 @@ export function Admin({ section, ...context }: AdminSectionContext & { section?:
       />
       <nav className="animate-rise -mx-4 overflow-x-auto px-4 md:mx-0 md:overflow-visible md:px-0" aria-label="Sections admin">
         <div className="inline-flex gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1 md:flex md:flex-wrap">
-          {ADMIN_SECTIONS.map(({ id, label, icon: Icon }) => (
+          {sections.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               ref={id === active.id ? activeTabRef : undefined}
@@ -38,7 +42,7 @@ export function Admin({ section, ...context }: AdminSectionContext & { section?:
               }`}
             >
               <Icon size={15} />
-              {label}
+              {id === 'refuge' ? branding.refugeDefaultName : label}
             </button>
           ))}
         </div>

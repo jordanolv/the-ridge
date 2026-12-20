@@ -15,6 +15,7 @@ import { DEFAULT_FORUM_POST_TITLE, RlChannelDirectory, RlChannelReport } from '.
 import { RlChannelUse } from '../../features/rocket-league/services/rl-channel.rules';
 import type { RocketLeagueOverview, RocketLeagueSettingsView } from '../admin/admin-sections.types';
 import { loadRocketLeagueSettings, updateRocketLeagueSettings } from '../admin/rocket-league-settings';
+import { isRocketLeagueEnabled } from '../../shared/config/features';
 
 const UPCOMING_SHOWN = 20;
 
@@ -124,22 +125,32 @@ export function rocketLeagueRouteDeps(channels: RlChannelDirectory = rlChannels)
   };
 }
 
+const requireRocketLeagueEnabled: RequestHandler = (_req, res, next) => {
+  if (!isRocketLeagueEnabled()) {
+    res.status(404).json({ error: 'Module Rocket League désactivé.' });
+    return;
+  }
+  next();
+};
+
 export function registerRocketLeagueRoutes(router: Router, base: string, deps: RocketLeagueRouteDeps, ...guards: RequestHandler[]): void {
-  router.get(base, ...guards, async (_req: Request, res: Response): Promise<void> => {
+  const middleware: RequestHandler[] = [...guards, requireRocketLeagueEnabled];
+
+  router.get(base, ...middleware, async (_req: Request, res: Response): Promise<void> => {
     res.json(await deps.overview());
   });
 
-  router.get(`${base}/settings`, ...guards, async (_req: Request, res: Response): Promise<void> => {
+  router.get(`${base}/settings`, ...middleware, async (_req: Request, res: Response): Promise<void> => {
     res.json(await deps.settings.load());
   });
 
-  router.put(`${base}/settings`, ...guards, async (req: Request, res: Response): Promise<void> => {
+  router.put(`${base}/settings`, ...middleware, async (req: Request, res: Response): Promise<void> => {
     const problem = await deps.settings.update(req.body ?? {});
     if (problem) { res.status(400).json({ error: problem }); return; }
     res.json(await deps.settings.load());
   });
 
-  router.get(`${base}/forums/:forumId/posts`, ...guards, async (req: Request, res: Response): Promise<void> => {
+  router.get(`${base}/forums/:forumId/posts`, ...middleware, async (req: Request, res: Response): Promise<void> => {
     try {
       res.json(await deps.channels.listForumPosts(String(req.params.forumId)));
     } catch (error) {
@@ -147,7 +158,7 @@ export function registerRocketLeagueRoutes(router: Router, base: string, deps: R
     }
   });
 
-  router.post(`${base}/forums/:forumId/posts`, ...guards, async (req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/forums/:forumId/posts`, ...middleware, async (req: Request, res: Response): Promise<void> => {
     const title = typeof req.body?.title === 'string' ? req.body.title : DEFAULT_FORUM_POST_TITLE;
     try {
       res.json(await deps.channels.createForumPost(String(req.params.forumId), title));
@@ -156,13 +167,13 @@ export function registerRocketLeagueRoutes(router: Router, base: string, deps: R
     }
   });
 
-  router.post(`${base}/shop/publish`, ...guards, async (_req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/shop/publish`, ...middleware, async (_req: Request, res: Response): Promise<void> => {
     const outcome = await deps.tournaments().shop.publishNow();
     if (outcome === 'published') res.json({ ok: true });
     else res.status(outcome === 'failed' ? 502 : 400).json({ error: SHOP_OUTCOMES[outcome] ?? outcome });
   });
 
-  router.post(`${base}/test/announce`, ...guards, async (_req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/test/announce`, ...middleware, async (_req: Request, res: Response): Promise<void> => {
     try {
       const result = await deps.tournaments().tests.announce();
       if (result.outcome === 'posted') res.json({ ok: true, ...result });
@@ -172,14 +183,14 @@ export function registerRocketLeagueRoutes(router: Router, base: string, deps: R
     }
   });
 
-  router.post(`${base}/podium/test`, ...guards, async (_req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/podium/test`, ...middleware, async (_req: Request, res: Response): Promise<void> => {
     const result = await deps.ranks().podium.postTest();
     if (result.outcome === 'posted') res.json({ ok: true, participants: result.participants });
     else if (result.outcome === 'failed') res.status(502).json({ error: `Podium de test impossible : ${result.error}` });
     else res.status(400).json({ error: PODIUM_TEST_OUTCOMES[result.outcome] });
   });
 
-  router.post(`${base}/ranks/sync-roles`, ...guards, async (_req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/ranks/sync-roles`, ...middleware, async (_req: Request, res: Response): Promise<void> => {
     const ranks = deps.ranks();
     if (!ranks.enabled) { res.status(400).json({ error: 'PRIME_API_TOKEN absent' }); return; }
     const status = await ranks.ranks.syncRoles();

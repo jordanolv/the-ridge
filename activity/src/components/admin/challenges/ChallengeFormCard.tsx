@@ -4,6 +4,7 @@ import type { ChallengeConfig, ChallengeRecord } from '../../../../../src/featur
 import type { ChallengePreviewView, NamedOption } from '../../../../../src/web/admin/admin-sections.types';
 import type { ChallengeFormValues } from '../../../lib/admin-sections-api';
 import { formatNumber } from '../../../lib/format';
+import { useBranding } from '../../../lib/branding';
 import { Card, CardTitle } from '../../ui';
 import { ActionButton, CheckRow, Field, Input, Select, Textarea } from '../shared/AdminControls';
 import { ChallengeMarkdown, ChallengePreview } from './ChallengePreview';
@@ -87,6 +88,7 @@ export function ChallengeFormCard({
   onConfirmChanges,
   onValidationError,
 }: ChallengeFormCardProps) {
+  const { currencySymbol } = useBranding();
   const [form, setForm] = useState<FormState>(() => stateFromSource(editing ?? defaults));
 
   useEffect(() => {
@@ -208,7 +210,7 @@ export function ChallengeFormCard({
         <Field label="Heure du récap (Paris)">
           <Input type="time" value={form.recapTime} onChange={event => patch({ recapTime: event.target.value })} />
         </Field>
-        <Field label="Récompense par palier (0–50 RC)">
+        <Field label={`Récompense par palier (0–50 ${currencySymbol})`}>
           <Input type="number" min={0} max={50} value={form.rewardAmount} onChange={event => patch({ rewardAmount: event.target.value })} />
         </Field>
         <Field label="Rôle validateur Challenges">

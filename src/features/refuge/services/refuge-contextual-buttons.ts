@@ -1,5 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } from 'discord.js';
 import { ACTIVITY_LAUNCH_PREFIX, activityLaunchButtonId } from '../../../shared/activity/launch-button';
+import { getBranding } from '../../../shared/config/branding';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 import { refugeActionButtonId } from '../refuge-action-id';
 import type { RefugeActionKey, RefugeSettings } from '../refuge.types';
 import type { EchoComponents } from './refuge-echo.service';
@@ -18,10 +20,18 @@ const activity = (view: string, emoji: string, label: string): ContextualButton 
 
 const MY_PROFILE = action('profile', '👤', 'Mon profil');
 const LEADERBOARD = action('leaderboard', '🏆', 'Classement');
-const OPEN_THE_RIDGE = activity('home', '🚀', 'Ouvrir The Ridge');
+const OPEN_THE_RIDGE: ContextualButton = {
+  kind: 'activity',
+  view: 'home',
+  emoji: '🚀',
+  get label() {
+    return `Ouvrir ${getBranding().brandName}`;
+  },
+};
 const MY_RL_RANK = action('rl-rank', '🚗', 'Mon rank');
 const RL_LEADERBOARD = action('rl-leaderboard', '📊', 'Classement RL');
 const OPEN_RL = activity('rocket-league', '📱', 'Espace RL (app)');
+const RL_ACTIONS = new Set<RefugeActionKey>(['rl-rank', 'rl-leaderboard', 'rl-tournaments']);
 
 const SERVER_CARD = [MY_PROFILE, LEADERBOARD, OPEN_THE_RIDGE];
 const RL_CARD = [MY_RL_RANK, RL_LEADERBOARD, OPEN_RL];
@@ -54,7 +64,15 @@ export type ContextualSettings = Pick<RefugeSettings, 'contextualButtonsEnabled'
 
 export function contextualButtons(publication: ContextualPublication, settings: ContextualSettings, { inThread }: ContextualPlacement): ContextualButton[] {
   if (!settings.contextualButtonsEnabled) return [];
-  return CONTEXTUAL_BUTTONS[publication].filter(button => (button.kind === 'action' ? settings.actions[button.key].enabled : !inThread));
+  const rlEnabled = isRocketLeagueEnabled();
+  return CONTEXTUAL_BUTTONS[publication].filter(button => {
+    if (button.kind === 'action') {
+      if (!rlEnabled && RL_ACTIONS.has(button.key)) return false;
+      return settings.actions[button.key].enabled;
+    }
+    if (!rlEnabled && button.view === 'rocket-league') return false;
+    return !inThread;
+  });
 }
 
 export const contextualButtonId = (button: ContextualButton) =>

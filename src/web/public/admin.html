@@ -170,7 +170,7 @@
 </head>
 <body>
 <div id="login" class="card">
-  <h1>🏔️ The Ridge — Admin</h1>
+  <h1 id="loginBrandTitle">🏔️ The Ridge — Admin</h1>
   <p class="muted" style="margin:12px 0">Entre le mot de passe admin pour continuer.</p>
   <form id="loginForm">
     <input id="password" type="password" placeholder="Mot de passe" autofocus>
@@ -181,7 +181,7 @@
 
 <div id="app" class="wrap hidden">
   <div class="row">
-    <h1><span class="dot"></span> The Ridge — Admin</h1>
+    <h1 id="appBrandTitle"><span class="dot"></span> The Ridge — Admin</h1>
     <div style="display:flex;gap:8px">
       <button class="ghost" id="navUsers" onclick="switchTab('users')">👥 Joueurs</button>
       <button class="ghost" id="navLogs" onclick="switchTab('logs')">📋 Logs</button>
@@ -291,7 +291,7 @@
         Règles et invariants : <code>economy.md</code>.
       </p>
       <div class="row" style="margin-top:14px;justify-content:flex-start;gap:18px;flex-wrap:wrap">
-        <label class="muted">Budget par actif (RC/sem) <input id="pBudget" class="small" type="number" min="1" max="100000"></label>
+        <label class="muted">Budget par actif (<span class="js-currency-symbol">RC</span>/sem) <input id="pBudget" class="small" type="number" min="1" max="100000"></label>
         <label class="muted">Part SMIC (%) <input id="pSmic" class="small" type="number" min="0" max="100"></label>
         <label class="muted">Seuil de qualification (pts) <input id="pSeuil" class="small" type="number" min="0"></label>
       </div>
@@ -706,7 +706,7 @@
         <label class="muted" id="rlPodiumChannelPostWrap" style="display:none">Post du forum<select id="rlPodiumChannelPost" class="cfg" onchange="rlPostChanged('rlPodiumChannel')"></select></label>
       </div>
       <div id="rlPodiumChannelWarn"></div>
-      <div class="muted" style="margin-top:12px">Récompenses en RC (1ᵉʳ / 2ᵉ / 3ᵉ, de 0 à 50) : une seule par membre et par semaine, la plus haute, 150 RC au plus par semaine pour tout le serveur.</div>
+      <div class="muted" style="margin-top:12px">Récompenses en <span class="js-currency-symbol">RC</span> (1ᵉʳ / 2ᵉ / 3ᵉ, de 0 à 50) : une seule par membre et par semaine, la plus haute, 150 <span class="js-currency-symbol">RC</span> au plus par semaine pour tout le serveur.</div>
       <table id="rlPodiumRewards" style="margin-top:6px"></table>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <button class="ghost" onclick="testRlPodium()">Tester le podium</button>
@@ -730,7 +730,7 @@
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
     <div class="card">
       <div class="row">
-        <strong>🧭 Panneau Le Refuge</strong>
+        <strong id="refugeCardHeading">🧭 Panneau Le Refuge</strong>
         <span id="rfStatus" class="badge pending">…</span>
       </div>
       <p class="muted" id="rfStatusText" style="margin-top:8px"></p>
@@ -765,7 +765,7 @@
       </div>
       <label class="muted check" style="margin-top:12px"><input type="checkbox" id="rfHlEnabled"> Annonces automatiques activées</label>
       <div class="rf-buttons" style="margin-top:10px">
-        <label class="muted check"><input type="checkbox" id="rfHlRlRankUp"> Montée de rank Rocket League</label>
+        <label class="muted check" id="rfHlRlRankUpWrap"><input type="checkbox" id="rfHlRlRankUp"> Montée de rank Rocket League</label>
         <label class="muted check"><input type="checkbox" id="rfHlLeader"> Nouveau n°1 du classement</label>
         <label class="muted check"><input type="checkbox" id="rfHlDaily"> Paliers de série Daily</label>
       </div>
@@ -878,7 +878,24 @@ function switchTab(id) {
   (TAB_LOADERS[id] ?? (() => Promise.resolve()))().catch((err) => toast(err.message));
 }
 
-// ── Accueil : grille de features ──
+let INSTANCE_BRANDING = { brandName: 'The Ridge', displayName: 'Ridgy', refugeDefaultName: 'Le Refuge', currencyName: 'RidgeCoins', currencySymbol: 'RC' };
+let INSTANCE_FEATURES = { rocketLeague: true };
+
+function applyInstanceConfig(cfg) {
+  if (cfg && cfg.branding) INSTANCE_BRANDING = { ...INSTANCE_BRANDING, ...cfg.branding };
+  if (cfg && cfg.features) INSTANCE_FEATURES = { ...INSTANCE_FEATURES, ...cfg.features };
+  document.title = `${INSTANCE_BRANDING.brandName} — Admin`;
+  if ($('loginBrandTitle')) $('loginBrandTitle').textContent = `🏔️ ${INSTANCE_BRANDING.brandName} — Admin`;
+  if ($('appBrandTitle')) $('appBrandTitle').innerHTML = `<span class="dot"></span> ${esc(INSTANCE_BRANDING.brandName)} — Admin`;
+  if ($('refugeCardHeading')) $('refugeCardHeading').textContent = `🧭 Panneau ${INSTANCE_BRANDING.refugeDefaultName}`;
+  document.querySelectorAll('.js-currency-symbol').forEach((el) => { el.textContent = INSTANCE_BRANDING.currencySymbol; });
+}
+
+const instanceConfigReady = fetch('/api/activity/config')
+  .then((res) => (res.ok ? res.json() : null))
+  .then((cfg) => { if (cfg) applyInstanceConfig(cfg); })
+  .catch(() => {});
+
 const FEATURES = [
   { key: 'quiz', name: 'Quiz', ico: '❓', tab: 'quiz', kind: 'config' },
   { key: 'arcade', name: 'Arcade', ico: '🕹️', tab: 'arcade', kind: 'arcade' },
@@ -900,6 +917,7 @@ const FEATURES = [
 ];
 
 async function loadHome() {
+  await instanceConfigReady;
   const [cfg, arcade, roles, voice, payroll, o] = await Promise.all([
     api('/api/admin/config'), api('/api/admin/arcade'), api('/api/admin/activity-roles'),
     api('/api/admin/voice'), api('/api/admin/payroll'), api('/api/admin/overview'),
@@ -912,7 +930,10 @@ async function loadHome() {
     if (f.kind === 'config') return cfg[f.key]?.enabled ?? false;
     return null;
   };
-  $('featGrid').innerHTML = FEATURES.map((f) => {
+  const visibleFeatures = FEATURES
+    .filter((f) => f.key !== 'rocket-league' || INSTANCE_FEATURES.rocketLeague)
+    .map((f) => (f.key === 'refuge' ? { ...f, name: INSTANCE_BRANDING.refugeDefaultName } : f));
+  $('featGrid').innerHTML = visibleFeatures.map((f) => {
     const state = stateOf(f);
     const cls = state === null ? 'neutral' : state ? 'on' : '';
     const st = state === null ? '' : `<div class="st">${state ? 'Activé' : 'Désactivé'}</div>`;
@@ -1177,7 +1198,7 @@ async function previewPayroll() {
     });
     const r = await api('/api/admin/payroll/preview?' + q);
     $('pvSummary').textContent =
-      `${r.qualified} qualifiés sur ${r.scored} · masse ${fmt(r.totalPaid)} RC · médiane ${fmt(r.median)} · min ${fmt(r.min)} · max ${fmt(r.max)}`;
+      `${r.qualified} qualifiés sur ${r.scored} · masse ${fmt(r.totalPaid)} ${INSTANCE_BRANDING.currencySymbol} · médiane ${fmt(r.median)} · min ${fmt(r.min)} · max ${fmt(r.max)}`;
     $('pvTable').innerHTML =
       '<tr><th>#</th><th>Joueur</th><th>Points</th><th>Part</th><th>Base</th><th>Variable</th><th>Paie</th></tr>' +
       (r.slips.length
@@ -1534,10 +1555,16 @@ function rfChannelOptions(current, emptyLabel) {
 function rfButtonEnabled(b) {
   return b.kind === 'action' ? rfDraft.actions[b.key].enabled : rfDraft.activityButtons[b.key];
 }
+function rfVisibleSectionIndices() {
+  return rfDraft.sections.flatMap((s, i) => (rf.catalog.sections.some((x) => x.id === s.id) ? [i] : []));
+}
 function rfRenderSections() {
-  const last = rfDraft.sections.length - 1;
-  $('rfSections').innerHTML = rfDraft.sections.map((s, i) => {
+  const visible = rfVisibleSectionIndices();
+  const lastPos = visible.length - 1;
+  $('rfSections').innerHTML = visible.map((sectionIndex, visiblePos) => {
+    const s = rfDraft.sections[sectionIndex];
     const section = rf.catalog.sections.find((x) => x.id === s.id);
+    if (!section) return '';
     const buttons = section.buttons.map((b) => `
       <label class="muted check"><input type="checkbox" data-rf-kind="${b.kind}" data-rf-key="${b.key}" ${rfButtonEnabled(b) ? 'checked' : ''}>
         ${esc(b.emoji)} ${esc(b.label)} ${b.kind === 'activity' ? '<span class="rf-tag">Activity</span>' : ''}</label>`).join('');
@@ -1546,8 +1573,8 @@ function rfRenderSections() {
         <div class="row">
           <label class="check"><input type="checkbox" data-rf-section="${s.id}" ${s.enabled ? 'checked' : ''} onchange="rfReadPanelInputs(); rfRenderSections()"> <strong>${esc(section.label)}</strong></label>
           <div class="rf-order">
-            <button class="ghost mini" title="Monter" onclick="rfMoveSection(${i}, -1)" ${i === 0 ? 'disabled' : ''}>↑</button>
-            <button class="ghost mini" title="Descendre" onclick="rfMoveSection(${i}, 1)" ${i === last ? 'disabled' : ''}>↓</button>
+            <button class="ghost mini" title="Monter" onclick="rfMoveSection(${visiblePos}, -1)" ${visiblePos === 0 ? 'disabled' : ''}>↑</button>
+            <button class="ghost mini" title="Descendre" onclick="rfMoveSection(${visiblePos}, 1)" ${visiblePos === lastPos ? 'disabled' : ''}>↓</button>
           </div>
         </div>
         <div class="rf-buttons">${buttons}</div>
@@ -1555,16 +1582,23 @@ function rfRenderSections() {
   }).join('');
 }
 function rfReadPanelInputs() {
-  rfDraft.sections = rfDraft.sections.map((s) => ({ id: s.id, enabled: document.querySelector(`[data-rf-section="${s.id}"]`).checked }));
+  rfDraft.sections = rfDraft.sections.map((s) => {
+    const el = document.querySelector(`[data-rf-section="${s.id}"]`);
+    return { id: s.id, enabled: el ? el.checked : s.enabled };
+  });
   document.querySelectorAll('[data-rf-key]').forEach((el) => {
     if (el.dataset.rfKind === 'action') rfDraft.actions[el.dataset.rfKey].enabled = el.checked;
     else rfDraft.activityButtons[el.dataset.rfKey] = el.checked;
   });
 }
-function rfMoveSection(index, delta) {
+function rfMoveSection(visiblePos, delta) {
   rfReadPanelInputs();
+  const visible = rfVisibleSectionIndices();
+  const fromIndex = visible[visiblePos];
+  const toIndex = visible[visiblePos + delta];
+  if (fromIndex === undefined || toIndex === undefined) return;
   const sections = rfDraft.sections;
-  [sections[index], sections[index + delta]] = [sections[index + delta], sections[index]];
+  [sections[fromIndex], sections[toIndex]] = [sections[toIndex], sections[fromIndex]];
   rfRenderSections();
 }
 function rfActionLabel(key) {
@@ -1601,7 +1635,8 @@ function rfApply(data) {
   $('rfTitle').value = c.title;
   $('rfDescription').value = c.description;
   rfRenderSections();
-  $('rfTargets').innerHTML = RF_TARGETS.map(([key, label]) => {
+  const visibleTargets = RF_TARGETS.filter(([key]) => INSTANCE_FEATURES.rocketLeague || key !== 'rocketLeagueChannelId');
+  $('rfTargets').innerHTML = visibleTargets.map(([key, label]) => {
     const target = data.targets[key];
     const empty = target.source === 'fallback' ? 'Par défaut : ' + rfChannelLabel(target.channelId) : target.source === 'refuge' ? 'Par défaut (réglage existant)' : '— aucun —';
     return `<label class="muted">${esc(label)}<select id="rfTarget-${key}" class="cfg">${rfChannelOptions(c[key], empty)}</select></label>`;
@@ -1618,6 +1653,7 @@ function rfApply(data) {
   $('rfContextual').checked = c.contextualButtonsEnabled;
   $('rfHlEnabled').checked = c.highlights.enabled;
   $('rfHlRlRankUp').checked = c.highlights.rlRankUpEnabled;
+  if ($('rfHlRlRankUpWrap')) $('rfHlRlRankUpWrap').classList.toggle('hidden', !INSTANCE_FEATURES.rocketLeague);
   $('rfHlLeader').checked = c.highlights.leaderboardLeaderEnabled;
   $('rfHlDaily').checked = c.highlights.dailyStreakEnabled;
   $('rfHlMilestones').value = c.highlights.dailyStreakMilestones.join(', ');
@@ -1662,7 +1698,9 @@ function rfCollect() {
     },
   };
   for (const key of ['panelChannelId', ...RF_TARGETS.map(([k]) => k)]) {
-    const value = rfChannelInput(key).value || null;
+    const input = rfChannelInput(key);
+    if (!input) continue;
+    const value = input.value || null;
     if (value !== (rf.config[key] ?? null)) patch[key] = value;
   }
   return patch;

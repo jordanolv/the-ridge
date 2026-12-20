@@ -1,6 +1,12 @@
 import path from 'path';
 import fs from 'fs';
 import { BotClient } from '../client';
+import { isRocketLeagueEnabled } from '../../shared/config/features';
+
+export function isFeatureDirectoryEnabled(featureName: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (featureName === 'rocket-league') return isRocketLeagueEnabled(env);
+  return true;
+}
 
 /**
  * Charge toutes les fonctionnalités du bot
@@ -10,11 +16,16 @@ import { BotClient } from '../client';
 export async function loadFeatures(botClient: BotClient, featuresPath: string): Promise<void> {
   try {
     const chalk = require('chalk');
-    const features = fs.readdirSync(featuresPath, { withFileTypes: true })
+    const allFeatures = fs.readdirSync(featuresPath, { withFileTypes: true })
       .filter(dirent => dirent.isDirectory())
       .map(dirent => dirent.name);
+    const features = allFeatures.filter(name => isFeatureDirectoryEnabled(name));
+    const disabled = allFeatures.filter(name => !isFeatureDirectoryEnabled(name));
 
     console.log(chalk.cyan('📦 [FEATURES]') + chalk.gray(` Chargement de ${features.length} modules...`));
+    for (const name of disabled) {
+      console.log(chalk.cyan('   ├─') + chalk.gray(` ${name}: désactivé par configuration`));
+    }
 
     let totalCommands = 0;
     let totalSlash = 0;

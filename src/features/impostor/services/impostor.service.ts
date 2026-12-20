@@ -14,15 +14,14 @@ import { IImpostorSession, ImpostorPlayerData, PlayerChallenge } from '../models
 import { impostorId, IMPOSTOR_MIN_PER_TEAM } from '../constants/impostor.constants';
 import type { TeamId } from '../types/impostor.types';
 
-// DEV: fake players auto-added when a real user joins a team
 const DEV_FAKES: Record<'A' | 'B', Array<{ userId: string; username: string }>> = {
   A: [
-    { userId: '111111111111111111', username: 'FakePlayer_A1' },
-    { userId: '222222222222222222', username: 'FakePlayer_A2' },
+    { userId: 'fake-a1', username: 'FakePlayer_A1' },
+    { userId: 'fake-a2', username: 'FakePlayer_A2' },
   ],
   B: [
-    { userId: '333333333333333333', username: 'FakePlayer_B1' },
-    { userId: '444444444444444444', username: 'FakePlayer_B2' },
+    { userId: 'fake-b1', username: 'FakePlayer_B1' },
+    { userId: 'fake-b2', username: 'FakePlayer_B2' },
   ],
 };
 

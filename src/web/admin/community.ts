@@ -1,4 +1,5 @@
 import type { BotClient } from '../../bot/client';
+import { getBranding } from '../../shared/config/branding';
 import { ChatGamingService } from '../../features/chat-gaming/services/chat-gaming.service';
 import { AppConfigService } from '../../features/discord/services/app-config.service';
 import { PartyService } from '../../features/party/services/party.service';
@@ -91,7 +92,7 @@ export async function endPartyEvent(client: BotClient, id: string, body: Record<
   const xp = parseInt(String(body.xp ?? '0'), 10) || 0;
   const expeditions = parseInt(String(body.expeditions ?? '0'), 10) || 0;
   if (money < 0 || money > 100) {
-    return { ok: false, status: 400, error: 'Prime de soirée : entre 0 et 100 RC' };
+    return { ok: false, status: 400, error: `Prime de soirée : entre 0 et 100 ${getBranding().currencySymbol}` };
   }
   try {
     await PartyService.endEvent(client, id, {

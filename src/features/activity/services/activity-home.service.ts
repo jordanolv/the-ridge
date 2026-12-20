@@ -5,6 +5,7 @@ import {
   type SignalTierName,
 } from '../../../shared/activity/activity-signals.service';
 import { loadPatchnotes } from '../../../shared/patchnotes/patchnotes.service';
+import { getBranding } from '../../../shared/config/branding';
 import { PARIS_TZ } from '../../../shared/time/day-split';
 import { activityViews } from '../activity-view-catalog';
 import { isActivityAdmin } from './activity-admin-access.runtime';
@@ -82,7 +83,7 @@ function buildActions(
       category: 'reward',
       priority: 10,
       title: 'Récompense du jour disponible',
-      subtitle: 'Récupère tes RidgeCoins, ton XP et peut-être des expéditions.',
+      subtitle: `Récupère tes ${getBranding().currencyName}, ton XP et peut-être des expéditions.`,
       badge: 'Récompense',
       targetView,
       actionLabel: targetView ? 'Réclamer mon daily' : undefined,
@@ -129,7 +130,7 @@ function buildActions(
     : undefined;
   if (relayChallenge) {
     const targetText = `${relayChallenge.currentTarget}${relayChallenge.unit ? ` ${relayChallenge.unit}` : ''}`;
-    const rewardText = relayChallenge.rewardAmount > 0 ? ` · +${relayChallenge.rewardAmount} RC` : '';
+    const rewardText = relayChallenge.rewardAmount > 0 ? ` · +${relayChallenge.rewardAmount} ${getBranding().currencySymbol}` : '';
     candidates.push({
       id: `challenge:${relayChallenge.id}`,
       kind: 'challenge',
@@ -255,11 +256,13 @@ function buildEmptyState(
   actions: HomeActionCard[],
   registeredViews: ReadonlySet<string>,
 ): HomeEmptyState | null {
+  const { brandName, currencyName, currencySymbol } = getBranding();
+
   if (!signals.access.inGuild) {
     return {
       variant: 'new-member',
       title: 'Accès limité au serveur',
-      description: 'Rejoins le serveur Discord The Ridge pour débloquer ton profil et les activités.',
+      description: `Rejoins le serveur Discord ${brandName} pour débloquer ton profil et les activités.`,
       tips: [],
     };
   }
@@ -271,11 +274,11 @@ function buildEmptyState(
 
     const earnDetail = signals.features.payroll
       ? 'Participe en vocal, écris des messages et joue aux mini-jeux pour toucher ta paie chaque lundi.'
-      : 'Participe en vocal, écris des messages et joue aux mini-jeux pour accumuler des RidgeCoins.';
+      : `Participe en vocal, écris des messages et joue aux mini-jeux pour accumuler des ${currencyName}.`;
     const profileView = resolveAvailableView(['profile', 'stats'], registeredViews);
     tips.push({
       id: 'earn-rc',
-      title: 'Gagner des RidgeCoins',
+      title: `Gagner des ${currencyName}`,
       detail: earnDetail,
       targetView: profileView,
       actionLabel: profileView === 'profile' ? 'Voir mon profil' : profileView === 'stats' ? 'Voir mes stats' : undefined,
@@ -316,7 +319,7 @@ function buildEmptyState(
         tips.push({
           id: 'explore-discover',
           title: 'Découvrir les parcours du serveur',
-          detail: 'Parcours le guide interactif et les dernières nouveautés de The Ridge.',
+          detail: `Parcours le guide interactif et les dernières nouveautés de ${brandName}.`,
           targetView: discoverView,
           actionLabel: 'Ouvrir Nouveautés',
         });
@@ -327,7 +330,7 @@ function buildEmptyState(
       variant: 'new-member',
       title: 'Bienvenue au camp de base',
       description: signals.user.hasProfile
-        ? 'Ton profil est prêt : voici par où commencer sur The Ridge.'
+        ? `Ton profil est prêt : voici par où commencer sur ${brandName}.`
         : 'Écris un message sur le serveur ou passe en vocal pour activer ton profil, puis explore tes premiers parcours.',
       tips: tips.slice(0, 3),
     };
@@ -342,7 +345,7 @@ function buildEmptyState(
     tips.push({
       id: 'pack-budget',
       title: 'Budget packs de la semaine',
-      detail: `Il te reste ${signals.user.packBudget.remaining} / ${signals.user.packBudget.cap} RC de budget packs cette semaine.`,
+      detail: `Il te reste ${signals.user.packBudget.remaining} / ${signals.user.packBudget.cap} ${currencySymbol} de budget packs cette semaine.`,
       targetView: shopView,
       actionLabel: shopView ? 'Ouvrir la boutique' : undefined,
       discordCommand: shopView ? undefined : '/shop',

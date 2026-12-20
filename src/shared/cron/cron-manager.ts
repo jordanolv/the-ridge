@@ -11,6 +11,7 @@ import { ActivityCronManager } from '../../features/activity/cron';
 import { HighlightsCronManager } from '../../features/highlights/cron';
 import { BaseCronManager, IStartStoppable } from './base-cron-manager';
 import { BotClient } from '../../bot/client';
+import { isRocketLeagueEnabled } from '../config/features';
 
 export class CronManager extends BaseCronManager {
     private userCronManager: UserCronManager;
@@ -19,7 +20,7 @@ export class CronManager extends BaseCronManager {
     private quizCronManager: QuizCronManager;
     private shopCronManager: ShopCronManager;
     private challengesCronManager: ChallengesCronManager;
-    private rocketLeagueCronManager: RocketLeagueCronManager;
+    private rocketLeagueCronManager?: RocketLeagueCronManager;
 
     constructor(client: BotClient) {
         super(client, 'global');
@@ -30,7 +31,6 @@ export class CronManager extends BaseCronManager {
         this.quizCronManager = new QuizCronManager(client);
         this.shopCronManager = new ShopCronManager(client);
         this.challengesCronManager = new ChallengesCronManager(client);
-        this.rocketLeagueCronManager = new RocketLeagueCronManager(client);
 
         this.addCron(this.userCronManager);
         this.addCron(this.mountainCronManager);
@@ -39,7 +39,10 @@ export class CronManager extends BaseCronManager {
         this.addCron(new GamesMidnightCron(client));
         this.addCron(this.shopCronManager);
         this.addCron(this.challengesCronManager);
-        this.addCron(this.rocketLeagueCronManager);
+        if (isRocketLeagueEnabled()) {
+            this.rocketLeagueCronManager = new RocketLeagueCronManager(client);
+            this.addCron(this.rocketLeagueCronManager);
+        }
         this.addCron(new ActivityCronManager(client));
         this.addCron(new HighlightsCronManager(client));
     }

@@ -1,10 +1,9 @@
-/**
- * Emojis utilisés dans l'application
- */
+import { customEmoji } from '../shared/discord/custom-emojis';
 
 export const emojis = {
-  // Système de niveaux
-  levelUp: '<a:lvlUp:1387713049858936852>',
+  get levelUp(): string {
+    return customEmoji('lvlUp', '⬆️');
+  },
   
   // Statuts des suggestions
   pending: '⏳',

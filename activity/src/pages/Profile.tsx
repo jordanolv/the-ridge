@@ -5,6 +5,7 @@ import { Avatar } from '../components/Avatar';
 import { formatYmd, PeakHuntersCard, RanksCard, SalaryCard, WeekCard } from '../components/profile/ProfileCards';
 import { Badge, Card, Kpi, LoadFailure, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { formatNumber, plural } from '../lib/format';
+import { useBranding } from '../lib/branding';
 import { fetchProfile } from '../lib/member-api';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
@@ -71,6 +72,7 @@ function ProfileHeader({ data }: { data: ProfileSummary }) {
 }
 
 function ProfileContent({ data, onNavigate }: { data: ProfileSummary; onNavigate: Navigate }) {
+  const { currencyName, currencySymbol } = useBranding();
   const { profile, streak } = data;
   return (
     <>
@@ -86,7 +88,7 @@ function ProfileContent({ data, onNavigate }: { data: ProfileSummary; onNavigate
 
       {profile && (
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          <Kpi delay={60} icon={<Coins size={14} />} label="Solde" value={`${formatNumber(profile.money)} RC`} detail="RidgeCoins" />
+          <Kpi delay={60} icon={<Coins size={14} />} label="Solde" value={`${formatNumber(profile.money)} ${currencySymbol}`} detail={currencyName} />
           <Kpi
             delay={120}
             icon={<Sparkles size={14} />}
