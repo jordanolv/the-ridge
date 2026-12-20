@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { HomeSummary } from '../../src/features/activity/activity.types';
+import type { ActivityFeatures, HomeSummary } from '../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../src/features/activity/activity-views';
 import { Backdrop } from './components/Backdrop';
 import { BottomNav, Sidebar } from './components/Navigation';
@@ -38,8 +38,9 @@ export function App() {
   const features = state.status === 'ready' ? state.session.config.features : DEFAULT_ACTIVITY_FEATURES;
   const navigate = useCallback<Navigate>((view, params = {}) => setRoute(resolveTarget({ view, params }, isAdmin, features)), [isAdmin, features]);
   const goTo = useCallback(
-    (target: ActivityLaunchTarget | null, admin: boolean, nextFeatures = features) => target && setRoute(resolveTarget(target, admin, nextFeatures)),
-    [features],
+    (target: ActivityLaunchTarget | null, admin: boolean, nextFeatures: ActivityFeatures) =>
+      target && setRoute(resolveTarget(target, admin, nextFeatures)),
+    [],
   );
 
   const start = useCallback(async () => {
@@ -72,7 +73,7 @@ export function App() {
 
   useEffect(() => {
     if (!session) return;
-    return onLaunchRequest(() => void fetchLaunchTarget(session).then(target => goTo(target, isAdmin), () => undefined));
+    return onLaunchRequest(() => void fetchLaunchTarget(session).then(target => goTo(target, isAdmin, session.config.features), () => undefined));
   }, [session, goTo, isAdmin]);
 
   const refreshHome = useCallback(() => {
