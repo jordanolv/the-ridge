@@ -85,7 +85,7 @@ export function App() {
       {state.status === 'ready' && (
         <div className="flex h-full">
           <Sidebar active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />
-          <main className="min-w-0 flex-1 overflow-y-auto px-4 pb-28 pt-5 md:px-8 md:pb-8">
+          <main className="min-w-0 flex-1 overflow-y-auto pt-below-overlay-5 px-4 pb-28 md:px-8 md:pb-8">
             {state.session.mode === 'preview' && (
               <p className="mb-4 inline-block rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">
                 Aperçu hors Discord — données d'exemple

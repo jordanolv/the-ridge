@@ -18,7 +18,7 @@ const BOTTOM_NAV_SLOTS = 5;
 
 export function Sidebar({ active, onSelect, user, unreadViews }: NavigationProps) {
   return (
-    <aside className="glass m-3 hidden w-60 shrink-0 flex-col p-4 md:flex">
+    <aside className="glass m-3 mt-below-overlay-3 hidden w-60 shrink-0 flex-col p-4 md:flex">
       <div className="flex items-center gap-3 px-2 pb-6 pt-1">
         <Logo />
         <div>

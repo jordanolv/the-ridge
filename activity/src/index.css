@@ -29,6 +29,20 @@
 }
 
 @layer base {
+  :root {
+    --discord-overlay: 2.5rem;
+  }
+
+  @media (width >= 48rem) {
+    :root {
+      --discord-overlay: 0px;
+    }
+  }
+
+  :root[data-discord-platform='mobile'] {
+    --discord-overlay: 2.75rem;
+  }
+
   html, body, #root {
     height: 100%;
   }
@@ -37,6 +51,18 @@
     @apply bg-night-950 font-sans text-white antialiased;
     overscroll-behavior: none;
   }
+}
+
+@utility pt-below-overlay-* {
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--discord-overlay) + --spacing(--value(integer)));
+}
+
+@utility mt-below-overlay-* {
+  margin-top: calc(env(safe-area-inset-top, 0px) + var(--discord-overlay) + --spacing(--value(integer)));
+}
+
+@utility top-below-overlay-* {
+  top: calc(env(safe-area-inset-top, 0px) + var(--discord-overlay) + --spacing(--value(integer)));
 }
 
 @utility glass {
