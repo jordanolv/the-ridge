@@ -1,4 +1,4 @@
-import { Check, Eye, IdCard, Loader2, Lock, Sparkles } from 'lucide-react';
+import { Check, Eye, IdCard, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ActivityUser } from '../../../../src/features/activity/activity.types';
 import type { EquipThemeFailure, InventorySummary, InventoryTheme } from '../../../../src/features/activity/inventory.types';
@@ -164,38 +164,12 @@ export function ThemesCard({
   }
 
   const ownedThemes = themes.items.filter(theme => theme.owned);
-  const lockedThemes = themes.items.filter(theme => !theme.owned);
 
   return (
-    <Card delay={200} className="flex flex-col gap-5">
-      <CardTitle
-        icon={<IdCard size={16} />}
-        aside={
-          <Badge className="text-white/70">
-            Actif : {themes.items.find(t => t.id === themes.activeId)?.label ?? 'Classique'}
-          </Badge>
-        }
-      >
-        Thèmes de carte /me
+    <Card delay={200} className="flex flex-col">
+      <CardTitle icon={<IdCard size={16} />} aside={<ShopLink onNavigate={onNavigate} label="Plus de thèmes" />}>
+        Mes thèmes /me
       </CardTitle>
-
-      {!themes.hasOwnedPaidThemes && (
-        <div className="flex flex-col gap-3 rounded-xl border border-glow-violet/25 bg-glow-violet/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 space-y-1">
-            <p className="flex items-center gap-1.5 text-sm font-semibold">
-              <Sparkles size={15} className="text-glow-violet" />
-              Personnalise ta carte /me publique
-            </p>
-            <p className="text-xs text-white/65">
-              Aucun design payant en cours : tu utilises le thème Classique gratuit. Les designs de carte habillent
-              tous les onglets de <code className="text-white/85">/me</code> visibles dans le salon.
-            </p>
-          </div>
-          <div className="shrink-0">
-            <ShopLink onNavigate={onNavigate} label="Découvrir la Boutique" />
-          </div>
-        </div>
-      )}
 
       <div className="grid gap-5 lg:grid-cols-5">
         <div className="flex flex-col gap-3 lg:col-span-3">
@@ -266,31 +240,8 @@ export function ThemesCard({
             );
           })}
 
-          {lockedThemes.length > 0 && (
-            <div className="space-y-2 pt-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-white/45">Non possédés</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {lockedThemes.map(theme => (
-                  <div
-                    key={theme.id}
-                    className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-2.5 opacity-75"
-                  >
-                    <span
-                      className="h-8 w-8 shrink-0 rounded-lg border border-white/15"
-                      style={{
-                        background: `linear-gradient(135deg, ${theme.style.panelColor}, ${theme.style.accent})`,
-                      }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{theme.label}</p>
-                      <p className="flex items-center gap-1 text-[11px] text-white/45">
-                        <Lock size={11} /> Boutique
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+          {!themes.hasOwnedPaidThemes && (
+            <p className="px-1 text-xs text-white/50">Tu n’as que le thème Classique pour l’instant.</p>
           )}
 
           {feedback && (
@@ -313,7 +264,6 @@ export function ThemesCard({
             {previewTheme && <span className="font-semibold text-white/80">{previewTheme.label}</span>}
           </div>
           {previewTheme && <ThemePreviewBox session={session} theme={previewTheme} user={user} />}
-          <p className="text-xs text-white/45">Le thème équipé s’applique immédiatement sur tous les onglets de /me.</p>
         </div>
       </div>
     </Card>

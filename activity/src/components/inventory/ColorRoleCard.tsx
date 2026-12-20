@@ -76,28 +76,16 @@ export function ColorRoleCard({
       <CardTitle
         icon={<Palette size={16} />}
         aside={
-          colorRole.active && colorRole.expiresAt ? (
-            <Badge className="text-white/65">jusqu’au {formatDate(colorRole.expiresAt)}</Badge>
-          ) : (
-            <Badge className="text-white/45">Inactif</Badge>
-          )
+          colorRole.active && <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">Actif</Badge>
         }
       >
-        Rôle coloré personnalisé
+        Mon rôle coloré
       </CardTitle>
 
       {!colorRole.active ? (
-        <div className="flex flex-1 flex-col justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="text-sm font-semibold">Ton propre rôle coloré sur le serveur</p>
-            <p className="text-xs text-white/60">
-              Choisis une couleur libre{colorRole.supportsGradient ? ' ou un dégradé' : ''} pour ton pseudo dans la
-              liste des membres. Une fois loué en Boutique, tu pourras ajuster sa couleur ici sans frais supplémentaires.
-            </p>
-          </div>
-          <div>
-            <ShopLink onNavigate={onNavigate} label="Voir dans la Boutique" />
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <p className="text-sm text-white/60">Aucun rôle coloré actif.</p>
+          <ShopLink onNavigate={onNavigate} label="Voir en boutique" />
         </div>
       ) : (
         <form onSubmit={event => void handleSubmit(event)} className="flex flex-1 flex-col gap-4">
@@ -215,7 +203,9 @@ export function ColorRoleCard({
               </div>
 
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
-                <p className="text-xs text-white/45">Modification gratuite pendant ta location.</p>
+                <p className="text-xs text-white/45">
+                  {colorRole.expiresAt ? `Modifiable gratuitement jusqu’au ${formatDate(colorRole.expiresAt)}.` : 'Modifiable gratuitement pendant ta location.'}
+                </p>
                 <button
                   type="submit"
                   disabled={busy}

@@ -72,15 +72,6 @@ export interface ColorRoleState {
   presets: ColorPresetSummary[];
 }
 
-export interface ActiveRentalSummary {
-  itemId: string;
-  label: string;
-  emoji: string;
-  variantLabel: string | null;
-  swatch: string | null;
-  expiresAt: number;
-}
-
 export interface InventorySummary {
   daily: DailyStatus;
   peakHunters: {
@@ -95,7 +86,6 @@ export interface InventorySummary {
     hasOwnedPaidThemes: boolean;
   };
   colorRole: ColorRoleState;
-  rentals: ActiveRentalSummary[];
 }
 
 export type EquipThemeFailure = 'unknown-theme' | 'not-owned' | 'no-account' | 'not-member';

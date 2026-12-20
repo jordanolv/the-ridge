@@ -94,24 +94,6 @@ let previewState: InventorySummary = {
     expiresAt: Date.now() + 14 * DAY,
     presets: PRESETS,
   },
-  rentals: [
-    {
-      itemId: 'role-color',
-      label: 'Rôle coloré',
-      emoji: '🎨',
-      variantLabel: '#67E8F9 → #A78BFA',
-      swatch: 'linear-gradient(90deg, #67E8F9, #A78BFA)',
-      expiresAt: Date.now() + 14 * DAY,
-    },
-    {
-      itemId: 'profile-theme',
-      label: 'Design de carte',
-      emoji: '🪪',
-      variantLabel: 'Crépuscule',
-      swatch: null,
-      expiresAt: Date.now() + 19 * DAY,
-    },
-  ],
 };
 
 export function sampleInventory(): InventorySummary {
@@ -193,13 +175,9 @@ export function sampleUpdateColorRole(input: { primary: string; secondary?: stri
     secondaryHex,
     label,
   };
-  const swatch = secondaryHex ? `linear-gradient(90deg, ${primaryHex}, ${secondaryHex})` : primaryHex;
   previewState = {
     ...previewState,
     colorRole,
-    rentals: previewState.rentals.map(rental =>
-      rental.itemId === 'role-color' ? { ...rental, variantLabel: label, swatch } : rental,
-    ),
   };
   return { ok: true, colorRole: { ...colorRole } };
 }
