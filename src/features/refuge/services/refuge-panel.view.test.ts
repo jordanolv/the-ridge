@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ComponentType, type APIContainerComponent } from 'discord.js';
-import { launchButtonId } from '../../activity/activity-views';
+import { launchButtonId, parseLaunchButtonId } from '../../activity/activity-views';
 import { activityViews } from '../../activity/activity-view-catalog';
 import { parseRefugeActionId } from '../refuge-action-id';
 import { REFUGE_SECTIONS, type RefugePanelSection } from '../refuge-panel.catalog';
@@ -35,7 +35,7 @@ test('chaque action du ticket a son bouton refuge:action:<clé>', () => {
   assert.equal(parseRefugeActionId('activity:open:home'), null);
 });
 
-test('les boutons Activity ouvrent des vues réellement déclarées, avec le même customId que launchButtonId', () => {
+test('les boutons Activity ouvrent des vues réellement déclarées (ou leurs alias), avec le même customId que launchButtonId', () => {
   const views = activityViews();
   const json = refugePanel(defaultRefugeSettings()).toJSON();
   const launchIds = buttonIds(json).flat().filter(id => id.startsWith('activity:open:'));
@@ -43,7 +43,7 @@ test('les boutons Activity ouvrent des vues réellement déclarées, avec le mê
   assert.ok(!launchIds.includes('activity:open:admin'));
   for (const id of launchIds) {
     const view = id.slice('activity:open:'.length);
-    assert.ok(views.some(v => v.id === view), `vue Activity inconnue : ${view}`);
+    assert.ok(parseLaunchButtonId(id, views), `vue Activity inconnue : ${view}`);
     assert.equal(id, launchButtonId({ view, params: {} }));
   }
 });
@@ -83,4 +83,14 @@ test('limites Discord : 5 lignes × 5 boutons, et au moins un bouton', () => {
 
   const many = Array.from({ length: MAX_PANEL_ROWS + 1 }, (_, i) => ({ section: { ...REFUGE_SECTIONS[0], label: `S${i}` }, buttons: [REFUGE_SECTIONS[0].buttons[0]] }));
   assert.match(panelLayoutErrors(many).join(), /5 lignes/);
+});
+
+test('« Mes cartes » et « Boosters » ouvrent Peak Hunters sur le bon sous-onglet', () => {
+  const settings = defaultRefugeSettings();
+  const json = refugePanel(settings).toJSON();
+  const ids = buttonIds(json).flat();
+  for (const [id, section] of [['activity:open:collection', 'collection'], ['activity:open:packs', 'packs']]) {
+    assert.ok(ids.includes(id), `bouton absent : ${id}`);
+    assert.deepEqual(parseLaunchButtonId(id, activityViews()), { view: 'peak-hunters', params: { section } });
+  }
 });

@@ -25,6 +25,7 @@ import { formatDuration, formatNumber, timeUntil } from '../lib/format';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
 import type { Navigate } from '../views/view';
+import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 
 type ExpeditionSuccess = Extract<LaunchExpeditionResult, { ok: true }>;
 
@@ -490,7 +491,7 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
             </Badge>
             <button
               type="button"
-              onClick={() => navigate('collection')}
+              onClick={() => navigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })}
               className="rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white/85 transition hover:bg-white/10"
             >
               Collection
@@ -513,7 +514,7 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
           result={lastResult}
           launching={launchingTier !== null}
           onLaunchAgain={() => void handleLaunch(lastResult.tier)}
-          onViewCollection={() => navigate('collection')}
+          onViewCollection={() => navigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })}
           onDismiss={() => setLastResult(null)}
         />
       )}

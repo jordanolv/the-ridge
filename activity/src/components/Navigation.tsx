@@ -81,7 +81,7 @@ function TabButton({
         <Icon size={20} className={selected ? 'text-glow-violet' : ''} />
         {unread && <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-glow-cyan" aria-label="Nouveauté non lue" />}
       </span>
-      <span className="max-w-full truncate px-0.5">{view.label}</span>
+      <span className="max-w-full truncate px-0.5 tracking-tight">{view.label}</span>
     </button>
   );
 }

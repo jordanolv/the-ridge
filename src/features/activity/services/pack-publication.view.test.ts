@@ -49,9 +49,14 @@ test('deux boutons persistants : mes packs pour qui clique, la collection du mem
   assert.deepEqual(
     buttons.map(button => [button.label, parseLaunchButtonId(button.custom_id!, activityViews())]),
     [
-      ['Ouvrir mes packs', { view: 'packs', params: {} }],
-      ['Voir sa collection', { view: 'collection', params: { user: '444444444444444444' } }],
+      ['Ouvrir mes packs', { view: 'peak-hunters', params: { section: 'packs' } }],
+      ['Voir sa collection', { view: 'peak-hunters', params: { section: 'collection', user: '444444444444444444' } }],
     ],
+  );
+  assert.deepEqual(
+    buttons.map(button => button.custom_id),
+    ['activity:open:packs', 'activity:open:collection?user=444444444444444444'],
+    'les identifiants courts restent : le Refuge s’en sert pour ne pas doubler ces boutons',
   );
   assert.ok(!flatten(packPublication(opening, false).toJSON() as Json).some(node => node.type === ComponentType.MediaGallery));
 });

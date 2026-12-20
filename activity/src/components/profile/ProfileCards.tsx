@@ -5,6 +5,7 @@ import { formatDuration, formatNumber, formatStat, percentChange, plural } from 
 import { useBranding } from '../../lib/branding';
 import type { Navigate } from '../../views/view';
 import { Badge, Card, CardTitle, ProgressBar } from '../ui';
+import { PEAK_HUNTERS_VIEW_ID } from '../../../../src/features/activity/views/peak-hunters.view';
 
 const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sentier', label: 'Sentier', color: 'bg-tier-sentier' },
@@ -131,7 +132,7 @@ export function PeakHuntersCard({ peakHunters, delay, onNavigate }: { peakHunter
       <p className="mt-3 flex items-center gap-1.5 text-xs text-white/50">
         <Gem size={13} /> {formatNumber(peakHunters.fragments)} / {peakHunters.fragmentsPerExpedition} fragments avant la prochaine expédition
       </p>
-      <button onClick={() => onNavigate('packs')} className="mt-4 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan py-2.5 font-semibold text-night-950 transition hover:brightness-110">
+      <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })} className="mt-4 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan py-2.5 font-semibold text-night-950 transition hover:brightness-110">
         Ouvrir mes packs
       </button>
     </Card>

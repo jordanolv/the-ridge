@@ -9,13 +9,14 @@ import { useBranding } from '../lib/branding';
 import { fetchProfile } from '../lib/member-api';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
-import { VIEWS } from '../views/registry';
+import { hasView } from '../views/registry';
 import type { Navigate } from '../views/view';
+import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 
 /** Un raccourci dont la vue n'existe pas encore (`shop`) reste masqué. */
-const QUICK_LINKS: { view: string; label: string; icon: LucideIcon }[] = [
-  { view: 'packs', label: 'Ouvrir mes packs', icon: Package },
-  { view: 'collection', label: 'Ma collection', icon: Mountain },
+const QUICK_LINKS: { view: string; params?: Record<string, string>; label: string; icon: LucideIcon }[] = [
+  { view: PEAK_HUNTERS_VIEW_ID, params: { section: 'packs' }, label: 'Ouvrir mes packs', icon: Package },
+  { view: PEAK_HUNTERS_VIEW_ID, params: { section: 'collection' }, label: 'Ma collection', icon: Mountain },
   { view: 'shop', label: 'Boutique', icon: Store },
   { view: 'inventory', label: 'Inventaire & daily', icon: Backpack },
   { view: 'stats', label: 'Mes stats', icon: BarChart3 },
@@ -24,13 +25,13 @@ const QUICK_LINKS: { view: string; label: string; icon: LucideIcon }[] = [
 ];
 
 function QuickLinks({ onNavigate }: { onNavigate: Navigate }) {
-  const links = QUICK_LINKS.filter(link => VIEWS.some(view => view.id === link.view));
+  const links = QUICK_LINKS.filter(link => hasView(link.view));
   return (
     <nav aria-label="Raccourcis" className="animate-rise -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap">
-      {links.map(({ view, label, icon: Icon }) => (
+      {links.map(({ view, params, label, icon: Icon }) => (
         <button
-          key={view}
-          onClick={() => onNavigate(view)}
+          key={label}
+          onClick={() => onNavigate(view, params)}
           className="flex shrink-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-medium text-white/80 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
         >
           <Icon size={16} className="text-glow-cyan" />

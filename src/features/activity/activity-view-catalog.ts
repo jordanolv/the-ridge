@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { isRocketLeagueEnabled } from '../../shared/config/features';
-import { byViewOrder, publicViews, type ActivityViewDefinition } from './activity-views';
+import { byViewOrder, launchableViewIds, publicViews, type ActivityViewDefinition } from './activity-views';
 
 const VIEWS_DIR = path.join(__dirname, 'views');
 const VIEW_FILE = /\.view\.(ts|js)$/;
@@ -30,9 +30,9 @@ function loadViews(): ActivityViewDefinition[] {
     .map(file => require(path.join(VIEWS_DIR, file)).default as ActivityViewDefinition);
 
   const ids = new Set<string>();
-  for (const view of views) {
-    if (ids.has(view.id)) throw new Error(`Vue Activity déclarée deux fois : ${view.id}`);
-    ids.add(view.id);
+  for (const id of launchableViewIds(views)) {
+    if (ids.has(id)) throw new Error(`Vue Activity déclarée deux fois : ${id}`);
+    ids.add(id);
   }
   return views.sort(byViewOrder);
 }

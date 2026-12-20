@@ -32,6 +32,7 @@ import { useHasUnreadChangelog } from '../lib/changelog-seen';
 import { formatNumber, formatPartyDate, greeting, percentChange, plural } from '../lib/format';
 import { hasView, VIEWS } from '../views/registry';
 import type { Navigate } from '../views/view';
+import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 
 const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sentier', label: 'Sentier', color: 'bg-tier-sentier' },
@@ -40,10 +41,8 @@ const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
 ];
 
 const SHORTCUT_ORDER = [
-  'packs',
-  'collection',
+  PEAK_HUNTERS_VIEW_ID,
   'shop',
-  'expeditions',
   'profile',
   'parties',
   'leaderboards',
@@ -182,8 +181,7 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
   const packCount = TIERS.reduce((total, tier) => total + peakHunters.packs[tier.id], 0);
   const trend = profile ? percentChange(profile.weeklyPoints, profile.lastWeekPoints) : null;
   const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
-  const canOpenPacks = hasView('packs', features);
-  const canOpenCollection = hasView('collection', features);
+  const canOpenPeakHunters = hasView(PEAK_HUNTERS_VIEW_ID, features);
   const canOpenParties = hasView('parties', features);
   const canOpenDiscover = hasView('discover', features);
   const shortcutViews = SHORTCUT_ORDER.map(id => VIEWS.find(view => view.id === id && hasView(view.id, features))).filter(
@@ -306,8 +304,8 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
               </div>
             ))}
           </div>
-          {canOpenPacks && (
-            <button onClick={() => onNavigate('packs')} className="mt-4 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan py-2.5 font-semibold text-night-950 transition hover:brightness-110">
+          {canOpenPeakHunters && (
+            <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })} className="mt-4 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan py-2.5 font-semibold text-night-950 transition hover:brightness-110">
               Ouvrir mes packs
             </button>
           )}
@@ -343,8 +341,8 @@ export function Home({ home, onNavigate }: { home: HomeSummary; onNavigate: Navi
               </span>
             </div>
             <ProgressBar value={peakHunters.fragments} max={peakHunters.fragmentsPerExpedition} className="from-emerald-300 to-glow-cyan" />
-            {canOpenCollection && (
-              <button onClick={() => onNavigate('collection')} className="mt-4 w-full rounded-xl border border-white/15 py-2.5 text-sm font-semibold text-white/80 transition hover:bg-white/5">
+            {canOpenPeakHunters && (
+              <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })} className="mt-4 w-full rounded-xl border border-white/15 py-2.5 text-sm font-semibold text-white/80 transition hover:bg-white/5">
                 Explorer la collection
               </button>
             )}

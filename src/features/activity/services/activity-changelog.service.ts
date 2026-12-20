@@ -3,6 +3,7 @@ import { loadActivitySignals, type ActivitySignals } from '../../../shared/activ
 import { loadPatchnotes, type Patchnote } from '../../../shared/patchnotes/patchnotes.service';
 import { getBranding } from '../../../shared/config/branding';
 import { activityViews } from '../activity-view-catalog';
+import { launchableViewIds } from '../activity-views';
 import type {
   ActivityUser,
   ChangelogEntry,
@@ -226,7 +227,7 @@ export class ActivityChangelogService {
       patchnotes,
       signals,
       nextParty,
-      registeredViews: activityViews().map(view => view.id),
+      registeredViews: launchableViewIds(activityViews()),
     });
   }
 }

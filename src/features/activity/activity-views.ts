@@ -4,6 +4,8 @@ export interface ActivityViewDefinition {
   emoji: string;
   order: number;
   params?: readonly string[];
+  /** Identifiants courts qui ouvrent cette vue avec des paramètres imposés : boutons déjà publiés (`activity:open:packs`) et Refuge s'en servent. */
+  aliases?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   audience?: 'admins';
 }
 
@@ -19,16 +21,33 @@ const VIEW_ID = /^[a-z][a-z-]{0,23}$/;
 const PARAM_VALUE = /^[\w-]{1,32}$/;
 const CUSTOM_ID_MAX_LENGTH = 100;
 
+const aliasesOf = (view: ActivityViewDefinition) => Object.keys(view.aliases ?? {});
+
 export function defineActivityView<const T extends ActivityViewDefinition>(view: T): T {
-  if (!VIEW_ID.test(view.id)) throw new Error(`Identifiant de vue Activity invalide : ${view.id}`);
+  for (const id of [view.id, ...aliasesOf(view)]) {
+    if (!VIEW_ID.test(id)) throw new Error(`Identifiant de vue Activity invalide : ${id}`);
+  }
+  for (const [alias, preset] of Object.entries(view.aliases ?? {})) {
+    if (Object.keys(preset).some(name => !view.params?.includes(name))) throw new Error(`Alias ${alias} : paramètre non prévu par la vue ${view.id}`);
+  }
   return view;
+}
+
+export const launchableViewIds = (views: readonly ActivityViewDefinition[]): string[] => views.flatMap(view => [view.id, ...aliasesOf(view)]);
+
+function resolveViewId(view: unknown, views: readonly ActivityViewDefinition[]) {
+  const definition = views.find(candidate => candidate.id === view);
+  if (definition) return { definition, preset: {} };
+  const owner = views.find(candidate => typeof view === 'string' && aliasesOf(candidate).includes(view));
+  return owner ? { definition: owner, preset: owner.aliases![view as string] } : null;
 }
 
 export function normalizeLaunchTarget(raw: unknown, views: readonly ActivityViewDefinition[]): ActivityLaunchTarget | null {
   if (!raw || typeof raw !== 'object') return null;
   const { view, params } = raw as { view?: unknown; params?: unknown };
-  const definition = views.find(candidate => candidate.id === view);
-  if (!definition) return null;
+  const resolved = resolveViewId(view, views);
+  if (!resolved) return null;
+  const { definition, preset } = resolved;
 
   const allowed = definition.params ?? [];
   const clean: Record<string, string> = {};
@@ -39,7 +58,7 @@ export function normalizeLaunchTarget(raw: unknown, views: readonly ActivityView
       clean[name] = value;
     }
   }
-  return { view: definition.id, params: clean };
+  return { view: definition.id, params: { ...clean, ...preset } };
 }
 
 export function launchButtonId(target: ActivityLaunchTarget): string {

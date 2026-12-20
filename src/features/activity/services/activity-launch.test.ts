@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ButtonInteraction, DiscordAPIError, MessageFlags, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import type { ActivityViewDefinition } from '../activity-views';
+import { activityViews } from '../activity-view-catalog';
 import { handleActivityLaunchButton, LAUNCH_MESSAGES, type ActivityLaunchDeps } from './activity-launch';
 import { LaunchIntentStore } from './launch-intents';
 
@@ -43,12 +44,12 @@ function click({ userId = 'alice', customId, permissions = ALL, inGuild = true, 
   return { interaction, events, replies };
 }
 
-function harness(openActivities: string[] = []) {
+function harness(openActivities: string[] = [], views: () => readonly ActivityViewDefinition[] = () => VIEWS) {
   const intents = new LaunchIntentStore();
   const failures: unknown[] = [];
   const notified: string[] = [];
   const deps: ActivityLaunchDeps = {
-    views: () => VIEWS,
+    views,
     intents,
     notifyOpenActivity: userId => {
       notified.push(userId);
@@ -69,6 +70,30 @@ test('un clic enregistre la vue de ce membre puis lance l’Activity, sans autre
 
   assert.deepEqual(c.events, ['launchActivity']);
   assert.deepEqual(h.intents.consume('alice', SALON), { view: 'packs', params: {} });
+});
+
+test('les boutons publiés avant Peak Hunters ouvrent son sous-onglet, album du membre compris', async () => {
+  const cases = [
+    ['activity:open:packs', { section: 'packs' }],
+    ['activity:open:expeditions', { section: 'expeditions' }],
+    ['activity:open:collection', { section: 'collection' }],
+    ['activity:open:collection?user=123456789012345678', { section: 'collection', user: '123456789012345678' }],
+    ['activity:open:peak-hunters?section=expeditions', { section: 'expeditions' }],
+  ] as const;
+  for (const [customId, params] of cases) {
+    const h = harness([], activityViews);
+    const c = click({ customId });
+    await handleActivityLaunchButton(c.interaction, h.deps);
+    assert.deepEqual(c.events, ['launchActivity'], customId);
+    assert.deepEqual(h.intents.consume('alice', SALON), { view: 'peak-hunters', params }, customId);
+  }
+});
+
+test('Peak Hunters déjà ouvert : le message privé nomme l’onglet regroupé', async () => {
+  const h = harness(['alice'], activityViews);
+  const c = click({ customId: 'activity:open:collection', launchError: discordError(50234) });
+  await handleActivityLaunchButton(c.interaction, h.deps);
+  assert.equal(c.replies[0]?.content, LAUNCH_MESSAGES.alreadyOpen('Peak Hunters'));
 });
 
 test('deux membres, deux boutons, même salon : chacun retrouve sa vue', async () => {
