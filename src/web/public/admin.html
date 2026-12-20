@@ -1220,7 +1220,6 @@ async function setupForum() {
   finally { $('forumSetupBtn').disabled = false; }
 }
 
-// ── Salon unique des jeux ──
 function hubApply(data) {
   fillSelect($('hubChannel'), data.channels, data.config.channelId, '#');
   $('hubCleanup').checked = data.config.midnightCleanupEnabled;

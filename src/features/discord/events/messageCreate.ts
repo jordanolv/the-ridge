@@ -9,8 +9,8 @@ import { UserService } from '../../user/services/user.service';
 import { BingoService } from '../../arcade/bingo/services/bingo.service';
 import { JustePrixService } from '../../arcade/juste-prix/services/juste-prix.service';
 import { AvalancheService } from '../../arcade/avalanche/services/avalanche.service';
-import { EnigmeService } from '../../arcade/enigme/services/enigme.service';
 import { getGuildId } from '../../../shared/guild';
+import { gamesHubChannelId } from '../../../shared/games/game-channel';
 
 export default {
   name: Events.MessageCreate,
@@ -25,11 +25,11 @@ export default {
       if (!guildData) return;
 
       // Posts quiz et énigme : lecture seule, tout passe par les boutons — on supprime les messages.
-      if (guildData.config.channels?.quiz === message.channelId || guildData.config.channels?.enigme === message.channelId) {
+      const readOnlyPost = guildData.config.channels?.quiz === message.channelId || guildData.config.channels?.enigme === message.channelId;
+      if (readOnlyPost && message.channelId !== (await gamesHubChannelId())) {
         await message.delete().catch(() => {});
         return;
       }
-      if (await EnigmeService.removeSpoilerMessage(message)) return;
 
       const prefix = guildData.config.prefix;
 
