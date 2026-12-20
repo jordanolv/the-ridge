@@ -1,12 +1,13 @@
 import { Flame, Headphones, MessageSquare, PartyPopper } from 'lucide-react';
-import { useCallback, type ReactNode } from 'react';
-import type { StatTotal, StatsSummary } from '../../../src/features/activity/activity.types';
+import { useCallback, useState, type ReactNode } from 'react';
+import type { StatScope, StatTotal, StatsGranularity, StatsPeriod, StatsSummary } from '../../../src/features/activity/activity.types';
 import { ColumnChart } from '../components/stats/ColumnChart';
 import { GamesCard } from '../components/stats/GamesCard';
 import { LeaderboardCard } from '../components/stats/LeaderboardCard';
+import { StatsFilters } from '../components/stats/StatsFilters';
 import { Card, CardTitle, Kpi, LoadFailure, PageHeader, Skeleton } from '../components/ui';
-import { fetchStats } from '../lib/api';
-import { formatCompact, formatDuration, formatNumber, formatStat, plural } from '../lib/format';
+import { fetchStats, fetchStatsMembers } from '../lib/api';
+import { formatBucket, formatCompact, formatDuration, formatNumber, formatStat, plural } from '../lib/format';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
 
@@ -20,11 +21,31 @@ const TOTAL_ICONS: Record<string, ReactNode> = {
 const VOICE_COLOR = '#67e8f9';
 const MESSAGES_COLOR = '#a78bfa';
 
+const PERIOD_SPAN: Record<Exclude<StatsPeriod, 'all'>, string> = { '7d': '7 derniers jours', '30d': '30 derniers jours' };
+const PER_BUCKET: Record<StatsGranularity, string> = { day: 'par jour', week: 'par semaine', month: 'par mois' };
+const SCOPE_HINT: Record<Exclude<StatScope, 'period'>, string> = { lifetime: 'depuis toujours', current: 'en cours' };
+
+interface StatsFilter {
+  userId: string;
+  period: StatsPeriod;
+}
+
 /** Le libellé dit déjà quoi : seules les durées et les jours gardent leur unité. */
 const kpiValue = (total: StatTotal) => (total.unit === 'seconds' || total.unit === 'days' ? formatStat(total.value, total.unit) : formatNumber(total.value));
 
+function chartSpan(stats: StatsSummary): string {
+  if (stats.period !== 'all') return PERIOD_SPAN[stats.period];
+  return stats.granularity === 'day' ? 'Depuis toujours' : `Depuis ${formatBucket(stats.buckets[0], 'month')}`;
+}
+
+/** Les compteurs que la base ne date pas restent cumulés : on le dit dès qu'une période est choisie. */
+function scopeHint(total: StatTotal, period: StatsPeriod): string | null {
+  if (total.scope === 'period' || (total.scope === 'lifetime' && period === 'all')) return null;
+  return SCOPE_HINT[total.scope];
+}
+
 function rankLabel(total: StatTotal, players: number): ReactNode {
-  if (total.value === 0) return 'Pas encore classé';
+  if (total.value === 0) return total.scope === 'period' ? 'Rien sur la période' : 'Pas encore classé';
   return (
     <span>
       <span className="font-semibold text-white/85">{total.rank === 1 ? '1er' : `${total.rank}e`}</span> sur {formatNumber(players)} membres
@@ -32,73 +53,119 @@ function rankLabel(total: StatTotal, players: number): ReactNode {
   );
 }
 
-function ActivityChart({ title, icon, delay, children, total, average }: { title: string; icon: ReactNode; delay: number; children: ReactNode; total: string; average: string }) {
+function KpiDetail({ total, stats }: { total: StatTotal; stats: StatsSummary }) {
+  const hint = scopeHint(total, stats.period);
   return (
-    <Card delay={delay}>
-      <CardTitle icon={icon} aside={<span className="text-xs text-white/45">30 derniers jours</span>}>
+    <>
+      {rankLabel(total, stats.players)}
+      {hint && <span className="mt-0.5 block text-xs text-white/35">{hint}</span>}
+    </>
+  );
+}
+
+function ActivityChart({ title, icon, delay, span, children, total, average }: { title: string; icon: ReactNode; delay: number; span: string; children: ReactNode; total: string; average: string }) {
+  return (
+    <Card delay={delay} className="min-w-0">
+      <CardTitle icon={icon} aside={<span className="text-xs text-white/45">{span}</span>}>
         {title}
       </CardTitle>
-      <div className="mb-4 flex items-baseline gap-4">
+      <div className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <p className="text-3xl font-black tracking-tight">{total}</p>
-        <p className="text-sm text-white/50">{average} par jour en moyenne</p>
+        <p className="text-sm text-white/50">{average} en moyenne</p>
       </div>
       {children}
     </Card>
   );
 }
 
-function StatsContent({ stats, myId }: { stats: StatsSummary; myId: string }) {
+function StatsContent({ stats }: { stats: StatsSummary }) {
   const voiceTotal = stats.voice.reduce((sum, v) => sum + v, 0);
   const messagesTotal = stats.messages.reduce((sum, v) => sum + v, 0);
   const hours = stats.voice.map(seconds => seconds / 3600);
+  const span = chartSpan(stats);
+  const per = PER_BUCKET[stats.granularity];
+  const periodScoped = stats.period !== 'all';
+  const periodLabel = stats.period === 'all' ? undefined : `Sur les ${PERIOD_SPAN[stats.period]}`;
 
   return (
     <>
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {stats.totals.map((total, index) => (
-          <Kpi key={total.id} delay={60 + index * 60} icon={TOTAL_ICONS[total.id]} label={total.label} value={kpiValue(total)} detail={rankLabel(total, stats.players)} />
+          <Kpi key={total.id} delay={60 + index * 60} icon={TOTAL_ICONS[total.id]} label={total.label} value={kpiValue(total)} detail={<KpiDetail total={total} stats={stats} />} />
         ))}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <ActivityChart title="Vocal" icon={<Headphones size={16} />} delay={300} total={formatDuration(voiceTotal)} average={formatDuration(voiceTotal / stats.voice.length)}>
-          <ColumnChart days={stats.days} values={hours} color={VOICE_COLOR} formatTick={h => `${formatCompact(h)} h`} describe={i => formatDuration(stats.voice[i])} />
+        <ActivityChart title="Vocal" icon={<Headphones size={16} />} delay={300} span={span} total={formatDuration(voiceTotal)} average={`${formatDuration(voiceTotal / stats.voice.length)} ${per}`}>
+          <ColumnChart days={stats.buckets} granularity={stats.granularity} values={hours} color={VOICE_COLOR} formatTick={h => `${formatCompact(h)} h`} describe={i => formatDuration(stats.voice[i])} />
         </ActivityChart>
-        <ActivityChart title="Messages" icon={<MessageSquare size={16} />} delay={360} total={formatNumber(messagesTotal)} average={formatNumber(messagesTotal / stats.messages.length)}>
-          <ColumnChart days={stats.days} values={stats.messages} color={MESSAGES_COLOR} formatTick={formatCompact} describe={i => plural(stats.messages[i], 'message')} />
+        <ActivityChart title="Messages" icon={<MessageSquare size={16} />} delay={360} span={span} total={formatNumber(messagesTotal)} average={`${formatNumber(messagesTotal / stats.messages.length)} ${per}`}>
+          <ColumnChart days={stats.buckets} granularity={stats.granularity} values={stats.messages} color={MESSAGES_COLOR} formatTick={formatCompact} describe={i => plural(stats.messages[i], 'message')} />
         </ActivityChart>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <LeaderboardCard boards={stats.leaderboards} myId={myId} delay={420} />
-        <GamesCard games={stats.games} delay={480} />
+        <LeaderboardCard
+          boards={stats.leaderboards}
+          myId={stats.member.id}
+          markLabel={stats.member.self ? 'toi' : null}
+          periodLabel={periodLabel}
+          delay={420}
+        />
+        <GamesCard games={stats.games} self={stats.member.self} note={periodScoped ? 'depuis toujours' : undefined} delay={480} />
+      </div>
+    </>
+  );
+}
+
+function StatsSkeleton() {
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-32" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-72" />
+        <Skeleton className="h-72" />
       </div>
     </>
   );
 }
 
 export function Stats({ session, myId }: { session: Session; myId: string }) {
-  const load = useCallback(() => fetchStats(session), [session]);
-  const { resource, reload } = useResource(load);
+  const [filter, setFilter] = useState<StatsFilter>({ userId: myId, period: '30d' });
+  const load = useCallback(() => fetchStats(session, filter), [session, filter]);
+  const { resource, reload, pending } = useResource(load);
+  const loadMembers = useCallback(() => fetchStatsMembers(session).then(list => list.members), [session]);
+  const { resource: members } = useResource(loadMembers);
+
+  const memberList = members.status === 'ready' ? members.data : members.status === 'error' ? [] : null;
+  const shown = resource.status === 'ready' ? resource.data : null;
+  const selected =
+    memberList?.find(member => member.id === filter.userId) ??
+    (shown?.member.id === filter.userId ? shown.member : { id: filter.userId, displayName: filter.userId === myId ? 'Toi' : 'Membre' });
+  const outdated = shown !== null && (shown.member.id !== filter.userId || shown.period !== filter.period);
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Stats" subtitle="Ton activité, tes classements et tes jeux." />
-      {resource.status === 'loading' && (
-        <>
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className="h-32" />
-            ))}
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Skeleton className="h-72" />
-            <Skeleton className="h-72" />
-          </div>
-        </>
+      <PageHeader title="Stats" subtitle="L'activité, les classements et les jeux des membres." />
+      <StatsFilters
+        members={memberList}
+        selected={selected}
+        myId={myId}
+        period={filter.period}
+        onMember={userId => setFilter(current => ({ ...current, userId }))}
+        onPeriod={period => setFilter(current => ({ ...current, period }))}
+      />
+      {resource.status === 'loading' && <StatsSkeleton />}
+      {(resource.status === 'error' || (outdated && !pending)) && <LoadFailure onRetry={reload} />}
+      {shown && !(outdated && !pending) && (
+        <div aria-busy={pending} className={`flex flex-col gap-5 transition-opacity ${pending ? 'opacity-60 delay-300 duration-300' : 'duration-150'}`}>
+          <StatsContent stats={shown} />
+        </div>
       )}
-      {resource.status === 'error' && <LoadFailure onRetry={reload} />}
-      {resource.status === 'ready' && <StatsContent stats={resource.data} myId={myId} />}
     </div>
   );
 }

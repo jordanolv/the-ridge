@@ -216,12 +216,38 @@ export interface Leaderboard {
   me: LeaderboardEntry | null;
 }
 
+export type StatsPeriod = '7d' | '30d' | 'all';
+
+/**
+ * Ce que couvre un chiffre de la page Stats : la période choisie, toute l'histoire du
+ * membre (`lifetime`, la base n'a pas de date pour ce compteur), ou un état du moment
+ * (`current` : série en cours, points de la semaine).
+ */
+export type StatScope = 'period' | 'lifetime' | 'current';
+
+export type StatsGranularity = 'day' | 'week' | 'month';
+
+export interface StatsMember {
+  id: string;
+  displayName: string;
+  avatarUrl: string;
+}
+
+export interface StatsMembers {
+  members: StatsMember[];
+}
+
 export interface StatTotal {
   id: string;
   label: string;
   unit: StatUnit;
   value: number;
   rank: number;
+  scope: StatScope;
+}
+
+export interface ScopedLeaderboard extends Leaderboard {
+  scope: StatScope;
 }
 
 export interface GameScore {
@@ -233,12 +259,17 @@ export interface GameScore {
 }
 
 export interface StatsSummary {
+  period: StatsPeriod;
+  member: StatsMember & { self: boolean };
   players: number;
   totals: StatTotal[];
-  days: string[];
+  /** Début de chaque colonne des graphiques (`YYYY-MM-DD`, Paris), du plus ancien au plus récent. */
+  buckets: string[];
+  granularity: StatsGranularity;
   voice: number[];
   messages: number[];
-  leaderboards: Leaderboard[];
+  leaderboards: ScopedLeaderboard[];
+  /** Compteurs d'arcade cumulés depuis toujours : la base ne date pas les parties jouées. */
   games: GameScore[];
 }
 

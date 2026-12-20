@@ -1,98 +1,212 @@
-import { UserMountainsRepository } from '../../peak-hunters/repositories/user-mountains.repository';
-import { dailyTotals, parisDays } from '../../user/services/profile-card/engine/series';
-import { UserRepository, type RankedField } from '../../user/services/user.repository';
-import { UserService } from '../../user/services/user.service';
-import { toParisDayYMD } from '../../../shared/time/day-split';
-import { gameScores } from './game-scores';
-import type { Leaderboard, LeaderboardEntry, LeaderboardId, StatTotal, StatUnit, StatsSummary } from '../activity.types';
+import type {
+  ActivityUser,
+  LeaderboardEntry,
+  LeaderboardId,
+  ScopedLeaderboard,
+  StatScope,
+  StatTotal,
+  StatUnit,
+  StatsMember,
+  StatsMembers,
+  StatsSummary,
+} from '../activity.types';
 import type { LeaderboardsSummary } from '../profile.types';
+import { mongoStatsSource, type DailyHistory, type RankedField, type RankedRow, type StatsAccount, type StatsSource } from './activity-stats.source';
+import { gameScores } from './game-scores';
+import { bucketTotals, firstDate, parseStatsPeriod, periodStart, statsTimeline, sumSince } from './stats-period';
 
-const DAYS = 30;
 const TOP = 10;
-const users = new UserRepository();
+const SNOWFLAKE = /^\d{17,20}$/;
 
-type Account = NonNullable<Awaited<ReturnType<typeof UserService.getUserByDiscordId>>>;
+export interface StatsMemberDirectory {
+  /** Un membre du serveur (pas un bot), ou `null`. */
+  find(userId: string): Promise<StatsMember | null>;
+  list(): Promise<StatsMember[]>;
+}
+
+export interface ActivityStatsDeps {
+  source: StatsSource;
+  members: StatsMemberDirectory;
+}
+
+export type StatsRefusal = { status: 400 | 403 | 404; error: string };
+
+type TargetMember = { member: StatsMember; self: boolean } | StatsRefusal;
 
 interface RankedStat {
   id: string;
   label: string;
   unit: StatUnit;
   field: RankedField;
-  read: (stats: Account['stats'] | undefined) => number;
+  read: (account: StatsAccount | null) => number;
+  /** Historique journalier qui permet de restreindre le chiffre à la période. */
+  history?: DailyHistory;
+  scope: Exclude<StatScope, 'period'>;
 }
 
+const MESSAGES = { unit: 'messages', field: 'stats.totalMsg', read: a => a?.totalMsg ?? 0, history: 'messages', scope: 'lifetime' } satisfies Partial<RankedStat>;
+const VOICE = { unit: 'seconds', field: 'stats.voiceTime', read: a => a?.voiceTime ?? 0, history: 'voice', scope: 'lifetime' } satisfies Partial<RankedStat>;
+const STREAK = { unit: 'days', field: 'stats.dailyStreak', read: a => a?.dailyStreak ?? 0, scope: 'current' } satisfies Partial<RankedStat>;
+
 const TOTALS: RankedStat[] = [
-  { id: 'messages', label: 'Messages', unit: 'messages', field: 'stats.totalMsg', read: s => s?.totalMsg ?? 0 },
-  { id: 'voice', label: 'En vocal', unit: 'seconds', field: 'stats.voiceTime', read: s => s?.voiceTime ?? 0 },
-  { id: 'streak', label: 'Série', unit: 'days', field: 'stats.dailyStreak', read: s => s?.dailyStreak ?? 0 },
-  { id: 'parties', label: 'Soirées', unit: 'parties', field: 'stats.partyParticipated', read: s => s?.partyParticipated ?? 0 },
+  { id: 'messages', label: 'Messages', ...MESSAGES },
+  { id: 'voice', label: 'En vocal', ...VOICE },
+  { id: 'streak', label: 'Série', ...STREAK },
+  { id: 'parties', label: 'Soirées', unit: 'parties', field: 'stats.partyParticipated', read: a => a?.partyParticipated ?? 0, scope: 'lifetime' },
 ];
 
 const LEADERBOARDS: (RankedStat & { id: LeaderboardId })[] = [
-  { id: 'weekly', label: 'Semaine', unit: 'points', field: 'stats.activityPoints', read: s => s?.activityPoints ?? 0 },
-  { id: 'voice', label: 'Vocal', unit: 'seconds', field: 'stats.voiceTime', read: s => s?.voiceTime ?? 0 },
-  { id: 'messages', label: 'Messages', unit: 'messages', field: 'stats.totalMsg', read: s => s?.totalMsg ?? 0 },
-  { id: 'streak', label: 'Série', unit: 'days', field: 'stats.dailyStreak', read: s => s?.dailyStreak ?? 0 },
+  { id: 'weekly', label: 'Semaine', unit: 'points', field: 'stats.activityPoints', read: a => a?.activityPoints ?? 0, scope: 'current' },
+  { id: 'voice', label: 'Vocal', ...VOICE },
+  { id: 'messages', label: 'Messages', ...MESSAGES },
+  { id: 'streak', label: 'Série', ...STREAK },
 ];
 
+export const statsMember = (id: string, displayName: string): StatsMember => ({ id, displayName, avatarUrl: `/api/activity/avatar/${id}` });
+
 /** Les ex æquo partagent un rang, comme `rankBy` : 1 + le nombre de joueurs strictement devant. */
-function ranked(rows: { userId: string; name: string; value: number }[]): LeaderboardEntry[] {
+function ranked(rows: RankedRow[]): LeaderboardEntry[] {
   return rows.map((row, index) => ({ ...row, rank: 1 + rows.slice(0, index).filter(other => other.value > row.value).length }));
 }
 
-async function leaderboard(stat: RankedStat & { id: LeaderboardId }, userId: string, name: string, mine: number): Promise<Leaderboard> {
-  const [top, rank] = await Promise.all([users.topBy(stat.field, TOP), users.rankBy(stat.field, mine)]);
-  const entries = ranked(top.map(u => ({ userId: u.discordId, name: u.name, value: u.value })));
-  return { id: stat.id, label: stat.label, unit: stat.unit, entries, me: mine > 0 ? { rank, userId, name, value: mine } : null };
-}
+const rankAmong = (rows: RankedRow[], value: number) => 1 + rows.filter(row => row.value > value).length;
 
-async function mountainsLeaderboard(userId: string, name: string): Promise<Leaderboard> {
-  const sizes = await UserMountainsRepository.collectionSizes();
-  const names = await users.namesOf(sizes.slice(0, TOP).map(s => s.userId));
-  const mine = sizes.find(s => s.userId === userId)?.total ?? 0;
+const historyOf = (account: StatsAccount | null, history: DailyHistory) => (history === 'messages' ? account?.messageHistory : account?.voiceHistory) ?? [];
 
-  return {
-    id: 'mountains',
-    label: 'Peak Hunters',
-    unit: 'mountains',
-    entries: ranked(sizes.slice(0, TOP).map(s => ({ userId: s.userId, name: names.get(s.userId) ?? 'Joueur', value: s.total }))),
-    me: mine > 0 ? { rank: 1 + sizes.filter(s => s.total > mine).length, userId, name, value: mine } : null,
-  };
-}
+class Standings {
+  private readonly periodRows = new Map<DailyHistory, Promise<RankedRow[]>>();
 
-function allLeaderboards(userId: string, name: string, stats: Account['stats'] | undefined): Promise<Leaderboard[]> {
-  return Promise.all([...LEADERBOARDS.map(stat => leaderboard(stat, userId, name, stat.read(stats))), mountainsLeaderboard(userId, name)]);
-}
+  constructor(
+    private readonly source: StatsSource,
+    private readonly account: StatsAccount | null,
+    private readonly since: Date | null,
+  ) {}
 
-export class ActivityStatsService {
-  static async summary(userId: string, fallbackName: string): Promise<StatsSummary> {
-    const account = await UserService.getUserByDiscordId(userId);
-    const stats = account?.stats;
-    const name = account?.name ?? fallbackName;
+  private rowsSince(history: DailyHistory, since: Date): Promise<RankedRow[]> {
+    let rows = this.periodRows.get(history);
+    if (!rows) {
+      rows = this.source.historyTotalsSince(history, since);
+      this.periodRows.set(history, rows);
+    }
+    return rows;
+  }
 
-    const [players, totals, leaderboards] = await Promise.all([
-      users.countUsers(),
-      Promise.all(TOTALS.map(async (stat): Promise<StatTotal> => {
-        const value = stat.read(stats);
-        return { id: stat.id, label: stat.label, unit: stat.unit, value, rank: await users.rankBy(stat.field, value) };
-      })),
-      allLeaderboards(userId, name, stats),
-    ]);
+  async of(stat: RankedStat): Promise<{ value: number; rank: number; scope: StatScope }> {
+    if (stat.history && this.since) {
+      const value = sumSince(historyOf(this.account, stat.history), this.since);
+      return { value, rank: rankAmong(await this.rowsSince(stat.history, this.since), value), scope: 'period' };
+    }
+    const value = stat.read(this.account);
+    return { value, rank: await this.source.rankBy(stat.field, value), scope: stat.scope };
+  }
 
+  async top(stat: RankedStat): Promise<RankedRow[]> {
+    if (stat.history && this.since) return (await this.rowsSince(stat.history, this.since)).slice(0, TOP);
+    return this.source.topBy(stat.field, TOP);
+  }
+
+  async total(stat: RankedStat): Promise<StatTotal> {
+    return { id: stat.id, label: stat.label, unit: stat.unit, ...(await this.of(stat)) };
+  }
+
+  async leaderboard(stat: RankedStat & { id: LeaderboardId }, member: { id: string; name: string }): Promise<ScopedLeaderboard> {
+    const [top, mine] = await Promise.all([this.top(stat), this.of(stat)]);
     return {
-      players,
-      totals,
-      days: parisDays(DAYS).map(day => toParisDayYMD(day)),
-      voice: dailyTotals((stats?.voiceHistory ?? []).map(v => ({ date: v.date, amount: v.time })), DAYS).map(d => d.total),
-      messages: dailyTotals((stats?.messageHistory ?? []).map(m => ({ date: m.date, amount: m.count })), DAYS).map(d => d.total),
-      leaderboards,
-      games: gameScores(stats?.arcade),
+      id: stat.id,
+      label: stat.label,
+      unit: stat.unit,
+      scope: mine.scope,
+      entries: ranked(top),
+      me: mine.value > 0 ? { rank: mine.rank, userId: member.id, name: member.name, value: mine.value } : null,
     };
   }
 
+  async mountains(member: { id: string; name: string }): Promise<ScopedLeaderboard> {
+    const sizes = await this.source.collectionSizes();
+    const names = await this.source.namesOf(sizes.slice(0, TOP).map(s => s.userId));
+    const mine = sizes.find(s => s.userId === member.id)?.total ?? 0;
+
+    return {
+      id: 'mountains',
+      label: 'Peak Hunters',
+      unit: 'mountains',
+      scope: 'lifetime',
+      entries: ranked(sizes.slice(0, TOP).map(s => ({ userId: s.userId, name: names.get(s.userId) ?? 'Joueur', value: s.total }))),
+      me: mine > 0 ? { rank: 1 + sizes.filter(s => s.total > mine).length, userId: member.id, name: member.name, value: mine } : null,
+    };
+  }
+
+  leaderboards(member: { id: string; name: string }): Promise<ScopedLeaderboard[]> {
+    return Promise.all([...LEADERBOARDS.map(stat => this.leaderboard(stat, member)), this.mountains(member)]);
+  }
+}
+
+export class ActivityStatsService {
+  constructor(private readonly deps: ActivityStatsDeps) {}
+
+  /** Classements depuis toujours, sans filtre : ceux du profil. */
   static async leaderboards(userId: string, fallbackName: string): Promise<LeaderboardsSummary> {
-    const account = await UserService.getUserByDiscordId(userId);
-    const [players, boards] = await Promise.all([users.countUsers(), allLeaderboards(userId, account?.name ?? fallbackName, account?.stats)]);
+    const account = await mongoStatsSource.account(userId);
+    const standings = new Standings(mongoStatsSource, account, null);
+    const [players, boards] = await Promise.all([mongoStatsSource.countUsers(), standings.leaderboards({ id: userId, name: account?.name ?? fallbackName })]);
     return { players, boards };
+  }
+
+  /** Les membres du serveur qui ont un compte ; rien pour qui n'est pas sur le serveur. */
+  async members(viewer: ActivityUser): Promise<StatsMembers> {
+    const { members, source } = this.deps;
+    if (!(await members.find(viewer.id).catch(() => null))) return { members: [] };
+    const listed = await members.list().catch(() => []);
+    const accounts = await source.namesOf(listed.map(member => member.id));
+    return {
+      members: listed
+        .filter(member => member.id === viewer.id || accounts.has(member.id))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName, 'fr', { sensitivity: 'base' })),
+    };
+  }
+
+  async summary(viewer: ActivityUser, query: { userId?: unknown; period?: unknown }): Promise<StatsSummary | StatsRefusal> {
+    const period = parseStatsPeriod(query.period);
+    if (!period) return { status: 400, error: 'Période inconnue : 7d, 30d ou all' };
+    const target = await this.target(viewer, query.userId);
+    if ('error' in target) return target;
+
+    const { source } = this.deps;
+    const now = new Date();
+    const account = await source.account(target.member.id);
+    const standings = new Standings(source, account, periodStart(period, now));
+    const timeline = statsTimeline(period, firstDate(historyOf(account, 'messages'), historyOf(account, 'voice')), now);
+
+    const [players, totals, leaderboards] = await Promise.all([
+      source.countUsers(),
+      Promise.all(TOTALS.map(stat => standings.total(stat))),
+      standings.leaderboards({ id: target.member.id, name: account?.name ?? target.member.displayName }),
+    ]);
+
+    return {
+      period,
+      member: { ...target.member, self: target.self },
+      players,
+      totals,
+      buckets: timeline.buckets,
+      granularity: timeline.granularity,
+      voice: bucketTotals(historyOf(account, 'voice'), timeline),
+      messages: bucketTotals(historyOf(account, 'messages'), timeline),
+      leaderboards,
+      games: gameScores(account?.arcade),
+    };
+  }
+
+  private async target(viewer: ActivityUser, requestedId: unknown): Promise<TargetMember> {
+    if (requestedId === undefined || requestedId === '' || requestedId === viewer.id) {
+      return { member: statsMember(viewer.id, viewer.displayName), self: true };
+    }
+    if (typeof requestedId !== 'string' || !SNOWFLAKE.test(requestedId)) return { status: 400, error: 'Identifiant de membre invalide' };
+
+    const { members } = this.deps;
+    const [viewerMember, member] = await Promise.all([members.find(viewer.id), members.find(requestedId)]).catch(() => [null, null]);
+    if (!viewerMember) return { status: 403, error: 'Réservé aux membres du serveur' };
+    if (!member) return { status: 404, error: 'Membre introuvable sur le serveur' };
+    return { member, self: false };
   }
 }
