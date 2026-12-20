@@ -1,8 +1,9 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, SeparatorSpacingSize } from 'discord.js';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { refugeActionButtonId } from '../refuge-action-id';
-import { REFUGE_SECTIONS, type RefugePanelButton, type RefugePanelSection } from '../refuge-panel.catalog';
-import type { RefugeSettings } from '../refuge.types';
+import { activeRefugeSections, type RefugePanelButton, type RefugePanelSection } from '../refuge-panel.catalog';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
+import type { RefugeActionKey, RefugeSettings } from '../refuge.types';
 
 export const MAX_PANEL_ROWS = 5;
 export const MAX_BUTTONS_PER_ROW = 5;
@@ -12,11 +13,14 @@ export interface RefugePanelRow {
   buttons: RefugePanelButton[];
 }
 
+const RL_ACTIONS = new Set<RefugeActionKey>(['rl-rank', 'rl-leaderboard', 'rl-tournaments']);
+
 export function isButtonEnabled(settings: RefugeSettings, button: RefugePanelButton): boolean {
+  if (button.kind === 'action' && RL_ACTIONS.has(button.key) && !isRocketLeagueEnabled()) return false;
   return button.kind === 'action' ? settings.actions[button.key].enabled : settings.activityButtons[button.key];
 }
 
-export function panelRows(settings: RefugeSettings, catalog: readonly RefugePanelSection[] = REFUGE_SECTIONS): RefugePanelRow[] {
+export function panelRows(settings: RefugeSettings, catalog: readonly RefugePanelSection[] = activeRefugeSections()): RefugePanelRow[] {
   return settings.sections.flatMap(({ id, enabled }) => {
     const section = catalog.find(candidate => candidate.id === id);
     if (!enabled || !section) return [];
@@ -47,7 +51,7 @@ function panelButton(button: RefugePanelButton): ButtonBuilder {
     .setStyle(button.kind === 'activity' && button.key === 'home' ? ButtonStyle.Primary : ButtonStyle.Secondary);
 }
 
-export function refugePanel(settings: RefugeSettings, catalog: readonly RefugePanelSection[] = REFUGE_SECTIONS): ContainerBuilder {
+export function refugePanel(settings: RefugeSettings, catalog: readonly RefugePanelSection[] = activeRefugeSections()): ContainerBuilder {
   const rows = panelRows(settings, catalog);
   const errors = panelLayoutErrors(rows);
   if (errors.length) throw new Error(errors.join(' '));

@@ -1,4 +1,5 @@
 import { listPaidThemes } from '../user/services/profile-card/engine/themes';
+import { customEmoji } from '../../shared/discord/custom-emojis';
 
 export interface ShopVariant {
   id: string;
@@ -53,7 +54,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     id: 'pack-sentier',
     category: 'packs',
     label: 'Pack Sentier',
-    emoji: '<:sentierTier:1493914305824034907>',
+    get emoji() { return customEmoji('sentierTier', '🥾'); },
     description: '3 cartes au tirage normal.',
     price: 15,
   },
@@ -61,7 +62,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     id: 'pack-falaise',
     category: 'packs',
     label: 'Pack Falaise',
-    emoji: '<:falaiseTier:1493914310282448916>',
+    get emoji() { return customEmoji('falaiseTier', '🧗'); },
     description: '5 cartes, la dernière avec de meilleures chances de Rare et d’Épique.',
     price: 25,
   },
@@ -69,7 +70,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     id: 'pack-sommet',
     category: 'packs',
     label: 'Pack Sommet',
-    emoji: '<:sommetTier:1493914307698884608>',
+    get emoji() { return customEmoji('sommetTier', '🏔️'); },
     description: '5 cartes, la dernière Épique ou Légendaire garantie.',
     price: 45,
   },

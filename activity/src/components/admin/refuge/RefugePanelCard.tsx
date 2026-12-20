@@ -3,6 +3,7 @@ import type { RefugePanelButton } from '../../../../../src/features/refuge/refug
 import type { RefugeActionKey, RefugeActivityButtonKey, RefugeSectionId, RefugeSettings } from '../../../../../src/features/refuge/refuge.types';
 import type { RefugeAdminSnapshot, RefugeChannelOption } from '../../../../../src/web/admin/admin-sections.types';
 import { Card, CardTitle } from '../../ui';
+import { useBranding } from '../../../lib/branding';
 import { ActionButton, CheckRow, Field, Input, Select, StatusPill, Textarea } from '../shared/AdminControls';
 
 export function refugeChannelLabel(channels: RefugeChannelOption[], id: string | null): string {
@@ -39,6 +40,7 @@ interface RefugePanelCardProps {
 }
 
 export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPublish, onRemove, onRefresh }: RefugePanelCardProps) {
+  const { refugeDefaultName } = useBranding();
   const { panel, channels, catalog } = snapshot;
 
   const statusPill = !panel.published
@@ -83,12 +85,17 @@ export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPub
     }));
   };
 
-  const moveSection = (index: number, delta: -1 | 1) => {
+  const visibleSectionIndices = draft.sections.flatMap((entry, index) =>
+    catalog.sections.some(item => item.id === entry.id) ? [index] : [],
+  );
+
+  const moveSection = (visiblePos: number, delta: -1 | 1) => {
+    const fromIndex = visibleSectionIndices[visiblePos];
+    const toIndex = visibleSectionIndices[visiblePos + delta];
+    if (fromIndex === undefined || toIndex === undefined) return;
     onChange(current => {
       const next = [...current.sections];
-      const target = index + delta;
-      if (target < 0 || target >= next.length) return current;
-      [next[index], next[target]] = [next[target], next[index]];
+      [next[fromIndex], next[toIndex]] = [next[toIndex], next[fromIndex]];
       return { ...current, sections: next };
     });
   };
@@ -111,7 +118,7 @@ export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPub
           </div>
         }
       >
-        Panneau Le Refuge
+        Panneau {refugeDefaultName}
       </CardTitle>
 
       <p className="mb-4 text-sm text-white/60">{statusText}</p>
@@ -151,7 +158,8 @@ export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPub
           Sections et boutons affichés ({catalog.limits.maxRows} lignes de {catalog.limits.maxButtonsPerRow} boutons au plus, imposé par Discord)
         </p>
         <div className="mt-2.5 flex flex-col gap-2.5">
-          {draft.sections.map((entry, index) => {
+          {visibleSectionIndices.map((sectionIndex, visiblePos) => {
+            const entry = draft.sections[sectionIndex];
             const spec = catalog.sections.find(item => item.id === entry.id);
             if (!spec) return null;
             return (
@@ -166,8 +174,8 @@ export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPub
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      disabled={index === 0}
-                      onClick={() => moveSection(index, -1)}
+                      disabled={visiblePos === 0}
+                      onClick={() => moveSection(visiblePos, -1)}
                       aria-label={`Monter ${spec.label}`}
                       className="rounded-lg border border-white/10 p-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
                     >
@@ -175,8 +183,8 @@ export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPub
                     </button>
                     <button
                       type="button"
-                      disabled={index === draft.sections.length - 1}
-                      onClick={() => moveSection(index, 1)}
+                      disabled={visiblePos === visibleSectionIndices.length - 1}
+                      onClick={() => moveSection(visiblePos, 1)}
                       aria-label={`Descendre ${spec.label}`}
                       className="rounded-lg border border-white/10 p-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
                     >

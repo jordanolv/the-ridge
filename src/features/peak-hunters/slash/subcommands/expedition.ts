@@ -34,8 +34,7 @@ const expeditionOpenId  = (tier: ExpeditionTier, userId: string) => `mountain:ex
 const expeditionOpen5Id = (tier: ExpeditionTier, userId: string) => `mountain:expe:open5:${tier}:${userId}`;
 
 const MULTI_EXPEDITION_COUNT = 5;
-const BAR_IMAGE_URL =
-  'https://cdn.discordapp.com/attachments/685655650923053122/1493313723744518237/Nouveau_projet_7.png?ex=69de8448&is=69dd32c8&hm=e784bdf98db6660531cbf89dbd522b7d3da94558972c1b3dde033b1ac0718726&';
+const expeditionBarImageUrl = () => process.env.EXPEDITION_BAR_IMAGE_URL?.trim() || null;
 
 function buildFragmentBar(fragments: number): string {
   const filled = Math.round((fragments / FRAGMENTS_PER_EXPEDITION) * 10);
@@ -199,13 +198,16 @@ function buildMultiRevealContainer(
       new SectionBuilder()
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(headerLines.join('\n')))
         .setThumbnailAccessory(new ThumbnailBuilder().setURL(user.displayAvatarURL({ size: 64 }))),
-    )
-    .addMediaGalleryComponents(
+    );
+  const barImageUrl = expeditionBarImageUrl();
+  if (barImageUrl) {
+    container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder().setURL(BAR_IMAGE_URL),
+        new MediaGalleryItemBuilder().setURL(barImageUrl),
       ),
-    )
-    .addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+    );
+  }
+  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
 
   addCardSections(container, results);
 

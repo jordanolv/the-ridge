@@ -1,6 +1,7 @@
 import type { BotClient } from '../../../bot/client';
 import { loadActivitySignals, type ActivitySignals } from '../../../shared/activity/activity-signals.service';
 import { loadPatchnotes, type Patchnote } from '../../../shared/patchnotes/patchnotes.service';
+import { getBranding } from '../../../shared/config/branding';
 import { activityViews } from '../activity-view-catalog';
 import type {
   ActivityUser,
@@ -69,14 +70,15 @@ function buildDiscoverGuide(
       signals.user.hasActiveRental ||
       signals.user.hasCardTheme;
     const targetView = resolveAvailableView(['shop', 'expeditions'], registeredViews);
+    const { currencyName, currencySymbol } = getBranding();
     const statusDetail =
       totalExpeditions > 0
-        ? `${plural(totalExpeditions, 'expédition')} en stock · ${signals.user.packBudget.remaining} / ${signals.user.packBudget.cap} RC packs`
-        : `Budget packs : ${signals.user.packBudget.remaining} / ${signals.user.packBudget.cap} RC cette semaine`;
+        ? `${plural(totalExpeditions, 'expédition')} en stock · ${signals.user.packBudget.remaining} / ${signals.user.packBudget.cap} ${currencySymbol} packs`
+        : `Budget packs : ${signals.user.packBudget.remaining} / ${signals.user.packBudget.cap} ${currencySymbol} cette semaine`;
     guide.push({
       id: 'shop-expeditions',
       title: 'Boutique & Expéditions',
-      summary: "Dépense tes RidgeCoins en packs ou cosmétiques et lance tes tickets d'expédition.",
+      summary: `Dépense tes ${currencyName} en packs ou cosmétiques et lance tes tickets d'expédition.`,
       status: active ? 'active' : 'discover',
       statusDetail,
       discordCommand: signals.commands.shop ? '/shop' : signals.commands.expedition ? '/expedition' : null,

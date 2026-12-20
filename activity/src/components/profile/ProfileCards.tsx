@@ -2,6 +2,7 @@ import { ChevronRight, Gem, Headphones, Map as MapIcon, MessageSquare, Mountain,
 import type { ExpeditionTierName } from '../../../../src/features/activity/activity.types';
 import type { ProfileSummary } from '../../../../src/features/activity/profile.types';
 import { formatDuration, formatNumber, formatStat, percentChange, plural } from '../../lib/format';
+import { useBranding } from '../../lib/branding';
 import type { Navigate } from '../../views/view';
 import { Badge, Card, CardTitle, ProgressBar } from '../ui';
 
@@ -29,6 +30,7 @@ function Line({ label, value, strong = false }: { label: string; value: string; 
 }
 
 export function SalaryCard({ salary, delay }: { salary: ProfileSummary['salary']; delay: number }) {
+  const { currencySymbol } = useBranding();
   const { last, estimate, threshold } = salary;
   return (
     <Card delay={delay} className="flex flex-col">
@@ -37,10 +39,10 @@ export function SalaryCard({ salary, delay }: { salary: ProfileSummary['salary']
       </CardTitle>
       {last ? (
         <div className="flex flex-col gap-2">
-          <Line label="Base fixe" value={`${formatNumber(last.base)} RC`} />
-          <Line label="Part d'activité" value={`${formatNumber(last.variable)} RC`} />
+          <Line label="Base fixe" value={`${formatNumber(last.base)} ${currencySymbol}`} />
+          <Line label="Part d'activité" value={`${formatNumber(last.variable)} ${currencySymbol}`} />
           <div className="my-1 h-px bg-white/10" />
-          <Line label="Total versé" value={`${formatNumber(last.total)} RC`} strong />
+          <Line label="Total versé" value={`${formatNumber(last.total)} ${currencySymbol}`} strong />
           <p className="text-xs text-white/45">
             {formatNumber(last.points)} points · {ordinal(last.rank)} sur {plural(last.headcount, 'qualifié')}
           </p>
@@ -55,7 +57,7 @@ export function SalaryCard({ salary, delay }: { salary: ProfileSummary['salary']
         <p className="rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/60">
           {estimate ? (
             <>
-              Si la semaine s'arrêtait maintenant : <span className="font-semibold text-amber-200">≈ {formatNumber(estimate.amount)} RC</span> ({ordinal(estimate.rank)} sur {estimate.qualified})
+              Si la semaine s'arrêtait maintenant : <span className="font-semibold text-amber-200">≈ {formatNumber(estimate.amount)} {currencySymbol}</span> ({ordinal(estimate.rank)} sur {estimate.qualified})
             </>
           ) : threshold !== null ? (
             `Pas encore qualifié cette semaine : il faut ${formatNumber(threshold)} points.`

@@ -1,6 +1,7 @@
 import { FlaskConical, RefreshCw, Save, Trophy } from 'lucide-react';
 import type { GuildMeta, RlPodiumCategory, RocketLeagueOverview, RocketLeagueSettingsView } from '../../../../../src/web/admin/admin-sections.types';
 import type { AdminApi } from '../../../lib/admin-sections-api';
+import { useBranding } from '../../../lib/branding';
 import { Card, CardTitle } from '../../ui';
 import { ActionButton, CheckRow, Field, Input, Select } from '../shared/AdminControls';
 import type { PromptState } from '../shared/AdminDialogs';
@@ -41,6 +42,7 @@ export function RlRanksCard({
   onTestPodium,
   onSyncRoles,
 }: RlRanksCardProps) {
+  const { currencySymbol } = useBranding();
   const { ranks } = overview;
 
   const setReward = (category: RlPodiumCategory, place: number, value: number) => {
@@ -115,7 +117,7 @@ export function RlRanksCard({
 
       <div className="mt-4">
         <p className="text-xs text-white/60">
-          Récompenses en RC (1ᵉʳ / 2ᵉ / 3ᵉ, de 0 à 50) : une seule par membre et par semaine, la plus haute, 150 RC au plus par semaine pour tout le serveur.
+          Récompenses en {currencySymbol} (1ᵉʳ / 2ᵉ / 3ᵉ, de 0 à 50) : une seule par membre et par semaine, la plus haute, 150 {currencySymbol} au plus par semaine pour tout le serveur.
         </p>
 
         <div className="mt-2.5 flex flex-col gap-2">

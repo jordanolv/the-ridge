@@ -3,12 +3,13 @@ import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { ShopLine, ShopSection, ShopView } from '../rocket-league.types';
 import { CREDITS_CURRENCY_ID, RL_SHOP_BUTTON_PREFIX, SHOP_MAX_SECTIONS } from '../rocket-league.constants';
 import { DEFAULT_COLOR } from '../../../shared/constants';
+import { getBranding } from '../../../shared/config/branding';
 import { DAILY_SECTION_TITLE } from './shop.rules';
 import { displayName, kindLabel, priceText, rarityEmoji, rarityLabel } from './shop.labels';
 
 const SHOP_COLOR = Number.parseInt(DEFAULT_COLOR.slice(1), 16);
 const LOGO_FILE = 'the-ridge.png';
-const FOOTER_TEXT = 'The Ridge · Boutique Rocket League';
+const footerText = () => `${getBranding().brandName} · Boutique Rocket League`;
 const MAX_FIELDS = 25;
 const MAX_EMBEDS = 10;
 const MAX_CHARS = 5800;
@@ -120,7 +121,7 @@ function imageEmbeds(header: EmbedBuilder, images: Buffer[], sectionIndex: numbe
 
 function textEmbeds(header: EmbedBuilder, section: ShopSection): { embeds: EmbedBuilder[]; hidden: number } {
   const embeds = [header];
-  let chars = embedChars(header.data) + FOOTER_TEXT.length;
+  let chars = embedChars(header.data) + footerText().length;
   let shown = 0;
 
   for (const field of section.lines.map(shopField)) {
@@ -156,7 +157,7 @@ export function shopMessage(
     ? { embeds: imageEmbeds(header, view.images, view.sectionIndex), hidden: 0 }
     : textEmbeds(header, section);
 
-  const footer = [hidden > 0 ? `… et ${hidden} autre(s) objet(s)` : null, FOOTER_TEXT].filter(Boolean).join(' · ');
+  const footer = [hidden > 0 ? `… et ${hidden} autre(s) objet(s)` : null, footerText()].filter(Boolean).join(' · ');
   embeds[embeds.length - 1].setFooter({ text: footer }).setTimestamp(view.snapshot.takenAt * 1000);
 
   const pages = (view.images ?? []).map((image, page) => new AttachmentBuilder(image, { name: imageName(view.sectionIndex, page) })

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ActivityUser } from '../../../../src/features/activity/activity.types';
 import type { EquipThemeFailure, InventorySummary, InventoryTheme } from '../../../../src/features/activity/inventory.types';
 import { formatDate } from '../../lib/format';
+import { useBranding } from '../../lib/branding';
 import { equipTheme, fetchThemePreviewBlobUrl } from '../../lib/inventory-api';
 import type { Session } from '../../lib/session';
 import type { Navigate } from '../../views/view';
@@ -17,6 +18,7 @@ const FAILURE_MESSAGES: Record<EquipThemeFailure, string> = {
 };
 
 function SampleCardMockup({ theme, user }: { theme: InventoryTheme; user: ActivityUser }) {
+  const { currencyName } = useBranding();
   const { panelColor, panelOpacity, accent } = theme.style;
   return (
     <div
@@ -40,7 +42,7 @@ function SampleCardMockup({ theme, user }: { theme: InventoryTheme; user: Activi
         </span>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        {['RidgeCoins', 'Niveau', 'Sommets'].map(label => (
+        {[currencyName, 'Niveau', 'Sommets'].map(label => (
           <div
             key={label}
             className="rounded-lg border border-white/10 p-2 backdrop-blur-md"

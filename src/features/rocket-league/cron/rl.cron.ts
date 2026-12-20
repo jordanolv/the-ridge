@@ -2,6 +2,7 @@ import { CronJob } from 'cron';
 import { rlRankServices, rlServices } from '../services/rl.runtime';
 import { LogService } from '../../../shared/logs/logs.service';
 import { LOG_FEATURE, RL_RANKS_TICK_CRON } from '../rocket-league.constants';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
 const TZ = 'Europe/Paris';
 const EVERY_MINUTE = '0 * * * * *';
@@ -38,6 +39,10 @@ export class RocketLeagueCron {
 
   public start(): void {
     const chalk = require('chalk');
+    if (!isRocketLeagueEnabled()) {
+      console.log(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • désactivé (FEATURE_ROCKET_LEAGUE=false)'));
+      return;
+    }
     if (!rlServices().enabled) {
       console.warn(chalk.yellow('   ├─ 🚀 Rocket League') + chalk.gray(' • désactivé : PRIME_API_TOKEN absent'));
       LogService.warning('PRIME_API_TOKEN absent : annonces de tournois, boutique, ranks et podium Rocket League désactivés.', {

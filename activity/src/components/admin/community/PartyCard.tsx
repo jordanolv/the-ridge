@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { AdminChatGamingItem, AdminPartyEventView, AdminPartyView } from '../../../../../src/web/admin/admin-parity.types';
 import type { CreatableChannelType, GuildMeta } from '../../../../../src/web/admin/admin-sections.types';
 import { errorText, type AdminApi } from '../../../lib/admin-sections-api';
+import { useBranding } from '../../../lib/branding';
 import { Card, CardTitle } from '../../ui';
 import { ActionButton, CheckRow, Field, Input, Select, StatusPill, Textarea, type NoticeTone } from '../shared/AdminControls';
 import type { ConfirmState, PromptState } from '../shared/AdminDialogs';
@@ -17,6 +18,7 @@ function PartyEndForm({
   busy: boolean;
   onSubmit: (payload: { attendedIds: string[]; money: number; xp: number; expeditions: number }) => Promise<void>;
 }) {
+  const { currencySymbol } = useBranding();
   const [attended, setAttended] = useState<string[]>(() => event.participants.map((p) => p.id));
   const [money, setMoney] = useState('0');
   const [xp, setXp] = useState('0');
@@ -41,7 +43,7 @@ function PartyEndForm({
         )}
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <Field label="RC / présent (10–40 conseillé, max 100)">
+        <Field label={`${currencySymbol} / présent (10–40 conseillé, max 100)`}>
           <Input type="number" min={0} max={100} value={money} onChange={(e) => setMoney(e.target.value)} />
         </Field>
         <Field label="XP / présent">

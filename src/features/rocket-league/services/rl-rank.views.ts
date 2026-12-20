@@ -1,6 +1,7 @@
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { DEFAULT_COLOR } from '../../../shared/constants';
+import { getBranding } from '../../../shared/config/branding';
 import { PlaylistRank, PodiumView, RankCardView } from '../rl-ranks.types';
 import { PlaylistStanding } from './ranking.rules';
 import { PODIUM_CATEGORIES } from './podium.rules';
@@ -48,7 +49,7 @@ export function rankMessage(view: RankCardView, image: Buffer | null, includeAct
     .setTitle(`Ranks Rocket League de ${view.member.name}`)
     .setDescription(`Compte Epic : **${view.epicName}**\n${best ? `Meilleur rank : **${tierInfo(best.tier).label}**` : 'Pas encore classé dans les modes compétitifs.'}`)
     .addFields(RANKED_PLAYLISTS.map((p) => ({ name: `${p.label} (${p.format})`, value: rankField(view.ranks.find((r) => r.playlist === p.id)), inline: true })))
-    .setFooter({ text: 'The Ridge · Ranks Rocket League' });
+    .setFooter({ text: `${getBranding().brandName} · Ranks Rocket League` });
   return withImage(embed, image, 'rank-rl.png', includeActivityButton);
 }
 
@@ -73,7 +74,7 @@ export function leaderboardMessage(
         inline: true,
       };
     }))
-    .setFooter({ text: 'The Ridge · Ranks Rocket League' });
+    .setFooter({ text: `${getBranding().brandName} · Ranks Rocket League` });
   return withImage(embed, image, 'classement-rl.png', includeActivityButton);
 }
 
@@ -84,7 +85,7 @@ function podiumLine(category: typeof PODIUM_CATEGORIES[number], view: PodiumView
     const value = category.id === 'wins' ? `${entry.value} victoire${entry.value > 1 ? 's' : ''}`
       : category.id === 'mmr' ? `+${entry.value} MMR${entry.detail ? ` (${entry.detail})` : ''}`
         : `${entry.value} % de MVP`;
-    const reward = entry.reward > 0 ? ` · **+${entry.reward} RC**${view.test ? ' (test, non versé)' : ''}` : entry.alreadyRewarded ? ' · déjà récompensé' : '';
+    const reward = entry.reward > 0 ? ` · **+${entry.reward} ${getBranding().currencySymbol}**${view.test ? ' (test, non versé)' : ''}` : entry.alreadyRewarded ? ' · déjà récompensé' : '';
     return `${MEDALS[place]} <@${entry.discordId}> — ${value}${reward}`;
   }).join('\n');
 }
@@ -97,6 +98,6 @@ export function podiumMessage(view: PodiumView, image: Buffer | null, includeAct
       ? 'Aperçu calculé sur les données actuelles : aucune récompense versée, aucun relevé enregistré.'
       : `${view.podium.participants} joueur${view.podium.participants > 1 ? 's' : ''} suivi${view.podium.participants > 1 ? 's' : ''} cette semaine. Une seule récompense par membre.`)
     .addFields(PODIUM_CATEGORIES.map((c) => ({ name: c.title, value: podiumLine(c, view) })))
-    .setFooter({ text: 'The Ridge · Podium Rocket League · lie ton compte avec /rl lier' });
+    .setFooter({ text: `${getBranding().brandName} · Podium Rocket League · lie ton compte avec /rl lier` });
   return withImage(embed, image, `podium-rl-${view.podium.week}.png`, includeActivityButton && !view.test);
 }

@@ -2,6 +2,7 @@ import { Megaphone, Save } from 'lucide-react';
 import type { PublicEchoMode, RefugeActionKey, RefugeSettings, RefugeTargetChannel } from '../../../../../src/features/refuge/refuge.types';
 import type { RefugeAdminSnapshot } from '../../../../../src/web/admin/admin-sections.types';
 import { Card, CardTitle } from '../../ui';
+import { useInstanceFeatures } from '../../../lib/branding';
 import { ActionButton, CheckRow, Field, Input, Select } from '../shared/AdminControls';
 import { refugeChannelLabel, RefugeChannelOptions } from './RefugePanelCard';
 
@@ -27,7 +28,9 @@ interface RefugeEchoCardProps {
 }
 
 export function RefugeEchoCard({ snapshot, draft, busy, onChange, onSave }: RefugeEchoCardProps) {
+  const { rocketLeague } = useInstanceFeatures();
   const { channels, targets, catalog } = snapshot;
+  const visibleTargets = REFUGE_TARGETS.filter(target => rocketLeague || target.key !== 'rocketLeagueChannelId');
 
   const actionLabel = (key: RefugeActionKey) => {
     const button = catalog.sections.flatMap(section => section.buttons).find(item => item.kind === 'action' && item.key === key);
@@ -59,7 +62,7 @@ export function RefugeEchoCard({ snapshot, draft, busy, onChange, onSave }: Refu
       </p>
 
       <div className="grid gap-3 md:grid-cols-2">
-        {REFUGE_TARGETS.map(({ key, label }) => {
+        {visibleTargets.map(({ key, label }) => {
           const target = targets[key];
           const emptyLabel =
             target.source === 'fallback'

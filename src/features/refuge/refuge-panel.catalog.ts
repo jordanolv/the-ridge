@@ -1,4 +1,6 @@
-import type { RefugeActionKey, RefugeActivityButtonKey, RefugeSectionId } from './refuge.types';
+import { getBranding, runtimeEnv, type EnvSource } from '../../shared/config/branding';
+import { isRocketLeagueEnabled } from '../../shared/config/features';
+import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeActivityButtonKey, type RefugeSectionId } from './refuge.types';
 
 export type RefugePanelButton =
   | { kind: 'action'; key: RefugeActionKey; label: string; emoji: string }
@@ -10,8 +12,20 @@ export interface RefugePanelSection {
   buttons: readonly RefugePanelButton[];
 }
 
+const RL_ACTION_KEYS = new Set<RefugeActionKey>(['rl-rank', 'rl-leaderboard', 'rl-tournaments']);
+
 const action = (key: RefugeActionKey, emoji: string, label: string): RefugePanelButton => ({ kind: 'action', key, emoji, label });
 const activity = (key: RefugeActivityButtonKey, view: string, emoji: string, label: string): RefugePanelButton => ({ kind: 'activity', key, view, emoji, label });
+
+const OPEN_BRAND_BUTTON: RefugePanelButton = {
+  kind: 'activity',
+  key: 'home',
+  view: 'home',
+  emoji: '🚀',
+  get label() {
+    return `Ouvrir ${getBranding().brandName}`;
+  },
+};
 
 export const REFUGE_SECTIONS: readonly RefugePanelSection[] = [
   {
@@ -32,8 +46,18 @@ export const REFUGE_SECTIONS: readonly RefugePanelSection[] = [
   {
     id: 'collection',
     label: 'Collection & Activity',
-    buttons: [activity('cards', 'collection', '🃏', 'Mes cartes'), activity('boosters', 'packs', '📦', 'Boosters'), activity('home', 'home', '🚀', 'Ouvrir The Ridge')],
+    buttons: [activity('cards', 'collection', '🃏', 'Mes cartes'), activity('boosters', 'packs', '📦', 'Boosters'), OPEN_BRAND_BUTTON],
   },
 ];
 
 export const REFUGE_BUTTONS: readonly RefugePanelButton[] = REFUGE_SECTIONS.flatMap(section => section.buttons);
+
+export function activeRefugeSections(env: EnvSource = runtimeEnv()): readonly RefugePanelSection[] {
+  if (isRocketLeagueEnabled(env)) return REFUGE_SECTIONS;
+  return REFUGE_SECTIONS.filter(section => section.id !== 'rocket-league');
+}
+
+export function activeRefugeActionKeys(env: EnvSource = runtimeEnv()): readonly RefugeActionKey[] {
+  if (isRocketLeagueEnabled(env)) return REFUGE_ACTION_KEYS;
+  return REFUGE_ACTION_KEYS.filter(key => !RL_ACTION_KEYS.has(key));
+}

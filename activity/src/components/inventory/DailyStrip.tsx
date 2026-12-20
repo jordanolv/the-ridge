@@ -2,6 +2,7 @@ import { CheckCircle2, Coins, Flame, Gift, Loader2, Map as MapIcon, Mountain, Sp
 import { useEffect, useRef, useState } from 'react';
 import type { DailyClaimFailure, DailyReward, DailyStatus } from '../../../../src/features/activity/inventory.types';
 import { formatNumber, plural } from '../../lib/format';
+import { useBranding } from '../../lib/branding';
 import { claimDaily } from '../../lib/inventory-api';
 import type { Session } from '../../lib/session';
 import { Badge, Card } from '../ui';
@@ -32,6 +33,7 @@ export function DailyStrip({
   daily: DailyStatus;
   onClaimed: (nextDaily: DailyStatus) => void;
 }) {
+  const { currencySymbol } = useBranding();
   const [busy, setBusy] = useState(false);
   const [reward, setReward] = useState<DailyReward | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +118,7 @@ export function DailyStrip({
           {reward.story && <p className="mb-3 text-sm italic text-white/85">« {reward.story} »</p>}
           <div className="flex flex-wrap gap-2">
             <Badge className="border-amber-300/30 bg-amber-300/10 text-amber-200">
-              <Coins size={13} /> +{formatNumber(reward.money)} RC
+              <Coins size={13} /> +{formatNumber(reward.money)} {currencySymbol}
             </Badge>
             <Badge className="border-glow-cyan/30 bg-glow-cyan/10 text-glow-cyan">
               <Sparkles size={13} /> +{formatNumber(reward.xp)} XP

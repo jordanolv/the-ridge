@@ -1,22 +1,26 @@
 import fs from 'fs';
 import path from 'path';
+import { isRocketLeagueEnabled } from '../../shared/config/features';
 import { byViewOrder, publicViews, type ActivityViewDefinition } from './activity-views';
 
 const VIEWS_DIR = path.join(__dirname, 'views');
 const VIEW_FILE = /\.view\.(ts|js)$/;
 
-let catalog: ActivityViewDefinition[] | null = null;
-let publicCatalog: ActivityViewDefinition[] | null = null;
+let rawViews: ActivityViewDefinition[] | null = null;
 
-export function allActivityViews(): readonly ActivityViewDefinition[] {
-  catalog ??= loadViews();
-  return catalog;
+function isViewEnabled(view: ActivityViewDefinition, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (view.id === 'rocket-league') return isRocketLeagueEnabled(env);
+  return true;
+}
+
+export function allActivityViews(env: NodeJS.ProcessEnv = process.env): readonly ActivityViewDefinition[] {
+  rawViews ??= loadViews();
+  return rawViews.filter(view => isViewEnabled(view, env));
 }
 
 /** Les vues ouvertes à tous les membres : seules celles-ci peuvent servir de bouton, de cible de lancement ou de raccourci. */
-export function activityViews(): readonly ActivityViewDefinition[] {
-  publicCatalog ??= publicViews(allActivityViews());
-  return publicCatalog;
+export function activityViews(env: NodeJS.ProcessEnv = process.env): readonly ActivityViewDefinition[] {
+  return publicViews(allActivityViews(env));
 }
 
 function loadViews(): ActivityViewDefinition[] {

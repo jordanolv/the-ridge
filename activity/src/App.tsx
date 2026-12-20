@@ -6,6 +6,7 @@ import { BottomNav, Sidebar } from './components/Navigation';
 import { PackTheater } from './components/theater/PackTheater';
 import { ErrorScreen, SplashScreen } from './components/Screens';
 import { fetchHome, fetchLaunchTarget } from './lib/api';
+import { DEFAULT_ACTIVITY_BRANDING, DEFAULT_ACTIVITY_FEATURES, InstanceConfigProvider } from './lib/branding';
 import { useHasUnreadChangelog } from './lib/changelog-seen';
 import { onLaunchRequest, startLive } from './lib/live';
 import { connect, describeError, type Session } from './lib/session';
@@ -33,8 +34,13 @@ export function App() {
   const [route, setRoute] = useState<ActivityLaunchTarget>(HOME_TARGET);
 
   const isAdmin = state.status === 'ready' && state.home.isAdmin;
-  const navigate = useCallback<Navigate>((view, params = {}) => setRoute(resolveTarget({ view, params }, isAdmin)), [isAdmin]);
-  const goTo = useCallback((target: ActivityLaunchTarget | null, admin: boolean) => target && setRoute(resolveTarget(target, admin)), []);
+  const branding = state.status === 'ready' ? state.session.config.branding : DEFAULT_ACTIVITY_BRANDING;
+  const features = state.status === 'ready' ? state.session.config.features : DEFAULT_ACTIVITY_FEATURES;
+  const navigate = useCallback<Navigate>((view, params = {}) => setRoute(resolveTarget({ view, params }, isAdmin, features)), [isAdmin, features]);
+  const goTo = useCallback(
+    (target: ActivityLaunchTarget | null, admin: boolean, nextFeatures = features) => target && setRoute(resolveTarget(target, admin, nextFeatures)),
+    [features],
+  );
 
   const start = useCallback(async () => {
     setState({ status: 'loading' });
@@ -42,7 +48,7 @@ export function App() {
       const session = await connect();
       const [home, target] = await Promise.all([fetchHome(session), initialTarget(session)]);
       setState({ status: 'ready', session, home });
-      goTo(target, home.isAdmin);
+      goTo(target, home.isAdmin, session.config.features);
     } catch (error) {
       console.error(error);
       setState({ status: 'error', message: 'La connexion avec Discord a échoué. Vérifie ta connexion puis réessaie.', detail: describeError(error) });
@@ -52,6 +58,10 @@ export function App() {
   useEffect(() => {
     void start();
   }, [start]);
+
+  useEffect(() => {
+    document.title = branding.brandName;
+  }, [branding.brandName]);
 
   const session = state.status === 'ready' ? state.session : null;
   const user = state.status === 'ready' ? state.home.user : null;
@@ -70,9 +80,9 @@ export function App() {
     void fetchHome(session).then(home => setState({ status: 'ready', session, home }));
   }, [session]);
 
-  const view = viewOf(route, isAdmin);
+  const view = viewOf(route, isAdmin, features);
   const params = view.id === route.view ? route.params : {};
-  const views = viewsFor(isAdmin);
+  const views = viewsFor(isAdmin, features);
   const latestVersion = state.status === 'ready' ? state.home.latestVersion : null;
   const hasUnreadDiscover = useHasUnreadChangelog(latestVersion);
   const unreadViews = useMemo(
@@ -81,7 +91,7 @@ export function App() {
   );
 
   return (
-    <>
+    <InstanceConfigProvider branding={branding} features={features}>
       <Backdrop />
       {state.status === 'loading' && <SplashScreen />}
       {state.status === 'error' && <ErrorScreen message={state.message} detail={state.detail} onRetry={start} />}
@@ -102,6 +112,6 @@ export function App() {
           <PackTheater session={state.session} me={state.home.user} mapboxToken={state.session.config.mapboxToken} onOwnShowEnd={refreshHome} />
         </div>
       )}
-    </>
+    </InstanceConfigProvider>
   );
 }

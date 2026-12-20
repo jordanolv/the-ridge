@@ -10,6 +10,8 @@ import {
   type RefugeHighlights,
   type RefugeSettings,
 } from '../refuge.types';
+import { getBranding } from '../../../shared/config/branding';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
 export const DEFAULT_TITLE = '🏔️ Le Refuge';
 export const DEFAULT_DESCRIPTION = 'Tout The Ridge à portée de clic. Tes réponses ici sont privées et les moments marquants vivent dans les salons.';
@@ -23,6 +25,7 @@ export const MAX_COOLDOWN_SECONDS = 7 * 24 * 3600;
 export const MAX_MILESTONES = 20;
 export const MAX_MILESTONE = 10_000;
 
+export const RL_REFUGE_ACTION_KEYS: readonly RefugeActionKey[] = ['rl-rank', 'rl-leaderboard', 'rl-tournaments'];
 const DISABLED_BY_DEFAULT: readonly RefugeActionKey[] = ['rl-tournaments'];
 
 const DEFAULT_ECHO: Record<RefugeActionKey, PublicEchoMode> = {
@@ -37,24 +40,40 @@ const DEFAULT_ECHO: Record<RefugeActionKey, PublicEchoMode> = {
 
 export const SNOWFLAKE = /^\d{17,20}$/;
 
-export function defaultRefugeSettings(): RefugeSettings {
+export function defaultRefugeTitle(env: NodeJS.ProcessEnv = process.env): string {
+  return `🏔️ ${getBranding(env).refugeDefaultName}`;
+}
+
+export function defaultRefugeDescription(env: NodeJS.ProcessEnv = process.env): string {
+  return `Tout ${getBranding(env).brandName} à portée de clic. Tes réponses ici sont privées et les moments marquants vivent dans les salons.`;
+}
+
+export function defaultRefugeSettings(env: NodeJS.ProcessEnv = process.env): RefugeSettings {
+  const rlEnabled = isRocketLeagueEnabled(env);
   return {
     panelChannelId: null,
-    title: DEFAULT_TITLE,
-    description: DEFAULT_DESCRIPTION,
-    sections: REFUGE_SECTION_IDS.map(id => ({ id, enabled: true })),
+    title: defaultRefugeTitle(env),
+    description: defaultRefugeDescription(env),
+    sections: REFUGE_SECTION_IDS.map(id => ({ id, enabled: id === 'rocket-league' ? rlEnabled : true })),
     activityButtons: Object.fromEntries(REFUGE_ACTIVITY_BUTTON_KEYS.map(key => [key, true])) as RefugeSettings['activityButtons'],
     activityChannelId: null,
     rocketLeagueChannelId: null,
     collectionChannelId: null,
     challengesChannelId: null,
     actions: Object.fromEntries(
-      REFUGE_ACTION_KEYS.map(key => [key, { enabled: !DISABLED_BY_DEFAULT.includes(key), publicEcho: DEFAULT_ECHO[key], cooldownSeconds: DEFAULT_COOLDOWN_SECONDS }]),
+      REFUGE_ACTION_KEYS.map(key => [
+        key,
+        {
+          enabled: !DISABLED_BY_DEFAULT.includes(key) && (rlEnabled || !RL_REFUGE_ACTION_KEYS.includes(key)),
+          publicEcho: DEFAULT_ECHO[key],
+          cooldownSeconds: DEFAULT_COOLDOWN_SECONDS,
+        },
+      ]),
     ) as RefugeSettings['actions'],
     contextualButtonsEnabled: true,
     highlights: {
       enabled: true,
-      rlRankUpEnabled: true,
+      rlRankUpEnabled: rlEnabled,
       leaderboardLeaderEnabled: true,
       dailyStreakEnabled: true,
       dailyStreakMilestones: [...DEFAULT_DAILY_STREAK_MILESTONES],

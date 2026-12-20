@@ -26,6 +26,7 @@ import type {
 import { Logo } from '../components/Logo';
 import { Badge, Card, CardTitle, LoadFailure, PageHeader, ProgressBar, Segmented, Skeleton } from '../components/ui';
 import { buyShopItem, fetchShop } from '../lib/api';
+import { useBranding } from '../lib/branding';
 import { formatDate, formatNumber, timeUntil } from '../lib/format';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
@@ -60,7 +61,7 @@ function quantityText(item: ShopItemInfo, qty: number): string {
   return months <= 1 ? '1 mois' : `${months} mois`;
 }
 
-function failureMessage(reason: ShopBuyFailureReason, packLimit: number): string {
+function failureMessage(reason: ShopBuyFailureReason, packLimit: number, currencySymbol: string): string {
   switch (reason) {
     case 'closed':
       return 'La boutique est momentanément fermée, reviens dans quelques instants.';
@@ -69,7 +70,7 @@ function failureMessage(reason: ShopBuyFailureReason, packLimit: number): string
     case 'variant':
       return 'Choisis une variante ou une couleur valide avant d’acheter.';
     case 'limit':
-      return `Cet achat dépasse ta limite hebdomadaire de ${formatNumber(packLimit)} RC en packs.`;
+      return `Cet achat dépasse ta limite hebdomadaire de ${formatNumber(packLimit)} ${currencySymbol} en packs.`;
     case 'funds':
       return 'Solde insuffisant pour finaliser cet achat.';
     case 'grant':
@@ -94,6 +95,7 @@ interface PendingPurchase {
 type SuccessfulBuy = Extract<ShopBuyResult, { ok: true }>;
 
 function PackBudgetCard({ shop }: { shop: ShopSummary }) {
+  const { currencySymbol } = useBranding();
   const { spent, remaining, limit, resetAt } = shop.wallet.packBudget;
   const ratio = limit > 0 ? spent / limit : 0;
   const exhausted = remaining <= 0;
@@ -109,7 +111,7 @@ function PackBudgetCard({ shop }: { shop: ShopSummary }) {
         icon={<Package size={16} />}
         aside={
           <Badge className={exhausted ? 'border-rose-400/30 bg-rose-400/10 text-rose-200' : 'text-glow-cyan'}>
-            {exhausted ? 'Limite atteinte' : `${formatNumber(remaining)} RC restants`}
+            {exhausted ? 'Limite atteinte' : `${formatNumber(remaining)} ${currencySymbol} restants`}
           </Badge>
         }
       >
@@ -118,7 +120,7 @@ function PackBudgetCard({ shop }: { shop: ShopSummary }) {
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
           <p className="font-semibold">
-            {formatNumber(spent)} / {formatNumber(limit)} RC dépensés cette semaine
+            {formatNumber(spent)} / {formatNumber(limit)} {currencySymbol} dépensés cette semaine
           </p>
           <p className="text-xs text-white/50">
             Reset le {formatDate(resetAt)} ({timeUntil(resetAt)})
@@ -182,6 +184,7 @@ function PackItemCard({
   const tint = PACK_TIER_COLORS[tier];
   const total = item.price * quantity;
   const overBudget = total > shop.wallet.packBudget.remaining;
+  const { currencySymbol } = useBranding();
   const insufficientFunds = total > shop.wallet.balance;
   const unavailable = !shop.open || item.soon || overBudget || insufficientFunds;
 
@@ -192,7 +195,7 @@ function PackItemCard({
       : overBudget
         ? 'Limite hebdo atteinte'
         : insufficientFunds
-          ? `Manque ${formatNumber(total - shop.wallet.balance)} RC`
+          ? `Manque ${formatNumber(total - shop.wallet.balance)} ${currencySymbol}`
           : null;
 
   return (
@@ -219,7 +222,7 @@ function PackItemCard({
           </div>
           <p className="mt-1 text-sm text-white/55">{item.description}</p>
           <p className="mt-2 text-xs font-semibold text-white/50">
-            {formatNumber(item.price)} RC / pack · {formatNumber(item.ownedPacks ?? 0)} en stock
+            {formatNumber(item.price)} {currencySymbol} / pack · {formatNumber(item.ownedPacks ?? 0)} en stock
           </p>
         </div>
       </div>
@@ -246,7 +249,7 @@ function PackItemCard({
           className="w-full rounded-xl py-2.5 text-sm font-semibold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
           style={unavailable ? undefined : { background: `linear-gradient(90deg, ${tint}, #67e8f9)` }}
         >
-          {disabledLabel ?? `Acheter — ${formatNumber(total)} RC`}
+          {disabledLabel ?? `Acheter — ${formatNumber(total)} ${currencySymbol}`}
         </button>
       </div>
     </Card>
@@ -266,6 +269,7 @@ function ColorRoleCard({
   delay: number;
   onRequestBuy: (pending: PendingPurchase) => void;
 }) {
+  const { currencySymbol } = useBranding();
   const initialPrimary = item.activeRental?.variantId?.split('-')[0] ?? shop.colorPresets[0]?.id ?? '3498db';
   const initialSecondary = item.activeRental?.variantId?.split('-')[1] ?? '';
 
@@ -329,7 +333,7 @@ function ColorRoleCard({
           <p className="mt-1 text-sm text-white/55">{item.description}</p>
         </div>
         <Badge className="shrink-0 text-white/80">
-          {formatNumber(item.price)} RC / {item.durationDays} j
+          {formatNumber(item.price)} {currencySymbol} / {item.durationDays} j
         </Badge>
       </div>
 
@@ -447,8 +451,8 @@ function ColorRoleCard({
           {!shop.open
             ? 'Boutique fermée'
             : insufficientFunds
-              ? `Manque ${formatNumber(total - shop.wallet.balance)} RC`
-              : `Acheter (${quantityText(item, quantity)}) — ${formatNumber(total)} RC`}
+              ? `Manque ${formatNumber(total - shop.wallet.balance)} ${currencySymbol}`
+              : `Acheter (${quantityText(item, quantity)}) — ${formatNumber(total)} ${currencySymbol}`}
         </button>
       </div>
     </Card>
@@ -466,6 +470,7 @@ function VariantCosmeticCard({
   delay: number;
   onRequestBuy: (pending: PendingPurchase) => void;
 }) {
+  const { currencySymbol } = useBranding();
   const [selectedId, setSelectedId] = useState<string>(
     item.activeRental?.variantId ?? item.variants[0]?.id ?? '',
   );
@@ -495,7 +500,7 @@ function VariantCosmeticCard({
           <p className="mt-1 text-sm text-white/55">{item.description}</p>
         </div>
         <Badge className="shrink-0 text-white/80">
-          {formatNumber(item.price)} RC{item.durationDays ? ` / ${item.durationDays} j` : ''}
+          {formatNumber(item.price)} {currencySymbol}{item.durationDays ? ` / ${item.durationDays} j` : ''}
         </Badge>
       </div>
 
@@ -557,8 +562,8 @@ function VariantCosmeticCard({
             : !shop.open
               ? 'Boutique fermée'
               : insufficientFunds
-                ? `Manque ${formatNumber(total - shop.wallet.balance)} RC`
-                : `Acheter (${quantityText(item, quantity)}) — ${formatNumber(total)} RC`}
+                ? `Manque ${formatNumber(total - shop.wallet.balance)} ${currencySymbol}`
+                : `Acheter (${quantityText(item, quantity)}) — ${formatNumber(total)} ${currencySymbol}`}
         </button>
       </div>
     </Card>
@@ -578,6 +583,7 @@ function ConfirmPurchaseModal({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { currencySymbol } = useBranding();
   const total = pending.item.price * pending.quantity;
   const balanceAfter = Math.max(0, shop.wallet.balance - total);
   const budgetAfter = pending.item.packTier ? Math.max(0, shop.wallet.packBudget.remaining - total) : null;
@@ -634,19 +640,19 @@ function ConfirmPurchaseModal({
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
             <dt className="text-white/55">Coût total</dt>
-            <dd className="text-base font-black text-amber-300">{formatNumber(total)} RC</dd>
+            <dd className="text-base font-black text-amber-300">{formatNumber(total)} {currencySymbol}</dd>
           </div>
           <div className="flex items-center justify-between gap-2 text-xs text-white/60">
             <dt>Solde après achat</dt>
             <dd className="font-semibold text-white">
-              {formatNumber(shop.wallet.balance)} → {formatNumber(balanceAfter)} RC
+              {formatNumber(shop.wallet.balance)} → {formatNumber(balanceAfter)} {currencySymbol}
             </dd>
           </div>
           {budgetAfter !== null && (
             <div className="flex items-center justify-between gap-2 text-xs text-white/60">
               <dt>Budget packs restant</dt>
               <dd className="font-semibold text-white">
-                {formatNumber(shop.wallet.packBudget.remaining)} → {formatNumber(budgetAfter)} RC
+                {formatNumber(shop.wallet.packBudget.remaining)} → {formatNumber(budgetAfter)} {currencySymbol}
               </dd>
             </div>
           )}
@@ -667,7 +673,7 @@ function ConfirmPurchaseModal({
             onClick={onConfirm}
             className="rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-5 py-2.5 text-sm font-bold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
           >
-            {submitting ? 'Achat en cours…' : `Confirmer (${formatNumber(total)} RC)`}
+            {submitting ? 'Achat en cours…' : `Confirmer (${formatNumber(total)} ${currencySymbol})`}
           </button>
         </div>
       </div>
@@ -684,6 +690,7 @@ function PurchaseReceiptBanner({
   navigate: Navigate;
   onDismiss: () => void;
 }) {
+  const { currencySymbol } = useBranding();
   const hasInventoryView = useMemo(() => VIEWS.some(view => view.id === 'inventory'), []);
   const isPack = receipt.packTier !== null;
 
@@ -699,7 +706,7 @@ function PurchaseReceiptBanner({
               {receipt.quantity > 1 && isPack ? ` (×${receipt.quantity})` : ''}
             </p>
             <p className="mt-1 text-sm text-emerald-200/80">
-              {formatNumber(receipt.total)} RC débités · Solde actuel : {formatNumber(receipt.wallet.balance)} RC
+              {formatNumber(receipt.total)} {currencySymbol} débités · Solde actuel : {formatNumber(receipt.wallet.balance)} {currencySymbol}
               {receipt.expiresAt ? ` · Actif jusqu’au ${formatDate(receipt.expiresAt)}` : ''}
             </p>
             {!isPack && !hasInventoryView && (
@@ -757,6 +764,7 @@ export function Shop({ session, user, navigate }: { session: Session; user: Acti
   const loader = useCallback(() => fetchShop(session), [session]);
   const { resource, reload } = useResource(loader);
   const [shop, setShop] = useState<ShopSummary | null>(null);
+  const { currencyName, currencySymbol } = useBranding();
   const [category, setCategory] = useState<ActivityShopCategoryId>('packs');
   const [pending, setPending] = useState<PendingPurchase | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -783,7 +791,7 @@ export function Shop({ session, user, navigate }: { session: Session; user: Acti
       });
 
       if (!result.ok) {
-        setError(failureMessage(result.reason, shop.wallet.packBudget.limit));
+        setError(failureMessage(result.reason, shop.wallet.packBudget.limit, currencySymbol));
         if (result.wallet) {
           setShop(current => (current ? { ...current, wallet: result.wallet! } : current));
         }
@@ -855,11 +863,11 @@ export function Shop({ session, user, navigate }: { session: Session; user: Acti
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Boutique"
-        subtitle="Échange tes RidgeCoins contre des packs Peak Hunters et des cosmétiques."
+        subtitle={`Échange tes ${currencyName} contre des packs Peak Hunters et des cosmétiques.`}
         aside={
           <Badge className="border-amber-300/30 bg-amber-300/10 px-3.5 py-1.5 text-sm text-amber-200">
             <Coins size={15} />
-            <span>{formatNumber(shop.wallet.balance)} RC</span>
+            <span>{formatNumber(shop.wallet.balance)} {currencySymbol}</span>
           </Badge>
         }
       />

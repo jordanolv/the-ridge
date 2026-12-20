@@ -6,9 +6,23 @@ export interface ActivityLaunchContext {
   target: ActivityLaunchTarget | null;
 }
 
+export interface ActivityBranding {
+  brandName: string;
+  displayName: string;
+  refugeDefaultName: string;
+  currencyName: string;
+  currencySymbol: string;
+}
+
+export interface ActivityFeatures {
+  rocketLeague: boolean;
+}
+
 export interface ActivityConfig {
   clientId: string;
   mapboxToken: string | null;
+  branding: ActivityBranding;
+  features: ActivityFeatures;
 }
 
 export interface ActivityUser {

@@ -3,6 +3,7 @@ import type { RlRegistrationFailureReason, RlTournamentAction } from '../../../f
 import { activityRocketLeagueService } from '../../../features/activity/services/activity-rocket-league.runtime';
 import type { ActivityRocketLeagueService } from '../../../features/activity/services/activity-rocket-league.service';
 import { activityUser, defineActivityEndpoints, requireActivityUser } from './activity-endpoints';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
 const VALID_ACTIONS = new Set<RlTournamentAction>(['join', 'second', 'leave']);
 
@@ -24,6 +25,10 @@ export function registerRocketLeagueEndpoints(
   getService: () => ActivityRocketLeagueService,
 ): void {
   router.get('/api/activity/rocket-league', requireActivityUser, async (_req, res) => {
+    if (!isRocketLeagueEnabled()) {
+      res.status(404).json({ error: 'Module Rocket League désactivé.' });
+      return;
+    }
     const result = await getService().summary(activityUser(res).id);
     res.set('Cache-Control', 'private, no-store');
     if (!result.ok) {
@@ -34,6 +39,10 @@ export function registerRocketLeagueEndpoints(
   });
 
   router.post('/api/activity/rocket-league/tournaments/:id/registration', requireActivityUser, async (req, res) => {
+    if (!isRocketLeagueEnabled()) {
+      res.status(404).json({ ok: false, error: 'Module Rocket League désactivé.' });
+      return;
+    }
     const action = req.body?.action;
     res.set('Cache-Control', 'private, no-store');
     if (typeof action !== 'string' || !VALID_ACTIONS.has(action as RlTournamentAction)) {
@@ -50,6 +59,10 @@ export function registerRocketLeagueEndpoints(
   });
 
   router.get('/api/activity/rocket-league/shop/:snapshotId/:section/:item/image', async (req, res) => {
+    if (!isRocketLeagueEnabled()) {
+      res.sendStatus(404);
+      return;
+    }
     const image = await getService().shopItemImage(
       String(req.params.snapshotId),
       parseIndex(String(req.params.section)),

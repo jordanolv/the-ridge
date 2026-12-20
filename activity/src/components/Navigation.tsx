@@ -4,6 +4,7 @@ import type { ActivityUser } from '../../../src/features/activity/activity.types
 import type { ActivityView } from '../views/view';
 import { Avatar } from './Avatar';
 import { Logo } from './Logo';
+import { useBranding } from '../lib/branding';
 
 interface NavigationProps {
   views: readonly ActivityView[];
@@ -17,12 +18,13 @@ interface NavigationProps {
 const BOTTOM_NAV_SLOTS = 5;
 
 export function Sidebar({ views, active, onSelect, user, unreadViews }: NavigationProps) {
+  const { brandName } = useBranding();
   return (
     <aside className="glass m-3 mt-below-overlay-3 hidden w-60 shrink-0 flex-col p-4 md:flex">
       <div className="flex items-center gap-3 px-2 pb-6 pt-1">
         <Logo />
         <div>
-          <p className="text-lg font-black leading-tight tracking-tight">The Ridge</p>
+          <p className="text-lg font-black leading-tight tracking-tight">{brandName}</p>
           <p className="text-xs text-white/50">Camp de base</p>
         </div>
       </div>

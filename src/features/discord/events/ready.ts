@@ -14,14 +14,17 @@ import { registerStatsVoiceListeners } from '../../stats/services/stats.voice-li
 import { registerRaidListeners } from '../../peak-hunters/services/raid.voice-listener';
 import { ProfileCardService } from '../../user/services/profile-card/profile-card.service';
 import { loadCurrencyEmoji } from '../../../shared/economy/currency';
+import { loadCustomEmojis } from '../../../shared/discord/custom-emojis';
+import { getBranding, getOwnerDiscordId } from '../../../shared/config/branding';
 
 export default {
   name: Events.ClientReady,
   once: true,
 
   async execute(client: BotClient) {
+    const { brandName } = getBranding();
     const statuses = [
-      { name: 'Bienvenue sur The Ridge ⛰️', type: ActivityType.Playing },
+      { name: `Bienvenue sur ${brandName} ⛰️`, type: ActivityType.Playing },
       { name: '/profil pour remplir votre profil 📝', type: ActivityType.Watching },
       { name: '/peak-hunters — lance tes expéditions 🗺️', type: ActivityType.Playing },
     ];
@@ -37,7 +40,7 @@ export default {
     setStatus();
     setInterval(setStatus, 8000);
 
-    await loadCurrencyEmoji(client);
+    await Promise.all([loadCurrencyEmoji(client), loadCustomEmojis(client)]);
     registerStatsVoiceListeners(client);
     registerRaidListeners();
     registerPeakHuntersVoiceListeners(client);
@@ -52,7 +55,7 @@ export default {
     await AvalancheService.rehydrate(client);
     await EnigmeService.rehydrate(client);
     await PersonalityTestService.rehydrate(client);
-    const ownerDiscordId = process.env.OWNER_DISCORD_ID;
+    const ownerDiscordId = getOwnerDiscordId();
     if (ownerDiscordId) {
       try {
         const owner = await client.users.fetch(ownerDiscordId);

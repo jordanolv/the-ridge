@@ -24,14 +24,17 @@ export interface Game {
   rankOptions: { label: string; value: string }[] | null;
 }
 
+const envValue = (key: string): string => process.env[key]?.trim() ?? '';
+const optionalEnvValue = (key: string): string | undefined => process.env[key]?.trim() || undefined;
+
 export const GAMES: Game[] = [
   {
     id: 'lol',
     name: 'League of Legends',
     emoji: '⚔️',
     color: 0xc79b3b,
-    banner: 'https://cdn.discordapp.com/attachments/1360760238348964022/1445473517423431872/banner-lol.png',
-    roleId: '1491192552991359006',
+    get banner() { return optionalEnvValue('GROUP_BANNER_LOL'); },
+    get roleId() { return envValue('GROUP_ROLE_LOL'); },
     modes: [
       { id: 'duoq', label: 'DuoQ', slots: 2 },
       { id: 'trioq', label: 'TrioQ', slots: 3 },
@@ -60,8 +63,8 @@ export const GAMES: Game[] = [
     name: 'Rocket League',
     emoji: '🚗',
     color: 0x088dce,
-    banner: 'https://cdn.discordapp.com/attachments/1360760238348964022/1445475071648071751/banner-rl.png',
-    roleId: '1491192462092402818',
+    get banner() { return optionalEnvValue('GROUP_BANNER_RL'); },
+    get roleId() { return envValue('GROUP_ROLE_RL'); },
     modes: [
       { id: '2v2', label: '2v2', slots: 2 },
       { id: '3v3', label: '3v3', slots: 3 },
@@ -87,7 +90,7 @@ export const GAMES: Game[] = [
     name: 'Valorant',
     emoji: '🎯',
     color: 0xff4655,
-    roleId: '1491192596024791140',
+    get roleId() { return envValue('GROUP_ROLE_VALORANT'); },
     modes: [
       { id: 'duoq', label: 'DuoQ', slots: 2 },
       { id: 'trioq', label: 'TrioQ', slots: 3 },
@@ -116,7 +119,7 @@ export const GAMES: Game[] = [
     name: 'Counter-Strike 2',
     emoji: '🔫',
     color: 0xf7941d,
-    roleId: '1491192896605655160',
+    get roleId() { return envValue('GROUP_ROLE_CS2'); },
     modes: [
       { id: 'duoq', label: 'DuoQ', slots: 2 },
       { id: 'trioq', label: 'TrioQ', slots: 3 },
@@ -141,8 +144,8 @@ export const GAMES: Game[] = [
     name: 'Teamfight Tactics',
     emoji: '♟️',
     color: 0xa73ce4,
-    banner: 'https://cdn.discordapp.com/attachments/1360760238348964022/1445792837328306328/banner-tft.png',
-    roleId: '1491193008824127589',
+    get banner() { return optionalEnvValue('GROUP_BANNER_TFT'); },
+    get roleId() { return envValue('GROUP_ROLE_TFT'); },
     modes: null,
     typeOptions: [
       { label: 'Casual', value: 'Casual' },
