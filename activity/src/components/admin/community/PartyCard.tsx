@@ -190,6 +190,7 @@ export function PartyCard({
       label: "URL de l'image",
       placeholder: 'https://…',
       defaultValue: event.image ?? '',
+      maxLength: 2048,
       confirmLabel: 'Mettre à jour',
       onSubmit: async (url) => {
         await api.updatePartyImage(event.id, url);
