@@ -150,6 +150,12 @@
   .rf-tag { font-size: 11px; color: var(--muted); }
   #rfEchoTable select, #rfEchoTable input { margin-top: 0; }
   #rfEchoTable input { width: 110px; }
+  .activity-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    background: rgba(88,101,242,.12); border: 1px solid rgba(88,101,242,.32);
+    border-radius: 10px; padding: 10px 14px; margin-top: 14px; font-size: 13px; color: var(--text);
+  }
+  .activity-banner span { color: var(--muted); }
   @media (max-width: 640px) {
     .wrap { padding: 20px 10px; }
     .rf-actions button { flex: 1 1 100%; }
@@ -181,6 +187,10 @@
       <button class="ghost" id="navLogs" onclick="switchTab('logs')">📋 Logs</button>
       <button class="ghost" onclick="logout()">Déconnexion</button>
     </div>
+  </div>
+  <div class="activity-banner" role="status">
+    <div>⚙️ Toutes les fonctionnalités du dashboard sont désormais disponibles dans l'onglet <strong>⚙️ Admin</strong> de l'Activity Discord.</div>
+    <span>Interface web conservée en secours</span>
   </div>
 
   <!-- ═══════════ Accueil ═══════════ -->
