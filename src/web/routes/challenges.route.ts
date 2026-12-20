@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, RequestHandler, Response } from 'express';
 import { requireAdmin } from '../auth';
 import { BotClient } from '../../bot/client';
 import { challengeServices } from '../../features/challenges/services/challenge.runtime';
@@ -10,7 +10,7 @@ function send<T>(res: Response, result: AdminResult<T>): void {
   else res.status(result.status).json({ error: result.error });
 }
 
-function displayName(client: BotClient, userId: string): string {
+export function displayName(client: BotClient, userId: string): string {
   const guild = client.guilds.cache.get(process.env.GUILD_ID ?? '');
   return guild?.members.cache.get(userId)?.displayName ?? client.users.cache.get(userId)?.username ?? userId;
 }
@@ -23,11 +23,10 @@ function channelName(client: BotClient, channelId: string | null): string | null
 
 const param = (req: Request, key: string) => String(req.params[key]);
 
-export default function challengesRoute(client: BotClient, services: () => ChallengeServices = challengeServices): Router {
-  const router = Router();
+export function registerChallengeRoutes(router: Router, base: string, client: BotClient, services: () => ChallengeServices, ...guards: RequestHandler[]): void {
   const admin = () => services().admin;
 
-  router.get('/api/admin/challenges', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+  router.get(base, ...guards, async (_req: Request, res: Response): Promise<void> => {
     const challenges = await admin().list();
     res.json({
       defaults: admin().defaults(),
@@ -46,7 +45,7 @@ export default function challengesRoute(client: BotClient, services: () => Chall
     });
   });
 
-  router.get('/api/admin/challenges/:id', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.get(`${base}/:id`, ...guards, async (req: Request, res: Response): Promise<void> => {
     const details = await admin().details(param(req, 'id'));
     if (!details) { res.status(404).json({ error: 'Défi introuvable' }); return; }
     const guildId = process.env.GUILD_ID ?? '@me';
@@ -71,41 +70,45 @@ export default function challengesRoute(client: BotClient, services: () => Chall
     });
   });
 
-  router.post('/api/admin/challenges/preview', requireAdmin, (req: Request, res: Response): void => {
+  router.post(`${base}/preview`, ...guards, (req: Request, res: Response): void => {
     send(res, admin().preview(req.body ?? {}));
   });
 
-  router.post('/api/admin/challenges', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.post(base, ...guards, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().create(req.body ?? {}));
   });
 
-  router.put('/api/admin/challenges/:id', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.put(`${base}/:id`, ...guards, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().update(param(req, 'id'), req.body ?? {}));
   });
 
-  router.post('/api/admin/challenges/:id/changes', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/:id/changes`, ...guards, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().previewUpdate(param(req, 'id'), req.body ?? {}));
   });
 
-  router.delete('/api/admin/challenges/:id', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.delete(`${base}/:id`, ...guards, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().remove(param(req, 'id')));
   });
 
-  router.post('/api/admin/challenges/:id/publish', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/:id/publish`, ...guards, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().publish(param(req, 'id')));
   });
 
-  router.post('/api/admin/challenges/:id/close', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/:id/close`, ...guards, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().close(param(req, 'id')));
   });
 
-  router.post('/api/admin/challenges/:id/resync', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/:id/resync`, ...guards, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().resync(param(req, 'id')));
   });
 
-  router.post('/api/admin/challenges/:id/rewards/:payoutId/resolve', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/:id/rewards/:payoutId/resolve`, ...guards, async (req: Request, res: Response): Promise<void> => {
     send(res, await admin().resolveReward(param(req, 'id'), param(req, 'payoutId'), req.body?.paid === true));
   });
+}
 
+export default function challengesRoute(client: BotClient, services: () => ChallengeServices = challengeServices): Router {
+  const router = Router();
+  registerChallengeRoutes(router, '/api/admin/challenges', client, services, requireAdmin);
   return router;
 }

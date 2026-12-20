@@ -1,5 +1,5 @@
 import { ChannelType, type Guild } from 'discord.js';
-import { Router, Request, Response } from 'express';
+import { Router, Request, RequestHandler, Response } from 'express';
 import { requireAdmin } from '../auth';
 import type { BotClient } from '../../bot/client';
 import type { GamesHubConfig } from '../../features/games-hub/games-hub.types';
@@ -7,10 +7,9 @@ import { GamesHubConfigValidationError, type GamesHubConfigService } from '../..
 import type { GamesHubPanelService } from '../../features/games-hub/services/games-hub-panel.service';
 import { describeCleanup, describeGamesHubError, gamesHubConfig, gamesHubPanels } from '../../features/games-hub/services/games-hub.runtime';
 
-export interface GamesHubChannelOption {
-  id: string;
-  name: string;
-}
+import type { GamesHubAdminSnapshot, GamesHubChannelOption, PanelSync } from '../admin/admin-sections.types';
+
+export type { GamesHubChannelOption };
 
 export interface GamesHubRouteDeps {
   guildId: () => string | null;
@@ -18,8 +17,6 @@ export interface GamesHubRouteDeps {
   panels: Pick<GamesHubPanelService, 'publishOrUpdatePanel' | 'removePanel' | 'cleanNow' | 'status'>;
   channels: (guildId: string) => Promise<GamesHubChannelOption[]>;
 }
-
-type PanelSync = { outcome: 'none' | 'created' | 'updated' | 'moved' | 'removed' } | { outcome: 'failed'; error: string };
 
 const HUB_CHANNEL_TYPES = new Set<ChannelType>([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
 
@@ -50,16 +47,14 @@ function patchedChannelId(body: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
-export default function gamesHubRoute(client: BotClient, deps: GamesHubRouteDeps = gamesHubRouteDeps(client)): Router {
-  const router = Router();
-
+export function registerGamesHubRoutes(router: Router, base: string, deps: GamesHubRouteDeps, ...guards: RequestHandler[]): void {
   function guildOf(res: Response): string | null {
     const guildId = deps.guildId();
     if (!guildId) res.status(503).json({ error: 'GUILD_ID absent : serveur Discord inconnu' });
     return guildId;
   }
 
-  async function snapshot(guildId: string, config?: GamesHubConfig) {
+  async function snapshot(guildId: string, config?: GamesHubConfig): Promise<GamesHubAdminSnapshot> {
     const current = config ?? (await deps.config.load(guildId));
     const [panel, channels] = await Promise.all([deps.panels.status(guildId, current), deps.channels(guildId)]);
     return { config: current.settings, panel, channels };
@@ -77,13 +72,13 @@ export default function gamesHubRoute(client: BotClient, deps: GamesHubRouteDeps
     }
   }
 
-  router.get('/api/games-hub/config', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+  router.get(`${base}/config`, ...guards, async (_req: Request, res: Response): Promise<void> => {
     const guildId = guildOf(res);
     if (!guildId) return;
     res.json(await snapshot(guildId));
   });
 
-  router.put('/api/games-hub/config', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.put(`${base}/config`, ...guards, async (req: Request, res: Response): Promise<void> => {
     const guildId = guildOf(res);
     if (!guildId) return;
     const channelId = patchedChannelId(req.body);
@@ -104,7 +99,7 @@ export default function gamesHubRoute(client: BotClient, deps: GamesHubRouteDeps
     res.json({ ...(await snapshot(guildId)), panelSync });
   });
 
-  router.post('/api/games-hub/panel/publish', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/panel/publish`, ...guards, async (_req: Request, res: Response): Promise<void> => {
     const guildId = guildOf(res);
     if (!guildId) return;
     try {
@@ -117,7 +112,7 @@ export default function gamesHubRoute(client: BotClient, deps: GamesHubRouteDeps
     }
   });
 
-  router.post('/api/games-hub/clean', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/clean`, ...guards, async (_req: Request, res: Response): Promise<void> => {
     const guildId = guildOf(res);
     if (!guildId) return;
     try {
@@ -129,6 +124,10 @@ export default function gamesHubRoute(client: BotClient, deps: GamesHubRouteDeps
       res.status(message ? 400 : 502).json({ error: message ?? `Nettoyage impossible : ${errorMessage(error)}` });
     }
   });
+}
 
+export default function gamesHubRoute(client: BotClient, deps: GamesHubRouteDeps = gamesHubRouteDeps(client)): Router {
+  const router = Router();
+  registerGamesHubRoutes(router, '/api/games-hub', deps, requireAdmin);
   return router;
 }

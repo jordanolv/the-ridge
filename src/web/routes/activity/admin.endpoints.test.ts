@@ -5,8 +5,9 @@ import express, { Router } from 'express';
 import UserModel from '../../../features/user/models/user.model';
 import BotLogModel from '../../../shared/logs/bot-log.model';
 import { CONFIGURED_ADMIN, fakeActivityClient, GUILD, realFetch, STRANGER, stubDiscordIdentity } from '../../../features/activity/testing/activity-fakes';
-import adminEndpoints from './admin.endpoints';
+import { mountActivityAdmin } from './admin.endpoints';
 import { ACTIVITY_ADMIN_PREFIX, registerActivityAdminEndpoints } from './admin/activity-admin-endpoints';
+import { fakeActivityAdminServices } from './admin/testing/admin-services-fakes';
 
 stubDiscordIdentity();
 
@@ -40,7 +41,7 @@ after(() => {
 
 function adminRoutes(): { method: string; path: string }[] {
   const router = Router();
-  registerActivityAdminEndpoints(router, { client: fakeActivityClient });
+  registerActivityAdminEndpoints(router, { client: fakeActivityClient, services: fakeActivityAdminServices() });
   return router.stack
     .filter(layer => layer.route)
     .flatMap(layer =>
@@ -55,7 +56,7 @@ async function server() {
   const app = express();
   app.use(express.json());
   const router = express.Router();
-  adminEndpoints(router, { client: fakeActivityClient });
+  mountActivityAdmin(router, { client: fakeActivityClient, services: fakeActivityAdminServices() });
   app.use(router);
   const listening = app.listen(0);
   await new Promise(resolve => listening.once('listening', resolve));
@@ -137,7 +138,7 @@ test('les logs admin passent par la même requête que le dashboard web', async 
 });
 
 test('aucune réponse admin ne contient de secret de l’environnement', async () => {
-  const secrets = { DISCORD_TOKEN: 'secret-bot-token', WEB_JWT_SECRET: 'secret-jwt', ADMIN_PASSWORD: 'secret-password', MONGO_URI: 'mongodb://secret' };
+  const secrets = { DISCORD_TOKEN: 'secret-bot-token', WEB_JWT_SECRET: 'secret-jwt', ADMIN_PASSWORD: 'secret-password', MONGO_URI: 'mongodb://secret', PRIME_API_TOKEN: 'secret-prime-token' };
   const saved = Object.fromEntries(Object.keys(secrets).map(key => [key, process.env[key]]));
   Object.assign(process.env, secrets);
   const { call, close } = await server();
