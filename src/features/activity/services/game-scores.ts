@@ -1,5 +1,4 @@
 import type { GameScore } from '../activity.types';
-import type { DailyGameId } from '../games.types';
 
 interface Score {
   wins?: number;
@@ -9,20 +8,20 @@ interface Score {
 
 type ArcadeScores = Partial<Record<string, Score>>;
 
-interface GameLabel<T extends string> {
-  id: T;
+interface GameLabel {
+  id: string;
   label: string;
   emoji: string;
 }
 
-const DUEL_GAMES: GameLabel<string>[] = [
+const DUEL_GAMES: GameLabel[] = [
   { id: 'shifumi', label: 'Shifumi', emoji: '✊' },
   { id: 'puissance4', label: 'Puissance 4', emoji: '🔴' },
   { id: 'morpion', label: 'Morpion', emoji: '⭕' },
   { id: 'battle', label: 'Battle', emoji: '⚔️' },
 ];
 
-export const SERVER_GAMES: GameLabel<DailyGameId>[] = [
+const SERVER_GAMES: GameLabel[] = [
   { id: 'bingo', label: 'Bingo', emoji: '🎯' },
   { id: 'justePrix', label: 'Juste Prix', emoji: '💰' },
   { id: 'avalanche', label: 'Avalanche', emoji: '🏔️' },

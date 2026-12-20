@@ -16,7 +16,6 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/changelog',
     'get /api/activity/collection',
     'get /api/activity/expeditions',
-    'get /api/activity/games',
     'get /api/activity/home',
     'get /api/activity/inventory',
     'get /api/activity/inventory/themes/:id/preview',

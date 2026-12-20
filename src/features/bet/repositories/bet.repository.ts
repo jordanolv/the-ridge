@@ -1,4 +1,4 @@
-import BetModel, { Bet, IBet } from '../models/bet.model';
+import BetModel, { IBet } from '../models/bet.model';
 
 export class BetRepository {
   static async create(data: {
@@ -42,18 +42,6 @@ export class BetRepository {
     const $set: Record<string, unknown> = { status: to };
     if (winnerIndex !== undefined) $set.winnerIndex = winnerIndex;
     return BetModel.findOneAndUpdate({ _id: betId, status: { $in: from } }, { $set }, { new: true });
-  }
-
-  static async listCurrentAndSettledSince(settledSince: Date): Promise<(Bet & { _id: unknown; updatedAt?: Date })[]> {
-    const [active, settled] = await Promise.all([
-      BetModel.find({ status: { $in: ['open', 'locked'] } })
-        .sort({ updatedAt: -1 })
-        .lean<(Bet & { _id: unknown; updatedAt?: Date })[]>(),
-      BetModel.find({ status: { $in: ['closed', 'refunded'] }, updatedAt: { $gte: settledSince } })
-        .sort({ updatedAt: -1 })
-        .lean<(Bet & { _id: unknown; updatedAt?: Date })[]>(),
-    ]);
-    return [...active, ...settled];
   }
 
   static async setStatus(betId: string, status: string, winnerIndex?: number): Promise<IBet | null> {

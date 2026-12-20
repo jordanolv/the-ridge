@@ -48,7 +48,6 @@ const SHORTCUT_ORDER = [
   'leaderboards',
   'inventory',
   'rocket-league',
-  'games',
   'discover',
 ] as const;
 

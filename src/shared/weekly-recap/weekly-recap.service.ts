@@ -1,9 +1,8 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MessageFlags, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ContainerBuilder, MessageFlags, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
 import { BotClient } from '../../bot/client';
 import { GameResultRepository } from '../../features/arcade/results/repositories/game-result.repository';
 import { GamesForumService } from '../../features/discord/services/games-forum.service';
 import { ArcadeScheduleService, weekDays } from '../../features/arcade/schedule/services/arcade-schedule.service';
-import { launchButtonId } from '../../features/activity/activity-views';
 import { getGuildId } from '../guild';
 import { PARIS_TZ, parisMidnightUTC } from '../time/day-split';
 import { LogService } from '../logs/logs.service';
@@ -17,12 +16,6 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 const GAME_EMOJI: Record<string, string> = { bingo: '🎯', justePrix: '💰', avalanche: '🏔️', enigme: '🧩' };
 const ACCENT_COLOR = 0xdac1ff;
 const SCHEDULE_ACCENT_COLOR = 0xf4a261;
-
-const gamesViewButton = () => new ButtonBuilder()
-  .setCustomId(launchButtonId({ view: 'games', params: { section: 'jeux' } }))
-  .setLabel('Suivre dans le camp de base')
-  .setEmoji('🎮')
-  .setStyle(ButtonStyle.Secondary);
 
 const fmtDate = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: PARIS_TZ });
 
@@ -73,8 +66,7 @@ export class WeeklyRecapService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(scheduleLines.join('\n')))
       .addSeparatorComponents(new SeparatorBuilder().setDivider(false))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# Un jeu par jour, rendez-vous dans le forum 🗂️ · réagis 🔔 sur un post pour être notifié · bonne semaine ! 🎉'))
-      .addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(gamesViewButton()));
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# Un jeu par jour, rendez-vous dans le forum 🗂️ · réagis 🔔 sur un post pour être notifié · bonne semaine ! 🎉'));
 
     const config = await GamesForumService.getConfig();
     await GamesForumService.announce(client, { components: [lastWeek, schedule], flags: MessageFlags.IsComponentsV2 }, config.scheduleChannelId);

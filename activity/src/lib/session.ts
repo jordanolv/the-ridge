@@ -73,13 +73,3 @@ export function describeError(error: unknown): string {
   }
   return String(error);
 }
-
-/** Dans Discord, un lien `discord.com/channels/…` passe par le SDK : la CSP de l'Activity bloque la navigation directe. */
-export async function openDiscordLink(session: Session, url: string): Promise<void> {
-  if (session.mode === 'preview') {
-    window.open(url, '_blank', 'noopener');
-    return;
-  }
-  const { sdk } = await discord();
-  await sdk.commands.openExternalLink({ url });
-}

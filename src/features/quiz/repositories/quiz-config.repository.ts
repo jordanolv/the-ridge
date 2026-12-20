@@ -1,13 +1,9 @@
-import QuizConfigModel, { IQuizConfig, IQuizConfigDoc } from '../models/quiz-config.model';
+import QuizConfigModel, { IQuizConfigDoc } from '../models/quiz-config.model';
 import { QuizQuestion } from '../services/quiz.service';
 
 const RECENT_QUESTIONS_KEPT = 1000;
 
 export class QuizConfigRepository {
-  static async get(): Promise<IQuizConfig | null> {
-    return QuizConfigModel.findOne().lean<IQuizConfig>();
-  }
-
   static async getOrCreate(): Promise<IQuizConfigDoc> {
     const existing = await QuizConfigModel.findOne();
     if (existing) return existing;

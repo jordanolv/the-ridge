@@ -47,7 +47,7 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
   const views = activityViews();
   assert.deepEqual(
     views.map(view => view.id),
-    ['home', 'profile', 'packs', 'shop', 'expeditions', 'parties', 'stats', 'leaderboards', 'games', 'collection', 'inventory', 'rocket-league', 'discover'],
+    ['home', 'profile', 'packs', 'shop', 'expeditions', 'parties', 'stats', 'leaderboards', 'collection', 'inventory', 'rocket-league', 'discover'],
   );
   const pagesDir = path.resolve(__dirname, '../../../activity/src/views');
   for (const view of views) {
@@ -60,6 +60,11 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
       params: { section },
     });
   }
+});
+
+test('les boutons « Jeux » des récaps déjà publiés ne mènent plus à une vue', () => {
+  assert.equal(parseLaunchButtonId('activity:open:games?section=jeux', activityViews()), null);
+  assert.equal(normalizeLaunchTarget({ view: 'games', params: {} }, activityViews()), null);
 });
 
 test('byViewOrder trie par order puis départage les égalités par id', () => {

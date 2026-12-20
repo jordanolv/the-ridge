@@ -49,7 +49,6 @@ const ALL_GROUPED_VIEWS = [
   'leaderboards',
   'inventory',
   'rocket-league',
-  'games',
   'discover',
 ] as const;
 
@@ -176,8 +175,8 @@ test('guide interactif : calcule Actif vs À découvrir depuis les données rée
       ['shop-expeditions', 'shop'],
       ['parties', 'parties'],
       ['rocket-league', 'rocket-league'],
-      ['challenges', 'games'],
-      ['mini-games', 'games'],
+      ['challenges', null],
+      ['mini-games', null],
       ['profile-payroll', 'profile'],
     ],
   );
