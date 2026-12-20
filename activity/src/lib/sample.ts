@@ -14,6 +14,7 @@ import type {
   ShopBuyResult,
   ShopSummary,
   ShowCard,
+  StatScope,
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
 
@@ -186,17 +187,19 @@ export function sampleCollection(userId?: string): CollectionSummary {
   };
 }
 
-const series = (length: number, scale: number, seed: number) =>
+export const series = (length: number, scale: number, seed: number) =>
   Array.from({ length }, (_, i) => {
     const wave = Math.sin(i / 2.3 + seed) * 0.5 + 0.5;
     const weekend = [5, 6].includes((i + 4) % 7) ? 1.6 : 1;
     return i % 9 === 4 ? 0 : Math.round(wave * weekend * scale);
   });
 
-const sampleDays = () =>
-  Array.from({ length: 30 }, (_, i) => new Date(Date.now() - (29 - i) * DAY).toISOString().slice(0, 10));
+export const sampleDays = (length: number) =>
+  Array.from({ length }, (_, i) => new Date(Date.now() - (length - 1 - i) * DAY).toISOString().slice(0, 10));
 
-const PLAYERS = ['Lucas', 'Emma', 'Grimpeur', 'Nina', 'Hugo', 'Léa', 'Tom', 'Jade', 'Noah', 'Chloé', 'Sacha'];
+export const PLAYERS = ['Lucas', 'Emma', 'Grimpeur', 'Nina', 'Hugo', 'Léa', 'Tom', 'Jade', 'Noah', 'Chloé', 'Sacha'];
+
+const SCOPES: Record<StatsSummary['leaderboards'][number]['id'], StatScope> = { weekly: 'current', voice: 'period', messages: 'period', streak: 'current', mountains: 'lifetime' };
 
 const board = (id: StatsSummary['leaderboards'][number]['id'], label: string, unit: StatsSummary['leaderboards'][number]['unit'], top: number): StatsSummary['leaderboards'][number] => {
   const entries = PLAYERS.slice(0, 10).map((name, index) => ({
@@ -205,18 +208,21 @@ const board = (id: StatsSummary['leaderboards'][number]['id'], label: string, un
     name,
     value: Math.round(top * (1 - index * 0.085)),
   }));
-  return { id, label, unit, entries, me: entries.find(e => e.userId === '0') ?? null };
+  return { id, label, unit, scope: SCOPES[id], entries, me: entries.find(e => e.userId === '0') ?? null };
 };
 
 export const SAMPLE_STATS: StatsSummary = {
+  period: '30d',
+  member: { id: '0', displayName: 'Grimpeur', avatarUrl: '/api/activity/avatar/0', self: true },
   players: 64,
   totals: [
-    { id: 'messages', label: 'Messages', unit: 'messages', value: 18432, rank: 4 },
-    { id: 'voice', label: 'En vocal', unit: 'seconds', value: 1_026_000, rank: 2 },
-    { id: 'streak', label: 'Série', unit: 'days', value: 12, rank: 7 },
-    { id: 'parties', label: 'Soirées', unit: 'parties', value: 23, rank: 3 },
+    { id: 'messages', label: 'Messages', unit: 'messages', value: 2_684, rank: 4, scope: 'period' },
+    { id: 'voice', label: 'En vocal', unit: 'seconds', value: 196_000, rank: 2, scope: 'period' },
+    { id: 'streak', label: 'Série', unit: 'days', value: 12, rank: 7, scope: 'current' },
+    { id: 'parties', label: 'Soirées', unit: 'parties', value: 23, rank: 3, scope: 'lifetime' },
   ],
-  days: sampleDays(),
+  buckets: sampleDays(30),
+  granularity: 'day',
   voice: series(30, 9000, 0),
   messages: series(30, 120, 1.7),
   leaderboards: [

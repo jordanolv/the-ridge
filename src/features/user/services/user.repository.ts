@@ -4,6 +4,13 @@ import { NotFoundError, BirthdaySearchCriteria, BirthdayUser } from './user.type
 
 export type RankedField = 'stats.totalMsg' | 'stats.voiceTime' | 'stats.dailyStreak' | 'stats.activityPoints' | 'stats.partyParticipated';
 
+export type DailyHistory = 'messages' | 'voice';
+
+const DAILY_HISTORIES: Record<DailyHistory, { path: string; amount: string }> = {
+  messages: { path: 'stats.messageHistory', amount: 'count' },
+  voice: { path: 'stats.voiceHistory', amount: 'time' },
+};
+
 export class UserRepository {
 
   // ===== USER OPERATIONS =====
@@ -224,6 +231,23 @@ export class UserRepository {
     const users = await UserModel.find({ [field]: { $gt: 0 } }).sort({ [field]: -1 }).limit(limit).select(`discordId name ${field}`).lean();
     const [group, key] = field.split('.') as ['stats', keyof IUser['stats']];
     return users.map(u => ({ discordId: u.discordId, name: u.name, value: Number(u[group]?.[key] ?? 0) }));
+  }
+
+  async historyTotalsSince(history: DailyHistory, since: Date): Promise<{ discordId: string; name: string; value: number }[]> {
+    const { path, amount } = DAILY_HISTORIES[history];
+    return UserModel.aggregate([
+      { $match: { [`${path}.date`]: { $gte: since } } },
+      {
+        $project: {
+          _id: 0,
+          discordId: 1,
+          name: 1,
+          value: { $sum: { $map: { input: { $filter: { input: `$${path}`, cond: { $gte: ['$$this.date', since] } } }, in: `$$this.${amount}` } } },
+        },
+      },
+      { $match: { value: { $gt: 0 } } },
+      { $sort: { value: -1, discordId: 1 } },
+    ]);
   }
 
   async namesOf(discordIds: string[]): Promise<Map<string, string>> {

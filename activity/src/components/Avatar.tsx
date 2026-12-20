@@ -19,5 +19,5 @@ export function Avatar({ userId, name, size = 40 }: AvatarProps) {
     );
   }
 
-  return <img src={avatarUrl(userId)} alt="" style={style} onError={() => setFailed(true)} className="shrink-0 rounded-full object-cover ring-2 ring-white/15" />;
+  return <img src={avatarUrl(userId)} alt="" loading="lazy" style={style} onError={() => setFailed(true)} className="shrink-0 rounded-full object-cover ring-2 ring-white/15" />;
 }
