@@ -167,3 +167,10 @@ test('un alias mal formé ou qui impose un paramètre non prévu est refusé dè
   assert.throws(() => defineActivityView({ id: 'hub', label: 'Hub', emoji: '🏔️', order: 1, params: ['section'], aliases: { Old: { section: 'a' } } }));
   assert.throws(() => defineActivityView({ id: 'hub', label: 'Hub', emoji: '🏔️', order: 1, params: ['section'], aliases: { old: { tab: 'a' } } }));
 });
+
+test('la boutique accepte les anciens liens vers un sous-onglet au lieu de retomber sur l’accueil', () => {
+  const views = activityViews();
+  assert.deepEqual(normalizeLaunchTarget({ view: 'shop', params: { section: 'cosmetics' } }, views), { view: 'shop', params: { section: 'cosmetics' } });
+  assert.deepEqual(normalizeLaunchTarget({ view: 'shop', params: { tab: 'packs' } }, views), { view: 'shop', params: { tab: 'packs' } });
+  assert.deepEqual(parseLaunchButtonId('activity:open:shop?section=cosmetics', views), { view: 'shop', params: { section: 'cosmetics' } });
+});
