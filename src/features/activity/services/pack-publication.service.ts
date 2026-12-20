@@ -24,7 +24,7 @@ export interface PackPublicationGateway {
 export interface PackPublicationDeps {
   store: PackOpeningStore;
   gateway: PackPublicationGateway;
-  channelId(): Promise<string | null>;
+  channelId(opening: PackOpeningRecord): Promise<string | null>;
   announce(opening: PackOpeningRecord): void;
   report(opening: PackOpeningRecord, outcome: Extract<PublicationOutcome, { status: 'skipped' | 'failed' }>): Promise<void>;
   now(): number;
@@ -75,7 +75,7 @@ export class PackPublicationService {
     let channelId = opening.publishChannelId;
     if (!channelId) {
       try {
-        channelId = await this.deps.channelId();
+        channelId = await this.deps.channelId(opening);
       } catch (error) {
         return this.retryOrFail(opening, null, now, error);
       }
