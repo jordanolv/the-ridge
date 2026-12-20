@@ -37,7 +37,6 @@ export async function resolveHubWith<C>(lookup: GameChannelLookup<C>): Promise<G
   return null;
 }
 
-/** Salon unique des jeux s'il est réglé et joignable, sinon le post du forum comme avant. */
 export async function resolveGameChannelWith<C>(lookup: GameChannelLookup<C>, game: NotifGameKey): Promise<GameChannelTarget<C> | null> {
   const hub = await resolveHubWith(lookup);
   if (hub) return hub;

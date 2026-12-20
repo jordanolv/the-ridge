@@ -37,7 +37,6 @@ export function describeCleanup(report: CleanupReport): string {
   return report.stoppedBy ? `${summary} — arrêté : ${STOP_REASONS[report.stoppedBy]}.` : `${summary}.`;
 }
 
-/** Erreur attendue côté admin traduite en phrase ; les autres remontent telles quelles. */
 export function describeGamesHubError(error: unknown, channelId: string | null): string | null {
   const channel = channelId ? `<#${channelId}>` : 'ce salon';
   if (error instanceof GamesHubNotConfiguredError) return error.message;
@@ -46,7 +45,6 @@ export function describeGamesHubError(error: unknown, channelId: string | null):
   return null;
 }
 
-/** Minuit : nettoie chaque salon des jeux configuré puis rafraîchit son panneau. Ne lève jamais. */
 export async function runGamesHubMidnight(client: Client): Promise<void> {
   const service = gamesHubPanels(client);
   for (const guildId of await gamesHubConfig.guildsWithChannel()) {

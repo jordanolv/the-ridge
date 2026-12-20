@@ -17,7 +17,6 @@ export function revealedQuiz(quiz: HubQuizState, now: Date): RevealedQuiz | null
   return last;
 }
 
-/** Écarte tout résultat d'un jeu encore en cours, ou daté du futur. */
 export function settledResults(results: HubResult[], active: ActiveHubGame[], now: Date): HubResult[] {
   return results.filter(result => {
     if (result.at.getTime() > now.getTime()) return false;

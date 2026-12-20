@@ -70,7 +70,6 @@ export class GamesHubPanelService {
     });
   }
 
-  /** Vide le salon sans jamais toucher au panneau, puis le remet à jour (ou le reposte, en haut du salon vide). */
   cleanNow(guildId: string): Promise<CleanNowResult> {
     return this.queue.run(guildId, async () => {
       const config = await this.deps.config.load(guildId);
@@ -81,7 +80,6 @@ export class GamesHubPanelService {
     });
   }
 
-  /** Minuit : nettoyage si activé, sinon simple rafraîchissement en place pour mettre en avant le nouveau jour. */
   runMidnight(guildId: string): Promise<MidnightResult> {
     return this.queue.run(guildId, async (): Promise<MidnightResult> => {
       const config = await this.deps.config.load(guildId);
