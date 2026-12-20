@@ -282,6 +282,13 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   les boutons déjà publiés, le Refuge et les annonces de packs les emploient toujours. Ne pas les
   remplacer par `peak-hunters?section=` dans ces messages : le Refuge dédoublonne les boutons
   Activity par vue en ignorant la query, « Ouvrir un booster » et « Ma collection » fusionneraient.
+- **Accueil** : Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
+  publiés). `profile` ouvre l'Accueil, `profile?user=<id>` la fiche publique du membre (`home?user=<id>`,
+  `GET /api/activity/members/:id/profile` : ni solde, ni salaire, ni anniversaire ; mêmes règles de serveur
+  que la collection d'un autre membre), `discover` la sous-page `home?section=discover` avec « Retour à l'accueil ».
+- **Sous-onglets** : la page n'est remontée que quand la vue change, jamais pour un paramètre (`section`,
+  `user`…). Une barre de sous-onglets reste donc fixe ; seul le conteneur du contenu porte une `key` et
+  `animate-fade-in`. Une page qui lit un paramètre doit suivre ses changements sans compter sur un remontage.
 - **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
   message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*
   (`LaunchIntentStore`, en mémoire, 2 min) puis répond `LAUNCH_ACTIVITY` — en toute première

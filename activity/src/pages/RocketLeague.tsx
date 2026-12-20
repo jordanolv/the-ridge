@@ -126,16 +126,20 @@ export function RocketLeague({ session, myId, initialSection }: { session: Sessi
 
       {resource.status === 'error' && !data && <LoadFailure onRetry={reload} />}
 
-      {data && section === 'ranks' && <RanksSection data={data} myId={myId} />}
-      {data && section === 'tournaments' && (
-        <TournamentsSection
-          tournaments={data.tournaments}
-          restricted={data.tournamentsRestricted}
-          myId={myId}
-          onAction={handleTournamentAction}
-        />
+      {data && (
+        <div key={section} className="animate-fade-in">
+          {section === 'ranks' && <RanksSection data={data} myId={myId} />}
+          {section === 'tournaments' && (
+            <TournamentsSection
+              tournaments={data.tournaments}
+              restricted={data.tournamentsRestricted}
+              myId={myId}
+              onAction={handleTournamentAction}
+            />
+          )}
+          {section === 'shop' && <ShopSection shop={data.shop} />}
+        </div>
       )}
-      {data && section === 'shop' && <ShopSection shop={data.shop} />}
     </div>
   );
 }

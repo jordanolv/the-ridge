@@ -29,8 +29,6 @@ function initialTarget(session: Session): Promise<ActivityLaunchTarget | null> {
   return target;
 }
 
-const routeKey = (target: ActivityLaunchTarget) => `${target.view}?${new URLSearchParams(target.params)}`;
-
 export function App() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [route, setRoute] = useState<ActivityLaunchTarget>(HOME_TARGET);
@@ -87,11 +85,8 @@ export function App() {
   const params = view.id === route.view ? route.params : {};
   const views = viewsFor(isAdmin, features);
   const latestVersion = state.status === 'ready' ? state.home.latestVersion : null;
-  const hasUnreadDiscover = useHasUnreadChangelog(latestVersion);
-  const unreadViews = useMemo(
-    () => (hasUnreadDiscover ? new Set(['discover']) : undefined),
-    [hasUnreadDiscover],
-  );
+  const hasUnreadChangelog = useHasUnreadChangelog(latestVersion);
+  const unreadViews = useMemo(() => (hasUnreadChangelog ? new Set([HOME_TARGET.view]) : undefined), [hasUnreadChangelog]);
 
   return (
     <InstanceConfigProvider branding={branding} features={features}>
@@ -109,7 +104,7 @@ export function App() {
                   Aperçu hors Discord — données d'exemple
                 </p>
               )}
-              <div key={routeKey({ view: view.id, params })} className="mx-auto max-w-6xl">
+              <div key={view.id} className="mx-auto max-w-6xl">
                 {view.render({ session: state.session, home: state.home, params, navigate })}
               </div>
             </main>

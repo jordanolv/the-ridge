@@ -50,6 +50,17 @@ export interface ProfileSummary {
   ranks: { players: number; entries: ProfileRank[] };
 }
 
+/** Ce qu'un membre voit du profil d'un autre : ni solde, ni salaire, ni anniversaire. */
+export interface MemberProfile {
+  user: HomeSummary['user'];
+  level: { level: number; xp: { current: number; required: number } } | null;
+  streak: number;
+  collection: Pick<HomeSummary['peakHunters'], 'owned' | 'total' | 'byRarity'>;
+  ranks: ProfileSummary['ranks'];
+}
+
+export type MemberProfileResponse = { member: MemberProfile; notice: null } | { member: null; notice: 'member-unavailable' };
+
 export type PartyActionFailure = 'not-found' | 'forbidden' | 'ended' | 'full' | 'already-joined' | 'not-joined';
 
 export type PartyActionResult = { ok: true; party: PartyCard } | { ok: false; reason: PartyActionFailure };
