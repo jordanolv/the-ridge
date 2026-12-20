@@ -247,7 +247,6 @@ function resultMeta(result: ExpeditionSuccess): string {
   return parts.join(' · ');
 }
 
-/** Hauteur figée quel que soit le tirage : le bouton Relancer ne doit jamais bouger sous le curseur entre deux clics. */
 function LaunchResultCard({
   result,
   launching,

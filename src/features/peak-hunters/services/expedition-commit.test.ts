@@ -229,7 +229,7 @@ test('parité Discord et Activity via launchExpeditionWith : même moteur, pas d
     rollCards: (_tier: ExpeditionTier, count: number) =>
       Array.from({ length: count }, () => ({ mountain: everest, rarity: 'legendary' as const })),
     commit: (userId: string, tier: ExpeditionTier, count: number, rolled: { mountain: typeof everest; rarity: 'legendary' }[], requestId: string | null) =>
-      commitExpeditionWith(ops, { userId, tier, count, rolled, requestId }),
+      commitExpeditionWith(ops, { userId, tier, count, rolled, requestId, rollTier: () => 'sentier' }),
     readStock: async () => ({
       tickets: { sentier: state.sentierTickets, falaise: state.falaiseTickets, sommet: state.sommetTickets },
       fragments: state.fragments,
