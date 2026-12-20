@@ -4,7 +4,6 @@ import {
   SeparatorBuilder,
   Message,
   MessageFlags,
-  ThreadChannel,
 } from 'discord.js';
 import { toZonedTime } from 'date-fns-tz';
 import { BotClient } from '../../../../bot/client';
@@ -13,6 +12,7 @@ import { ArcadeScheduleService } from '../../schedule/services/arcade-schedule.s
 import { todayAtParis } from '../../../../shared/time/day-split';
 import { LogService } from '../../../../shared/logs/logs.service';
 import { GamesForumService } from '../../../discord/services/games-forum.service';
+import { resolveGameChannel } from '../../../../shared/games/game-channel';
 import { AppConfigService } from '../../../discord/services/app-config.service';
 import { UserService } from '../../../user/services/user.service';
 import { LevelingService } from '../../../leveling/services/leveling.service';
@@ -174,26 +174,23 @@ export class AvalancheService {
     const registrationEndsAt = todayAtParis(AVALANCHE_REGISTRATION_END_HOUR);
     if (registrationEndsAt.getTime() <= Date.now()) return;
 
-    const forumConfig = await GamesForumService.getConfig();
-    if (!forumConfig.avalancheThreadId) {
-      LogService.warning('Post forum 🏔️ Avalanche non configuré, partie annulée (configure le forum des jeux).', {
+    const destination = await resolveGameChannel(client, 'avalanche');
+    if (!destination) {
+      LogService.warning('Ni salon des jeux ni post forum 🏔️ Avalanche utilisable, partie annulée (configure le salon ou le forum des jeux).', {
         feature: LOG_FEATURE,
         title: '⚠️ Spawn annulé',
       }).catch(() => {});
       return;
     }
-
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const post = guild ? await guild.channels.fetch(forumConfig.avalancheThreadId).catch(() => null) : null;
-    if (!post?.isThread()) return;
+    const post = destination.channel;
 
     await GamesForumService.setThreadLocked(client, post.id, false);
     const message = await post.send({
       components: [this.buildSpawnContainer(registrationEndsAt)],
       flags: MessageFlags.IsComponentsV2,
     });
-    await GamesForumService.pingInThread(
-      post as ThreadChannel,
+    await GamesForumService.pingGameRole(
+      post,
       'avalanche',
       `Une avalanche se prépare — prends ta position (${AVALANCHE_NUMBER_MIN}-${AVALANCHE_NUMBER_MAX}) avant ${AVALANCHE_REGISTRATION_END_HOUR}h !`,
     );
@@ -218,7 +215,7 @@ export class AvalancheService {
 
   static async handleMessage(message: Message, _client: BotClient): Promise<void> {
     if (message.author.bot) return;
-    if (!message.channel.isThread()) return;
+    if (!message.inGuild()) return;
 
     const state = await AvalancheRepository.get();
     if (!state?.activeThreadId) return;
@@ -251,9 +248,9 @@ export class AvalancheService {
     const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
 
     if (players.length < AVALANCHE_MIN_PLAYERS) {
-      if (thread?.isThread()) {
+      if (thread?.isTextBased()) {
         await thread.send(`🌫️ Pas assez de grimpeurs sur la montagne (**${players.length}**)… l'avalanche est reportée. À la prochaine !`).catch(() => {});
-        await thread.setLocked(true).catch(() => {});
+        if (thread.isThread()) await thread.setLocked(true).catch(() => {});
       }
       await GamesForumService.deleteAnnounce(client, state.announceMessageId);
       await AvalancheRepository.clearActive();
@@ -272,7 +269,7 @@ export class AvalancheService {
       : Array.from({ length: n }, (_, i) => new Date(start + (i * (end - start)) / (n - 1)));
     await AvalancheRepository.setEliminationTimes(times);
 
-    if (thread?.isThread()) {
+    if (thread?.isTextBased()) {
       const firstUnix = Math.floor(times[0].getTime() / 1000);
       const positions = players
         .sort((a, b) => a[1] - b[1])
@@ -318,7 +315,7 @@ export class AvalancheService {
     const stillIn = survivors.filter((s) => s.num !== victim.num);
 
     if (remaining === 1) {
-      if (thread?.isThread()) {
+      if (thread?.isTextBased()) {
         await thread.send({
           content: [eliminationLine(victim), `🧗 Il ne reste que <@${stillIn[0].userId}> (position **${stillIn[0].num}**)…`].join('\n'),
           allowedMentions: { users: [victim.userId] },
@@ -329,7 +326,7 @@ export class AvalancheService {
       return;
     }
 
-    if (thread?.isThread()) {
+    if (thread?.isTextBased()) {
       await thread.send({
         content: [eliminationLine(victim), survivorsLine(stillIn)].join('\n'),
         allowedMentions: { users: [victim.userId] },
@@ -364,7 +361,7 @@ export class AvalancheService {
         await addFragmentsAndAward(userId, AVALANCHE_PARTICIPATION_FRAGMENTS).catch(() => {});
       }
 
-      if (thread?.isThread()) {
+      if (thread?.isTextBased()) {
         if (state.activeMessageId) {
           const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
           await mainMessage?.edit({

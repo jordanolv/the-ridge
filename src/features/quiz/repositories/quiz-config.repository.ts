@@ -1,9 +1,13 @@
-import QuizConfigModel, { IQuizConfigDoc } from '../models/quiz-config.model';
+import QuizConfigModel, { IQuizConfig, IQuizConfigDoc } from '../models/quiz-config.model';
 import { QuizQuestion } from '../services/quiz.service';
 
 const RECENT_QUESTIONS_KEPT = 1000;
 
 export class QuizConfigRepository {
+  static async get(): Promise<IQuizConfig | null> {
+    return QuizConfigModel.findOne().lean<IQuizConfig>();
+  }
+
   static async getOrCreate(): Promise<IQuizConfigDoc> {
     const existing = await QuizConfigModel.findOne();
     if (existing) return existing;
@@ -51,9 +55,18 @@ export class QuizConfigRepository {
     );
   }
 
+  static async archiveReveal(questions: QuizQuestion[], firstCorrect: Record<string, string>, revealedAt = new Date()): Promise<void> {
+    await QuizConfigModel.updateOne(
+      {},
+      { $set: { lastRevealedAt: revealedAt, lastRevealedQuestions: questions, lastRevealedFirstCorrect: firstCorrect } },
+      { upsert: true },
+    );
+  }
+
   static async clearActiveQuestion(): Promise<void> {
     const doc = await this.getOrCreate();
     doc.activeMessageId = undefined;
+    doc.activeChannelId = undefined;
     doc.activeQuestions = [];
     doc.activeUntil = undefined;
     doc.activeThemeChoices = {};

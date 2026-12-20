@@ -8,6 +8,10 @@ export class QuizConfig {
   @prop()
   activeMessageId?: string;
 
+  /** Salon où le quiz actif a été publié : sa révélation y reste même si le routage change entre-temps */
+  @prop()
+  activeChannelId?: string;
+
   /** Une question par thème proposé aujourd'hui */
   @prop({ type: () => [Object], default: [] })
   activeQuestions!: QuizQuestion[];
@@ -30,6 +34,16 @@ export class QuizConfig {
   /** questionId -> userId du premier à avoir bien répondu */
   @prop({ type: Object, default: {} })
   firstCorrectByQuestion!: Record<string, string>;
+
+  /** Dernier quiz révélé, relu par le bouton « Réponses du quiz » une fois la révélation passée */
+  @prop()
+  lastRevealedAt?: Date;
+
+  @prop({ type: () => [Object], default: [] })
+  lastRevealedQuestions!: QuizQuestion[];
+
+  @prop({ type: Object, default: {} })
+  lastRevealedFirstCorrect!: Record<string, string>;
 
   /** Ids des dernières questions posées (anti-répétition) */
   @prop({ type: () => [String], default: [] })

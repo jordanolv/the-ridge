@@ -30,6 +30,7 @@ import { BingoService } from '../../features/arcade/bingo/services/bingo.service
 import { JustePrixRepository } from '../../features/arcade/juste-prix/repositories/juste-prix.repository';
 import { JustePrixService } from '../../features/arcade/juste-prix/services/juste-prix.service';
 import { ArcadeScheduleService } from '../../features/arcade/schedule/services/arcade-schedule.service';
+import { gamesHubPanels } from '../../features/games-hub/services/games-hub.runtime';
 import { AvalancheRepository } from '../../features/arcade/avalanche/repositories/avalanche.repository';
 import { AvalancheService } from '../../features/arcade/avalanche/services/avalanche.service';
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
@@ -236,6 +237,7 @@ export default function adminRoute(client: BotClient): Router {
 
   router.post('/api/admin/arcade/schedule/generate', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
     await ArcadeScheduleService.regenerate(client);
+    await gamesHubPanels(client).syncPublishedPanels();
     res.json({ ok: true });
   });
 

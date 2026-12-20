@@ -3,6 +3,8 @@ import { BotClient } from '../../../bot/client';
 import { QuizService } from '../services/quiz.service';
 
 const TZ = 'Europe/Paris';
+export const QUIZ_POST_HOUR = 13;
+export const QUIZ_REVEAL_HOUR = 22;
 
 export class QuizCron {
   private postJob: CronJob;
@@ -13,7 +15,7 @@ export class QuizCron {
     this.client = client;
 
     this.postJob = new CronJob(
-      '0 0 13 * * *',
+      `0 0 ${QUIZ_POST_HOUR} * * *`,
       () => QuizService.post(this.client),
       null,
       false,
@@ -21,7 +23,7 @@ export class QuizCron {
     );
 
     this.revealJob = new CronJob(
-      '0 0 22 * * *',
+      `0 0 ${QUIZ_REVEAL_HOUR} * * *`,
       () => QuizService.revealActive(this.client),
       null,
       false,
@@ -35,7 +37,7 @@ export class QuizCron {
     const chalk = require('chalk');
     console.log(
       chalk.yellow('   ├─ ❓ Quiz') +
-        chalk.gray(` • 1 question/jour à 13h, révélation 22h`),
+        chalk.gray(` • 1 question/jour à ${QUIZ_POST_HOUR}h, révélation ${QUIZ_REVEAL_HOUR}h`),
     );
   }
 
