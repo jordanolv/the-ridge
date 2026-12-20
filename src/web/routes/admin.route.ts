@@ -36,13 +36,10 @@ import { AvalancheService } from '../../features/arcade/avalanche/services/avala
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
 import { WeeklyRecapService } from '../../shared/weekly-recap/weekly-recap.service';
 import { EnigmeService } from '../../features/arcade/enigme/services/enigme.service';
-import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
-import { TEAM_SIZES } from '../../features/rocket-league/rocket-league.constants';
-import { parseShopTime } from '../../features/rocket-league/services/shop.rules';
 import { rlChannels } from '../../features/rocket-league/services/rl-discord.gateway';
-import { channelChoiceProblem } from '../../features/rocket-league/services/rl-channels';
-import { rankSettingsPatch } from '../../features/rocket-league/services/rank-settings.rules';
 import { loadDashboardOverview } from '../admin/overview';
+import { createGuildChannel, loadGuildMeta } from '../admin/guild-meta';
+import { loadRocketLeagueSettings, updateRocketLeagueSettings } from '../admin/rocket-league-settings';
 
 const ARCADE_GAMES = ['shifumi', 'puissance4', 'morpion', 'battle', 'bingo', 'justePrix', 'avalanche', 'enigme'] as const;
 
@@ -173,17 +170,9 @@ export default function adminRoute(client: BotClient): Router {
   // ───────────────────────── Channels (création à la volée) ─────────────────────────
 
   router.post('/api/admin/channels', requireAdmin, async (req: Request, res: Response): Promise<void> => {
-    const name = String(req.body?.name ?? '').trim().slice(0, 90);
-    if (!name) { res.status(400).json({ error: 'Nom de channel requis' }); return; }
-    const guild = client.guilds.cache.get(process.env.GUILD_ID!);
-    if (!guild) { res.status(503).json({ error: 'Guild introuvable' }); return; }
-    const type = req.body?.type === 'forum' ? ChannelType.GuildForum : ChannelType.GuildText;
-    try {
-      const channel = await guild.channels.create({ name, type });
-      res.json({ id: channel.id, name: channel.name });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Création impossible' });
-    }
+    const created = await createGuildChannel(client, req.body ?? {});
+    if (created.ok === true) res.json(created.channel);
+    else res.status(created.status).json({ error: created.error });
   });
 
   // ───────────────────────── Arcade ─────────────────────────
@@ -365,36 +354,18 @@ export default function adminRoute(client: BotClient): Router {
   // ───────────────────────── Config des features ─────────────────────────
 
   router.get('/api/admin/guild-meta', requireAdmin, (_req: Request, res: Response): void => {
-    const guild = client.guilds.cache.get(process.env.GUILD_ID!);
-    if (!guild) { res.status(503).json({ error: 'Guild introuvable' }); return; }
-    res.json({
-      channels: guild.channels.cache
-        .filter((c) => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement)
-        .map((c) => ({ id: c.id, name: c.name }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-      forums: guild.channels.cache
-        .filter((c) => c.type === ChannelType.GuildForum)
-        .map((c) => ({ id: c.id, name: c.name }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-      voiceChannels: guild.channels.cache
-        .filter((c) => c.type === ChannelType.GuildVoice)
-        .map((c) => ({ id: c.id, name: c.name }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-      roles: guild.roles.cache
-        .filter((r) => r.id !== guild.id && !r.managed)
-        .map((r) => ({ id: r.id, name: r.name }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    });
+    const meta = loadGuildMeta(client);
+    if (meta) res.json(meta);
+    else res.status(503).json({ error: 'Guild introuvable' });
   });
 
   router.get('/api/admin/config', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
-    const [app, ph, ptest, quiz, rl, rlRanks] = await Promise.all([
+    const [app, ph, ptest, quiz, rocketLeague] = await Promise.all([
       AppConfigService.getOrCreateConfig(),
       PeakHuntersConfigRepository.getOrCreate(),
       PersonalityTestConfigRepository.getOrCreate(),
       QuizConfigRepository.getOrCreate(),
-      RlConfigRepository.get(),
-      RlConfigRepository.getRankSettings(),
+      loadRocketLeagueSettings(),
     ]);
     const f = (app.features ?? {}) as any;
     const generalChannels = (app.config.channels ?? {}) as Record<string, string>;
@@ -420,17 +391,7 @@ export default function adminRoute(client: BotClient): Router {
       'suggestion': { enabled: f.suggestion?.enabled ?? false, channelIds: f.suggestion?.channels ?? [] },
       'leveling': { enabled: f.leveling?.enabled ?? false, taux: f.leveling?.taux ?? 1, notifLevelUp: f.leveling?.notifLevelUp ?? true },
       'personality-test': { channelId: ptest.channelId ?? null },
-      'rocket-league': {
-        enabled: rl.enabled,
-        channelId: rl.channelId,
-        roleId: rl.roleId,
-        modes: rl.modes,
-        teamSizes: rl.teamSizes,
-        shopEnabled: rl.shopEnabled,
-        shopChannelId: rl.shopChannelId,
-        shopPostTime: rl.shopPostTime,
-        ...rlRanks,
-      },
+      'rocket-league': rocketLeague,
     });
   });
 
@@ -458,33 +419,9 @@ export default function adminRoute(client: BotClient): Router {
     }
 
     if (feature === 'rocket-league') {
-      const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : []);
-      const channelProblem = await channelChoiceProblem(
-        rlChannels,
-        { channelId: str(body.channelId), shopChannelId: str(body.shopChannelId) },
-        await RlConfigRepository.get(),
-      );
-      if (channelProblem) { res.status(400).json({ error: channelProblem }); return; }
-      const rankSettings = await RlConfigRepository.getRankSettings();
-      const rankPatch = rankSettingsPatch(body, rankSettings);
-      if (rankPatch.podiumChannelId && rankPatch.podiumChannelId !== rankSettings.podiumChannelId) {
-        const podiumProblem = await rlChannels.problemWith(rankPatch.podiumChannelId, 'podium');
-        if (podiumProblem) { res.status(400).json({ error: `Salon du podium : ${podiumProblem}` }); return; }
-      }
-      await RlConfigRepository.update(rankPatch);
-      await RlConfigRepository.update({
-        ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
-        ...(typeof body.shopEnabled === 'boolean' ? { shopEnabled: body.shopEnabled } : {}),
-        ...('channelId' in body ? { channelId: str(body.channelId) } : {}),
-        ...('roleId' in body ? { roleId: str(body.roleId) } : {}),
-        ...('shopChannelId' in body ? { shopChannelId: str(body.shopChannelId) } : {}),
-        ...(typeof body.shopPostTime === 'string' && parseShopTime(body.shopPostTime) !== null ? { shopPostTime: body.shopPostTime.trim() } : {}),
-        ...('modes' in body ? { modes: [...new Set(strings(body.modes))].slice(0, 30) } : {}),
-        ...('teamSizes' in body
-          ? { teamSizes: Array.isArray(body.teamSizes) ? [...new Set<number>(body.teamSizes.map(Number))].filter((n) => TEAM_SIZES.includes(n)) : [] }
-          : {}),
-      });
-      res.json({ ok: true });
+      const problem = await updateRocketLeagueSettings(rlChannels, body);
+      if (problem) res.status(400).json({ error: problem });
+      else res.json({ ok: true });
       return;
     }
 

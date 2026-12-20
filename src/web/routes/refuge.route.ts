@@ -1,5 +1,5 @@
 import { ChannelType, type Guild } from 'discord.js';
-import { Router, Request, Response } from 'express';
+import { Router, Request, RequestHandler, Response } from 'express';
 import { requireAdmin } from '../auth';
 import { BotClient } from '../../bot/client';
 import { REFUGE_SECTIONS } from '../../features/refuge/refuge-panel.catalog';
@@ -10,12 +10,9 @@ import type { RefugePanelService } from '../../features/refuge/services/refuge-p
 import { MAX_BUTTONS_PER_ROW, MAX_PANEL_ROWS } from '../../features/refuge/services/refuge-panel.view';
 import { describePanelError, refugeConfig, refugePanels } from '../../features/refuge/services/refuge.runtime';
 
-export interface RefugeChannelOption {
-  id: string;
-  name: string;
-  kind: 'text' | 'announcement' | 'thread';
-  parentName: string | null;
-}
+import type { PanelSync, RefugeAdminSnapshot, RefugeChannelOption, RefugeCatalogView } from '../admin/admin-sections.types';
+
+export type { RefugeChannelOption };
 
 export interface RefugeRouteDeps {
   guildId: () => string | null;
@@ -23,8 +20,6 @@ export interface RefugeRouteDeps {
   panels: Pick<RefugePanelService, 'publishOrUpdatePanel' | 'removePanel' | 'status'>;
   channels: (guildId: string) => Promise<RefugeChannelOption[]>;
 }
-
-type PanelSync = { outcome: 'none' | 'created' | 'updated' | 'moved' | 'removed' } | { outcome: 'failed'; error: string };
 
 const CHANNEL_KINDS: Partial<Record<ChannelType, RefugeChannelOption['kind']>> = {
   [ChannelType.GuildText]: 'text',
@@ -62,7 +57,7 @@ export function refugeRouteDeps(client: BotClient): RefugeRouteDeps {
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-const CATALOG = {
+const CATALOG: RefugeCatalogView = {
   sections: REFUGE_SECTIONS,
   actions: REFUGE_ACTION_KEYS,
   limits: {
@@ -81,16 +76,14 @@ function patchedChannelIds(body: unknown): string[] {
   return ['panelChannelId', ...REFUGE_TARGET_CHANNELS].map(key => record[key]).filter((value): value is string => typeof value === 'string' && SNOWFLAKE.test(value));
 }
 
-export default function refugeRoute(client: BotClient, deps: RefugeRouteDeps = refugeRouteDeps(client)): Router {
-  const router = Router();
-
+export function registerRefugeRoutes(router: Router, base: string, deps: RefugeRouteDeps, ...guards: RequestHandler[]): void {
   function guildOf(res: Response): string | null {
     const guildId = deps.guildId();
     if (!guildId) res.status(503).json({ error: 'GUILD_ID absent : serveur Discord inconnu' });
     return guildId;
   }
 
-  async function snapshot(guildId: string, config?: RefugeConfig) {
+  async function snapshot(guildId: string, config?: RefugeConfig): Promise<RefugeAdminSnapshot> {
     const current = config ?? (await deps.config.load(guildId));
     const [panel, targets, channels] = await Promise.all([
       deps.panels.status(guildId, current),
@@ -111,13 +104,13 @@ export default function refugeRoute(client: BotClient, deps: RefugeRouteDeps = r
     }
   }
 
-  router.get('/api/refuge/config', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+  router.get(`${base}/config`, ...guards, async (_req: Request, res: Response): Promise<void> => {
     const guildId = guildOf(res);
     if (!guildId) return;
     res.json(await snapshot(guildId));
   });
 
-  router.put('/api/refuge/config', requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  router.put(`${base}/config`, ...guards, async (req: Request, res: Response): Promise<void> => {
     const guildId = guildOf(res);
     if (!guildId) return;
     const known = new Set((await deps.channels(guildId)).map(channel => channel.id));
@@ -137,7 +130,7 @@ export default function refugeRoute(client: BotClient, deps: RefugeRouteDeps = r
     res.json({ ...(await snapshot(guildId)), panelSync });
   });
 
-  router.post('/api/refuge/panel/publish', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+  router.post(`${base}/panel/publish`, ...guards, async (_req: Request, res: Response): Promise<void> => {
     const guildId = guildOf(res);
     if (!guildId) return;
     try {
@@ -150,7 +143,7 @@ export default function refugeRoute(client: BotClient, deps: RefugeRouteDeps = r
     }
   });
 
-  router.delete('/api/refuge/panel', requireAdmin, async (_req: Request, res: Response): Promise<void> => {
+  router.delete(`${base}/panel`, ...guards, async (_req: Request, res: Response): Promise<void> => {
     const guildId = guildOf(res);
     if (!guildId) return;
     try {
@@ -161,6 +154,10 @@ export default function refugeRoute(client: BotClient, deps: RefugeRouteDeps = r
       res.status(message ? 400 : 502).json({ error: message ?? `Retrait impossible : ${errorMessage(error)}` });
     }
   });
+}
 
+export default function refugeRoute(client: BotClient, deps: RefugeRouteDeps = refugeRouteDeps(client)): Router {
+  const router = Router();
+  registerRefugeRoutes(router, '/api/refuge', deps, requireAdmin);
   return router;
 }
