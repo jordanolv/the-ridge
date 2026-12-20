@@ -1,4 +1,5 @@
 import { ShieldCheck } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { ADMIN_SECTIONS, adminSectionOf } from '../components/admin/registry';
 import type { AdminSectionContext } from '../components/admin/section';
 import { PageHeader } from '../components/ui';
@@ -6,6 +7,11 @@ import { PageHeader } from '../components/ui';
 export function Admin({ section, ...context }: AdminSectionContext & { section?: string }) {
   const active = adminSectionOf(section);
   const select = (id: string) => context.navigate('admin', { section: id });
+  const activeTabRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [active.id]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -24,6 +30,7 @@ export function Admin({ section, ...context }: AdminSectionContext & { section?:
           {ADMIN_SECTIONS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
+              ref={id === active.id ? activeTabRef : undefined}
               onClick={() => select(id)}
               aria-current={id === active.id ? 'page' : undefined}
               className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition ${
