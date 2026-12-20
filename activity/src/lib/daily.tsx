@@ -28,6 +28,7 @@ interface DailyContextValue {
 const DailyContext = createContext<DailyContextValue | null>(null);
 
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+const STATUS_RETRY_MS = 30_000;
 
 function useReached(target: number | null): boolean {
   const [reached, setReached] = useState(() => target !== null && Date.now() >= target);
@@ -54,12 +55,18 @@ export function DailyProvider({ session, onClaimed, children }: { session: Sessi
 
   useEffect(() => {
     let cancelled = false;
-    fetchDailyStatus(session).then(
-      next => !cancelled && setStatus(next),
-      () => undefined,
-    );
+    let retry: number | undefined;
+    const load = () =>
+      fetchDailyStatus(session).then(
+        next => !cancelled && setStatus(next),
+        () => {
+          if (!cancelled) retry = window.setTimeout(load, STATUS_RETRY_MS);
+        },
+      );
+    void load();
     return () => {
       cancelled = true;
+      window.clearTimeout(retry);
     };
   }, [session]);
 
