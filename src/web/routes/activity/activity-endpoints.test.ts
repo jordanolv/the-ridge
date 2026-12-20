@@ -32,6 +32,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/rocket-league/shop/:snapshotId/:section/:item/image',
     'get /api/activity/shop',
     'get /api/activity/stats',
+    'get /api/activity/stats/members',
     'post /api/activity/daily/claim',
     'post /api/activity/expeditions/launch',
     'post /api/activity/inventory/color-role',
