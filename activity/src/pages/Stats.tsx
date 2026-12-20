@@ -30,8 +30,12 @@ interface StatsFilter {
   period: StatsPeriod;
 }
 
-/** Le libellé dit déjà quoi : seules les durées et les jours gardent leur unité. */
-const kpiValue = (total: StatTotal) => (total.unit === 'seconds' || total.unit === 'days' ? formatStat(total.value, total.unit) : formatNumber(total.value));
+/** Le libellé dit déjà quoi : seules les durées et les jours gardent leur unité, abrégée pour tenir sur mobile. */
+function kpiValue(total: StatTotal): string {
+  if (total.unit === 'seconds') return formatStat(total.value, total.unit);
+  if (total.unit === 'days') return `${formatNumber(total.value)} j`;
+  return formatNumber(total.value);
+}
 
 function chartSpan(stats: StatsSummary): string {
   if (stats.period !== 'all') return PERIOD_SPAN[stats.period];
