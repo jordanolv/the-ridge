@@ -54,21 +54,20 @@ export function Sidebar({ views, active, onSelect, user, unreadViews }: Navigati
         <Avatar userId={user.id} name={user.displayName} size={36} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{user.displayName}</p>
-          <div className="mt-1 flex items-center gap-2">
-            <DailyPill />
-            <p className="min-w-0 truncate text-xs text-white/50">@{user.username}</p>
-          </div>
+          <p className="truncate text-xs text-white/50">@{user.username}</p>
         </div>
       </div>
     </aside>
   );
 }
 
-export function MobileIdentityBar({ user }: { user: ActivityUser }) {
+export function TopBar({ user }: { user: ActivityUser }) {
   return (
-    <div className="mb-4 flex items-center gap-2.5 md:hidden">
-      <Avatar userId={user.id} name={user.displayName} size={28} />
-      <p className="min-w-0 flex-1 truncate text-sm font-semibold">{user.displayName}</p>
+    <div data-testid="top-bar" className="mb-4 flex items-center justify-end gap-2.5 md:mb-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 md:hidden">
+        <Avatar userId={user.id} name={user.displayName} size={28} />
+        <p className="min-w-0 truncate text-sm font-semibold">{user.displayName}</p>
+      </div>
       <DailyPill />
     </div>
   );

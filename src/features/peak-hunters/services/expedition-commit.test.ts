@@ -229,7 +229,7 @@ test('parité Discord et Activity via launchExpeditionWith : même moteur, pas d
     rollCards: (_tier: ExpeditionTier, count: number) =>
       Array.from({ length: count }, () => ({ mountain: everest, rarity: 'legendary' as const })),
     commit: (userId: string, tier: ExpeditionTier, count: number, rolled: { mountain: typeof everest; rarity: 'legendary' }[], requestId: string | null) =>
-      commitExpeditionWith(ops, { userId, tier, count, rolled, requestId }),
+      commitExpeditionWith(ops, { userId, tier, count, rolled, requestId, rollTier: () => 'sentier' }),
     readStock: async () => ({
       tickets: { sentier: state.sentierTickets, falaise: state.falaiseTickets, sommet: state.sommetTickets },
       fragments: state.fragments,
@@ -267,4 +267,25 @@ test('parité Discord et Activity via launchExpeditionWith : même moteur, pas d
   assert.equal(replayActivity.alreadyCommitted, true);
   assert.equal(replayActivity.cards[0].mountain.id, everest.id);
   assert.equal(logs.length, 2, 'un replay ne doit jamais réécrire un log');
+});
+
+test('lot de 5 expéditions : une seule écriture débite 5 tickets, un lot plus grand que le stock ne débite rien, le rejeu ne redébite pas', async () => {
+  const { state, ops } = memoryExpeditionDb({ sentierTickets: 7, fragments: 0, unlockedMountains: [] });
+  const fiveRolls = MountainService.getAll().slice(0, 5).map(mountain => ({ mountain, rarity: MountainService.getRarity(mountain) }));
+  const batch = { userId: 'alice', tier: 'sentier' as const, count: 5, rolled: fiveRolls, requestId: 'lot-cinq-01' };
+
+  const first = await commitExpeditionWith(ops, batch);
+  assert.equal(first.ok && !first.alreadyCommitted && first.cards.length, 5);
+  assert.equal(state.sentierTickets, 2);
+  assert.equal(state.sentierOpened, 5);
+  assert.equal(state.unlockedMountains.length, 5);
+
+  const replay = await commitExpeditionWith(ops, batch);
+  assert.equal(replay.ok && replay.alreadyCommitted && replay.receipt.cards.length, 5);
+  assert.equal(state.sentierTickets, 2);
+
+  const tooMany = await commitExpeditionWith(ops, { ...batch, requestId: 'lot-cinq-02' });
+  assert.deepEqual(tooMany, { ok: false, reason: 'no-ticket' });
+  assert.equal(state.sentierTickets, 2);
+  assert.equal(state.sentierOpened, 5);
 });

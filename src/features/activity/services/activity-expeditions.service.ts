@@ -1,6 +1,7 @@
 import {
   peakHuntersGateway,
   type MountainRarity,
+  type PackOrigin,
   type PeakHuntersCardDraw,
   type PeakHuntersGateway,
 } from '../../../shared/peak-hunters';
@@ -11,6 +12,7 @@ import type {
   ExpeditionTierOdds,
   LaunchExpeditionResult,
 } from '../activity.types';
+import { batchHighlight, summarizeBatch } from './expedition-batch';
 import type { LaunchedExpedition } from './expedition-publication.view';
 import { hexColor } from './hex-color';
 import { mountainImagePath } from './mountain-image';
@@ -47,6 +49,18 @@ function toResultCard(gateway: PeakHuntersGateway, card: PeakHuntersCardDraw): E
     fragmentsGained: card.fragmentsGained,
     expeditionsAwarded: card.expeditionsAwarded,
   };
+}
+
+export interface ExpeditionLaunchRequest {
+  tier: ExpeditionTierName;
+  requestId: string;
+  count?: number;
+  origin?: PackOrigin;
+}
+
+export interface DrawnExpedition {
+  result: LaunchExpeditionResult;
+  expedition: LaunchedExpedition | null;
 }
 
 function publishInBackground(publication: () => Promise<unknown>): void {
@@ -134,36 +148,45 @@ export class ActivityExpeditionsService {
 
   static async launch(
     userId: string,
-    tier: ExpeditionTierName,
-    requestId: string,
+    request: ExpeditionLaunchRequest,
     gateway: PeakHuntersGateway = peakHuntersGateway,
     publish: (expedition: LaunchedExpedition) => Promise<unknown> = async () => undefined,
   ): Promise<LaunchExpeditionResult> {
-    const launched = await gateway.launchExpedition(userId, tier, {
-      count: 1,
-      origin: 'activity',
-      requestId,
-    });
+    const { result, expedition } = await ActivityExpeditionsService.draw(userId, request, gateway);
+    if (expedition) publishInBackground(() => publish(expedition));
+    return result;
+  }
 
-    if ('reason' in launched) return { ok: false, reason: launched.reason };
-    const [card] = launched.cards;
-    if (!card) return { ok: false, reason: 'draw-failed' };
+  /** `expedition` n'est rendu que pour un tirage neuf : une requête rejouée a déjà été publiée. */
+  static async draw(
+    userId: string,
+    { tier, requestId, count = 1, origin = 'activity' }: ExpeditionLaunchRequest,
+    gateway: PeakHuntersGateway = peakHuntersGateway,
+  ): Promise<DrawnExpedition> {
+    const launched = await gateway.launchExpedition(userId, tier, { count, origin, requestId });
+    if ('reason' in launched) return { result: { ok: false, reason: launched.reason }, expedition: null };
 
-    if (!launched.alreadyCommitted) publishInBackground(() => publish({ userId, tier: launched.tier, card }));
+    const highlight = batchHighlight(launched.cards);
+    if (!highlight) return { result: { ok: false, reason: 'draw-failed' }, expedition: null };
+
     const tierMeta = gateway.tierMeta(launched.tier);
-
     return {
-      ok: true,
-      replayed: launched.alreadyCommitted,
-      tier: launched.tier,
-      tierLabel: tierMeta.label,
-      tierColor: hexColor(tierMeta.color),
-      card: toResultCard(gateway, card),
-      tickets: launched.tickets,
-      fragments: launched.fragments,
-      fragmentsPerExpedition: gateway.fragmentsPerExpedition(),
-      totalUnlocked: launched.totalUnlocked,
-      totalMountains: gateway.totalMountains(),
+      result: {
+        ok: true,
+        replayed: launched.alreadyCommitted,
+        tier: launched.tier,
+        tierLabel: tierMeta.label,
+        tierColor: hexColor(tierMeta.color),
+        card: toResultCard(gateway, highlight),
+        cards: launched.cards.map(card => toResultCard(gateway, card)),
+        batch: summarizeBatch(launched.cards),
+        tickets: launched.tickets,
+        fragments: launched.fragments,
+        fragmentsPerExpedition: gateway.fragmentsPerExpedition(),
+        totalUnlocked: launched.totalUnlocked,
+        totalMountains: gateway.totalMountains(),
+      },
+      expedition: launched.alreadyCommitted ? null : { userId, tier: launched.tier, cards: launched.cards },
     };
   }
 }

@@ -123,7 +123,8 @@ export async function launchExpedition(
   session: Session,
   tier: ExpeditionTierName,
   requestId: string,
+  count = 1,
 ): Promise<LaunchExpeditionResult> {
-  if (session.mode === 'preview') return sampleLaunchExpedition(tier);
-  return postJson<LaunchExpeditionResult>('/api/activity/expeditions/launch', { tier, requestId }, session.accessToken);
+  if (session.mode === 'preview') return sampleLaunchExpedition(tier, count);
+  return postJson<LaunchExpeditionResult>('/api/activity/expeditions/launch', { tier, requestId, count }, session.accessToken);
 }

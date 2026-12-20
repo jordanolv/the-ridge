@@ -19,6 +19,7 @@ import type {
   ExpeditionTierName,
   LaunchExpeditionResult,
 } from '../../../src/features/activity/activity.types';
+import { MAX_EXPEDITIONS_PER_LAUNCH } from '../../../src/features/activity/activity.types';
 import { Badge, Card, CardTitle, LoadFailure, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { fetchExpeditions, launchExpedition } from '../lib/api';
 import { formatDuration, formatNumber, timeUntil } from '../lib/format';
@@ -177,6 +178,75 @@ function ActiveRaidCard({ raid }: { raid: ActiveRaidStatus }) {
   );
 }
 
+const plural = (count: number, word: string) => `${formatNumber(count)} ${word}${count > 1 ? 's' : ''}`;
+
+function batchSizes(tickets: number): number[] {
+  const all = Math.min(tickets, MAX_EXPEDITIONS_PER_LAUNCH);
+  return [1, 5, all].filter((size, index, sizes) => size <= tickets && size > 0 && sizes.indexOf(size) === index);
+}
+
+function batchLabel(size: number, tickets: number): string {
+  if (size === 1) return '×1';
+  if (size === Math.min(tickets, MAX_EXPEDITIONS_PER_LAUNCH) && size !== 5) return tickets > MAX_EXPEDITIONS_PER_LAUNCH ? `×${size}` : `Tout (${size})`;
+  return `×${size}`;
+}
+
+function OutcomeBadge({ result }: { result: ExpeditionSuccess }) {
+  const { card, batch } = result;
+  if (batch.count > 1) {
+    return (
+      <Badge className="shrink-0 border-emerald-400/30 bg-emerald-400/15 text-emerald-200">
+        <Sparkles size={12} /> {plural(batch.discoveries, 'nouvelle')} · {plural(batch.duplicates, 'doublon')}
+      </Badge>
+    );
+  }
+  return card.isDuplicate ? (
+    <Badge className="shrink-0 border-amber-300/30 bg-amber-300/10 text-amber-200">
+      Doublon · +{plural(card.fragmentsGained, 'fragment')}
+    </Badge>
+  ) : (
+    <Badge className="shrink-0 border-emerald-400/30 bg-emerald-400/15 text-emerald-200">
+      <Sparkles size={12} /> Nouvelle montagne !
+    </Badge>
+  );
+}
+
+function ResultDetails({ result }: { result: ExpeditionSuccess }) {
+  const { batch, cards, card } = result;
+  if (batch.count === 1) {
+    return card.expeditionsAwarded > 0 ? (
+      <p className="inline-flex max-w-full items-center gap-1.5 self-start truncate rounded-xl border border-glow-cyan/30 bg-glow-cyan/10 px-3 py-1 text-xs font-semibold text-glow-cyan">
+        <Flame size={14} className="shrink-0" /> +{plural(card.expeditionsAwarded, 'ticket')} bonus grâce aux fragments !
+      </p>
+    ) : null;
+  }
+  return (
+    <ul aria-label="Tirages du lot" className="flex min-h-0 flex-wrap content-start gap-1 overflow-y-auto">
+      {cards.map((drawn, index) => (
+        <li
+          key={`${drawn.id}-${index}`}
+          className={`inline-flex max-w-[11rem] items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+            drawn.isDuplicate ? 'border-white/10 bg-white/[0.04] text-white/55' : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-100'
+          }`}
+        >
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: drawn.color }} />
+          <span className="truncate">{drawn.label}</span>
+          {!drawn.isDuplicate && <Sparkles size={10} className="shrink-0" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function resultMeta(result: ExpeditionSuccess): string {
+  const { card, batch } = result;
+  if (batch.count === 1) return [card.altitude, ...card.flags.map((flag, idx) => `${flag} ${card.countries[idx] ?? ''}`)].join(' · ');
+  const parts = [`Meilleur tirage : ${card.rarityLabel} · ${card.altitude}`];
+  if (batch.fragmentsGained > 0) parts.push(`+${plural(batch.fragmentsGained, 'fragment')}`);
+  if (batch.expeditionsAwarded > 0) parts.push(`+${plural(batch.expeditionsAwarded, 'ticket')} bonus`);
+  return parts.join(' · ');
+}
+
 function LaunchResultCard({
   result,
   launching,
@@ -186,25 +256,23 @@ function LaunchResultCard({
 }: {
   result: ExpeditionSuccess;
   launching: boolean;
-  onLaunchAgain: () => void;
+  onLaunchAgain: (count: number) => void;
   onViewCollection: () => void;
   onDismiss: () => void;
 }) {
-  const { card } = result;
+  const { card, batch } = result;
   const remainingForTier = result.tickets[result.tier];
+  const relaunchCount = Math.min(batch.count, remainingForTier);
 
   return (
-    <Card
-      flush
-      className="border-2"
-      delay={0}
-    >
+    <Card flush className="border-2" delay={0}>
       <div
-        className="grid sm:grid-cols-[260px_1fr]"
+        data-testid="expedition-result"
+        className="grid h-[384px] grid-rows-[128px_minmax(0,1fr)] sm:h-[232px] sm:grid-cols-[260px_minmax(0,1fr)] sm:grid-rows-1"
         style={{ boxShadow: `inset 0 0 60px ${card.color}22` } as CSSProperties}
       >
-        <div className="relative h-52 sm:h-full">
-          <MountainPreviewImage src={card.image} alt={card.label} color={card.color} className="h-full w-full" />
+        <div className="relative min-h-0 overflow-hidden">
+          <MountainPreviewImage src={card.image} alt={card.label} color={card.color} className="absolute inset-0 h-full w-full" />
           <div className="absolute inset-0 bg-gradient-to-t from-night-950/90 via-transparent to-transparent" />
           <span
             className="absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-black text-night-950 shadow"
@@ -214,66 +282,54 @@ function LaunchResultCard({
           </span>
         </div>
 
-        <div className="flex flex-col justify-between gap-4 p-5">
-          <div>
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge className="text-white/80">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: result.tierColor }} />
-                  Expédition {result.tierLabel}
-                </Badge>
-                {card.isDuplicate ? (
-                  <Badge className="border-amber-300/30 bg-amber-300/10 text-amber-200">
-                    Doublon · +{formatNumber(card.fragmentsGained)} fragment{card.fragmentsGained > 1 ? 's' : ''}
-                  </Badge>
-                ) : (
-                  <Badge className="border-emerald-400/30 bg-emerald-400/15 text-emerald-200">
-                    <Sparkles size={12} /> Nouvelle montagne !
-                  </Badge>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={onDismiss}
-                aria-label="Fermer le résultat"
-                className="rounded-lg p-1 text-white/50 transition hover:bg-white/10 hover:text-white"
-              >
-                <X size={16} />
-              </button>
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 p-4 sm:p-5">
+          <div className="flex shrink-0 items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+              <Badge className="shrink-0 text-white/80">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: result.tierColor }} />
+                {batch.count > 1 ? `${batch.count} expéditions ${result.tierLabel}` : `Expédition ${result.tierLabel}`}
+              </Badge>
+              <OutcomeBadge result={result} />
             </div>
-
-            <h2 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">{card.label}</h2>
-            <p className="mt-1 text-sm text-white/65">
-              {card.altitude} · {card.flags.map((flag, idx) => `${flag} ${card.countries[idx] ?? ''}`).join(' · ')}
-            </p>
-
-            {card.expeditionsAwarded > 0 && (
-              <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-glow-cyan/30 bg-glow-cyan/10 px-3 py-1.5 text-xs font-semibold text-glow-cyan">
-                <Flame size={14} /> +{formatNumber(card.expeditionsAwarded)} ticket{card.expeditionsAwarded > 1 ? 's' : ''} bonus grâce aux fragments !
-              </p>
-            )}
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="Fermer le résultat"
+              className="shrink-0 rounded-lg p-1 text-white/50 transition hover:bg-white/10 hover:text-white"
+            >
+              <X size={16} />
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-            <p className="text-xs text-white/55">
+          <div className="shrink-0">
+            <h2 className="truncate text-2xl font-black leading-8 tracking-tight sm:text-3xl sm:leading-9">{card.label}</h2>
+            <p className="truncate text-sm leading-5 text-white/65">{resultMeta(result)}</p>
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col">
+            <ResultDetails result={result} />
+          </div>
+
+          <div className="flex shrink-0 flex-col gap-2 border-t border-white/10 pt-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <p className="truncate text-xs leading-4 text-white/55">
               Collection : <span className="font-semibold text-white">{formatNumber(result.totalUnlocked)} / {formatNumber(result.totalMountains)}</span> · Tickets {result.tierLabel} restants : <span className="font-semibold text-white">{formatNumber(remainingForTier)}</span>
             </p>
-            <div className="flex flex-wrap gap-2">
-              {remainingForTier > 0 && (
+            <div className="flex shrink-0 gap-2">
+              {relaunchCount > 0 && (
                 <button
                   type="button"
                   disabled={launching}
-                  onClick={onLaunchAgain}
-                  className="rounded-xl px-4 py-2 text-sm font-bold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-wait disabled:opacity-50"
+                  onClick={() => onLaunchAgain(relaunchCount)}
+                  className="h-9 whitespace-nowrap rounded-xl px-4 text-sm font-bold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-wait disabled:opacity-50"
                   style={{ background: `linear-gradient(90deg, ${result.tierColor}, #67e8f9)` }}
                 >
-                  {launching ? 'Lancement…' : `Relancer (${formatNumber(remainingForTier)})`}
+                  {launching ? 'Lancement…' : relaunchCount > 1 ? `Relancer ×${relaunchCount}` : `Relancer (${formatNumber(remainingForTier)})`}
                 </button>
               )}
               <button
                 type="button"
                 onClick={onViewCollection}
-                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-white/85 transition hover:bg-white/10"
+                className="h-9 whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-4 text-sm font-semibold text-white/85 transition hover:bg-white/10"
               >
                 Voir la collection
               </button>
@@ -289,16 +345,17 @@ function TierCard({
   tier,
   delay,
   launching,
-  isLaunchingThis,
+  launchingCount,
   onLaunch,
 }: {
   tier: ExpeditionTierInfo;
   delay: number;
   launching: boolean;
-  isLaunchingThis: boolean;
-  onLaunch: () => void;
+  launchingCount: number | null;
+  onLaunch: (count: number) => void;
 }) {
   const empty = tier.tickets <= 0;
+  const [single, ...batches] = batchSizes(tier.tickets);
 
   return (
     <Card delay={delay} className="flex flex-col gap-4">
@@ -335,16 +392,30 @@ function TierCard({
         {formatNumber(tier.opened)} expédition{tier.opened > 1 ? 's' : ''} lancée{tier.opened > 1 ? 's' : ''} au total
       </p>
 
-      <button
-        type="button"
-        disabled={empty || launching}
-        onClick={onLaunch}
-        className="mt-auto flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/35"
-        style={empty || launching ? undefined : { background: `linear-gradient(90deg, ${tier.color}, #67e8f9)` }}
-      >
-        <Ticket size={16} />
-        {empty ? 'Aucun ticket' : isLaunchingThis ? 'Expédition en cours…' : 'Lancer une expédition'}
-      </button>
+      <div className="mt-auto flex gap-2">
+        <button
+          type="button"
+          disabled={empty || launching}
+          onClick={() => onLaunch(1)}
+          className="flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-bold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/35"
+          style={empty || launching ? undefined : { background: `linear-gradient(90deg, ${tier.color}, #67e8f9)` }}
+        >
+          <Ticket size={16} className="shrink-0" />
+          <span className="truncate">{empty ? 'Aucun ticket' : launchingCount === single ? 'En cours…' : 'Lancer ×1'}</span>
+        </button>
+        {batches.map(size => (
+          <button
+            key={size}
+            type="button"
+            disabled={launching}
+            onClick={() => onLaunch(size)}
+            aria-label={`Lancer ${size} expéditions ${tier.label}`}
+            className="h-10 shrink-0 whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-bold text-white/85 transition enabled:hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {launchingCount === size ? '…' : batchLabel(size, tier.tickets)}
+          </button>
+        ))}
+      </div>
     </Card>
   );
 }
@@ -353,10 +424,10 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
   const loader = useCallback(() => fetchExpeditions(session), [session]);
   const { resource, reload } = useResource(loader);
   const [data, setData] = useState<ExpeditionsSummary | null>(null);
-  const [launchingTier, setLaunchingTier] = useState<ExpeditionTierName | null>(null);
+  const [launching, setLaunching] = useState<{ tier: ExpeditionTierName; count: number } | null>(null);
   const [lastResult, setLastResult] = useState<ExpeditionSuccess | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const retryRequestRef = useRef<{ tier: ExpeditionTierName; requestId: string } | null>(null);
+  const retryRequestRef = useRef<{ tier: ExpeditionTierName; count: number; requestId: string } | null>(null);
   const launchingRef = useRef(false);
   const dataVersionRef = useRef(0);
 
@@ -401,25 +472,27 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
     };
   }, [resource.status, session]);
 
-  const handleLaunch = async (tier: ExpeditionTierName) => {
+  const handleLaunch = async (tier: ExpeditionTierName, count: number) => {
     if (launchingRef.current) return;
     launchingRef.current = true;
     dataVersionRef.current += 1;
-    setLaunchingTier(tier);
+    setLaunching({ tier, count });
     setError(null);
 
-    const requestId =
-      retryRequestRef.current?.tier === tier ? retryRequestRef.current.requestId : crypto.randomUUID();
-    retryRequestRef.current = { tier, requestId };
+    const retry = retryRequestRef.current;
+    const requestId = retry?.tier === tier && retry.count === count ? retry.requestId : crypto.randomUUID();
+    retryRequestRef.current = { tier, count, requestId };
 
     try {
-      const result = await launchExpedition(session, tier, requestId);
+      const result = await launchExpedition(session, tier, requestId, count);
       retryRequestRef.current = null;
 
       if (!result.ok) {
         setError(
           result.reason === 'no-ticket'
-            ? 'Tu n’as plus de ticket pour ce palier. Passe en vocal pour en gagner.'
+            ? count > 1
+              ? 'Tu n’as plus assez de tickets pour ce lot. Lance-les un par un ou passe en vocal pour en gagner.'
+              : 'Tu n’as plus de ticket pour ce palier. Passe en vocal pour en gagner.'
             : 'Erreur lors du tirage de l’expédition. Réessaie dans un instant.',
         );
         return;
@@ -436,13 +509,13 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
           totalUnlocked: result.totalUnlocked,
           totalMountains: result.totalMountains || current.totalMountains,
           dailyMountain:
-            current.dailyMountain && current.dailyMountain.id === result.card.id
+            current.dailyMountain && result.cards.some(card => card.id === current.dailyMountain?.id)
               ? { ...current.dailyMountain, owned: true }
               : current.dailyMountain,
           tiers: current.tiers.map(t => ({
             ...t,
             tickets: result.tickets[t.id],
-            opened: t.id === result.tier && !result.replayed ? t.opened + 1 : t.opened,
+            opened: t.id === result.tier && !result.replayed ? t.opened + result.batch.count : t.opened,
           })),
         };
       });
@@ -450,7 +523,7 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
       setError('Impossible de lancer l’expédition pour le moment. Réessaie.');
     } finally {
       launchingRef.current = false;
-      setLaunchingTier(null);
+      setLaunching(null);
     }
   };
 
@@ -478,6 +551,14 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
   }
 
   const totalTickets = data.tiers.reduce((sum, t) => sum + t.tickets, 0);
+  const errorBanner = error && (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
+      <span>{error}</span>
+      <button type="button" onClick={() => setError(null)} aria-label="Fermer l’erreur" className="text-rose-200/70 hover:text-white">
+        <X size={16} />
+      </button>
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -500,24 +581,17 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
         }
       />
 
-      {error && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
-          <span>{error}</span>
-          <button type="button" onClick={() => setError(null)} aria-label="Fermer l’erreur" className="text-rose-200/70 hover:text-white">
-            <X size={16} />
-          </button>
-        </div>
-      )}
-
       {lastResult && (
         <LaunchResultCard
           result={lastResult}
-          launching={launchingTier !== null}
-          onLaunchAgain={() => void handleLaunch(lastResult.tier)}
+          launching={launching !== null}
+          onLaunchAgain={count => void handleLaunch(lastResult.tier, count)}
           onViewCollection={() => navigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })}
           onDismiss={() => setLastResult(null)}
         />
       )}
+
+      {errorBanner}
 
       <div className="grid gap-4 sm:grid-cols-3">
         {data.tiers.map((tier, index) => (
@@ -525,9 +599,9 @@ export function Expeditions({ session, navigate }: { session: Session; navigate:
             key={tier.id}
             tier={tier}
             delay={40 + index * 50}
-            launching={launchingTier !== null}
-            isLaunchingThis={launchingTier === tier.id}
-            onLaunch={() => void handleLaunch(tier.id)}
+            launching={launching !== null}
+            launchingCount={launching?.tier === tier.id ? launching.count : null}
+            onLaunch={count => void handleLaunch(tier.id, count)}
           />
         ))}
       </div>
