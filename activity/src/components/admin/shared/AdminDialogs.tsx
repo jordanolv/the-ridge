@@ -58,6 +58,7 @@ export interface PromptState {
   label: string;
   placeholder?: string;
   defaultValue?: string;
+  maxLength?: number;
   confirmLabel: string;
   onSubmit: (value: string) => Promise<void> | void;
 }
@@ -102,7 +103,7 @@ export function PromptDialog({ state, onClose }: { state: PromptState | null; on
         </h3>
         <div className="mt-3">
           <Field label={state.label}>
-            <Input autoFocus value={value} onChange={event => setValue(event.target.value)} placeholder={state.placeholder} maxLength={90} />
+            <Input autoFocus value={value} onChange={event => setValue(event.target.value)} placeholder={state.placeholder} maxLength={state.maxLength ?? 90} />
           </Field>
         </div>
         <div className="mt-5 flex flex-wrap justify-end gap-2">

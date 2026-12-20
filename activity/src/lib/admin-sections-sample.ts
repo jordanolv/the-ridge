@@ -14,6 +14,7 @@ import type {
   RocketLeagueSettingsView,
 } from '../../../src/web/admin/admin-sections.types';
 import type { AdminMethod } from './admin-sections-api';
+import { previewParityCall } from './admin-parity-sample';
 
 const CH_REFUGE = '100000000000000001';
 const CH_GENERAL = '100000000000000002';
@@ -627,6 +628,9 @@ export async function previewAdminCall(method: AdminMethod, path: string, body?:
   if (method === 'POST' && path === '/rocket-league/test/announce') return { ok: true, title: '[TEST] 2v2 Soccar', basedOn: '2v2 Soccar', fictiveSecondChance: false };
   if (method === 'POST' && path === '/rocket-league/podium/test') return { ok: true, participants: 11 };
   if (method === 'POST' && path === '/rocket-league/ranks/sync-roles') return { ok: true, changed: 2, problem: null };
+
+  const parity = previewParityCall(method, path, body);
+  if (parity !== undefined) return parity;
 
   throw new Error(`Aperçu indisponible pour ${method} ${path}`);
 }
