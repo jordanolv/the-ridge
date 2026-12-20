@@ -248,7 +248,6 @@ export class GamesForumService {
     await message?.delete().catch(() => {});
   }
 
-  /** Ping le rôle de notification du jeu dans son post ou dans le salon unique des jeux. */
   static async pingGameRole(channel: GuildTextBasedChannel, game: NotifGameKey, text: string): Promise<void> {
     const config = await this.getConfig();
     const roleId = config.pingRoles[game];

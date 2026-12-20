@@ -458,7 +458,6 @@ export class BingoService {
     ).catch(() => {});
   }
 
-  /** Salon des jeux : lenteur retirée ; post permanent : reverrouillé jusqu'à la prochaine partie ; thread legacy : verrouillé + archivé. */
   private static async closeGameChannel(channel: GuildTextBasedChannel): Promise<void> {
     if (!channel.isThread()) {
       await channel.setRateLimitPerUser(0).catch(() => {});

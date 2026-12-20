@@ -49,7 +49,6 @@ function getTodayRevealDate(): Date {
 }
 
 export class QuizService {
-  /** Salon unique des jeux s'il est réglé, sinon post forum dédié (config.channels.quiz), sinon channel de spawn Peak Hunters. */
   private static async getChannel(client: BotClient): Promise<GuildTextBasedChannel | null> {
     const hub = await resolveHubChannel(client);
     if (hub) return hub.channel;
