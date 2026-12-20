@@ -91,8 +91,7 @@ export function DailyProvider({ session, onClaimed, children }: { session: Sessi
 
   const open = useCallback(() => {
     if (!status) return;
-    if (!status.hasAccount) setNotice({ kind: 'error', message: DAILY_FAILURE_MESSAGES['no-account'] });
-    else if (available) void claim();
+    if (!status.hasAccount || available) void claim();
     else setNotice(current => (current?.kind === 'waiting' ? null : { kind: 'waiting' }));
   }, [status, available, claim]);
 
