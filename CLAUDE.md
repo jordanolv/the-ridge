@@ -397,6 +397,29 @@ dans un autre salon est déplacé, comme depuis le dashboard. Les salons déjà 
 dans `services/refuge-setup.planner.ts` (testée), `scripts/setup-discord-refuge.ts` ne fait que brancher
 Discord et MongoDB.
 
+## Salon unique des jeux (`src/features/games-hub/`)
+
+Un seul salon (`#🕹️・jeux`) pour les jeux du midi et le Quiz du jour, sous un panneau permanent édité en
+place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/api/games-hub/*`) ou par
+`/jeux-panneau publier|nettoyer`. Config : un document `games_hub_configs` par `guildId` (`channelId`,
+`midnightCleanupEnabled`, état du panneau).
+
+- **Routage** : `src/shared/games/game-channel.ts`. Salon réglé et joignable (texte ou annonces) → les
+  quatre jeux du midi et le quiz y publient ; sinon chaque jeu garde son post du forum, comme avant. Le
+  champ `activeThreadId` des états de jeux contient alors l'id du salon (pas de migration). Énigme en
+  cours dans le salon : les messages des joueurs y sont retirés (anti-spoiler, comme le post forum).
+  Bingo y pose la lenteur de 5 min et la retire en fin de partie.
+- **Panneau** : programme de la semaine (planning réel, jour mis en avant), créneau du quiz, trois boutons
+  éphémères `games-hub:winners|quiz|faq`. Pas de bouton Activity. Données via `src/shared/games/games-hub-sources.ts`.
+- **Anti-spoiler** : « Réponses du quiz » ne lit que le dernier quiz archivé à la révélation
+  (`quiz_config.lastRevealed*`), jamais `activeQuestions`. « Gagnants » écarte tout résultat d'un jeu en cours.
+- **Minuit** : `GamesMidnightCron` (`src/shared/cron/games-midnight.cron.ts`) enchaîne nettoyage du salon
+  puis `planDay` de chaque jeu, l'un après l'autre : le nettoyage ne peut pas effacer un message du jour.
+  Supprime tout sauf le panneau (protégé par id) et les épinglés : `bulkDelete` par 100 sous 14 jours,
+  unitaire au-delà ; 404 ignoré, permission ou salon manquant = arrêt journalisé, jamais d'exception.
+  Puis le panneau est réédité (ou reposté en haut du salon vide). Interrupteur coupé : simple rafraîchissement.
+- Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon.
+
 ## Vie du serveur (`src/features/highlights/`)
 
 Annonces automatiques de moments marquants, pilotées par `RefugeConfig.highlights` (onglet *Le Refuge*

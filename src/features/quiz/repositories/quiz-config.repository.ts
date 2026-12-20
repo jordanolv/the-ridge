@@ -51,6 +51,14 @@ export class QuizConfigRepository {
     );
   }
 
+  static async archiveReveal(questions: QuizQuestion[], firstCorrect: Record<string, string>, revealedAt = new Date()): Promise<void> {
+    await QuizConfigModel.updateOne(
+      {},
+      { $set: { lastRevealedAt: revealedAt, lastRevealedQuestions: questions, lastRevealedFirstCorrect: firstCorrect } },
+      { upsert: true },
+    );
+  }
+
   static async clearActiveQuestion(): Promise<void> {
     const doc = await this.getOrCreate();
     doc.activeMessageId = undefined;

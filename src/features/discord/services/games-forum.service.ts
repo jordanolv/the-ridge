@@ -1,10 +1,10 @@
 import {
   ChannelType,
   ForumChannel,
+  GuildTextBasedChannel,
   MessageCreateOptions,
   MessageReaction,
   PermissionFlagsBits,
-  ThreadChannel,
   User,
 } from 'discord.js';
 import { BotClient } from '../../../bot/client';
@@ -248,12 +248,12 @@ export class GamesForumService {
     await message?.delete().catch(() => {});
   }
 
-  /** Ping le rôle de notification du jeu dans son post. */
-  static async pingInThread(thread: ThreadChannel, game: NotifGameKey, text: string): Promise<void> {
+  /** Ping le rôle de notification du jeu dans son post ou dans le salon unique des jeux. */
+  static async pingGameRole(channel: GuildTextBasedChannel, game: NotifGameKey, text: string): Promise<void> {
     const config = await this.getConfig();
     const roleId = config.pingRoles[game];
     if (!roleId) return;
-    await thread.send({
+    await channel.send({
       content: `<@&${roleId}> ${text}`,
       allowedMentions: { roles: [roleId] },
     }).catch(() => {});

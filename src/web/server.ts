@@ -8,6 +8,7 @@ import activityRoute from './routes/activity.route';
 import challengesRoute from './routes/challenges.route';
 import rocketLeagueRoute from './routes/rocket-league.route';
 import refugeRoute from './routes/refuge.route';
+import gamesHubRoute from './routes/games-hub.route';
 import { ActivityLiveService } from '../features/activity/services/activity-live.service';
 import fs from 'fs';
 import { BotClient } from '../bot/client';
@@ -26,6 +27,7 @@ export function startWebServer(client: BotClient): void {
   app.use(challengesRoute(client));
   app.use(rocketLeagueRoute());
   app.use(refugeRoute(client));
+  app.use(gamesHubRoute(client));
 
   // Les URL mappings Discord pointent sur la racine des sous-domaines activity*.theridge.fr.
   const activityDist = path.join(process.cwd(), 'activity', 'dist');

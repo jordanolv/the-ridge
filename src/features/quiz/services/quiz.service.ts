@@ -21,6 +21,7 @@ import { awardExpeditions } from '../../peak-hunters/services/expedition.service
 import { IQuizConfigDoc } from '../models/quiz-config.model';
 import { AppConfigService } from '../../discord/services/app-config.service';
 import { GamesForumService } from '../../discord/services/games-forum.service';
+import { resolveHubChannel } from '../../../shared/games/game-channel';
 import UserModel from '../../user/models/user.model';
 
 export interface QuizQuestion {
@@ -47,8 +48,10 @@ function getTodayRevealDate(): Date {
 }
 
 export class QuizService {
-  /** Post forum dédié (config.channels.quiz) prioritaire, sinon channel de spawn Peak Hunters. */
+  /** Salon unique des jeux s'il est réglé, sinon post forum dédié (config.channels.quiz), sinon channel de spawn Peak Hunters. */
   private static async getChannel(client: BotClient): Promise<GuildTextBasedChannel | null> {
+    const hub = await resolveHubChannel(client);
+    if (hub) return hub.channel;
     const appConfig = await AppConfigService.getOrCreateConfig();
     const mountainConfig = await PeakHuntersConfigRepository.get();
     const channelId = appConfig.config.channels?.quiz || mountainConfig?.spawnChannelId;
@@ -221,8 +224,8 @@ export class QuizService {
     config.activeMessageId = message.id;
     await config.save();
 
-    if (channel.isThread()) {
-      await GamesForumService.pingInThread(channel, 'quiz', 'La question du jour est là — choisis ton thème !');
+    if (channel.isThread() || (await resolveHubChannel(client))?.channel.id === channel.id) {
+      await GamesForumService.pingGameRole(channel, 'quiz', 'La question du jour est là — choisis ton thème !');
     }
     const announceId = await GamesForumService.announce(
       client,
@@ -283,6 +286,9 @@ export class QuizService {
       }
     }
 
+    if (config.activeQuestions?.length) {
+      await QuizConfigRepository.archiveReveal(config.activeQuestions, config.firstCorrectByQuestion ?? {});
+    }
     await GamesForumService.deleteAnnounce(client, config.announceMessageId);
     await QuizConfigRepository.setAnnounceMessage(null);
     await QuizConfigRepository.clearActiveQuestion();

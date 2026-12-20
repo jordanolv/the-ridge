@@ -6,11 +6,13 @@ import {
   SeparatorBuilder,
   MessageFlags,
   ThreadChannel,
+  GuildTextBasedChannel,
 } from 'discord.js';
 import { BotClient } from '../../../../bot/client';
 import { getGuildId } from '../../../../shared/guild';
 import { AppConfigService } from '../../../discord/services/app-config.service';
 import { GamesForumService } from '../../../discord/services/games-forum.service';
+import { resolveGameChannel } from '../../../../shared/games/game-channel';
 import { ArcadeStatsService } from '../../services/arcade-stats.service';
 import { UserService } from '../../../user/services/user.service';
 import { LevelingService } from '../../../leveling/services/leveling.service';
@@ -201,8 +203,8 @@ export class BingoService {
       return;
     }
 
-    const forumConfig = await GamesForumService.getConfig();
-    if (!channelId && !forumConfig.bingoThreadId) {
+    const destination = await resolveGameChannel(client, 'bingo');
+    if (!channelId && !destination) {
       LogService.warning('Aucun salon arcade ni post forum configuré, bingo annulé.', {
         feature: LOG_FEATURE,
         title: '⚠️ Spawn annulé',
@@ -223,38 +225,36 @@ export class BingoService {
     const target = Math.floor(Math.random() * BINGO_NUMBER_MAX) + BINGO_NUMBER_MIN;
     const bonusNumbers = this.pickBonusNumbers(target);
 
-    // Mode forum : la partie se joue dans le post permanent 🎯 Bingo
-    if (forumConfig.bingoThreadId) {
-      const post = await guild.channels.fetch(forumConfig.bingoThreadId).catch(() => null);
-      if (post?.isThread()) {
-        await GamesForumService.setThreadLocked(client, post.id, false);
-        await post.setRateLimitPerUser(BINGO_THREAD_SLOWMODE_SECONDS).catch(() => {});
-        const message = await post.send({
-          components: [this.buildSpawnContainer()],
-          flags: MessageFlags.IsComponentsV2,
-        });
-        await GamesForumService.pingInThread(post, 'bingo', `Un bingo démarre — devinez le nombre entre ${BINGO_NUMBER_MIN} et ${BINGO_NUMBER_MAX} !`);
-        const announceMessageId = await GamesForumService.announce(
-          client,
-          `🎯 **Un bingo vient de démarrer !** Trouvez le nombre mystère → <#${post.id}>`,
-        );
+    // Salon unique des jeux, ou post permanent 🎯 Bingo du forum
+    if (destination) {
+      const post = destination.channel;
+      await GamesForumService.setThreadLocked(client, post.id, false);
+      await post.setRateLimitPerUser(BINGO_THREAD_SLOWMODE_SECONDS).catch(() => {});
+      const message = await post.send({
+        components: [this.buildSpawnContainer()],
+        flags: MessageFlags.IsComponentsV2,
+      });
+      await GamesForumService.pingGameRole(post, 'bingo', `Un bingo démarre — devinez le nombre entre ${BINGO_NUMBER_MIN} et ${BINGO_NUMBER_MAX} !`);
+      const announceMessageId = await GamesForumService.announce(
+        client,
+        `🎯 **Un bingo vient de démarrer !** Trouvez le nombre mystère → <#${post.id}>`,
+      );
 
-        await BingoRepository.setActive({
-          channelId: post.parentId ?? post.id,
-          messageId: message.id,
-          threadId: post.id,
-          target,
-          bonusNumbers,
-          startedAt: new Date(),
-          announceMessageId,
-        });
+      await BingoRepository.setActive({
+        channelId: (post.isThread() ? post.parentId : null) ?? post.id,
+        messageId: message.id,
+        threadId: post.id,
+        target,
+        bonusNumbers,
+        startedAt: new Date(),
+        announceMessageId,
+      });
 
-        LogService.info(`Bingo lancé dans <#${post.id}>`, {
-          feature: LOG_FEATURE,
-          title: '🎯 Spawn',
-        }).catch(() => {});
-        return;
-      }
+      LogService.info(`Bingo lancé dans <#${post.id}>`, {
+        feature: LOG_FEATURE,
+        title: '🎯 Spawn',
+      }).catch(() => {});
+      return;
     }
 
     const channel = channelId ? await guild.channels.fetch(channelId).catch(() => null) : null;
@@ -317,7 +317,7 @@ export class BingoService {
 
   static async handleMessage(message: Message, client: BotClient): Promise<void> {
     if (message.author.bot) return;
-    if (!message.channel.isThread()) return;
+    if (!message.inGuild()) return;
 
     const state = await BingoRepository.get();
     if (!state?.activeThreadId || !state.activeTarget) return;
@@ -359,7 +359,7 @@ export class BingoService {
     }
 
     if (guessCount > 0 && guessCount % BINGO_RECAP_EVERY === 0) {
-      await this.sendRemainingRecap(message.channel as ThreadChannel, updatedState ?? state);
+      await this.sendRemainingRecap(message.channel, updatedState ?? state);
     }
   }
 
@@ -372,7 +372,7 @@ export class BingoService {
     return remaining;
   }
 
-  private static async sendRemainingRecap(thread: ThreadChannel, state: IBingoStateDoc): Promise<void> {
+  private static async sendRemainingRecap(thread: GuildTextBasedChannel, state: IBingoStateDoc): Promise<void> {
     const remaining = this.buildRemainingNumbers(state.activeGuesses ?? []);
     if (remaining.length === 0) return;
 
@@ -400,9 +400,9 @@ export class BingoService {
 
     const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
     const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
-    if (thread?.isThread()) {
+    if (thread?.isTextBased()) {
       await thread.send(`⏰ Minuit ! Personne n'a trouvé le nombre mystère… c'était **${state.activeTarget}**. À la prochaine partie !`).catch(() => {});
-      await thread.setLocked(true).catch(() => {});
+      await this.closeGameChannel(thread);
     }
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
@@ -448,15 +448,7 @@ export class BingoService {
       ].join('\n'),
     }).catch(() => {});
 
-    // Post permanent : reverrouillé jusqu'à la prochaine partie ; thread legacy : verrouillé + archivé
-    const forumConfig = await GamesForumService.getConfig();
-    const thread = message.channel as ThreadChannel;
-    if (thread.id === forumConfig.bingoThreadId) {
-      await thread.setLocked(true).catch(() => {});
-    } else {
-      await thread.setLocked(true).catch(() => {});
-      await thread.setArchived(true).catch(() => {});
-    }
+    if (message.inGuild()) await this.closeGameChannel(message.channel);
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await BingoRepository.clearActive();
@@ -465,6 +457,17 @@ export class BingoService {
       `<@${user.id}> a gagné le bingo (cible **${target}**, **${guessCount}** coup${guessCount > 1 ? 's' : ''}) — +${BINGO_REWARD.money} 💰 · +${BINGO_REWARD.xp} XP · ${expeditions.summary}`,
       { feature: LOG_FEATURE, title: '🏆 Gagnant' },
     ).catch(() => {});
+  }
+
+  /** Salon des jeux : lenteur retirée ; post permanent : reverrouillé jusqu'à la prochaine partie ; thread legacy : verrouillé + archivé. */
+  private static async closeGameChannel(channel: GuildTextBasedChannel): Promise<void> {
+    if (!channel.isThread()) {
+      await channel.setRateLimitPerUser(0).catch(() => {});
+      return;
+    }
+    await channel.setLocked(true).catch(() => {});
+    const forumConfig = await GamesForumService.getConfig();
+    if (channel.id !== forumConfig.bingoThreadId) await channel.setArchived(true).catch(() => {});
   }
 
   private static async updateMainMessage(
@@ -477,11 +480,11 @@ export class BingoService {
   ): Promise<void> {
     if (!state.activeMessageId) return;
 
+    if (!message.inGuild()) return;
     const thread = message.channel;
-    if (!thread.isThread()) return;
 
-    // Mode forum : le message principal vit dans le post ; mode legacy : dans le channel parent
-    const parent = thread?.parent;
+    // Salon des jeux ou post forum : le message principal vit dans le salon ; mode legacy : dans le channel parent du thread
+    const parent = thread.isThread() ? thread.parent : null;
     const starterMessage =
       (await thread.messages.fetch(state.activeMessageId).catch(() => null)) ??
       (parent && parent.isTextBased() && !parent.isThread()

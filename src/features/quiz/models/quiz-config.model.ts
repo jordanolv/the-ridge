@@ -31,6 +31,16 @@ export class QuizConfig {
   @prop({ type: Object, default: {} })
   firstCorrectByQuestion!: Record<string, string>;
 
+  /** Dernier quiz révélé, relu par le bouton « Réponses du quiz » une fois la révélation passée */
+  @prop()
+  lastRevealedAt?: Date;
+
+  @prop({ type: () => [Object], default: [] })
+  lastRevealedQuestions!: QuizQuestion[];
+
+  @prop({ type: Object, default: {} })
+  lastRevealedFirstCorrect!: Record<string, string>;
+
   /** Ids des dernières questions posées (anti-répétition) */
   @prop({ type: () => [String], default: [] })
   recentQuestionTexts!: string[];

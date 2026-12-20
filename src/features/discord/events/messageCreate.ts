@@ -9,6 +9,7 @@ import { UserService } from '../../user/services/user.service';
 import { BingoService } from '../../arcade/bingo/services/bingo.service';
 import { JustePrixService } from '../../arcade/juste-prix/services/juste-prix.service';
 import { AvalancheService } from '../../arcade/avalanche/services/avalanche.service';
+import { EnigmeService } from '../../arcade/enigme/services/enigme.service';
 import { getGuildId } from '../../../shared/guild';
 
 export default {
@@ -28,6 +29,7 @@ export default {
         await message.delete().catch(() => {});
         return;
       }
+      if (await EnigmeService.removeSpoilerMessage(message)) return;
 
       const prefix = guildData.config.prefix;
 

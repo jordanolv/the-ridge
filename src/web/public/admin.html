@@ -328,8 +328,26 @@
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
     <div class="card">
       <strong>🎮 Jeux du jour</strong>
-      <p class="muted" style="margin-top:4px">Un jeu par jour selon le planning hebdo, chacun dans son post du forum. Le quiz a son propre onglet.</p>
+      <p class="muted" style="margin-top:4px">Un jeu par jour selon le planning hebdo, dans le salon unique des jeux s’il est choisi, sinon dans son post du forum. Le quiz a son propre onglet.</p>
       <table id="dailyGamesTable"></table>
+    </div>
+    <div class="card">
+      <strong>🕹️ Salon unique des jeux</strong>
+      <p class="muted" style="margin-top:6px">
+        Quand un salon est choisi, les jeux du midi et le Quiz du jour y sont publiés au lieu des posts du forum,
+        sous un panneau permanent (programme de la semaine, boutons 🏆 Gagnants, ❓ Réponses du quiz, 📖 FAQ).
+        Sans salon, le forum reste utilisé comme avant.
+      </p>
+      <div id="hubStatus" class="muted" style="margin-top:12px"></div>
+      <div class="grid2" style="margin-top:14px">
+        <label class="muted">Salon des jeux (vide = forum)<select id="hubChannel" class="cfg"></select></label>
+        <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hubCleanup" style="width:auto"> Nettoyage automatique à minuit (le panneau est toujours conservé)</label>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+        <button class="success" onclick="saveHub()">💾 Enregistrer</button>
+        <button id="hubPublishBtn" onclick="publishHubPanel()">📌 Publier le panneau</button>
+        <button id="hubCleanBtn" class="ghost" onclick="cleanHub()">🧹 Nettoyer maintenant</button>
+      </div>
     </div>
     <div class="card">
       <div class="row">
@@ -1200,6 +1218,52 @@ async function setupForum() {
     await loadForum();
   } catch (err) { toast(err.message); }
   finally { $('forumSetupBtn').disabled = false; }
+}
+
+// ── Salon unique des jeux ──
+function hubApply(data) {
+  fillSelect($('hubChannel'), data.channels, data.config.channelId, '#');
+  $('hubCleanup').checked = data.config.midnightCleanupEnabled;
+  const p = data.panel;
+  $('hubPublishBtn').textContent = p.published ? '📌 Mettre à jour le panneau' : '📌 Publier le panneau';
+  $('hubCleanBtn').disabled = !data.config.channelId;
+  const channel = (id) => '#' + esc(data.channels.find((c) => c.id === id)?.name ?? id);
+  $('hubStatus').innerHTML = !data.config.channelId
+    ? 'Aucun salon choisi : les jeux restent dans les posts du forum.'
+    : [
+        'Salon : <b>' + channel(data.config.channelId) + '</b>',
+        p.published ? 'Panneau publié dans <b>' + channel(p.channelId) + '</b>' : '⚠️ panneau pas encore publié',
+        data.config.midnightCleanupEnabled ? '🧹 nettoyage à minuit' : 'nettoyage à minuit désactivé',
+      ].join(' · ');
+}
+async function loadHub() { hubApply(await api('/api/games-hub/config')); }
+async function saveHub() {
+  try {
+    const data = await api('/api/games-hub/config', {
+      method: 'PUT',
+      body: JSON.stringify({ channelId: $('hubChannel').value || null, midnightCleanupEnabled: $('hubCleanup').checked }),
+    });
+    hubApply(data);
+    toast(data.panelSync?.outcome === 'failed' ? 'Enregistré, mais panneau non déplacé : ' + data.panelSync.error : 'Salon des jeux enregistré ✅');
+  } catch (err) { toast(err.message); }
+}
+async function publishHubPanel() {
+  $('hubPublishBtn').disabled = true;
+  try {
+    const data = await api('/api/games-hub/panel/publish', { method: 'POST' });
+    hubApply(data);
+    toast({ created: 'Panneau publié ✅', updated: 'Panneau mis à jour ✅', moved: 'Panneau déplacé ✅' }[data.outcome] ?? 'Panneau publié ✅');
+  } catch (err) { toast(err.message); }
+  finally { $('hubPublishBtn').disabled = false; }
+}
+async function cleanHub() {
+  if (!confirm('Supprimer tous les messages du salon des jeux ? Le panneau et les messages épinglés sont conservés.')) return;
+  $('hubCleanBtn').disabled = true;
+  try {
+    const data = await api('/api/games-hub/clean', { method: 'POST' });
+    hubApply(data);
+    toast('🧹 ' + data.summary);
+  } catch (err) { toast(err.message); $('hubCleanBtn').disabled = false; }
 }
 
 // ── Soirées ──
@@ -2326,7 +2390,7 @@ const TAB_LOADERS = {
   users: loadUsers,
   roles: loadRolesTab,
   payroll: loadPayrollTab,
-  games: () => Promise.all([loadArcade(), loadForum()]),
+  games: () => Promise.all([loadArcade(), loadForum(), loadHub()]),
   party: loadParty,
   birthday: () => loadFeatureCard('birthday'),
   suggestion: () => loadFeatureCard('suggestion'),
