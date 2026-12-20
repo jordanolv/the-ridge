@@ -1257,7 +1257,7 @@ async function publishHubPanel() {
   finally { $('hubPublishBtn').disabled = false; }
 }
 async function cleanHub() {
-  if (!confirm('Supprimer tous les messages du salon des jeux ? Le panneau et les messages épinglés sont conservés.')) return;
+  if (!confirm('Supprimer tous les messages du salon des jeux, y compris ceux d’un jeu en cours ? Le panneau et les messages épinglés sont conservés.')) return;
   $('hubCleanBtn').disabled = true;
   try {
     const data = await api('/api/games-hub/clean', { method: 'POST' });
