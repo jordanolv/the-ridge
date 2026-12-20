@@ -319,11 +319,18 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   fige le salon avant d'envoyer avec `nonce` + `enforceNonce`, et une tentative dont l'issue est
   inconnue pagine l'historique Discord (jusqu'à 1 000 messages) avant de renvoyer — si la
   vérification est incertaine ou si l'ouverture a dépassé 24 h sans publication confirmée, aucun
-  renvoi aveugle n'est fait et l'échec est journalisé en `warning`. Salon réglé dans le dashboard
-  (Peak Hunters → *Channel des packs ouverts dans l'Activity*) ; le bot y a besoin de *Voir*,
-  *Envoyer*, *Joindre des fichiers* et *Lire l'historique*. Sans salon ou sans permission :
+  renvoi aveugle n'est fait et l'échec est journalisé en `warning`. Le bot a besoin de *Voir*,
+  *Envoyer*, *Joindre des fichiers* et *Lire l'historique* dans le salon. Sans salon ou sans permission :
   l'ouverture réussit, l'échec est journalisé une fois. Boutons du message : « Ouvrir mes packs »
   (`packs`) et « Voir sa collection » (`collection?user=<id>`).
+- **Salon des publications Peak Hunters** (packs et expéditions de l'Activity) :
+  `src/shared/refuge/peak-hunters-channel.ts`, dans l'ordre salon collection du Refuge → salon des
+  packs du dashboard Peak Hunters → salon activité du Refuge → son repli `#commandes`. Le salon du
+  panneau du Refuge est toujours sauté, même configuré ou même si l'Activity y a été lancée.
+- **Publication des expéditions** (`expedition-publication.*`) : après le tirage atomique de
+  `POST /api/activity/expeditions/launch`, en arrière-plan et jamais pour une requête rejouée.
+  Boutons `expeditions` et `collection?user=<id>` seulement si `contextualButtonsEnabled` et hors
+  fil. Un échec (salon absent, droits, Discord) est journalisé et ne touche pas la réponse HTTP.
 - **Collection d'un autre membre** : `GET /api/activity/collection?userId=<id>`, en lecture seule.
   Le membre visé et celui qui consulte doivent être sur le serveur (`GUILD_ID`), sinon la réponse
   est la collection du joueur avec `notice: 'member-unavailable'`. La source des cartes est un

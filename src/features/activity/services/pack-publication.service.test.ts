@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { peakHuntersTargetResolver } from '../../../shared/refuge/peak-hunters-channel';
 import { fakeClock, memoryPackOpeningStore } from '../testing/pack-opening-fakes';
 import { reservedRecord, type PackOpeningRecord } from './pack-opening.store';
 import { extractHistoryMessage, findExistingPublication, type HistoryMessage } from './pack-publication.runtime';
@@ -7,6 +8,7 @@ import {
   PackPublicationService,
   PublicationRefusedError,
   type ExistingPublicationCheck,
+  type PackPublicationDeps,
   type PackPublicationGateway,
 } from './pack-publication.service';
 import { isPublicationOf, packPublication, publicationFileName } from './pack-publication.view';
@@ -21,7 +23,7 @@ interface Posted {
   openingId: string;
 }
 
-function harness({ channel = CHANNEL as string | null } = {}) {
+function harness({ channel = CHANNEL as string | null, resolveChannel }: { channel?: string | null; resolveChannel?: PackPublicationDeps['channelId'] } = {}) {
   const clock = fakeClock();
   const { store, records } = memoryPackOpeningStore();
   let currentChannel = channel;
@@ -53,7 +55,7 @@ function harness({ channel = CHANNEL as string | null } = {}) {
   const service = new PackPublicationService({
     store,
     gateway,
-    channelId: async () => currentChannel,
+    channelId: resolveChannel ?? (async () => currentChannel),
     announce: opening => void announced.push(opening.openingId),
     report: async (_opening, outcome) => void reports.push(`${outcome.status}: ${outcome.error}`),
     now: clock.now,
@@ -443,4 +445,23 @@ test('recherche paginée : départage les snowflakes de la même milliseconde sa
     { pageSize: 2, maxPages: 4 },
   );
   assert.deepEqual(found, { status: 'found', messageId: '200000000000000002' });
+});
+
+test('un pack ouvert depuis l’Activity n’est jamais publié dans le salon du panneau du Refuge', async () => {
+  const guilds: string[] = [];
+  const target = peakHuntersTargetResolver({
+    load: async guildId => {
+      guilds.push(guildId);
+      const settings = { panelChannelId: 'salon-le-refuge', collectionChannelId: 'salon-le-refuge', activityChannelId: 'salon-activite', contextualButtonsEnabled: true };
+      return { settings, panel: { channelId: 'salon-le-refuge' } };
+    },
+    fallbacks: { collectionChannelId: async () => 'salon-le-refuge', activityChannelId: async () => 'salon-commandes' },
+  });
+  const h = harness({ resolveChannel: async opening => (await target(opening.guildId)).channelId });
+  const id = h.opened();
+
+  assert.equal(await h.service.reveal(id), 'published');
+  assert.deepEqual(guilds, ['g']);
+  assert.deepEqual(h.posted.map(message => message.channelId), ['salon-activite']);
+  assert.equal(h.records.get(id)!.publishChannelId, 'salon-activite');
 });
