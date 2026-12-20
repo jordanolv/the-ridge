@@ -6,6 +6,7 @@ import { formatYmd, PeakHuntersCard, RanksCard, SalaryCard, WeekCard } from '../
 import { Badge, Card, Kpi, LoadFailure, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { formatNumber, plural } from '../lib/format';
 import { useBranding } from '../lib/branding';
+import { useDaily } from '../lib/daily';
 import { fetchProfile } from '../lib/member-api';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
@@ -18,7 +19,7 @@ const QUICK_LINKS: { view: string; params?: Record<string, string>; label: strin
   { view: PEAK_HUNTERS_VIEW_ID, params: { section: 'packs' }, label: 'Ouvrir mes packs', icon: Package },
   { view: PEAK_HUNTERS_VIEW_ID, params: { section: 'collection' }, label: 'Ma collection', icon: Mountain },
   { view: 'shop', label: 'Boutique', icon: Store },
-  { view: 'inventory', label: 'Inventaire & daily', icon: Backpack },
+  { view: 'inventory', label: 'Inventaire', icon: Backpack },
   { view: 'stats', label: 'Mes stats', icon: BarChart3 },
   { view: 'leaderboards', label: 'Classements', icon: Trophy },
   { view: 'parties', label: 'Soirées', icon: PartyPopper },
@@ -125,7 +126,8 @@ function ProfileContent({ data, onNavigate }: { data: ProfileSummary; onNavigate
 }
 
 export function Profile({ session, onNavigate }: { session: Session; onNavigate: Navigate }) {
-  const load = useCallback(() => fetchProfile(session), [session]);
+  const { claimedThisSession } = useDaily();
+  const load = useCallback(() => fetchProfile(session), [session, claimedThisSession]);
   const { resource, reload } = useResource(load);
 
   return (

@@ -7,6 +7,7 @@ import {
   Gift,
   HelpCircle,
   Link2,
+  Loader2,
   Mountain,
   Package,
   PartyPopper,
@@ -29,6 +30,7 @@ import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
 import { Badge, Card, CardTitle, Kpi, ProgressBar } from '../components/ui';
 import { useBranding, useInstanceFeatures } from '../lib/branding';
 import { useHasUnreadChangelog } from '../lib/changelog-seen';
+import { useDaily } from '../lib/daily';
 import { formatNumber, formatPartyDate, greeting, percentChange, plural } from '../lib/format';
 import { hasView, VIEWS } from '../views/registry';
 import type { Navigate } from '../views/view';
@@ -79,6 +81,20 @@ const ICON_ACCENT: Record<HomeActionCard['category'], string> = {
 
 const today = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
+function DailyClaimButton({ label }: { label?: string }) {
+  const { claim, claiming } = useDaily();
+  return (
+    <button
+      onClick={claim}
+      disabled={claiming}
+      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan px-3.5 py-2 text-xs font-semibold text-night-950 transition hover:brightness-110 disabled:opacity-60"
+    >
+      {claiming ? <Loader2 size={14} className="animate-spin" /> : <Gift size={14} />}
+      {label ?? 'Réclamer'}
+    </button>
+  );
+}
+
 function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate: Navigate }) {
   const canOpen = hasView(action.targetView);
   const target = canOpen ? action.targetView : null;
@@ -108,7 +124,9 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
         ) : (
           <span />
         )}
-        {target && (
+        {action.kind === 'daily' ? (
+          <DailyClaimButton label={action.actionLabel} />
+        ) : target && (
           <button
             onClick={() => onNavigate(target)}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${

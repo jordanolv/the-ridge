@@ -112,6 +112,11 @@ export function updateMemberRentalVariant(userId: string, itemId: string, varian
   return ShopRentalRepository.updateVariant(userId, itemId, variantId, now);
 }
 
+export async function readMemberBalance(userId: string): Promise<number> {
+  const user = await UserModel.findOne({ discordId: userId }, { 'profil.money': 1 });
+  return user?.profil?.money ?? 0;
+}
+
 export async function readMemberCardTheme(userId: string): Promise<{ hasAccount: boolean; cardTheme: string | null }> {
   const user = await UserModel.findOne({ discordId: userId }, { 'profil.cardTheme': 1 });
   if (!user) return { hasAccount: false, cardTheme: null };

@@ -7,6 +7,7 @@ import { MountainCard } from '../components/collection/MountainCard';
 import { MountainDetail } from '../components/collection/MountainDetail';
 import { Badge, Card, LoadFailure, PageHeader, ProgressBar, Segmented, Skeleton } from '../components/ui';
 import { fetchCollection } from '../lib/api';
+import { useDaily } from '../lib/daily';
 import { plural } from '../lib/format';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
@@ -259,7 +260,8 @@ function UnavailableNotice() {
 }
 
 export function Collection({ session, userId, onShowMine }: { session: Session; userId?: string; onShowMine: () => void }) {
-  const load = useCallback(() => fetchCollection(session, userId), [session, userId]);
+  const { claimedThisSession } = useDaily();
+  const load = useCallback(() => fetchCollection(session, userId), [session, userId, claimedThisSession]);
   const { resource, reload } = useResource(load);
   const owner = resource.status === 'ready' && !resource.data.owner.self ? resource.data.owner : null;
 

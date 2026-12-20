@@ -27,6 +27,7 @@ import { Logo } from '../components/Logo';
 import { Badge, Card, CardTitle, LoadFailure, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { buyShopItem, fetchShop } from '../lib/api';
 import { useBranding } from '../lib/branding';
+import { useDaily } from '../lib/daily';
 import { formatDate, formatNumber, timeUntil } from '../lib/format';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
@@ -818,7 +819,8 @@ export function Shop({
   params: Record<string, string>;
   navigate: Navigate;
 }) {
-  const loader = useCallback(() => fetchShop(session), [session]);
+  const { claimedThisSession } = useDaily();
+  const loader = useCallback(() => fetchShop(session), [session, claimedThisSession]);
   const { resource, reload } = useResource(loader);
   const [shop, setShop] = useState<ShopSummary | null>(null);
   const { currencyName, currencySymbol } = useBranding();
