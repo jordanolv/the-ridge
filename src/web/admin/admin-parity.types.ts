@@ -181,10 +181,18 @@ export interface AdminBingoAttemptsFix {
   wins: number;
   before: number;
   after: number;
+  ceiling: number;
+}
+
+export interface AdminBingoHistory {
+  wonGames: number;
+  unwonGamesBound: number;
+  unwonSince: string;
 }
 
 export interface AdminBingoAttemptsRepairView {
   applied: boolean;
+  history: AdminBingoHistory;
   fixes: AdminBingoAttemptsFix[];
 }
 

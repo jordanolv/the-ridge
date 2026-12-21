@@ -1,10 +1,10 @@
 import { CalendarDays, Flag, Newspaper, RefreshCw, Wrench, Zap } from 'lucide-react';
 import { useState } from 'react';
-import type { AdminArcadeView, ArcadeGameKey } from '../../../../../src/web/admin/admin-parity.types';
+import type { AdminArcadeView, AdminBingoAttemptsRepairView, ArcadeGameKey } from '../../../../../src/web/admin/admin-parity.types';
 import { errorText, type AdminApi } from '../../../lib/admin-sections-api';
 import { formatNumber } from '../../../lib/format';
 import { Card, CardTitle } from '../../ui';
-import { ActionButton, StatusPill, type NoticeTone } from '../shared/AdminControls';
+import { ActionButton, CheckRow, StatusPill, type NoticeTone } from '../shared/AdminControls';
 import type { ConfirmState } from '../shared/AdminDialogs';
 
 export const GAME_LABELS: Record<ArcadeGameKey, string> = {
@@ -19,7 +19,6 @@ export const GAME_LABELS: Record<ArcadeGameKey, string> = {
 };
 
 const DAILY_KEYS: readonly ArcadeGameKey[] = ['bingo', 'justePrix', 'avalanche', 'enigme'];
-const REPAIR_PREVIEW_LIMIT = 25;
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
 function formatHour(iso: string | null): string | null {
@@ -43,6 +42,8 @@ export function DailyGamesControlsCard({
   onConfirm: (state: ConfirmState) => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [bingoRepair, setBingoRepair] = useState<AdminBingoAttemptsRepairView | null>(null);
+  const [bingoRepairSelection, setBingoRepairSelection] = useState<ReadonlySet<string>>(new Set());
 
   const runAction = (key: string, title: string, message: string, confirmLabel: string, tone: 'primary' | 'success' | 'danger', task: () => Promise<unknown>, successText: string) => {
     onConfirm({
@@ -65,30 +66,55 @@ export function DailyGamesControlsCard({
     });
   };
 
-  const repairBingoAttempts = async () => {
+  const previewBingoRepair = async () => {
     setBusy('bingo-repair');
     try {
-      const { fixes } = await api.previewBingoAttemptsRepair();
-      if (!fixes.length) {
-        notify('info', 'Aucune participation Bingo à recaler.');
+      const preview = await api.previewBingoAttemptsRepair();
+      if (!preview.fixes.length) {
+        setBingoRepair(null);
+        notify(
+          'info',
+          preview.history.wonGames > 0
+            ? `Aucune participation Bingo impossible : toutes restent sous ${formatNumber(bingoGamesCeiling(preview))} parties possibles.`
+            : 'Aucun Bingo gagné enregistré en base : rien ne permet de prouver une participation gonflée, aucune ligne à recaler.',
+        );
         return;
       }
-      const lines = fixes.slice(0, REPAIR_PREVIEW_LIMIT).map((f) => `${f.name} (${f.wins} victoire(s)) : ${f.before} → ${f.after}`);
-      if (fixes.length > REPAIR_PREVIEW_LIMIT) lines.push(`… et ${fixes.length - REPAIR_PREVIEW_LIMIT} autre(s)`);
-      runAction(
-        'bingo-repair',
-        `Recaler ${fixes.length} participation(s) Bingo ?`,
-        `Participations ramenées au plus haut entre les victoires Bingo et les participations aux autres jeux du midi. Les victoires ne changent pas.\n\n${lines.join('\n')}`,
-        'Recaler',
-        'danger',
-        () => api.applyBingoAttemptsRepair(fixes.map(({ userId, before }) => ({ userId, before }))),
-        'Participations Bingo recalées.',
-      );
+      setBingoRepair(preview);
+      setBingoRepairSelection(new Set());
     } catch (error) {
       notify('error', errorText(error));
     } finally {
       setBusy(null);
     }
+  };
+
+  const toggleBingoRepairRow = (userId: string, checked: boolean) => {
+    setBingoRepairSelection((current) => {
+      const next = new Set(current);
+      if (checked) next.add(userId);
+      else next.delete(userId);
+      return next;
+    });
+  };
+
+  const applyBingoRepair = () => {
+    if (!bingoRepair) return;
+    const chosen = bingoRepair.fixes.filter((f) => bingoRepairSelection.has(f.userId));
+    if (!chosen.length) return;
+    runAction(
+      'bingo-repair',
+      `Recaler ${chosen.length} participation(s) Bingo ?`,
+      chosen.map((f) => `${f.name} : ${f.before} → ${f.after}`).join('\n'),
+      'Recaler',
+      'danger',
+      async () => {
+        await api.applyBingoAttemptsRepair(chosen.map(({ userId, before }) => ({ userId, before })));
+        setBingoRepair(null);
+        setBingoRepairSelection(new Set());
+      },
+      'Participations Bingo recalées.',
+    );
   };
 
   const dailyGames = arcade.games.filter((g) => DAILY_KEYS.includes(g.key));
@@ -244,12 +270,23 @@ export function DailyGamesControlsCard({
               busy={busy === 'bingo-repair'}
               disabled={busy !== null}
               icon={<Wrench size={13} />}
-              onClick={() => void repairBingoAttempts()}
+              onClick={() => void previewBingoRepair()}
             >
               Recaler participations Bingo
             </ActionButton>
           </div>
         </div>
+
+        {bingoRepair && (
+          <BingoRepairPreview
+            preview={bingoRepair}
+            selection={bingoRepairSelection}
+            busy={busy !== null}
+            onToggle={toggleBingoRepairRow}
+            onApply={applyBingoRepair}
+            onCancel={() => setBingoRepair(null)}
+          />
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
           <div className="min-w-0 flex-1">
@@ -340,5 +377,58 @@ export function DailyGamesControlsCard({
         </div>
       </div>
     </Card>
+  );
+}
+
+function bingoGamesCeiling({ history }: AdminBingoAttemptsRepairView): number {
+  return history.wonGames + history.unwonGamesBound;
+}
+
+function BingoRepairPreview({
+  preview,
+  selection,
+  busy,
+  onToggle,
+  onApply,
+  onCancel,
+}: {
+  preview: AdminBingoAttemptsRepairView;
+  selection: ReadonlySet<string>;
+  busy: boolean;
+  onToggle: (userId: string, checked: boolean) => void;
+  onApply: () => void;
+  onCancel: () => void;
+}) {
+  const { history, fixes } = preview;
+  const since = new Date(history.unwonSince).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  return (
+    <div className="rounded-xl border border-rose-400/25 bg-rose-400/[0.04] p-3.5">
+      <strong className="text-sm">Participations Bingo impossibles</strong>
+      <p className="mt-1 text-xs text-white/60">
+        {formatNumber(history.wonGames)} Bingo(s) gagné(s) en base + au plus {formatNumber(history.unwonGamesBound)} partie(s) sans gagnant
+        (une par jour depuis le {since}) = {formatNumber(bingoGamesCeiling(preview))} parties possibles. Seuls les compteurs au-delà sont
+        listés ; la nouvelle valeur reste entre les victoires du joueur et les Bingos gagnés. Coche chaque ligne à appliquer.
+      </p>
+      <div className="mt-3 flex flex-col gap-2">
+        {fixes.map((fix) => (
+          <CheckRow key={fix.userId} checked={selection.has(fix.userId)} disabled={busy} onChange={(checked) => onToggle(fix.userId, checked)}>
+            <span className="font-medium text-white">{fix.name}</span>
+            <span className="text-white/60">
+              {' '}
+              — {formatNumber(fix.before)} participations pour {formatNumber(fix.ceiling)} parties possibles · {formatNumber(fix.wins)} victoire(s) →{' '}
+              <strong className="text-white">{formatNumber(fix.after)}</strong>
+            </span>
+          </CheckRow>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <ActionButton variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+          Fermer
+        </ActionButton>
+        <ActionButton variant="danger" size="sm" disabled={busy || selection.size === 0} onClick={onApply}>
+          Recaler {selection.size} ligne(s)
+        </ActionButton>
+      </div>
+    </div>
   );
 }

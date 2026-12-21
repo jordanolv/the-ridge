@@ -44,6 +44,7 @@ import type { RocketLeagueOverview, RocketLeagueSettingsView } from '../../../..
 import type { ActivityAdminServices } from '../activity-admin-services';
 
 export const FAKE_GUILD_ID = '111111111111111111';
+const BINGO_HISTORY = { wonGames: 0, unwonGamesBound: 0, unwonSince: '2026-08-31' };
 export const FAKE_ROLE = '888888888888888888';
 export const FAKE_VOICE = '777777777777777777';
 
@@ -358,8 +359,8 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         arcade.bingo.active = true;
         return { ok: true, data: { ok: true } };
       },
-      previewBingoAttemptsRepair: async () => ({ applied: false, fixes: [] }),
-      applyBingoAttemptsRepair: async (_confirmed) => ({ applied: true, fixes: [] }),
+      previewBingoAttemptsRepair: async () => ({ applied: false, history: BINGO_HISTORY, fixes: [] }),
+      applyBingoAttemptsRepair: async (_confirmed) => ({ applied: true, history: BINGO_HISTORY, fixes: [] }),
       spawnJustePrix: async () => ({ ok: true, data: { ok: true } }),
       spawnAvalanche: async () => ({ ok: true, data: { ok: true } }),
       spawnEnigme: async () => {
