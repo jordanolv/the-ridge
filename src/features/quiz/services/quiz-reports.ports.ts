@@ -36,6 +36,7 @@ export interface QuizParticipationStore {
   planCatchUp(id: string, plan: QuizCatchUpPlan): Promise<QuizCatchUpPlan | null>;
   completeCatchUp(id: string, completedAt: Date, streakRestored: boolean): Promise<void>;
   answeredAfter(userId: string, dateKey: string): Promise<boolean>;
+  history(userId: string): Promise<QuizParticipationRecord[]>;
 }
 
 export type {
@@ -60,6 +61,7 @@ export interface QuizCatchUpRewards {
 export interface QuizSnapshotsGateway {
   /** Reporte la correction sur le quiz en cours et sur le dernier quiz révélé. */
   applyCorrection(questionId: string, choiceText: string): Promise<void>;
+  weeklyResetAt(): Promise<Date | null>;
 }
 
 export interface QuizReportsDeps {

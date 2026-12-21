@@ -14,7 +14,7 @@ import {
 } from '../quiz-reports.types';
 import type { QuizReportsDeps } from './quiz-reports.ports';
 import { toParisDayYMD } from '../../../shared/time/day-split';
-import { restoreQuizStreak } from './quiz-streak-restore';
+import { restoreQuizStreak, shiftDateKey } from './quiz-streak-restore';
 
 const BASE_PACKS = 2;
 const FIRST_BONUS = 1;
@@ -245,7 +245,10 @@ export class QuizReportsService {
     for (const participation of candidates) {
       try {
         const first = !firstTaken.has(participation.sessionId);
-        const plan = participation.catchUp ?? (await this.deps.participations.planCatchUp(participation.id, this.plan(participation, choiceText, first)));
+        const previousStreak = await this.effectivePreviousStreak(participation);
+        const plan =
+          participation.catchUp ??
+          (await this.deps.participations.planCatchUp(participation.id, this.plan(previousStreak, choiceText, first)));
         if (!plan) throw new Error('participation introuvable');
         if (plan.first) firstTaken.add(participation.sessionId);
         if (plan.completedAt) {
@@ -254,7 +257,7 @@ export class QuizReportsService {
         }
         const receipt = catchUpReceipt(participation);
         await this.deps.rewards.credit(participation.userId, receipt, countTiers(plan.tiers));
-        const restored = await this.restoreStats(participation, receipt);
+        const restored = await this.restoreStats(participation, previousStreak, receipt);
         await this.deps.participations.completeCatchUp(participation.id, this.deps.now(), restored);
         summary.credited++;
         if (restored) summary.streaksRestored++;
@@ -269,8 +272,22 @@ export class QuizReportsService {
     return summary;
   }
 
-  private plan(participation: QuizParticipationRecord, choiceText: string, first: boolean): QuizCatchUpPlan {
-    const streakAtSession = participation.previousStreak === null ? 0 : participation.previousStreak + 1;
+  /**
+   * Série d'avant la session, en comptant la veille si elle a été rattrapée depuis : le `previousStreak`
+   * enregistré à la réponse ignore les rattrapages, et l'ordre des corrections ne doit pas changer le résultat.
+   */
+  private async effectivePreviousStreak(participation: QuizParticipationRecord): Promise<number | null> {
+    const byDay = new Map((await this.deps.participations.history(participation.userId)).map(p => [p.dateKey, p]));
+    const before = (record: QuizParticipationRecord): number | null => {
+      const eve = byDay.get(shiftDateKey(record.dateKey, -1));
+      if (eve && !eve.isCorrect && eve.catchUp?.completedAt) return (before(eve) ?? 0) + 1;
+      return record.previousStreak;
+    };
+    return before(participation);
+  }
+
+  private plan(previousStreak: number | null, choiceText: string, first: boolean): QuizCatchUpPlan {
+    const streakAtSession = previousStreak === null ? 0 : previousStreak + 1;
     const streakBonus = streakAtSession > 0 && streakAtSession % STREAK_BONUS_EVERY === 0 ? 1 : 0;
     const packs = BASE_PACKS + (first ? FIRST_BONUS : 0) + streakBonus;
     return {
@@ -283,7 +300,8 @@ export class QuizReportsService {
     };
   }
 
-  private async restoreStats(participation: QuizParticipationRecord, receipt: string): Promise<boolean> {
+  private async restoreStats(participation: QuizParticipationRecord, previousStreak: number | null, receipt: string): Promise<boolean> {
+    const weeklyResetAt = await this.deps.snapshots.weeklyResetAt();
     for (let attempt = 0; attempt < STATS_WRITE_ATTEMPTS; attempt++) {
       const current = await this.deps.players.get(participation.userId);
       if (!current) return false;
@@ -293,11 +311,12 @@ export class QuizReportsService {
       const { update, restored } = restoreQuizStreak({
         dateKey: participation.dateKey,
         answeredAt: participation.answeredAt,
-        previousStreak: participation.previousStreak,
+        previousStreak,
         current,
         answeredLater,
         now: this.deps.now(),
         revealHour: this.options.revealHour,
+        weeklyResetAt,
       });
       const outcome = await this.deps.players.applyCatchUp(participation.userId, receipt, current, update);
       if (outcome === 'applied') return restored;

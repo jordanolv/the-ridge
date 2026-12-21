@@ -60,6 +60,10 @@ export class QuizConfig {
   @prop()
   lastRevealedSessionId?: string;
 
+  /** Dernière remise à zéro de `stats.quiz.weeklyCorrect` (récap du dimanche) */
+  @prop()
+  weeklyResetAt?: Date;
+
   /** Ids des dernières questions posées (anti-répétition) */
   @prop({ type: () => [String], default: [] })
   recentQuestionTexts!: string[];

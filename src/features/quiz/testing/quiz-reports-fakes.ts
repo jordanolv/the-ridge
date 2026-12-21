@@ -27,6 +27,7 @@ export interface QuizReportsWorld {
   logs: string[];
   clock: { now: Date };
   failCreditFor: Set<string>;
+  weeklyResetAt: Date | null;
 }
 
 export function quizReportsWorld(now = new Date('2026-12-21T20:00:00Z')): QuizReportsWorld {
@@ -42,6 +43,7 @@ export function quizReportsWorld(now = new Date('2026-12-21T20:00:00Z')): QuizRe
     logs: [],
     clock: { now },
     failCreditFor: new Set(),
+    weeklyResetAt: null,
   };
 }
 
@@ -117,6 +119,12 @@ export function fakeQuizReportsDeps(world: QuizReportsWorld): QuizReportsDeps {
         const plan = world.participations.find(p => p.id === id)?.catchUp;
         if (plan && !plan.completedAt) Object.assign(plan, { completedAt, streakRestored });
       },
+      async history(userId) {
+        return world.participations
+          .filter(p => p.userId === userId)
+          .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+          .map(p => ({ ...p, catchUp: p.catchUp ? { ...p.catchUp } : null }));
+      },
       async answeredAfter(userId, dateKey) {
         return world.participations.some(p => p.userId === userId && p.dateKey > dateKey);
       },
@@ -157,6 +165,9 @@ export function fakeQuizReportsDeps(world: QuizReportsWorld): QuizReportsDeps {
     snapshots: {
       async applyCorrection(questionId, choiceText) {
         world.appliedCorrections.push({ questionId, choiceText });
+      },
+      async weeklyResetAt() {
+        return world.weeklyResetAt;
       },
     },
     memberName: userId => (userId === 'ada' ? 'Ada' : null),

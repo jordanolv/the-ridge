@@ -25,6 +25,8 @@ export interface StreakRestoreInput {
   answeredLater: boolean;
   now: Date;
   revealHour: number;
+  /** Dernière remise à zéro réellement faite du compteur hebdo ; sans elle, l'heure prévue du récap du dimanche. */
+  weeklyResetAt: Date | null;
 }
 
 export interface StreakRestoreResult {
@@ -49,7 +51,10 @@ export function sameQuizWeek(dateKey: string, now: Date, revealHour: number): bo
 export function restoreQuizStreak(input: StreakRestoreInput): StreakRestoreResult {
   const streak = input.current.streak ?? 0;
   const bestStreak = input.current.bestStreak ?? 0;
-  const weeklyCorrect: 0 | 1 = sameQuizWeek(input.dateKey, input.now, input.revealHour) ? 1 : 0;
+  const counted = input.weeklyResetAt
+    ? input.answeredAt.getTime() > input.weeklyResetAt.getTime()
+    : sameQuizWeek(input.dateKey, input.now, input.revealHour);
+  const weeklyCorrect: 0 | 1 = counted ? 1 : 0;
   const unchanged = (best = bestStreak): StreakRestoreResult => ({
     update: { streak, bestStreak: Math.max(best, streak), lastCorrectAt: input.current.lastCorrectAt, weeklyCorrect },
     restored: false,

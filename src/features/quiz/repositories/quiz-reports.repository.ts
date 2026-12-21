@@ -149,6 +149,9 @@ export const quizParticipationStore: QuizParticipationStore & { userIds(sessionI
   async userIds(sessionId: string) {
     return new Set((await QuizParticipationModel.find({ sessionId }).select('userId').lean()).map(p => p.userId));
   },
+  async history(userId) {
+    return (await QuizParticipationModel.find({ userId }).sort({ dateKey: 1, answeredAt: 1 }).lean()).map(toParticipation);
+  },
   async answeredAfter(userId, dateKey) {
     return Boolean(await QuizParticipationModel.exists({ userId, dateKey: { $gt: dateKey } }));
   },

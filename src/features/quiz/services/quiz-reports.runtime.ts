@@ -35,7 +35,10 @@ export function quizReports(client: Client): QuizReportsService {
         credit: (userId, receipt, tickets) =>
           peakHuntersGateway.creditGift(userId, receipt, { packs: {}, tickets: tickets as Partial<Record<ExpeditionTier, number>> }),
       },
-      snapshots: { applyCorrection: (questionId, choiceText) => QuizConfigRepository.applyCorrection(questionId, choiceText) },
+      snapshots: {
+        applyCorrection: (questionId, choiceText) => QuizConfigRepository.applyCorrection(questionId, choiceText),
+        weeklyResetAt: () => QuizConfigRepository.weeklyResetAt(),
+      },
       memberName: userId => memberName(client, userId),
       log: (message, level = 'info') =>
         (level === 'warning' ? LogService.warning(message, QUIZ_REPORTS_LOG) : LogService.info(message, QUIZ_REPORTS_LOG)).catch(() => {}),

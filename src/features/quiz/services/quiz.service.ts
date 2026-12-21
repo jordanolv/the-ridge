@@ -327,6 +327,7 @@ export class QuizService {
       });
     }
     if (extras.isSunday) {
+      await QuizConfigRepository.markWeeklyReset();
       await UserModel.updateMany({}, { $set: { 'stats.quiz.weeklyCorrect': 0 } });
     }
 

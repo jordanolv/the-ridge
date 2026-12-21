@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { catchUpReceipt, type ReportedQuestion } from './quiz-reports.service';
-import { fakeQuizReportsService, type FakePlayer, type QuizReportsWorld } from '../testing/quiz-reports-fakes';
+import { fakeQuizReportsService, quizReportsWorld, type FakePlayer, type QuizReportsWorld } from '../testing/quiz-reports-fakes';
 import type { NewQuizParticipation } from '../quiz-reports.types';
 
 const GUILD = 'guild-1';
@@ -186,4 +186,37 @@ test('rattrapage : une réponse plus récente, même pas encore archivée, empê
   assert.equal(ticketsOf(world, 'bob'), 4, 'la récompense du jour rattrapé reste due');
   assert.equal(world.players.get('bob')!.streak, 0);
   assert.equal(world.players.get('bob')!.bestStreak, 5);
+});
+
+function consecutiveWrongDays(world: QuizReportsWorld): void {
+  player(world, 'eve', { streak: 0, bestStreak: 3, lastCorrectAt: new Date('2026-12-17T12:00:00Z') });
+  for (const [sessionId, dateKey, questionId, previousStreak] of [
+    ['s-a', '2026-12-18', 'bank:q-a', 3],
+    ['s-b', '2026-12-19', 'bank:q-b', 0],
+  ] as const) {
+    world.sessions.push({ sessionId, dateKey, questions: [{ id: questionId, question: '?', choices: CHOICES, answer: 0 }] });
+    answer(world, { userId: 'eve', choiceText: 'Canberra', sessionId, dateKey, questionId, previousStreak, answeredAt: new Date(`${dateKey}T12:00:00Z`) });
+  }
+}
+
+test('rattrapages de jours consécutifs : même série recollée quel que soit l’ordre des corrections', async () => {
+  for (const order of [['s-a', 's-b'], ['s-b', 's-a']]) {
+    const { world, service } = fakeQuizReportsService();
+    consecutiveWrongDays(world);
+    for (const sessionId of order) {
+      const questionId = sessionId === 's-a' ? 'bank:q-a' : 'bank:q-b';
+      assert.ok((await service.correct(GUILD, questionId, 'Canberra', true, 'admin', sessionId)).ok);
+    }
+    assert.equal(world.players.get('eve')!.streak, 5, `ordre ${order.join(' → ')}`);
+    assert.equal(world.players.get('eve')!.bestStreak, 5);
+  }
+});
+
+test('compteur hebdo : une réponse antérieure à la remise à zéro effective n’est pas recomptée', async () => {
+  const { world, service } = fakeQuizReportsService(quizReportsWorld(new Date('2026-12-20T19:00:00Z')));
+  seedSession(world);
+  world.weeklyResetAt = new Date('2026-12-20T18:00:00Z');
+  await service.report(GUILD, reported(), 'bob', null);
+  assert.ok((await service.correct(GUILD, QUESTION_ID, 'Canberra', true, 'admin')).ok);
+  assert.equal(world.players.get('bob')!.weeklyCorrect, 0);
 });

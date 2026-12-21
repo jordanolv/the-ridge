@@ -76,6 +76,15 @@ export class QuizConfigRepository {
     );
   }
 
+  static async weeklyResetAt(): Promise<Date | null> {
+    const config = await QuizConfigModel.findOne().select('weeklyResetAt').lean();
+    return config?.weeklyResetAt ? new Date(config.weeklyResetAt) : null;
+  }
+
+  static async markWeeklyReset(at = new Date()): Promise<void> {
+    await QuizConfigModel.updateOne({}, { $set: { weeklyResetAt: at } }, { upsert: true });
+  }
+
   static async applyCorrection(questionId: string, choiceText: string): Promise<void> {
     const doc = await QuizConfigModel.findOne();
     if (!doc) return;
