@@ -520,6 +520,15 @@ la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Ad
 - Annonce publique dans le salon d'activité du Refuge (jamais le salon du panneau), une seule fois
   (`announcedAt`) ; un échec d'envoi est journalisé sans toucher au cadeau.
 
+## TCG (`src/features/tcg/`)
+
+Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans
+[`docs/tcg.md`](docs/tcg.md).** Atelier dans ⚙️ Admin → TCG (`/api/activity/admin/tcg/*`) : séries,
+cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis par
+`GET /api/tcg/assets/:id`. Peak Hunters reste actif tant que `tcg_config.enabled` est `false` ; la
+bascule passe par `src/shared/peak-hunters/` (`memberStocks`, `convertStocksOnce`) et `mintOnce`.
+Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
+
 ## Peak Hunters (montagnes)
 
 Dossier `src/features/peak-hunters/` — la feature s'appelait `mountain`, les customId
