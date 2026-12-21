@@ -35,6 +35,9 @@ export interface QuizParticipationStore {
   /** Fige le plan de rattrapage s'il n'existe pas encore ; rend le plan enregistré, nouveau ou ancien. */
   planCatchUp(id: string, plan: QuizCatchUpPlan): Promise<QuizCatchUpPlan | null>;
   completeCatchUp(id: string, completedAt: Date, streakRestored: boolean): Promise<void>;
+  /** Fige l'expédition de palier due après coup ; rend celle déjà figée le cas échéant. */
+  planBonus(id: string, tiers: string[]): Promise<string[] | null>;
+  completeBonus(id: string, completedAt: Date): Promise<void>;
   answeredAfter(userId: string, dateKey: string): Promise<boolean>;
   history(userId: string): Promise<QuizParticipationRecord[]>;
 }

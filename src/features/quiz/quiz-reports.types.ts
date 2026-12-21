@@ -47,6 +47,11 @@ export interface QuizCatchUpPlan {
   plannedAt: Date;
   completedAt: Date | null;
   streakRestored: boolean;
+  /** Le lot inclut l'expédition du palier de série. */
+  streakBonus: boolean;
+  /** Expédition de palier devenue due après coup (veille rattrapée plus tard), versée à part. */
+  bonusTiers: string[] | null;
+  bonusCompletedAt: Date | null;
 }
 
 export interface QuizParticipationRecord {

@@ -119,6 +119,16 @@ export function fakeQuizReportsDeps(world: QuizReportsWorld): QuizReportsDeps {
         const plan = world.participations.find(p => p.id === id)?.catchUp;
         if (plan && !plan.completedAt) Object.assign(plan, { completedAt, streakRestored });
       },
+      async planBonus(id, tiers) {
+        const plan = world.participations.find(p => p.id === id)?.catchUp;
+        if (!plan?.completedAt) return null;
+        plan.bonusTiers ??= [...tiers];
+        return [...plan.bonusTiers];
+      },
+      async completeBonus(id, completedAt) {
+        const plan = world.participations.find(p => p.id === id)?.catchUp;
+        if (plan && !plan.bonusCompletedAt) plan.bonusCompletedAt = completedAt;
+      },
       async history(userId) {
         return world.participations
           .filter(p => p.userId === userId)

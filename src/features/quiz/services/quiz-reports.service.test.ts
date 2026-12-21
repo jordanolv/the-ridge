@@ -209,6 +209,28 @@ test('rattrapages de jours consécutifs : même série recollée quel que soit l
     }
     assert.equal(world.players.get('eve')!.streak, 5, `ordre ${order.join(' → ')}`);
     assert.equal(world.players.get('eve')!.bestStreak, 5);
+    assert.equal(ticketsOf(world, 'eve'), 7, `palier du 5e jour versé une fois (${order.join(' → ')})`);
+  }
+});
+
+test('rattrapages séparés par une bonne réponse : la chaîne traverse le jour correct, dans les deux ordres', async () => {
+  for (const order of [['s-a', 's-c'], ['s-c', 's-a']]) {
+    const { world, service } = fakeQuizReportsService();
+    player(world, 'eve', { streak: 0, bestStreak: 3, lastCorrectAt: new Date('2026-12-18T12:00:00Z') });
+    const days = [
+      ['s-a', '2026-12-17', 'bank:q-a', 'Canberra', 3],
+      ['s-b', '2026-12-18', 'bank:q-b', 'Sydney', 0],
+      ['s-c', '2026-12-19', 'bank:q-c', 'Canberra', 1],
+    ] as const;
+    for (const [sessionId, dateKey, questionId, choiceText, previousStreak] of days) {
+      world.sessions.push({ sessionId, dateKey, questions: [{ id: questionId, question: '?', choices: CHOICES, answer: 0 }] });
+      answer(world, { userId: 'eve', choiceText, sessionId, dateKey, questionId, previousStreak, answeredAt: new Date(`${dateKey}T12:00:00Z`) });
+    }
+    for (const sessionId of order) {
+      const questionId = sessionId === 's-a' ? 'bank:q-a' : 'bank:q-c';
+      assert.ok((await service.correct(GUILD, questionId, 'Canberra', true, 'admin', sessionId)).ok);
+    }
+    assert.equal(world.players.get('eve')!.streak, 6, `ordre ${order.join(' → ')}`);
   }
 });
 

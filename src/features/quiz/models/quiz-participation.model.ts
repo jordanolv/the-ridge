@@ -18,6 +18,15 @@ class QuizCatchUp {
 
   @prop({ default: false })
   streakRestored!: boolean;
+
+  @prop({ default: false })
+  streakBonus!: boolean;
+
+  @prop({ type: () => [String], default: null })
+  bonusTiers!: string[] | null;
+
+  @prop({ type: () => Date, default: null })
+  bonusCompletedAt!: Date | null;
 }
 
 @index({ sessionId: 1, userId: 1 }, { unique: true })

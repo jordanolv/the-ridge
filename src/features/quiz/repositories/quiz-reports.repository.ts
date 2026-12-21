@@ -43,6 +43,9 @@ function toPlan(raw: any): QuizCatchUpPlan | null {
     plannedAt: new Date(raw.plannedAt),
     completedAt: raw.completedAt ? new Date(raw.completedAt) : null,
     streakRestored: raw.streakRestored === true,
+    streakBonus: raw.streakBonus === true,
+    bonusTiers: Array.isArray(raw.bonusTiers) ? raw.bonusTiers : null,
+    bonusCompletedAt: raw.bonusCompletedAt ? new Date(raw.bonusCompletedAt) : null,
   };
 }
 
@@ -148,6 +151,18 @@ export const quizParticipationStore: QuizParticipationStore & { userIds(sessionI
   },
   async userIds(sessionId: string) {
     return new Set((await QuizParticipationModel.find({ sessionId }).select('userId').lean()).map(p => p.userId));
+  },
+  async planBonus(id, tiers) {
+    const doc = await QuizParticipationModel.findOneAndUpdate(
+      { _id: id, 'catchUp.completedAt': { $ne: null }, 'catchUp.bonusTiers': null },
+      { $set: { 'catchUp.bonusTiers': tiers } },
+      { new: true },
+    ).lean();
+    const stored = doc ?? (await QuizParticipationModel.findById(id).lean());
+    return toPlan(stored?.catchUp)?.bonusTiers ?? null;
+  },
+  async completeBonus(id, completedAt) {
+    await QuizParticipationModel.updateOne({ _id: id, 'catchUp.bonusCompletedAt': null }, { $set: { 'catchUp.bonusCompletedAt': completedAt } });
   },
   async history(userId) {
     return (await QuizParticipationModel.find({ userId }).sort({ dateKey: 1, answeredAt: 1 }).lean()).map(toParticipation);

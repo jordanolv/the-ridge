@@ -49,6 +49,22 @@ function countTiers(tiers: string[]): Record<string, number> {
 const latestFirst = (a: QuizReportRecord, b: QuizReportRecord) => b.createdAt.getTime() - a.createdAt.getTime();
 
 const RECENT_SESSIONS = 3;
+
+const isStreakMilestone = (previousStreak: number | null) =>
+  previousStreak !== null && (previousStreak + 1) % STREAK_BONUS_EVERY === 0;
+
+const isCredited = (record: QuizParticipationRecord) => record.isCorrect || Boolean(record.catchUp?.completedAt);
+
+/**
+ * Série d'avant la session, reconstruite jour par jour : une veille créditée (bonne réponse ou rattrapage)
+ * prolonge la chaîne, une veille ratée la coupe, et sans veille archivée on garde le `previousStreak` noté
+ * à la réponse. L'ordre des corrections ne change donc pas le résultat.
+ */
+function previousStreakIn(byDay: ReadonlyMap<string, QuizParticipationRecord>, record: QuizParticipationRecord): number | null {
+  const eve = byDay.get(shiftDateKey(record.dateKey, -1));
+  if (!eve) return record.previousStreak;
+  return isCredited(eve) ? (previousStreakIn(byDay, eve) ?? 0) + 1 : 0;
+}
 const NOT_FOUND = { ok: false, status: 404, error: 'Question introuvable : ni signalement ouvert, ni quiz récent.' } as const;
 
 export const snapshotOf = (question: QuizSessionQuestion): QuizQuestionSnapshot => ({
@@ -253,12 +269,14 @@ export class QuizReportsService {
         if (plan.first) firstTaken.add(participation.sessionId);
         if (plan.completedAt) {
           summary.alreadyCredited++;
+          await this.reconcileMilestones(participation.userId);
           continue;
         }
         const receipt = catchUpReceipt(participation);
         await this.deps.rewards.credit(participation.userId, receipt, countTiers(plan.tiers));
         const restored = await this.restoreStats(participation, previousStreak, receipt);
         await this.deps.participations.completeCatchUp(participation.id, this.deps.now(), restored);
+        await this.reconcileMilestones(participation.userId);
         summary.credited++;
         if (restored) summary.streaksRestored++;
         await this.deps.log(
@@ -272,24 +290,32 @@ export class QuizReportsService {
     return summary;
   }
 
-  /**
-   * Série d'avant la session, en comptant la veille si elle a été rattrapée depuis : le `previousStreak`
-   * enregistré à la réponse ignore les rattrapages, et l'ordre des corrections ne doit pas changer le résultat.
-   */
+  private async historyByDay(userId: string): Promise<Map<string, QuizParticipationRecord>> {
+    return new Map((await this.deps.participations.history(userId)).map(p => [p.dateKey, p]));
+  }
+
   private async effectivePreviousStreak(participation: QuizParticipationRecord): Promise<number | null> {
-    const byDay = new Map((await this.deps.participations.history(participation.userId)).map(p => [p.dateKey, p]));
-    const before = (record: QuizParticipationRecord): number | null => {
-      const eve = byDay.get(shiftDateKey(record.dateKey, -1));
-      if (eve && !eve.isCorrect && eve.catchUp?.completedAt) return (before(eve) ?? 0) + 1;
-      return record.previousStreak;
-    };
-    return before(participation);
+    return previousStreakIn(await this.historyByDay(participation.userId), participation);
+  }
+
+  /** Verse l'expédition de palier d'un rattrapage terminé quand un rattrapage plus ancien l'a rendue due. */
+  private async reconcileMilestones(userId: string): Promise<void> {
+    const byDay = await this.historyByDay(userId);
+    for (const record of byDay.values()) {
+      const plan = record.catchUp;
+      if (!plan?.completedAt || plan.streakBonus || plan.bonusCompletedAt) continue;
+      if (!isStreakMilestone(previousStreakIn(byDay, record))) continue;
+      const tiers = plan.bonusTiers ?? (await this.deps.participations.planBonus(record.id, [this.deps.rewards.rollTier()]));
+      if (!tiers) continue;
+      await this.deps.rewards.credit(userId, `${catchUpReceipt(record)}:palier`, countTiers(tiers));
+      await this.deps.participations.completeBonus(record.id, this.deps.now());
+      await this.deps.log(`<@${userId}> reçoit l'expédition de palier de série du quiz du ${record.dateKey} après un rattrapage`);
+    }
   }
 
   private plan(previousStreak: number | null, choiceText: string, first: boolean): QuizCatchUpPlan {
-    const streakAtSession = previousStreak === null ? 0 : previousStreak + 1;
-    const streakBonus = streakAtSession > 0 && streakAtSession % STREAK_BONUS_EVERY === 0 ? 1 : 0;
-    const packs = BASE_PACKS + (first ? FIRST_BONUS : 0) + streakBonus;
+    const streakBonus = isStreakMilestone(previousStreak);
+    const packs = BASE_PACKS + (first ? FIRST_BONUS : 0) + (streakBonus ? 1 : 0);
     return {
       choiceText,
       first,
@@ -297,6 +323,9 @@ export class QuizReportsService {
       plannedAt: this.deps.now(),
       completedAt: null,
       streakRestored: false,
+      streakBonus,
+      bonusTiers: null,
+      bonusCompletedAt: null,
     };
   }
 
