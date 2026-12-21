@@ -9,13 +9,14 @@ export async function mintToPlayer(discordId: string, amount: number, reason: st
 
 /**
  * Versement rejouable : le reçu est écrit avec le crédit, un rejeu ne verse rien de plus.
- * Le journal porte le reçu en `ref` et se rattrape s'il manque.
+ * `LogService.record` avale ses erreurs : le journal (reçu en `ref`) est relu, et son absence fait
+ * échouer l'appel pour que l'appelant rejoue jusqu'à ce que la page Économie voie l'émission.
  */
 export async function mintOnce(discordId: string, amount: number, reason: string, receipt: string, feature?: string): Promise<void> {
   const credited = await UserService.creditOnce(discordId, amount, receipt);
-  if (credited || !(await LogService.hasEconomyRef(discordId, receipt, 'mint'))) {
-    await LogService.economy(discordId, amount, reason, feature, 'mint', receipt);
-  }
+  if (!credited && (await LogService.hasEconomyRef(discordId, receipt, 'mint'))) return;
+  await LogService.economy(discordId, amount, reason, feature, 'mint', receipt);
+  if (!(await LogService.hasEconomyRef(discordId, receipt, 'mint'))) throw new Error('journal économie du versement non écrit');
 }
 
 /** Crée le compte d'un membre qui n'a encore ni écrit ni parlé, pour qu'un versement ne soit pas refusé. */
