@@ -147,6 +147,9 @@ export interface PeakHuntersGateway {
   userCollection(userId: string): Promise<PeakHuntersCollectionEntry[]>;
   packStock(userId: string): Promise<PeakHuntersPackStock>;
   grantPacks(userId: string, tier: ExpeditionTier, quantity: number): Promise<void>;
+  /** Packs offerts (cadeau, événement) : crédités sans le journal d'achat de la boutique. */
+  giftPacks(userId: string, tier: ExpeditionTier, quantity: number): Promise<void>;
+  giftExpeditionTickets(userId: string, tier: ExpeditionTier, quantity: number): Promise<void>;
   openPack(userId: string, tier: ExpeditionTier, options?: PeakHuntersOpenPackOptions): Promise<PeakHuntersPackOpening>;
   findCommittedPackOpening(userId: string, requestId: string): Promise<PeakHuntersPackReceipt | null>;
   expeditionStatus(userId: string): Promise<PeakHuntersExpeditionStatus>;

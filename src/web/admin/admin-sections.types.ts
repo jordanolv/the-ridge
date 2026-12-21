@@ -243,3 +243,26 @@ export interface RlRankRolesSyncResult {
   changed: number;
   problem: string | null;
 }
+
+export interface ChristmasGiftAdminView {
+  year: number;
+  phase: 'before' | 'open' | 'ended';
+  opensAt: string;
+  closesAt: string;
+  openings: number;
+  refugeChannel: NamedOption | null;
+  message: {
+    published: boolean;
+    upToDate: boolean;
+    channel: NamedOption | null;
+    messageId: string | null;
+  };
+}
+
+export interface ChristmasGiftPublishResult extends ChristmasGiftAdminView {
+  outcome: 'created' | 'updated' | 'moved';
+}
+
+export interface ChristmasGiftRemoveResult extends ChristmasGiftAdminView {
+  removed: boolean;
+}

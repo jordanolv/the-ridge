@@ -225,6 +225,24 @@ versement quelle que soit la grille réglée). Voir [`rocket-league.md`](rocket-
 
 Au-delà, elles recréent l'émission incontrôlée que le salaire vient d'éliminer.
 
+**Exception annuelle : le cadeau de Noël** (`src/features/christmas-gift/`), un par membre et par
+an, ouvrable le 25 décembre seulement. Comme l'anniversaire (200 RC + 5 expéditions), c'est un vrai
+cadeau, hors bande des primes. Tirage pondéré, valeurs uniformes dans chaque fourchette (monnaie
+par pas de 5) :
+
+| Palier | Poids | Monnaie | Packs Falaise | Packs Sommet | Exp. Falaise | Exp. Sommet |
+|---|---:|---:|---:|---:|---:|---:|
+| 🎁 Cadeau Généreux | 55 % | 120–180 | 2 | 1 | 2–3 | 1 |
+| 🥂 Grand Cru de Noël | 28 % | 200–280 | 2–3 | 2 | 3–4 | 2 |
+| 🏔️ Trésor du Sommet | 13 % | 350–480 | 2 | 3–4 | 4 | 3–4 |
+| 🎅 Jackpot du Père Noël | 4 % | 750–1 000 | 3 | 6 | 5 | 6 |
+
+Espérance : **~239 RC** par membre, soit une paie hebdomadaire médiane (§3) une fois par an, plus
+95 à 345 RC de packs au prix boutique selon le palier. Le jackpot (1 000 au plus) reste sous le
+plafond de 5 000 (§8). Les packs offerts ne comptent pas dans la limite hebdomadaire d'achat
+(`shop.md`). Les tests vérifient le plancher et l'écart entre paliers : ne pas descendre le
+premier palier sous « monnaie + 3 packs + expéditions Falaise et Sommet ».
+
 Les valeurs précédentes (750 par victoire) étaient hors échelle d'un facteur ~20.
 L'ancrage les rendait visiblement absurdes — gagner 750 € en devinant un nombre casse
 l'illusion immédiatement. C'est une fonctionnalité du système, pas un problème : il

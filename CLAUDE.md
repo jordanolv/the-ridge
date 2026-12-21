@@ -475,6 +475,22 @@ journalisée et le flux appelant continue.
 - Jamais de publication dans `panelChannelId`. Boutons `refuge:action:*` seulement si
   `contextualButtonsEnabled` et l'action Refuge active.
 
+## Cadeau de Noël (`src/features/christmas-gift/`)
+
+Message dédié dans le salon du Refuge, **distinct du panneau** : son id vit dans `christmas_gift_messages`,
+la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Admin → *Le Refuge*
+(`/api/activity/admin/christmas-gift`). Table de récompenses et calibrage dans [`docs/economy.md`](docs/economy.md) §6.
+
+- Fenêtre : 25 décembre 00:00 → 26 décembre 00:00, heure de Paris (`christmasWindow`), vérifiée côté
+  serveur à chaque clic sur `christmas-gift:open`. Le message est réédité à 00:00:01 le 25 et le 26
+  (`ChristmasGiftCron`) et au démarrage.
+- Un cadeau par membre et par an : index unique `guildId + userId + year` sur `christmas_gift_claims`.
+  Le lot est tiré avant l'insertion et figé dans le document.
+- Livraison sous bail (`takeDelivery`, 60 s), étape par étape (`grantedSteps`, prise avant le crédit) :
+  un double clic ne livre qu'une fois, une étape en échec est rendue et reprise au clic suivant.
+- Annonce publique dans le salon d'activité du Refuge (jamais le salon du panneau), une seule fois
+  (`announcedAt`) ; un échec d'envoi est journalisé sans toucher au cadeau.
+
 ## Peak Hunters (montagnes)
 
 Dossier `src/features/peak-hunters/` — la feature s'appelait `mountain`, les customId

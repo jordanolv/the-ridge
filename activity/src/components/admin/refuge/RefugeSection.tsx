@@ -6,6 +6,7 @@ import type { Session } from '../../../lib/session';
 import { LoadFailure, Skeleton } from '../../ui';
 import { NoticeBanner, useNotice } from '../shared/AdminControls';
 import { ConfirmDialog, type ConfirmState } from '../shared/AdminDialogs';
+import { ChristmasGiftCard } from './ChristmasGiftCard';
 import { REFUGE_TARGETS, RefugeEchoCard } from './RefugeEchoCard';
 import { RefugeHighlightsCard } from './RefugeHighlightsCard';
 import { RefugePanelCard } from './RefugePanelCard';
@@ -179,6 +180,7 @@ export function RefugeSection({ session }: { session: Session }) {
         onChange={updater => setDraft(current => (current ? updater(current) : current))}
         onSave={() => void save()}
       />
+      <ChristmasGiftCard api={api} notify={notify} onConfirm={setConfirm} />
       <RefugeHighlightsCard
         highlights={draft.highlights}
         milestonesText={milestonesText}

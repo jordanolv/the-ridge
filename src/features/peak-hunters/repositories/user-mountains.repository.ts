@@ -148,6 +148,11 @@ export class UserMountainsRepository {
     await doc.save();
   }
 
+  static async creditExpeditions(userId: string, tier: ExpeditionTier, amount: number): Promise<void> {
+    await this.getOrCreate(userId);
+    await UserMountainsModel.updateOne({ userId }, { $inc: { [`${tier}Tickets`]: amount } });
+  }
+
   static async addExpeditionsToAll(amount: number, tier: ExpeditionTier = 'sentier'): Promise<number> {
     const field = tier === 'falaise' ? 'falaiseTickets' : tier === 'sommet' ? 'sommetTickets' : 'sentierTickets';
     const result = await UserMountainsModel.updateMany({}, { $inc: { [field]: amount } });

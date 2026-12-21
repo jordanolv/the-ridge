@@ -28,6 +28,9 @@ import type {
   ChallengeListView,
   ChallengePreviewView,
   ChallengeProofDecision,
+  ChristmasGiftAdminView,
+  ChristmasGiftPublishResult,
+  ChristmasGiftRemoveResult,
   CreatableChannelType,
   GamesHubAdminSnapshot,
   GamesHubCleanResult,
@@ -93,6 +96,10 @@ export function adminApi(session: Session) {
     saveRefuge: (patch: RefugePatch) => send<RefugeSaveResult>('PUT', '/refuge/config', patch),
     publishRefugePanel: () => send<RefugePublishResult>('POST', '/refuge/panel/publish'),
     removeRefugePanel: () => send<RefugeRemoveResult>('DELETE', '/refuge/panel'),
+
+    christmasGift: () => get<ChristmasGiftAdminView>('/christmas-gift'),
+    publishChristmasGift: () => send<ChristmasGiftPublishResult>('POST', '/christmas-gift/publish'),
+    removeChristmasGift: () => send<ChristmasGiftRemoveResult>('DELETE', '/christmas-gift'),
 
     gamesHub: () => get<GamesHubAdminSnapshot>('/games-hub/config'),
     saveGamesHub: (settings: GamesHubSettings) => send<GamesHubSaveResult>('PUT', '/games-hub/config', settings),
