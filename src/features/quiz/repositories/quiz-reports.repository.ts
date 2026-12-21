@@ -1,4 +1,4 @@
-import UserModel from '../../user/models/user.model';
+import { applyQuizCatchUp, readQuizStreak } from '../../../shared/games/quiz-player-stats';
 import QuizParticipationModel from '../models/quiz-participation.model';
 import QuizQuestionOverrideModel from '../models/quiz-question-override.model';
 import QuizQuestionReportModel from '../models/quiz-question-report.model';
@@ -6,7 +6,6 @@ import type {
   QuizOverrideStore,
   QuizParticipationStore,
   QuizPlayerStatsStore,
-  QuizPlayerStreak,
   QuizReportStore,
 } from '../services/quiz-reports.ports';
 import type { QuizQuestionOverrides } from '../services/quiz-question-overrides';
@@ -115,7 +114,7 @@ export const quizOverrideStore: QuizOverrideStore = {
   },
 };
 
-export const quizParticipationStore: QuizParticipationStore = {
+export const quizParticipationStore: QuizParticipationStore & { userIds(sessionId: string): Promise<Set<string>> } = {
   async record(participation) {
     try {
       await QuizParticipationModel.updateOne(
@@ -147,46 +146,15 @@ export const quizParticipationStore: QuizParticipationStore = {
       { $set: { 'catchUp.completedAt': completedAt, 'catchUp.streakRestored': streakRestored } },
     );
   },
+  async userIds(sessionId: string) {
+    return new Set((await QuizParticipationModel.find({ sessionId }).select('userId').lean()).map(p => p.userId));
+  },
   async answeredAfter(userId, dateKey) {
     return Boolean(await QuizParticipationModel.exists({ userId, dateKey: { $gt: dateKey } }));
   },
 };
 
-export const quizPlayerStatsStore: QuizPlayerStatsStore = {
-  async get(userId) {
-    const user = await UserModel.findOne({ discordId: userId }).select('stats.quiz').lean<any>();
-    if (!user) return null;
-    const quiz = user.stats?.quiz ?? {};
-    return {
-      streak: typeof quiz.streak === 'number' ? quiz.streak : null,
-      bestStreak: typeof quiz.bestStreak === 'number' ? quiz.bestStreak : null,
-      lastCorrectAt: quiz.lastCorrectAt ? new Date(quiz.lastCorrectAt) : null,
-    };
-  },
-  async applyCatchUp(userId, receipt, expected: QuizPlayerStreak, update) {
-    const result = await UserModel.updateOne(
-      {
-        discordId: userId,
-        quizCatchUpReceipts: { $ne: receipt },
-        'stats.quiz.streak': expected.streak,
-        'stats.quiz.lastCorrectAt': expected.lastCorrectAt,
-      },
-      {
-        $set: {
-          'stats.quiz.streak': update.streak,
-          'stats.quiz.bestStreak': update.bestStreak,
-          ...(update.lastCorrectAt ? { 'stats.quiz.lastCorrectAt': update.lastCorrectAt } : {}),
-        },
-        $inc: { 'stats.quiz.totalCorrect': 1, 'stats.quiz.weeklyCorrect': update.weeklyCorrect },
-        $push: { quizCatchUpReceipts: receipt },
-      },
-    );
-    if (result.modifiedCount === 1) return 'applied';
-    const user = await UserModel.findOne({ discordId: userId }).select('quizCatchUpReceipts').lean<any>();
-    if (!user) return 'missing';
-    return (user.quizCatchUpReceipts ?? []).includes(receipt) ? 'already' : 'conflict';
-  },
-};
+export const quizPlayerStatsStore: QuizPlayerStatsStore = { get: readQuizStreak, applyCatchUp: applyQuizCatchUp };
 
 export async function loadQuizOverrides(): Promise<QuizQuestionOverrides> {
   return new Map((await quizOverrideStore.all()).map(override => [override.questionId, override]));

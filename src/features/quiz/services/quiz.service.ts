@@ -30,7 +30,8 @@ import { QuizSessionRepository } from '../repositories/quiz-session.repository';
 import { loadQuizOverrides, quizOverrideStore, quizParticipationStore } from '../repositories/quiz-reports.repository';
 import { withCorrectedAnswer } from './quiz-question-overrides';
 import { QUIZ_WIN_LOG } from '../repositories/quiz-history.repository';
-import { adoptLegacyQuizSessions } from './quiz-legacy-session';
+import { adoptLegacyQuizSessions, reconcileActiveParticipations } from './quiz-legacy-session';
+import { recordQuizAnswer } from '../../../shared/games/quiz-player-stats';
 
 export interface QuizQuestion {
   id: string;
@@ -278,6 +279,18 @@ export class QuizService {
     );
   }
 
+  /** Les réponses actives sont effacées à la révélation : sans leur archive, signalements et rattrapages les perdraient. */
+  private static async archiveAnswers(config: IQuizConfigDoc): Promise<boolean> {
+    const activeUntil = config.activeUntil ? new Date(config.activeUntil) : new Date();
+    try {
+      await reconcileActiveParticipations(config.activeSessionId!, config.activeSessionId!.slice(0, 10), new Date(Math.min(Date.now(), activeUntil.getTime())));
+      return true;
+    } catch (error) {
+      await LogService.error(`Récap du quiz reporté : réponses non archivées (${(error as Error).message}). Relance « Révéler maintenant » depuis l’Admin.`, { feature: 'Quiz' });
+      return false;
+    }
+  }
+
   static async rehydrate(client: BotClient): Promise<void> {
     await this.adoptLegacySessions();
     const config = await QuizConfigRepository.getOrCreate();
@@ -299,6 +312,7 @@ export class QuizService {
     await this.adoptLegacySessions();
     const config = await QuizConfigRepository.getOrCreate();
     if (!config.activeMessageId) return;
+    if (config.activeSessionId && !(await this.archiveAnswers(config))) return;
 
     const overrides = await loadQuizOverrides();
     config.activeQuestions = (config.activeQuestions ?? []).map((q) => withCorrectedAnswer(q, overrides));
@@ -408,7 +422,7 @@ export class QuizService {
     const isFirst = isCorrect && !config.firstCorrectByQuestion?.[questionId];
 
     await QuizConfigRepository.saveAnswer(userId, choiceIndex, questionId, isFirst);
-    const { streak, previousStreak } = await this.updateQuizStats(userId, isCorrect);
+    const { streak, previousStreak } = await recordQuizAnswer(userId, isCorrect);
     const sessionId = config.activeSessionId;
     if (sessionId) {
       await quizParticipationStore.record({
@@ -454,39 +468,5 @@ export class QuizService {
     }
 
     await this.refreshChooser(client);
-  }
-
-  /**
-   * Met à jour streak/compteurs quiz du joueur.
-   * `streak` : série en cours (bonne réponse) ou série qui vient d'être perdue (mauvaise).
-   * `previousStreak` : série encore valable avant la réponse, gardée pour un rattrapage après correction.
-   */
-  private static async updateQuizStats(userId: string, isCorrect: boolean): Promise<{ streak: number; previousStreak: number | null }> {
-    const user = await UserModel.findOne({ discordId: userId });
-    if (!user) return { streak: 0, previousStreak: null };
-
-    const quiz = user.stats.quiz ?? (user.stats.quiz = {} as any);
-    quiz.totalAnswered = (quiz.totalAnswered ?? 0) + 1;
-    const dayKey = (d: Date) => toZonedTime(d, TZ).toDateString();
-    const yesterday = new Date(Date.now() - 24 * 3600 * 1000);
-    const continues = Boolean(quiz.lastCorrectAt && dayKey(new Date(quiz.lastCorrectAt)) === dayKey(yesterday));
-    const previousStreak = continues ? quiz.streak ?? 0 : 0;
-    let result: number;
-
-    if (isCorrect) {
-      quiz.streak = previousStreak + 1;
-      quiz.bestStreak = Math.max(quiz.bestStreak ?? 0, quiz.streak);
-      quiz.totalCorrect = (quiz.totalCorrect ?? 0) + 1;
-      quiz.weeklyCorrect = (quiz.weeklyCorrect ?? 0) + 1;
-      quiz.lastCorrectAt = new Date();
-      result = quiz.streak;
-    } else {
-      result = quiz.streak ?? 0;
-      quiz.streak = 0;
-    }
-
-    user.markModified('stats.quiz');
-    await user.save();
-    return { streak: result, previousStreak };
   }
 }

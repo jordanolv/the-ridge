@@ -1,5 +1,6 @@
 import { toParisDayYMD } from '../../../shared/time/day-split';
 import QuizConfigModel from '../models/quiz-config.model';
+import { readQuizStreak } from '../../../shared/games/quiz-player-stats';
 import { QuizHistoryRepository } from '../repositories/quiz-history.repository';
 import { quizParticipationStore } from '../repositories/quiz-reports.repository';
 import { QuizSessionRepository } from '../repositories/quiz-session.repository';
@@ -15,19 +16,22 @@ const dateKeyOf = (activeUntil: Date | undefined, now: Date) => toParisDayYMD(ac
  * d'après les gains journalisés, à condition que la dernière bonne réponse date de la veille.
  */
 export async function recoverPreviousStreak(userId: string, dateKey: string, isCorrect: boolean): Promise<number | null> {
-  const stats = await QuizHistoryRepository.stats(userId);
+  const stats = await readQuizStreak(userId);
   if (!stats) return null;
   const lastCorrectDay = stats.lastCorrectAt ? toParisDayYMD(stats.lastCorrectAt) : null;
-  if (isCorrect) return lastCorrectDay === dateKey ? Math.max(0, stats.streak - 1) : null;
+  if (isCorrect) return lastCorrectDay === dateKey ? Math.max(0, (stats.streak ?? 1) - 1) : null;
   if (lastCorrectDay !== shiftDateKey(dateKey, -1)) return 0;
   const since = new Date(Date.parse(`${shiftDateKey(dateKey, -HISTORY_DAYS)}T00:00:00Z`));
   return Math.max(1, consecutiveDaysBefore(await QuizHistoryRepository.winDays(userId, since), dateKey));
 }
 
-async function backfillParticipations(sessionId: string, dateKey: string, answeredAt: Date): Promise<void> {
-  const config = await QuizConfigModel.findOne().lean();
-  const questions = config?.activeQuestions ?? [];
-  for (const [userId, choiceIndex] of Object.entries(config?.activeAnswers ?? {})) {
+/** Archive en participation chaque réponse du quiz actif qui n'en a pas encore ; rejouable sans doublon. */
+export async function reconcileActiveParticipations(sessionId: string, dateKey: string, answeredAt: Date): Promise<void> {
+  const [config, recorded] = await Promise.all([QuizConfigModel.findOne().lean(), quizParticipationStore.userIds(sessionId)]);
+  if (config?.activeSessionId !== sessionId) return;
+  const questions = config.activeQuestions ?? [];
+  for (const [userId, choiceIndex] of Object.entries(config.activeAnswers ?? {})) {
+    if (recorded.has(userId)) continue;
     const question = questions.find(q => q.id === config?.activeThemeChoices?.[userId]);
     if (!question) continue;
     const isCorrect = choiceIndex === question.answer;
@@ -65,7 +69,7 @@ export async function adoptLegacyQuizSessions(now = new Date()): Promise<void> {
   const pending = await QuizConfigModel.findOne({ activeSessionBackfillPending: true }).lean();
   if (pending?.activeSessionId) {
     const activeUntil = pending.activeUntil ? new Date(pending.activeUntil) : now;
-    await backfillParticipations(pending.activeSessionId, dateKeyOf(pending.activeUntil, now), new Date(Math.min(now.getTime(), activeUntil.getTime())));
+    await reconcileActiveParticipations(pending.activeSessionId, dateKeyOf(pending.activeUntil, now), new Date(Math.min(now.getTime(), activeUntil.getTime())));
     await QuizConfigModel.updateOne(
       { _id: pending._id, activeSessionId: pending.activeSessionId },
       { $unset: { activeSessionBackfillPending: '' } },

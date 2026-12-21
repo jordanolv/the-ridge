@@ -468,6 +468,9 @@ Chaque quiz publié a une session (`quiz_sessions`, `activeSessionId` puis `last
 - Rattrapage (`QuizReportsService.catchUp`) : lot figé sur la participation (`planCatchUp`) avant le versement,
   tickets crédités par `creditGift` avec le reçu `quiz-catchup:<session>:<membre>`, série écrite avec le même reçu
   dans `users.quizCatchUpReceipts`. Un rejeu ne verse rien ; les joueurs de l'ancienne réponse ne perdent rien.
+  Réponse et rattrapage écrivent la série via `src/shared/games/quiz-player-stats.ts`, gardée par la série et
+  `lastCorrectAt` lus : aucun des deux n'écrase l'autre. La révélation archive d'abord les réponses sans participation
+  (`reconcileActiveParticipations`) ; si l'archivage échoue, le récap est reporté plutôt que d'effacer les réponses.
 - Série restaurée (`restoreQuizStreak`) : `previousStreak + 1`, recollée à la série du lendemain si elle a
   enchaîné, jamais au-dessous de la série actuelle, pas ressuscitée après une réponse plus récente.
 - Quiz publié avant les sessions : adopté au démarrage (`adoptLegacyQuizSessions`). Les réponses du quiz en cours

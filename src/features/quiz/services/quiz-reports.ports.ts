@@ -38,26 +38,17 @@ export interface QuizParticipationStore {
   answeredAfter(userId: string, dateKey: string): Promise<boolean>;
 }
 
-export interface QuizPlayerStreak {
-  /** Valeurs brutes lues en base, renvoyées telles quelles comme garde de l'écriture. */
-  streak: number | null;
-  bestStreak: number | null;
-  lastCorrectAt: Date | null;
-}
-
-export interface QuizStreakUpdate {
-  streak: number;
-  bestStreak: number;
-  lastCorrectAt: Date | null;
-  weeklyCorrect: 0 | 1;
-}
-
-export type QuizCatchUpWrite = 'applied' | 'already' | 'conflict' | 'missing';
+export type {
+  QuizStreakState as QuizPlayerStreak,
+  QuizStreakChange as QuizStreakUpdate,
+  QuizCatchUpWrite,
+} from '../../../shared/games/quiz-player-stats';
+import type { QuizCatchUpWrite, QuizStreakChange, QuizStreakState } from '../../../shared/games/quiz-player-stats';
 
 export interface QuizPlayerStatsStore {
-  get(userId: string): Promise<QuizPlayerStreak | null>;
+  get(userId: string): Promise<QuizStreakState | null>;
   /** Écrit la série et le reçu ensemble, seulement si la série lue n'a pas bougé et que le reçu est absent. */
-  applyCatchUp(userId: string, receipt: string, expected: QuizPlayerStreak, update: QuizStreakUpdate): Promise<QuizCatchUpWrite>;
+  applyCatchUp(userId: string, receipt: string, expected: QuizStreakState, update: QuizStreakChange): Promise<QuizCatchUpWrite>;
 }
 
 export interface QuizCatchUpRewards {
