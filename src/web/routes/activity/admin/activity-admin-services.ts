@@ -83,6 +83,7 @@ import { gamesHubRouteDeps, type GamesHubRouteDeps } from '../../games-hub.route
 import { refugeRouteDeps, type RefugeRouteDeps } from '../../refuge.route';
 import { christmasGiftRouteDeps, type ChristmasGiftRouteDeps } from '../../christmas-gift.route';
 import { rocketLeagueRouteDeps, type RocketLeagueRouteDeps } from '../../rocket-league.route';
+import { quizReportsRouteDeps, type QuizReportsRouteDeps } from '../../quiz-reports.route';
 
 export interface GuildAdminDeps {
   meta: () => GuildMeta | null;
@@ -161,6 +162,7 @@ export interface ActivityAdminServices {
   rocketLeague: RocketLeagueRouteDeps;
   members: MembersAdminDeps;
   games: GamesAdminDeps;
+  quizReports: QuizReportsRouteDeps;
   peakHunters: PeakHuntersAdminDeps;
   community: CommunityAdminDeps;
   settings: SettingsAdminDeps;
@@ -203,6 +205,7 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       gameForum: () => loadGameForum(client),
       setupGameForum: (body) => setupGameForum(client, body),
     },
+    quizReports: quizReportsRouteDeps(client),
     peakHunters: {
       overview: () => loadPeakHuntersState(client),
       toggle: togglePeakHunters,

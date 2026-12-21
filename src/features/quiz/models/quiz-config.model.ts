@@ -19,6 +19,10 @@ export class QuizConfig {
   @prop()
   activeUntil?: Date;
 
+  /** Session `quiz_sessions` du quiz actif : relie réponses, signalements et rattrapages. */
+  @prop()
+  activeSessionId?: string;
+
   /** Message d'annonce dans le channel général, supprimé au récap */
   @prop()
   announceMessageId?: string;
@@ -44,6 +48,9 @@ export class QuizConfig {
 
   @prop({ type: Object, default: {} })
   lastRevealedFirstCorrect!: Record<string, string>;
+
+  @prop()
+  lastRevealedSessionId?: string;
 
   /** Ids des dernières questions posées (anti-répétition) */
   @prop({ type: () => [String], default: [] })

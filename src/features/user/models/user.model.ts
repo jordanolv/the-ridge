@@ -170,6 +170,10 @@ export class User {
   /** Clés des versements idempotents, écrites dans la même mise à jour que le solde. */
   @prop({ type: () => [String], default: undefined })
   mintReceipts?: string[];
+
+  /** Rattrapages du quiz déjà appliqués à `stats.quiz`, écrits dans la même mise à jour que la série. */
+  @prop({ type: () => [String], default: undefined })
+  quizCatchUpReceipts?: string[];
 }
 
 const UserModel = getModelForClass(User, {

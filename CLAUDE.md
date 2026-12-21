@@ -453,6 +453,27 @@ place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/ap
   Puis le panneau est réédité (ou reposté en haut du salon vide). Interrupteur coupé : simple rafraîchissement.
 - Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon.
 
+## Signalements du Quiz (`src/features/quiz/`)
+
+Chaque quiz publié a une session (`quiz_sessions`, `activeSessionId` puis `lastRevealedSessionId` dans
+`quiz_config`) et chaque réponse une participation (`quiz_participations` : choix en texte, `previousStreak`).
+
+- Bouton 🚩 `quiz:report:<session>:<index>` (`src/shared/games/quiz-report-ids.ts`) sous la réponse éphémère et
+  dans « Réponses du quiz » ; modal → `quiz_question_reports`, un signalement par joueur, question et session.
+- Corrections et désactivations : `quiz_question_overrides`, par id de question et en **texte** de réponse
+  (les choix sont mélangés à chaque tirage). Lues au tirage (`drawableQuestion` : désactivée ou réponse absente
+  des choix tirés = jamais tirée), à la réponse, au récap et dans « Réponses du quiz ».
+- ⚙️ Admin → Jeux & Quiz (`/api/activity/admin/quiz-reports`) : corriger, désactiver, ignorer ; corriger ou
+  désactiver aussi une question des derniers quiz sans signalement (`sessionId` dans le corps).
+- Rattrapage (`QuizReportsService.catchUp`) : lot figé sur la participation (`planCatchUp`) avant le versement,
+  tickets crédités par `creditGift` avec le reçu `quiz-catchup:<session>:<membre>`, série écrite avec le même reçu
+  dans `users.quizCatchUpReceipts`. Un rejeu ne verse rien ; les joueurs de l'ancienne réponse ne perdent rien.
+- Série restaurée (`restoreQuizStreak`) : `previousStreak + 1`, recollée à la série du lendemain si elle a
+  enchaîné, jamais au-dessous de la série actuelle, pas ressuscitée après une réponse plus récente.
+- Quiz publié avant les sessions : adopté au démarrage (`adoptLegacyQuizSessions`). Les réponses du quiz en cours
+  sont archivées et `previousStreak` recalculé (`lastCorrectAt` + gains journalisés dans `bot_logs`) ; un quiz
+  déjà révélé n'a plus ses réponses, il reste signalable mais personne n'est rattrapé.
+
 ## Vie du serveur (`src/features/highlights/`)
 
 Annonces automatiques de moments marquants, pilotées par `RefugeConfig.highlights` (onglet *Le Refuge*

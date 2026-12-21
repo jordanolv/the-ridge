@@ -1,4 +1,5 @@
-import { ContainerBuilder, SeparatorSpacingSize } from 'discord.js';
+import { ActionRowBuilder, type ButtonBuilder, ContainerBuilder, SeparatorSpacingSize } from 'discord.js';
+import { quizReportButton } from '../../../shared/games/quiz-report-ids';
 import { HUB_GAME_LABELS, type ActiveHubGame, type HubQuizState, type HubResult, type RevealedQuiz } from '../games-hub.types';
 
 export const WINNERS_SHOWN = 8;
@@ -89,7 +90,18 @@ export function quizAnswersReply(input: { quiz: HubQuizState; now: Date }): Cont
     if (q.explanation) lines.push(`> 💡 ${truncate(q.explanation, EXPLANATION_MAX)}`);
     return lines.join('\n');
   });
-  return card(`## ❓ Réponses du quiz\n-# Quiz révélé <t:${unix(quiz.revealedAt)}:R>`, [...questions, running]);
+  const reply = card(`## ❓ Réponses du quiz\n-# Quiz révélé <t:${unix(quiz.revealedAt)}:R>`, [...questions, running]);
+  const sessionId = quiz.sessionId;
+  if (sessionId) {
+    reply.addActionRowComponents(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        quiz.questions.slice(0, 5).map((q, questionIndex) =>
+          quizReportButton({ sessionId, questionIndex }, quiz.questions.length > 1 ? `Signaler · ${q.theme ?? `Question ${questionIndex + 1}`}` : 'Signaler'),
+        ),
+      ),
+    );
+  }
+  return reply;
 }
 
 export function faqSections(quiz: { postHour: number; revealHour: number }): string[] {

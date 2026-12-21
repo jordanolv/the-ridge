@@ -1,5 +1,6 @@
 import QuizConfigModel, { IQuizConfig, IQuizConfigDoc } from '../models/quiz-config.model';
 import { QuizQuestion } from '../services/quiz.service';
+import { withCorrectedAnswer } from '../services/quiz-question-overrides';
 
 const RECENT_QUESTIONS_KEPT = 1000;
 
@@ -14,9 +15,10 @@ export class QuizConfigRepository {
     return QuizConfigModel.create({ activeAnswers: {} });
   }
 
-  static async setActiveQuestions(messageId: string, questions: QuizQuestion[], activeUntil: Date): Promise<void> {
+  static async setActiveQuestions(messageId: string, questions: QuizQuestion[], activeUntil: Date, sessionId: string): Promise<void> {
     const doc = await this.getOrCreate();
     doc.activeMessageId = messageId;
+    doc.activeSessionId = sessionId;
     doc.activeQuestions = questions;
     doc.activeUntil = activeUntil;
     doc.activeThemeChoices = {};
@@ -55,18 +57,38 @@ export class QuizConfigRepository {
     );
   }
 
-  static async archiveReveal(questions: QuizQuestion[], firstCorrect: Record<string, string>, revealedAt = new Date()): Promise<void> {
+  static async archiveReveal(
+    questions: QuizQuestion[],
+    firstCorrect: Record<string, string>,
+    sessionId: string | undefined,
+    revealedAt = new Date(),
+  ): Promise<void> {
+    const archived = { lastRevealedAt: revealedAt, lastRevealedQuestions: questions, lastRevealedFirstCorrect: firstCorrect };
     await QuizConfigModel.updateOne(
       {},
-      { $set: { lastRevealedAt: revealedAt, lastRevealedQuestions: questions, lastRevealedFirstCorrect: firstCorrect } },
+      sessionId
+        ? { $set: { ...archived, lastRevealedSessionId: sessionId } }
+        : { $set: archived, $unset: { lastRevealedSessionId: '' } },
       { upsert: true },
     );
+  }
+
+  static async applyCorrection(questionId: string, choiceText: string): Promise<void> {
+    const doc = await QuizConfigModel.findOne();
+    if (!doc) return;
+    const overrides = new Map([[questionId, { questionId, correctChoiceText: choiceText, disabled: false }]]);
+    doc.activeQuestions = (doc.activeQuestions ?? []).map((q) => withCorrectedAnswer(q, overrides));
+    doc.lastRevealedQuestions = (doc.lastRevealedQuestions ?? []).map((q) => withCorrectedAnswer(q, overrides));
+    doc.markModified('activeQuestions');
+    doc.markModified('lastRevealedQuestions');
+    await doc.save();
   }
 
   static async clearActiveQuestion(): Promise<void> {
     const doc = await this.getOrCreate();
     doc.activeMessageId = undefined;
     doc.activeChannelId = undefined;
+    doc.activeSessionId = undefined;
     doc.activeQuestions = [];
     doc.activeUntil = undefined;
     doc.activeThemeChoices = {};
