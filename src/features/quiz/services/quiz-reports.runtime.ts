@@ -1,8 +1,6 @@
 import type { Client } from 'discord.js';
 import { LogService } from '../../../shared/logs/logs.service';
-import { peakHuntersGateway } from '../../../shared/peak-hunters';
-import { EXPEDITION_TIER_CHANCES, rollExpeditionTier } from '../../peak-hunters/constants/peak-hunters.constants';
-import type { ExpeditionTier } from '../../peak-hunters/types/peak-hunters.types';
+import { peakHuntersGateway, type ExpeditionTier } from '../../../shared/peak-hunters';
 import { QUIZ_REVEAL_HOUR } from '../cron/quiz.cron';
 import { QuizConfigRepository } from '../repositories/quiz-config.repository';
 import {
@@ -33,7 +31,7 @@ export function quizReports(client: Client): QuizReportsService {
       participations: quizParticipationStore,
       players: quizPlayerStatsStore,
       rewards: {
-        rollTier: () => rollExpeditionTier(EXPEDITION_TIER_CHANCES),
+        rollTier: () => peakHuntersGateway.rollRewardTier(),
         credit: (userId, receipt, tickets) =>
           peakHuntersGateway.creditGift(userId, receipt, { packs: {}, tickets: tickets as Partial<Record<ExpeditionTier, number>> }),
       },

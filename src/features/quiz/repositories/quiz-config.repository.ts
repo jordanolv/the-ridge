@@ -89,6 +89,7 @@ export class QuizConfigRepository {
     doc.activeMessageId = undefined;
     doc.activeChannelId = undefined;
     doc.activeSessionId = undefined;
+    doc.activeSessionBackfillPending = undefined;
     doc.activeQuestions = [];
     doc.activeUntil = undefined;
     doc.activeThemeChoices = {};

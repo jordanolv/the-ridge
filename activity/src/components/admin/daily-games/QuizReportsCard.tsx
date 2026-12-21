@@ -106,7 +106,7 @@ function CorrectForm({ item, actions, onCancel }: { item: QuizQuestionModeration
           variant="success"
           size="sm"
           busy={actions.busy === 'correct'}
-          disabled={actions.locked || choice === item.answer}
+          disabled={actions.locked || (choice === item.answer && !catchUp)}
           icon={<Check size={13} />}
           onClick={() => void actions.onCorrect(item.choices[choice]!, catchUp)}
         >

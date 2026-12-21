@@ -1,10 +1,12 @@
 import {
+  EXPEDITION_TIER_CHANCES,
   EXPEDITION_TIER_CONFIG,
   EXPEDITION_TIER_RARITY_WEIGHTS,
   FRAGMENTS_PER_EXPEDITION,
   MOUNTAIN_UNLOCK_SECONDS,
   PACK_CARDS,
   RARITY_CONFIG,
+  rollExpeditionTier,
 } from '../../features/peak-hunters/constants/peak-hunters.constants';
 import { PeakHuntersConfigRepository } from '../../features/peak-hunters/repositories/peak-hunters-config.repository';
 import { RaidRepository } from '../../features/peak-hunters/repositories/raid.repository';
@@ -114,6 +116,7 @@ export const peakHuntersGateway: PeakHuntersGateway = {
 
   grantPacks: (userId, tier, quantity) => grantFeaturePacks(userId, tier, quantity),
 
+  rollRewardTier: () => rollExpeditionTier(EXPEDITION_TIER_CHANCES),
   creditGift: (userId, receipt, { packs, tickets }) => UserMountainsRepository.creditGift(userId, receipt, packs, tickets),
 
   async openPack(userId, tier, options) {

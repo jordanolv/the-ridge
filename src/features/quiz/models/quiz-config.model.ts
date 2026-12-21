@@ -23,6 +23,10 @@ export class QuizConfig {
   @prop()
   activeSessionId?: string;
 
+  /** Réponses d'un quiz adopté encore à archiver : l'archivage reprend tant qu'il n'est pas terminé. */
+  @prop()
+  activeSessionBackfillPending?: boolean;
+
   /** Message d'annonce dans le channel général, supprimé au récap */
   @prop()
   announceMessageId?: string;

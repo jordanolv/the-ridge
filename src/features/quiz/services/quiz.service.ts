@@ -272,10 +272,14 @@ export class QuizService {
     return true;
   }
 
-  static async rehydrate(client: BotClient): Promise<void> {
+  private static async adoptLegacySessions(): Promise<void> {
     await adoptLegacyQuizSessions().catch((error) =>
       LogService.warning(`Adoption du quiz en cours impossible : ${(error as Error).message}`, { feature: 'Quiz' }),
     );
+  }
+
+  static async rehydrate(client: BotClient): Promise<void> {
+    await this.adoptLegacySessions();
     const config = await QuizConfigRepository.getOrCreate();
     if (!config.activeMessageId || !config.activeQuestions?.length || !config.activeUntil) return;
 
@@ -292,6 +296,7 @@ export class QuizService {
   }
 
   static async reveal(client: BotClient): Promise<void> {
+    await this.adoptLegacySessions();
     const config = await QuizConfigRepository.getOrCreate();
     if (!config.activeMessageId) return;
 

@@ -7,6 +7,8 @@ import { consecutiveDaysBefore, shiftDateKey } from './quiz-streak-restore';
 
 const HISTORY_DAYS = 120;
 
+const dateKeyOf = (activeUntil: Date | undefined, now: Date) => toParisDayYMD(activeUntil ? new Date(activeUntil) : now);
+
 /**
  * Série d'un joueur juste avant `dateKey`, pour une réponse donnée avant que la participation la garde.
  * Bonne réponse : la série en base la compte déjà. Mauvaise : elle a été remise à zéro, on la recompte
@@ -44,22 +46,30 @@ async function backfillParticipations(sessionId: string, dateKey: string, answer
   }
 }
 
-/** Donne une session aux quiz publiés avant l'archivage des réponses, pour pouvoir les signaler et les rattraper. */
+/**
+ * Donne une session aux quiz publiés avant l'archivage des réponses, pour pouvoir les signaler et les rattraper.
+ * L'archivage des réponses déjà données est idempotent et repris (démarrage, révélation) tant qu'il reste marqué en cours.
+ */
 export async function adoptLegacyQuizSessions(now = new Date()): Promise<void> {
   const config = await QuizConfigModel.findOne().lean();
   if (!config) return;
 
   if (config.activeQuestions?.length && config.activeMessageId && !config.activeSessionId) {
-    const activeUntil = config.activeUntil ? new Date(config.activeUntil) : now;
-    const dateKey = toParisDayYMD(activeUntil);
-    const sessionId = await QuizSessionRepository.create(dateKey, config.activeQuestions, now);
-    const claimed = await QuizConfigModel.updateOne(
+    const sessionId = await QuizSessionRepository.create(dateKeyOf(config.activeUntil, now), config.activeQuestions, now);
+    await QuizConfigModel.updateOne(
       { _id: config._id, activeMessageId: config.activeMessageId, activeSessionId: { $exists: false } },
-      { $set: { activeSessionId: sessionId } },
+      { $set: { activeSessionId: sessionId, activeSessionBackfillPending: true } },
     );
-    if (claimed.modifiedCount === 1) {
-      await backfillParticipations(sessionId, dateKey, new Date(Math.min(now.getTime(), activeUntil.getTime())));
-    }
+  }
+
+  const pending = await QuizConfigModel.findOne({ activeSessionBackfillPending: true }).lean();
+  if (pending?.activeSessionId) {
+    const activeUntil = pending.activeUntil ? new Date(pending.activeUntil) : now;
+    await backfillParticipations(pending.activeSessionId, dateKeyOf(pending.activeUntil, now), new Date(Math.min(now.getTime(), activeUntil.getTime())));
+    await QuizConfigModel.updateOne(
+      { _id: pending._id, activeSessionId: pending.activeSessionId },
+      { $unset: { activeSessionBackfillPending: '' } },
+    );
   }
 
   if (config.lastRevealedQuestions?.length && config.lastRevealedAt && !config.lastRevealedSessionId) {
