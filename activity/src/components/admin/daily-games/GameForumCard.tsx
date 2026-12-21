@@ -1,4 +1,4 @@
-import { FolderKanban, Wand2 } from 'lucide-react';
+import { FolderKanban, Gamepad2, Wand2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AdminGameForumView } from '../../../../../src/web/admin/admin-parity.types';
 import type { CreatableChannelType, GuildMeta } from '../../../../../src/web/admin/admin-sections.types';
@@ -35,16 +35,18 @@ export function GameForumCard({
     setScheduleId(forum.scheduleChannelId);
   }, [forum]);
 
+  const hubMode = Boolean(forum.hubChannelId);
+
   const setup = async () => {
     setBusy(true);
     try {
       await api.setupGameForum({
-        forumChannelId: forumId,
+        forumChannelId: hubMode ? null : forumId,
         announceChannelId: announceId,
         scheduleChannelId: scheduleId,
       });
       await onReload();
-      notify('success', 'Forum des jeux prêt.');
+      notify('success', hubMode ? 'Annonces et planning mis à jour.' : 'Forum des jeux prêt.');
     } catch (error) {
       notify('error', errorText(error));
     } finally {
@@ -54,16 +56,37 @@ export function GameForumCard({
 
   const allRolesPresent = NOTIF_KEYS.every((key) => forum.pingRoleNames?.[key]);
 
+  const announceStatus = (
+    <>
+      <span>
+        {allRolesPresent
+          ? `🔔 Rôles notif : ${NOTIF_KEYS.map((k) => `@${forum.pingRoleNames[k]}`).join(', ')}`
+          : '⚠️ rôles notif manquants'}
+      </span>
+      <span>{forum.announceChannelName ? `📣 Annonces : #${forum.announceChannelName}` : '📣 Annonces : désactivées'}</span>
+      <span>{forum.scheduleChannelName ? `📅 Planning : #${forum.scheduleChannelName}` : '📅 Planning : désactivé'}</span>
+    </>
+  );
+
   return (
     <Card delay={160}>
-      <CardTitle icon={<FolderKanban size={16} />}>Forum, annonces et notifications</CardTitle>
+      <CardTitle icon={hubMode ? <Gamepad2 size={16} /> : <FolderKanban size={16} />}>
+        {hubMode ? 'Salon des jeux, annonces et notifications' : 'Forum, annonces et notifications'}
+      </CardTitle>
 
       <p className="text-sm text-white/60">
-        Un post permanent par jeu (Quiz, Bingo, Juste Prix, Avalanche, Énigme, Arcade). Chaque post notifiable porte une réaction 🔔 pour gérer le rôle de notification.
+        {hubMode
+          ? 'Tous les jeux se jouent dans le salon unique. Les annonces, le planning hebdo et les rôles de notification se règlent ici ; aucun forum n’est créé.'
+          : 'Un post permanent par jeu (Quiz, Bingo, Juste Prix, Avalanche, Énigme, Arcade). Chaque post notifiable porte une réaction 🔔 pour gérer le rôle de notification.'}
       </p>
 
       <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.02] p-3.5 text-xs text-white/75">
-        {!forum.forumChannelId ? (
+        {hubMode ? (
+          <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+            <span>Salon des jeux : <strong className="text-white">#{forum.hubChannelName ?? '?'}</strong></span>
+            {announceStatus}
+          </div>
+        ) : !forum.forumChannelId ? (
           <span>Rien n’est configuré — clique sur « Tout créer » pour fabriquer le forum, les rôles et les posts.</span>
         ) : (
           <div className="flex flex-wrap gap-x-3 gap-y-1.5">
@@ -74,27 +97,23 @@ export function GameForumCard({
             <span>{forum.justePrixThreadName ? `💰 ${forum.justePrixThreadName}` : '⚠️ post Juste Prix manquant'}</span>
             <span>{forum.avalancheThreadName ? `🏔️ ${forum.avalancheThreadName}` : '⚠️ post Avalanche manquant'}</span>
             <span>{forum.enigmeThreadName ? `🧩 ${forum.enigmeThreadName}` : '⚠️ post Énigme manquant'}</span>
-            <span>
-              {allRolesPresent
-                ? `🔔 Rôles notif : ${NOTIF_KEYS.map((k) => `@${forum.pingRoleNames[k]}`).join(', ')}`
-                : '⚠️ rôles notif manquants'}
-            </span>
-            <span>{forum.announceChannelName ? `📣 Annonces : #${forum.announceChannelName}` : '📣 Annonces : désactivées'}</span>
-            <span>{forum.scheduleChannelName ? `📅 Planning : #${forum.scheduleChannelName}` : '📅 Planning : désactivé'}</span>
+            {announceStatus}
           </div>
         )}
       </div>
 
-      <div className="mt-4 grid gap-3 md:grid-cols-3">
-        <ChannelSelect
-          label="Channel forum (vide = créé par le bot)"
-          options={meta.forums}
-          value={forumId}
-          prefix="🗂️ "
-          createType="forum"
-          onChange={setForumId}
-          onRequestCreate={onRequestCreateChannel}
-        />
+      <div className={`mt-4 grid gap-3 ${hubMode ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+        {!hubMode && (
+          <ChannelSelect
+            label="Channel forum (vide = créé par le bot)"
+            options={meta.forums}
+            value={forumId}
+            prefix="🗂️ "
+            createType="forum"
+            onChange={setForumId}
+            onRequestCreate={onRequestCreateChannel}
+          />
+        )}
         <ChannelSelect
           label="Channel d’annonces (général)"
           options={meta.channels}
@@ -115,7 +134,7 @@ export function GameForumCard({
 
       <div className="mt-4">
         <ActionButton variant="success" busy={busy} icon={<Wand2 size={15} />} onClick={() => void setup()}>
-          {forum.forumChannelId ? 'Mettre à jour' : 'Tout créer'}
+          {hubMode || forum.forumChannelId ? 'Mettre à jour' : 'Tout créer'}
         </ActionButton>
       </div>
     </Card>

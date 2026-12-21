@@ -1,4 +1,4 @@
-import { CalendarDays, Flag, Newspaper, RefreshCw, Zap } from 'lucide-react';
+import { CalendarDays, Flag, Newspaper, RefreshCw, Wrench, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { AdminArcadeView, ArcadeGameKey } from '../../../../../src/web/admin/admin-parity.types';
 import { errorText, type AdminApi } from '../../../lib/admin-sections-api';
@@ -19,6 +19,7 @@ export const GAME_LABELS: Record<ArcadeGameKey, string> = {
 };
 
 const DAILY_KEYS: readonly ArcadeGameKey[] = ['bingo', 'justePrix', 'avalanche', 'enigme'];
+const REPAIR_PREVIEW_LIMIT = 25;
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
 function formatHour(iso: string | null): string | null {
@@ -62,6 +63,32 @@ export function DailyGamesControlsCard({
         }
       },
     });
+  };
+
+  const repairBingoAttempts = async () => {
+    setBusy('bingo-repair');
+    try {
+      const { fixes } = await api.previewBingoAttemptsRepair();
+      if (!fixes.length) {
+        notify('info', 'Aucune participation Bingo à recaler.');
+        return;
+      }
+      const lines = fixes.slice(0, REPAIR_PREVIEW_LIMIT).map((f) => `${f.name} (${f.wins} victoire(s)) : ${f.before} → ${f.after}`);
+      if (fixes.length > REPAIR_PREVIEW_LIMIT) lines.push(`… et ${fixes.length - REPAIR_PREVIEW_LIMIT} autre(s)`);
+      runAction(
+        'bingo-repair',
+        `Recaler ${fixes.length} participation(s) Bingo ?`,
+        `Participations ramenées au plus haut entre les victoires Bingo et les participations aux autres jeux du midi. Les victoires ne changent pas.\n\n${lines.join('\n')}`,
+        'Recaler',
+        'danger',
+        () => api.applyBingoAttemptsRepair(),
+        'Participations Bingo recalées.',
+      );
+    } catch (error) {
+      notify('error', errorText(error));
+    } finally {
+      setBusy(null);
+    }
   };
 
   const dailyGames = arcade.games.filter((g) => DAILY_KEYS.includes(g.key));
@@ -198,18 +225,30 @@ export function DailyGamesControlsCard({
             </div>
             <p className="mt-1 text-xs text-white/60">{bingoLine}</p>
           </div>
-          <ActionButton
-            variant="success"
-            size="sm"
-            busy={busy === 'bingo'}
-            disabled={busy !== null}
-            icon={<Zap size={13} />}
-            onClick={() =>
-              runAction('bingo', 'Lancer un bingo ?', 'Lancer un bingo maintenant dans le salon des jeux ?', 'Lancer', 'success', () => api.spawnBingo(), 'Bingo lancé.')
-            }
-          >
-            Lancer un bingo
-          </ActionButton>
+          <div className="flex flex-wrap gap-2">
+            <ActionButton
+              variant="success"
+              size="sm"
+              busy={busy === 'bingo'}
+              disabled={busy !== null}
+              icon={<Zap size={13} />}
+              onClick={() =>
+                runAction('bingo', 'Lancer un bingo ?', 'Lancer un bingo maintenant dans le salon des jeux ?', 'Lancer', 'success', () => api.spawnBingo(), 'Bingo lancé.')
+              }
+            >
+              Lancer un bingo
+            </ActionButton>
+            <ActionButton
+              variant="ghost"
+              size="sm"
+              busy={busy === 'bingo-repair'}
+              disabled={busy !== null}
+              icon={<Wrench size={13} />}
+              onClick={() => void repairBingoAttempts()}
+            >
+              Recaler participations Bingo
+            </ActionButton>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">

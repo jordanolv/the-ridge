@@ -6,6 +6,7 @@ import type {
   AdminArcadeView,
   AdminChatGamingView,
   AdminFeaturesConfigView,
+  AdminBingoAttemptsRepairView,
   AdminGameForumView,
   AdminPartyView,
   AdminPeakHuntersView,
@@ -37,7 +38,9 @@ import {
 import { loadEconomyOverview } from '../../../admin/economy';
 import {
   loadArcadeState,
+  applyBingoAttemptsRepair,
   loadGameForum,
+  previewBingoAttemptsRepair,
   loadQuizState,
   previewWeeklyRecap,
   regenerateArcadeSchedule,
@@ -104,6 +107,8 @@ export interface GamesAdminDeps {
   regenerateSchedule: () => Promise<void>;
   previewRecap: () => Promise<void>;
   spawnBingo: () => Promise<AdminResult>;
+  previewBingoAttemptsRepair: () => Promise<AdminBingoAttemptsRepairView>;
+  applyBingoAttemptsRepair: () => Promise<AdminBingoAttemptsRepairView>;
   spawnJustePrix: () => Promise<AdminResult>;
   spawnAvalanche: () => Promise<AdminResult>;
   spawnEnigme: () => Promise<AdminResult>;
@@ -184,6 +189,8 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       regenerateSchedule: () => regenerateArcadeSchedule(client),
       previewRecap: () => previewWeeklyRecap(client),
       spawnBingo: () => spawnBingo(client),
+      previewBingoAttemptsRepair: () => previewBingoAttemptsRepair(client),
+      applyBingoAttemptsRepair: () => applyBingoAttemptsRepair(client),
       spawnJustePrix: () => spawnJustePrix(client),
       spawnAvalanche: () => spawnAvalanche(client),
       spawnEnigme: () => spawnEnigme(client),

@@ -39,6 +39,8 @@ const PARITY_ROUTES: [string, string][] = [
   ['POST', '/api/activity/admin/arcade/schedule/generate'],
   ['POST', '/api/activity/admin/arcade/recap/preview'],
   ['POST', '/api/activity/admin/arcade/bingo/spawn'],
+  ['GET', '/api/activity/admin/arcade/bingo/attempts-repair'],
+  ['POST', '/api/activity/admin/arcade/bingo/attempts-repair'],
   ['POST', '/api/activity/admin/arcade/juste-prix/spawn'],
   ['POST', '/api/activity/admin/arcade/avalanche/spawn'],
   ['POST', '/api/activity/admin/arcade/enigme/spawn'],
