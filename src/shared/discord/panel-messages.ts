@@ -1,7 +1,11 @@
-import { DiscordAPIError, MessageFlags, RESTJSONErrorCodes, type Client, type ContainerBuilder, type SendableChannels } from 'discord.js';
+import { DiscordAPIError, MessageFlags, RESTJSONErrorCodes, type Client, type ContainerBuilder, type MessageMentionOptions, type SendableChannels } from 'discord.js';
+
+export interface PanelPostOptions {
+  allowedMentions?: MessageMentionOptions;
+}
 
 export interface PanelMessages {
-  post(channelId: string, panel: ContainerBuilder): Promise<string>;
+  post(channelId: string, panel: ContainerBuilder, options?: PanelPostOptions): Promise<string>;
   /** Faux si le message n'existe plus. */
   edit(channelId: string, messageId: string, panel: ContainerBuilder): Promise<boolean>;
   delete(channelId: string, messageId: string): Promise<void>;
@@ -23,9 +27,9 @@ async function sendableChannel(client: Client, channelId: string): Promise<Senda
 
 export function discordPanelMessages(client: Client): PanelMessages {
   return {
-    async post(channelId, panel) {
+    async post(channelId, panel, options) {
       const channel = await sendableChannel(client, channelId);
-      const message = await channel.send({ components: [panel], flags: MessageFlags.IsComponentsV2 });
+      const message = await channel.send({ components: [panel], flags: MessageFlags.IsComponentsV2, ...options });
       return message.id;
     },
     async edit(channelId, messageId, panel) {
