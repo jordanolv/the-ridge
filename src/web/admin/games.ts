@@ -2,12 +2,21 @@ import type { BotClient } from '../../bot/client';
 import { AvalancheRepository } from '../../features/arcade/avalanche/repositories/avalanche.repository';
 import { AvalancheService } from '../../features/arcade/avalanche/services/avalanche.service';
 import { BingoRepository } from '../../features/arcade/bingo/repositories/bingo.repository';
-import { keepConfirmedFixes, planBingoAttemptsRepair, type BingoAttemptsFix, type ConfirmedBingoAttempts } from '../../features/arcade/bingo/services/bingo-attempts-repair';
+import {
+  BINGO_EXPIRY_SINCE,
+  keepConfirmedFixes,
+  planBingoAttemptsRepair,
+  unwonBingoBound,
+  type BingoAttemptsFix,
+  type BingoHistory,
+  type ConfirmedBingoAttempts,
+} from '../../features/arcade/bingo/services/bingo-attempts-repair';
 import { BingoService } from '../../features/arcade/bingo/services/bingo.service';
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
 import { EnigmeService } from '../../features/arcade/enigme/services/enigme.service';
 import { JustePrixRepository } from '../../features/arcade/juste-prix/repositories/juste-prix.repository';
 import { JustePrixService } from '../../features/arcade/juste-prix/services/juste-prix.service';
+import { GameResultRepository } from '../../features/arcade/results/repositories/game-result.repository';
 import { ArcadeScheduleService } from '../../features/arcade/schedule/services/arcade-schedule.service';
 import { AppConfigService } from '../../features/discord/services/app-config.service';
 import { GamesForumService } from '../../features/discord/services/games-forum.service';
@@ -16,11 +25,13 @@ import { gamesHubChannelId } from '../../shared/games/game-channel';
 import { QuizConfigRepository } from '../../features/quiz/repositories/quiz-config.repository';
 import { QuizService } from '../../features/quiz/services/quiz.service';
 import UserModel from '../../features/user/models/user.model';
+import { toParisDayYMD } from '../../shared/time/day-split';
 import { WeeklyRecapService } from '../../shared/weekly-recap/weekly-recap.service';
 import {
   ARCADE_GAME_KEYS,
   type AdminArcadeView,
   type AdminBingoAttemptsRepairView,
+  type AdminBingoHistory,
   type AdminGameForumView,
   type AdminQuizView,
   type AdminResult,
@@ -141,12 +152,26 @@ export async function previewWeeklyRecap(client: BotClient): Promise<void> {
   );
 }
 
-async function planBingoAttemptsFixes(client: BotClient): Promise<BingoAttemptsFix[]> {
-  const users = await UserModel.find({ 'stats.arcade.bingo.attempts': { $gt: 0 } })
-    .select('discordId name stats.arcade')
-    .lean();
+async function loadBingoHistory(): Promise<BingoHistory> {
+  const [appConfig, recordedWins, [winsOfPlayers]] = await Promise.all([
+    AppConfigService.getOrCreateConfig(),
+    GameResultRepository.countWins('bingo'),
+    UserModel.aggregate<{ total: number }>([{ $group: { _id: null, total: { $sum: '$stats.arcade.bingo.wins' } } }]),
+  ]);
+  const counted = appConfig.features?.arcade?.bingo?.stats?.totalGames ?? 0;
+  return {
+    wonGames: Math.max(counted, recordedWins, winsOfPlayers?.total ?? 0),
+    unwonGamesBound: unwonBingoBound(toParisDayYMD(new Date())),
+  };
+}
+
+async function planBingoAttemptsFixes(client: BotClient): Promise<{ history: AdminBingoHistory; fixes: BingoAttemptsFix[] }> {
+  const [history, users] = await Promise.all([
+    loadBingoHistory(),
+    UserModel.find({ 'stats.arcade.bingo.attempts': { $gt: 0 } }).select('discordId name stats.arcade').lean(),
+  ]);
   const members = client.guilds.cache.get(process.env.GUILD_ID!)?.members.cache;
-  return planBingoAttemptsRepair(
+  const fixes = planBingoAttemptsRepair(
     users.map((u) => {
       const arcade = u.stats?.arcade;
       return {
@@ -159,24 +184,26 @@ async function planBingoAttemptsFixes(client: BotClient): Promise<BingoAttemptsF
         enigmeAttempts: arcade?.enigme?.attempts ?? 0,
       };
     }),
+    history,
   );
+  return { history: { ...history, unwonSince: BINGO_EXPIRY_SINCE }, fixes };
 }
 
 export async function previewBingoAttemptsRepair(client: BotClient): Promise<AdminBingoAttemptsRepairView> {
-  return { applied: false, fixes: await planBingoAttemptsFixes(client) };
+  return { applied: false, ...(await planBingoAttemptsFixes(client)) };
 }
 
 export async function applyBingoAttemptsRepair(client: BotClient, confirmed: ConfirmedBingoAttempts[]): Promise<AdminBingoAttemptsRepairView> {
-  const planned = keepConfirmedFixes(await planBingoAttemptsFixes(client), confirmed);
+  const { history, fixes: planned } = await planBingoAttemptsFixes(client);
   const fixes: BingoAttemptsFix[] = [];
-  for (const fix of planned) {
+  for (const fix of keepConfirmedFixes(planned, confirmed)) {
     const { modifiedCount } = await UserModel.updateOne(
       { discordId: fix.userId, 'stats.arcade.bingo.attempts': fix.before },
       { $set: { 'stats.arcade.bingo.attempts': fix.after } },
     );
     if (modifiedCount) fixes.push(fix);
   }
-  return { applied: true, fixes };
+  return { applied: true, history, fixes };
 }
 
 export async function spawnBingo(client: BotClient): Promise<AdminResult> {
