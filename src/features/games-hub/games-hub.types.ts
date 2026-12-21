@@ -28,6 +28,19 @@ export const HUB_GAME_LABELS: Record<HubGame, string> = {
   enigme: '🧩 Énigme',
 };
 
+export const NOTIF_GAMES = ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'] as const;
+export type NotifGame = (typeof NOTIF_GAMES)[number];
+
+export const NOTIF_GAME_LABELS: Record<NotifGame, string> = {
+  quiz: '❓ Quiz du jour',
+  bingo: '🎯 Bingo',
+  justePrix: '💰 Juste Prix',
+  avalanche: "🏔️ L'Avalanche",
+  enigme: '🧩 Énigme',
+};
+
+export type NotificationRoles = Record<NotifGame, string | null>;
+
 export interface HubResult {
   game: HubGame;
   userId: string;
