@@ -114,6 +114,10 @@ export class UserMountains {
   /** Reçus des expéditions idempotentes (Activity) écrits atomiquement avec le débit du ticket. */
   @prop({ type: () => [ExpeditionLaunchReceipt], _id: false, default: [] })
   expeditionLaunches?: ExpeditionLaunchReceipt[];
+
+  /** Clés des cadeaux crédités, écrites dans la même mise à jour que les packs et expéditions offerts. */
+  @prop({ type: () => [String], default: [] })
+  giftReceipts?: string[];
 }
 
 const UserMountainsModel = getModelForClass(UserMountains, {

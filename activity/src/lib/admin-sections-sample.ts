@@ -5,6 +5,7 @@ import type {
   ChallengeDetailsView,
   ChallengeListView,
   ChallengePreviewView,
+  ChristmasGiftAdminView,
   GamesHubAdminSnapshot,
   GuildMeta,
   RefugeAdminSnapshot,
@@ -85,6 +86,21 @@ let refugeConfig: RefugeSettings = {
 };
 
 let refugePanel = { published: true, channelId: CH_REFUGE as string | null, messageId: '910000000000000001' as string | null, upToDate: true };
+
+let christmasGiftMessageId: string | null = null;
+
+function christmasGiftView(): ChristmasGiftAdminView {
+  const refugeChannel = refugeConfig.panelChannelId ? { id: refugeConfig.panelChannelId, name: 'le-refuge' } : null;
+  return {
+    year: 2026,
+    phase: 'before',
+    opensAt: '2026-12-24T23:00:00.000Z',
+    closesAt: '2026-12-25T23:00:00.000Z',
+    openings: 0,
+    refugeChannel,
+    message: { published: christmasGiftMessageId !== null, upToDate: true, channel: christmasGiftMessageId ? refugeChannel : null, messageId: christmasGiftMessageId },
+  };
+}
 
 function refugeSnapshot(): RefugeAdminSnapshot {
   return {
@@ -468,6 +484,19 @@ export async function previewAdminCall(method: AdminMethod, path: string, body?:
     const removed = refugePanel.published;
     refugePanel = { published: false, channelId: null, messageId: null, upToDate: false };
     return { removed, ...refugeSnapshot() };
+  }
+
+  if (method === 'GET' && path === '/christmas-gift') return christmasGiftView();
+  if (method === 'POST' && path === '/christmas-gift/publish') {
+    if (!refugeConfig.panelChannelId) throw new Error('Aucun salon n’est réglé pour Le Refuge.');
+    const outcome = christmasGiftMessageId ? 'updated' : 'created';
+    christmasGiftMessageId ??= '930000000000000002';
+    return { outcome, ...christmasGiftView() };
+  }
+  if (method === 'DELETE' && path === '/christmas-gift') {
+    const removed = christmasGiftMessageId !== null;
+    christmasGiftMessageId = null;
+    return { removed, ...christmasGiftView() };
   }
 
   if (method === 'GET' && path === '/games-hub/config') return gamesHubSnapshot();

@@ -81,6 +81,7 @@ import {
 } from '../../../admin/settings';
 import { gamesHubRouteDeps, type GamesHubRouteDeps } from '../../games-hub.route';
 import { refugeRouteDeps, type RefugeRouteDeps } from '../../refuge.route';
+import { christmasGiftRouteDeps, type ChristmasGiftRouteDeps } from '../../christmas-gift.route';
 import { rocketLeagueRouteDeps, type RocketLeagueRouteDeps } from '../../rocket-league.route';
 
 export interface GuildAdminDeps {
@@ -154,6 +155,7 @@ export interface SettingsAdminDeps {
 export interface ActivityAdminServices {
   guild: GuildAdminDeps;
   refuge: RefugeRouteDeps;
+  christmasGift: ChristmasGiftRouteDeps;
   gamesHub: GamesHubRouteDeps;
   challenges: () => ChallengeServices;
   rocketLeague: RocketLeagueRouteDeps;
@@ -168,6 +170,7 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
   return {
     guild: { meta: () => loadGuildMeta(client), createChannel: (body) => createGuildChannel(client, body) },
     refuge: refugeRouteDeps(client),
+    christmasGift: christmasGiftRouteDeps(client),
     gamesHub: gamesHubRouteDeps(client),
     challenges: challengeServices,
     rocketLeague: rocketLeagueRouteDeps(),

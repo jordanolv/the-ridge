@@ -81,6 +81,17 @@ export class UserService {
     return updated;
   }
 
+  /** Crédit et reçu dans une seule écriture : faux si le reçu existait déjà (rien n'est versé). */
+  static async creditOnce(discordId: string, amount: number, receipt: string): Promise<boolean> {
+    const res = await UserModel.updateOne(
+      { discordId, mintReceipts: { $ne: receipt } },
+      { $inc: { 'profil.money': amount }, $push: { mintReceipts: receipt } },
+    );
+    if (res.matchedCount === 1) return true;
+    if (!(await UserModel.exists({ discordId }))) throw new Error('compte joueur introuvable');
+    return false;
+  }
+
   /** Débite seulement si le solde suffit, en une écriture : deux débits simultanés ne passent pas tous les deux. */
   static async tryDebit(discordId: string, amount: number): Promise<boolean> {
     const res = await UserModel.updateOne(
