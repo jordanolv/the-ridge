@@ -153,6 +153,8 @@ export interface PeakHuntersGateway {
   packStock(userId: string): Promise<PeakHuntersPackStock>;
   grantPacks(userId: string, tier: ExpeditionTier, quantity: number): Promise<void>;
   /** Packs et expéditions offerts, crédités une seule fois par reçu, sans le journal d'achat de la boutique. */
+  /** Palier d'une expédition gagnée en récompense, tiré comme les gains du quiz. */
+  rollRewardTier(): ExpeditionTier;
   creditGift(userId: string, receipt: string, gift: PeakHuntersGift): Promise<void>;
   openPack(userId: string, tier: ExpeditionTier, options?: PeakHuntersOpenPackOptions): Promise<PeakHuntersPackOpening>;
   findCommittedPackOpening(userId: string, requestId: string): Promise<PeakHuntersPackReceipt | null>;

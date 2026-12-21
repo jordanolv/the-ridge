@@ -19,6 +19,14 @@ export class QuizConfig {
   @prop()
   activeUntil?: Date;
 
+  /** Session `quiz_sessions` du quiz actif : relie réponses, signalements et rattrapages. */
+  @prop()
+  activeSessionId?: string;
+
+  /** Réponses d'un quiz adopté encore à archiver : l'archivage reprend tant qu'il n'est pas terminé. */
+  @prop()
+  activeSessionBackfillPending?: boolean;
+
   /** Message d'annonce dans le channel général, supprimé au récap */
   @prop()
   announceMessageId?: string;
@@ -30,6 +38,10 @@ export class QuizConfig {
   /** userId -> choiceIndex (stocké comme objet JSON) */
   @prop({ type: Object, default: {} })
   activeAnswers!: Record<string, number>;
+
+  /** userId -> réponse jugée bonne au moment de la réponse, avant toute correction */
+  @prop({ type: Object, default: {} })
+  activeAnswerCorrect!: Record<string, boolean>;
 
   /** questionId -> userId du premier à avoir bien répondu */
   @prop({ type: Object, default: {} })
@@ -44,6 +56,13 @@ export class QuizConfig {
 
   @prop({ type: Object, default: {} })
   lastRevealedFirstCorrect!: Record<string, string>;
+
+  @prop()
+  lastRevealedSessionId?: string;
+
+  /** Dernière remise à zéro de `stats.quiz.weeklyCorrect` (récap du dimanche) */
+  @prop()
+  weeklyResetAt?: Date;
 
   /** Ids des dernières questions posées (anti-répétition) */
   @prop({ type: () => [String], default: [] })

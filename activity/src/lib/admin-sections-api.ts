@@ -49,6 +49,7 @@ import type {
   RocketLeagueOverview,
   RocketLeagueSettingsView,
 } from '../../../src/web/admin/admin-sections.types';
+import type { QuizReportActionResult, QuizReportsAdminView } from '../../../src/features/quiz/quiz-reports.types';
 import { previewAdminCall } from './admin-sections-sample';
 import type { Session } from './session';
 
@@ -87,6 +88,7 @@ export function adminApi(session: Session) {
   const get = <T>(path: string) => adminCall<T>(session, 'GET', path);
   const send = <T>(method: AdminMethod, path: string, body?: unknown) => adminCall<T>(session, method, path, body);
   const challenge = (id: string) => `/challenges/${encodeURIComponent(id)}`;
+  const quizQuestion = (id: string) => `/quiz-reports/${encodeURIComponent(id)}`;
 
   return {
     guildMeta: () => get<GuildMeta>('/guild/meta'),
@@ -162,6 +164,12 @@ export function adminApi(session: Session) {
     quiz: () => get<AdminQuizView>('/quiz'),
     repostQuiz: () => send<{ ok: true }>('POST', '/quiz/repost'),
     revealQuiz: () => send<{ ok: true }>('POST', '/quiz/reveal'),
+    quizReports: () => get<QuizReportsAdminView>('/quiz-reports'),
+    correctQuizQuestion: (questionId: string, body: { choice: string; catchUp: boolean; sessionId?: string }) =>
+      send<QuizReportActionResult>('POST', `${quizQuestion(questionId)}/correct`, body),
+    disableQuizQuestion: (questionId: string, sessionId?: string) =>
+      send<QuizReportActionResult>('POST', `${quizQuestion(questionId)}/disable`, { sessionId }),
+    ignoreQuizReports: (questionId: string) => send<QuizReportActionResult>('POST', `${quizQuestion(questionId)}/ignore`, {}),
 
     arcade: () => get<AdminArcadeView>('/arcade'),
     regenerateSchedule: () => send<{ ok: true }>('POST', '/arcade/schedule/generate'),

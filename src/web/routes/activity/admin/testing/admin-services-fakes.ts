@@ -42,6 +42,7 @@ import {
 } from '../../../../admin/admin-parity.types';
 import type { RocketLeagueOverview, RocketLeagueSettingsView } from '../../../../admin/admin-sections.types';
 import type { ActivityAdminServices } from '../activity-admin-services';
+import { fakeQuizReportsService, quizReportsWorld } from '../../../../../features/quiz/testing/quiz-reports-fakes';
 
 export const FAKE_GUILD_ID = '111111111111111111';
 const BINGO_HISTORY = { wonGames: 0, unwonGamesBound: 0, unwonSince: '2026-08-31' };
@@ -240,6 +241,14 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
     'rocket-league': rlSettings,
   };
 
+  const quizWorld = quizReportsWorld();
+  quizWorld.sessions.push({
+    sessionId: '2026-12-21-abc123',
+    dateKey: '2026-12-21',
+    questions: [{ id: 'bank:capitale-australie', question: 'Capitale de l’Australie ?', choices: ['Sydney', 'Canberra', 'Melbourne', 'Perth'], answer: 0, theme: '🌍 Géographie' }],
+  });
+  const quizReports = fakeQuizReportsService(quizWorld).service;
+
   return {
     guild: {
       meta: () => ({
@@ -266,6 +275,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
       messages: giftMessages,
       channelName: channelId => (channelId === CHANNEL_A ? 'le-refuge' : null),
     },
+    quizReports: { guildId: () => FAKE_GUILD_ID, service: () => quizReports },
     gamesHub: {
       guildId: () => FAKE_GUILD_ID,
       config: hubConfig,

@@ -4,6 +4,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { MountainService, MountainInfo } from '../../peak-hunters/services/mountain.service';
 import { QuizQuestion } from './quiz.service';
 import { pickLeastRecent } from '../../../shared/utils/bag';
+import { drawableQuestion, isQuestionDisabled, NO_OVERRIDES, type QuizQuestionOverrides } from './quiz-question-overrides';
 
 interface BankQuestion {
   id: string;
@@ -33,6 +34,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   'musique': '🎵 Musique',
   'jeux-video': '🎮 Jeux vidéo',
 };
+
+const bankId = (q: BankQuestion) => `bank:${q.id}`;
 
 function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)]!;
@@ -183,11 +186,11 @@ export class QuizQuestionBankService {
   }
 
   /** Question unique prévue pour aujourd'hui (date de Paris) : remplace le choix de thèmes. */
-  static todaySpecial(): QuizQuestion | null {
+  static todaySpecial(overrides: QuizQuestionOverrides = NO_OVERRIDES): QuizQuestion | null {
     const day = formatInTimeZone(new Date(), 'Europe/Paris', 'yyyy-MM-dd');
     const special = this.specials[day];
     if (!special) return null;
-    return shuffleQuizChoices({
+    return drawableQuestion(shuffleQuizChoices({
       id: `special:${day}`,
       question: special.question,
       choices: special.choices,
@@ -196,12 +199,12 @@ export class QuizQuestionBankService {
       image: null,
       theme: special.theme,
       subtheme: special.subtheme,
-    });
+    }), overrides);
   }
 
   private static toQuizQuestion(q: BankQuestion): QuizQuestion {
     return shuffleQuizChoices({
-      id: `bank:${q.id}`,
+      id: bankId(q),
       question: q.question,
       choices: q.choices,
       answer: q.answer,
@@ -217,26 +220,28 @@ export class QuizQuestionBankService {
   }
 
   /** Le set du jour : Montagne garanti + (count - 1) catégories distinctes de la banque. */
-  static generateSet(recentIds: string[], count = 4): QuizQuestion[] {
+  static generateSet(recentIds: string[], count = 4, overrides: QuizQuestionOverrides = NO_OVERRIDES): QuizQuestion[] {
     const usedIds = new Set(recentIds);
     const questions: QuizQuestion[] = [];
 
     if (MountainService.getAll().length >= 10) {
       for (let tries = 0; tries < 20; tries++) {
-        const q = this.mountainQuestion();
-        if (usedIds.has(q.id)) continue;
+        const q = drawableQuestion(this.mountainQuestion(), overrides);
+        if (!q || usedIds.has(q.id)) continue;
         usedIds.add(q.id);
         questions.push(q);
         break;
       }
     }
 
-    const categories = sample([...new Set(this.bank.map((q) => q.category))], count - questions.length);
+    const drawable = this.bank.filter((q) => !isQuestionDisabled(bankId(q), overrides));
+    const categories = sample([...new Set(drawable.map((q) => q.category))], count - questions.length);
     for (const category of categories) {
-      const pool = this.bank.filter((q) => q.category === category);
-      const picked = pickLeastRecent(pool, (q) => `bank:${q.id}`, recentIds);
+      const pool = drawable.filter((q) => q.category === category);
+      const picked = pickLeastRecent(pool, bankId, recentIds);
       if (!picked) continue;
-      const q = this.toQuizQuestion(picked);
+      const q = drawableQuestion(this.toQuizQuestion(picked), overrides);
+      if (!q) continue;
       usedIds.add(q.id);
       questions.push(q);
     }
