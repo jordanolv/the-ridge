@@ -84,6 +84,9 @@ import { refugeRouteDeps, type RefugeRouteDeps } from '../../refuge.route';
 import { christmasGiftRouteDeps, type ChristmasGiftRouteDeps } from '../../christmas-gift.route';
 import { rocketLeagueRouteDeps, type RocketLeagueRouteDeps } from '../../rocket-league.route';
 import { quizReportsRouteDeps, type QuizReportsRouteDeps } from '../../quiz-reports.route';
+import type { TcgCatalogService } from '../../../../features/tcg/services/tcg-catalog.service';
+import type { TcgTransitionService } from '../../../../features/tcg/services/tcg-transition.service';
+import { tcgCatalog, tcgTransition } from '../../../../features/tcg/services/tcg.runtime';
 
 export interface GuildAdminDeps {
   meta: () => GuildMeta | null;
@@ -153,6 +156,12 @@ export interface SettingsAdminDeps {
   removeJoinChannel: (id: string) => Promise<void>;
 }
 
+export interface TcgAdminDeps {
+  guildId: () => string | null;
+  catalog: Pick<TcgCatalogService, 'workshop' | 'setCards' | 'createSet' | 'updateSet' | 'createCard' | 'updateCard' | 'deleteCard' | 'uploadImage' | 'saveOverlay'>;
+  transition: Pick<TcgTransitionService, 'preview' | 'activate'>;
+}
+
 export interface ActivityAdminServices {
   guild: GuildAdminDeps;
   refuge: RefugeRouteDeps;
@@ -166,6 +175,7 @@ export interface ActivityAdminServices {
   peakHunters: PeakHuntersAdminDeps;
   community: CommunityAdminDeps;
   settings: SettingsAdminDeps;
+  tcg: TcgAdminDeps;
 }
 
 export function activityAdminServices(client: BotClient): ActivityAdminServices {
@@ -235,5 +245,6 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       addJoinChannel: (channelId) => addVoiceJoinChannel(client, channelId),
       removeJoinChannel: removeVoiceJoinChannel,
     },
+    tcg: { guildId: () => process.env.GUILD_ID ?? null, catalog: tcgCatalog(), transition: tcgTransition(client) },
   };
 }

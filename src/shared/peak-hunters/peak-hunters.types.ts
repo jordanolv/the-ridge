@@ -67,6 +67,17 @@ export interface PeakHuntersGift {
   tickets: Partial<Record<ExpeditionTier, number>>;
 }
 
+export interface PeakHuntersStock {
+  packs: PeakHuntersPackStock;
+  tickets: PeakHuntersTicketStock;
+  fragments: number;
+  mountains: number;
+}
+
+export interface PeakHuntersMemberStock extends PeakHuntersStock {
+  userId: string;
+}
+
 export interface PeakHuntersDailyMountain {
   date: string;
   mountain: PeakHuntersMountain;
@@ -165,5 +176,12 @@ export interface PeakHuntersGateway {
     options?: PeakHuntersLaunchExpeditionOptions,
   ): Promise<PeakHuntersExpeditionLaunch>;
   renderPackStrip(cards: PeakHuntersCardDraw[]): Promise<Buffer>;
+  /** Stocks des membres qui ont des packs, tickets, fragments ou montagnes, ou déjà convertis avec ce reçu. */
+  memberStocks(receipt: string): Promise<PeakHuntersMemberStock[]>;
+  /**
+   * Fige et remet à zéro packs, tickets et fragments en une écriture, montagnes intactes. Un rejeu avec le même
+   * reçu rend les stocks figés la première fois sans rien toucher ; `null` si le membre n'a aucun document.
+   */
+  convertStocksOnce(userId: string, receipt: string): Promise<PeakHuntersStock | null>;
   activityPacksChannelId(): Promise<string | null>;
 }

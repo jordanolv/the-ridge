@@ -25,6 +25,7 @@ import type {
   PeakHuntersGateway,
   PeakHuntersMountain,
   PeakHuntersRarityMeta,
+  PeakHuntersStock,
   PeakHuntersTierMeta,
 } from './peak-hunters.types';
 
@@ -55,6 +56,15 @@ function toSharedCardDraw(card: CardDraw): PeakHuntersCardDraw {
     fragmentsGained: card.fragmentsGained,
     expeditionsAwarded: card.expeditionsAwarded,
     expeditionsSummary: card.expeditionsSummary,
+  };
+}
+
+function toSharedStock(row: Record<string, number>): PeakHuntersStock {
+  return {
+    packs: { sentier: row.sentierPacks ?? 0, falaise: row.falaisePacks ?? 0, sommet: row.sommetPacks ?? 0 },
+    tickets: { sentier: row.sentierTickets ?? 0, falaise: row.falaiseTickets ?? 0, sommet: row.sommetTickets ?? 0 },
+    fragments: row.fragments ?? 0,
+    mountains: row.mountains ?? 0,
   };
 }
 
@@ -209,5 +219,15 @@ export const peakHuntersGateway: PeakHuntersGateway = {
 
   async activityPacksChannelId() {
     return (await PeakHuntersConfigRepository.get())?.activityPacksChannelId ?? null;
+  },
+
+  async memberStocks(receipt) {
+    const rows = await UserMountainsRepository.conversionCandidates(receipt);
+    return rows.map(row => ({ userId: row.userId, ...toSharedStock(row as unknown as Record<string, number>) }));
+  },
+
+  async convertStocksOnce(userId, receipt) {
+    const conversion = await UserMountainsRepository.convertStocksOnce(userId, receipt);
+    return conversion ? toSharedStock(conversion as unknown as Record<string, number>) : null;
   },
 };

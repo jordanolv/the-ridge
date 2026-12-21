@@ -60,6 +60,23 @@ export class ExpeditionLaunchReceipt {
   launchedAt!: Date;
 }
 
+export class StockConversionReceipt {
+  @prop({ required: true })
+  receipt!: string;
+
+  @prop({ default: 0 }) sentierPacks!: number;
+  @prop({ default: 0 }) falaisePacks!: number;
+  @prop({ default: 0 }) sommetPacks!: number;
+  @prop({ default: 0 }) sentierTickets!: number;
+  @prop({ default: 0 }) falaiseTickets!: number;
+  @prop({ default: 0 }) sommetTickets!: number;
+  @prop({ default: 0 }) fragments!: number;
+  @prop({ default: 0 }) mountains!: number;
+
+  @prop({ required: true })
+  convertedAt!: Date;
+}
+
 export class UserMountains {
   @prop({ required: true, unique: true })
   userId!: string;
@@ -118,6 +135,10 @@ export class UserMountains {
   /** Clés des cadeaux crédités, écrites dans la même mise à jour que les packs et expéditions offerts. */
   @prop({ type: () => [String], default: [] })
   giftReceipts?: string[];
+
+  /** Stocks figés et remis à zéro par une conversion (bascule vers le TCG), un reçu par conversion. */
+  @prop({ type: () => [StockConversionReceipt], _id: false, default: [] })
+  stockConversions?: StockConversionReceipt[];
 }
 
 const UserMountainsModel = getModelForClass(UserMountains, {
