@@ -81,7 +81,7 @@ export function DailyGamesControlsCard({
         `Participations ramenées au plus haut entre les victoires Bingo et les participations aux autres jeux du midi. Les victoires ne changent pas.\n\n${lines.join('\n')}`,
         'Recaler',
         'danger',
-        () => api.applyBingoAttemptsRepair(),
+        () => api.applyBingoAttemptsRepair(fixes.map(({ userId, before }) => ({ userId, before }))),
         'Participations Bingo recalées.',
       );
     } catch (error) {

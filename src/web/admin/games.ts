@@ -2,7 +2,7 @@ import type { BotClient } from '../../bot/client';
 import { AvalancheRepository } from '../../features/arcade/avalanche/repositories/avalanche.repository';
 import { AvalancheService } from '../../features/arcade/avalanche/services/avalanche.service';
 import { BingoRepository } from '../../features/arcade/bingo/repositories/bingo.repository';
-import { planBingoAttemptsRepair, type BingoAttemptsFix } from '../../features/arcade/bingo/services/bingo-attempts-repair';
+import { keepConfirmedFixes, planBingoAttemptsRepair, type BingoAttemptsFix, type ConfirmedBingoAttempts } from '../../features/arcade/bingo/services/bingo-attempts-repair';
 import { BingoService } from '../../features/arcade/bingo/services/bingo.service';
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
 import { EnigmeService } from '../../features/arcade/enigme/services/enigme.service';
@@ -166,8 +166,8 @@ export async function previewBingoAttemptsRepair(client: BotClient): Promise<Adm
   return { applied: false, fixes: await planBingoAttemptsFixes(client) };
 }
 
-export async function applyBingoAttemptsRepair(client: BotClient): Promise<AdminBingoAttemptsRepairView> {
-  const planned = await planBingoAttemptsFixes(client);
+export async function applyBingoAttemptsRepair(client: BotClient, confirmed: ConfirmedBingoAttempts[]): Promise<AdminBingoAttemptsRepairView> {
+  const planned = keepConfirmedFixes(await planBingoAttemptsFixes(client), confirmed);
   const fixes: BingoAttemptsFix[] = [];
   for (const fix of planned) {
     const { modifiedCount } = await UserModel.updateOne(

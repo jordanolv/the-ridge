@@ -108,7 +108,7 @@ export interface GamesAdminDeps {
   previewRecap: () => Promise<void>;
   spawnBingo: () => Promise<AdminResult>;
   previewBingoAttemptsRepair: () => Promise<AdminBingoAttemptsRepairView>;
-  applyBingoAttemptsRepair: () => Promise<AdminBingoAttemptsRepairView>;
+  applyBingoAttemptsRepair: (confirmed: { userId: string; before: number }[]) => Promise<AdminBingoAttemptsRepairView>;
   spawnJustePrix: () => Promise<AdminResult>;
   spawnAvalanche: () => Promise<AdminResult>;
   spawnEnigme: () => Promise<AdminResult>;
@@ -190,7 +190,7 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       previewRecap: () => previewWeeklyRecap(client),
       spawnBingo: () => spawnBingo(client),
       previewBingoAttemptsRepair: () => previewBingoAttemptsRepair(client),
-      applyBingoAttemptsRepair: () => applyBingoAttemptsRepair(client),
+      applyBingoAttemptsRepair: (confirmed) => applyBingoAttemptsRepair(client, confirmed),
       spawnJustePrix: () => spawnJustePrix(client),
       spawnAvalanche: () => spawnAvalanche(client),
       spawnEnigme: () => spawnEnigme(client),

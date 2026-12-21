@@ -26,3 +26,13 @@ export function planBingoAttemptsRepair(rows: MiddayGamesCounters[]): BingoAttem
   }
   return fixes.sort((a, b) => b.before - b.after - (a.before - a.after));
 }
+
+export interface ConfirmedBingoAttempts {
+  userId: string;
+  before: number;
+}
+
+export function keepConfirmedFixes(planned: BingoAttemptsFix[], confirmed: ConfirmedBingoAttempts[]): BingoAttemptsFix[] {
+  const confirmedBefore = new Map(confirmed.map((c) => [c.userId, c.before]));
+  return planned.filter((fix) => confirmedBefore.get(fix.userId) === fix.before);
+}

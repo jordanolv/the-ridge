@@ -329,7 +329,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         return { ok: true, data: { ok: true } };
       },
       previewBingoAttemptsRepair: async () => ({ applied: false, fixes: [] }),
-      applyBingoAttemptsRepair: async () => ({ applied: true, fixes: [] }),
+      applyBingoAttemptsRepair: async (_confirmed) => ({ applied: true, fixes: [] }),
       spawnJustePrix: async () => ({ ok: true, data: { ok: true } }),
       spawnAvalanche: async () => ({ ok: true, data: { ok: true } }),
       spawnEnigme: async () => {

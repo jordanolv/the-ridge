@@ -161,7 +161,8 @@ export function adminApi(session: Session) {
     previewRecap: () => send<{ ok: true }>('POST', '/arcade/recap/preview'),
     spawnBingo: () => send<{ ok: true }>('POST', '/arcade/bingo/spawn'),
     previewBingoAttemptsRepair: () => get<AdminBingoAttemptsRepairView>('/arcade/bingo/attempts-repair'),
-    applyBingoAttemptsRepair: () => send<AdminBingoAttemptsRepairView>('POST', '/arcade/bingo/attempts-repair', { apply: true }),
+    applyBingoAttemptsRepair: (fixes: { userId: string; before: number }[]) =>
+      send<AdminBingoAttemptsRepairView>('POST', '/arcade/bingo/attempts-repair', { apply: true, fixes }),
     spawnJustePrix: () => send<{ ok: true }>('POST', '/arcade/juste-prix/spawn'),
     spawnAvalanche: () => send<{ ok: true }>('POST', '/arcade/avalanche/spawn'),
     spawnEnigme: () => send<{ ok: true }>('POST', '/arcade/enigme/spawn'),
