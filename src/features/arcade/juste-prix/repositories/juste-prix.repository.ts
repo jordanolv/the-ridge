@@ -43,6 +43,10 @@ export class JustePrixRepository {
     await JustePrixStateModel.updateOne({}, { $set: { [`guesses.${userId}`]: guess } });
   }
 
+  static async setMessageId(messageId: string): Promise<void> {
+    await JustePrixStateModel.updateOne({}, { $set: { activeMessageId: messageId } });
+  }
+
   static async clearActive(): Promise<void> {
     await JustePrixStateModel.updateOne(
       {},

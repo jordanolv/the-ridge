@@ -16,6 +16,7 @@ import type {
 } from '../../../src/web/admin/admin-sections.types';
 import type { AdminMethod } from './admin-sections-api';
 import { previewParityCall } from './admin-parity-sample';
+import { previewTcgCall } from './tcg-admin-preview';
 
 const CH_REFUGE = '100000000000000001';
 const CH_GENERAL = '100000000000000002';
@@ -660,6 +661,9 @@ export async function previewAdminCall(method: AdminMethod, path: string, body?:
 
   const parity = previewParityCall(method, path, body);
   if (parity !== undefined) return parity;
+
+  const tcg = previewTcgCall(method, path, body);
+  if (tcg !== undefined) return tcg;
 
   throw new Error(`Aperçu indisponible pour ${method} ${path}`);
 }

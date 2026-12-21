@@ -3,6 +3,13 @@ import type { MountainRarity, ExpeditionTier } from '../types/peak-hunters.types
 import { FRAGMENTS_PER_EXPEDITION } from '../constants/peak-hunters.constants';
 import { commitPackOpeningWith, type CommitPackResult, type RolledPackCard } from '../services/pack-commit';
 import { commitExpeditionWith, type CommitExpeditionResult, type RolledExpeditionCard } from '../services/expedition-commit';
+import { convertStocksOnceWith, STOCK_FIELDS, type StockConversion, type StockCounts } from '../services/stock-conversion';
+
+export interface MemberStockRow extends StockCounts {
+  userId: string;
+  mountains: number;
+  converted: StockConversion | null;
+}
 
 export interface UnlockedMountainEntry {
   mountainId: string;
@@ -265,5 +272,56 @@ export class UserMountainsRepository {
       { $match: { total: { $gt: 0 } } },
       { $sort: { total: -1, userId: 1 } },
     ]);
+  }
+
+  /** Membres concernés par une conversion : un stock non nul, au moins une montagne, ou déjà convertis avec ce reçu. */
+  static async conversionCandidates(receipt: string): Promise<MemberStockRow[]> {
+    const counts = Object.fromEntries(STOCK_FIELDS.map(field => [field, { $max: [0, { $ifNull: [`$${field}`, 0] }] }]));
+    return UserMountainsModel.aggregate([
+      {
+        $match: {
+          $or: [
+            ...STOCK_FIELDS.map(field => ({ [field]: { $gt: 0 } })),
+            { 'unlockedMountains.0': { $exists: true } },
+            { 'stockConversions.receipt': receipt },
+          ],
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          userId: 1,
+          ...counts,
+          mountains: { $size: { $ifNull: ['$unlockedMountains', []] } },
+          converted: {
+            $ifNull: [
+              { $arrayElemAt: [{ $filter: { input: { $ifNull: ['$stockConversions', []] }, as: 'c', cond: { $eq: ['$$c.receipt', receipt] } } }, 0] },
+              null,
+            ],
+          },
+        },
+      },
+      { $sort: { userId: 1 } },
+    ]);
+  }
+
+  static async convertStocksOnce(userId: string, receipt: string, now = new Date()): Promise<StockConversion | null> {
+    return convertStocksOnceWith(
+      {
+        find: id => UserMountainsModel.findOne({ userId: id }, { unlockedMountains: 1, stockConversions: 1, ...Object.fromEntries(STOCK_FIELDS.map(f => [f, 1])) }).lean(),
+        compareAndDrain: async (id, stored, conversion) => {
+          const unchanged = Object.fromEntries(STOCK_FIELDS.map(field => [field, stored[field] ?? null]));
+          const zeroed = Object.fromEntries(STOCK_FIELDS.map(field => [field, 0]));
+          const result = await UserMountainsModel.updateOne(
+            { userId: id, 'stockConversions.receipt': { $ne: receipt }, ...unchanged },
+            { $set: zeroed, $push: { stockConversions: conversion } },
+          );
+          return result.modifiedCount === 1;
+        },
+      },
+      userId,
+      receipt,
+      now,
+    );
   }
 }

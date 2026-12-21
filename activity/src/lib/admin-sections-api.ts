@@ -61,7 +61,7 @@ export class AdminActionError extends Error {
 
 export type AdminMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
-async function adminCall<T>(session: Session, method: AdminMethod, path: string, body?: unknown): Promise<T> {
+export async function adminCall<T>(session: Session, method: AdminMethod, path: string, body?: unknown): Promise<T> {
   if (session.mode === 'preview') return previewAdminCall(method, path, body) as Promise<T>;
   const headers: Record<string, string> = { Authorization: `Bearer ${session.accessToken}` };
   if (body !== undefined) headers['Content-Type'] = 'application/json';

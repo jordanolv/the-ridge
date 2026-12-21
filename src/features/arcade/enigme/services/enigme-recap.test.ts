@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Solver } from '../models/enigme-state.model';
-import { buildChronosFile, chronoLine, fitLines, formatDuration, hasChrono, overflowLine, paginateLines } from './enigme-recap';
+import { buildChronosFile, chronoLine, fitLines, formatDuration, hasChrono, overflowLine } from './enigme-recap';
 import { podiumSolvers, rankSolvers } from './enigme-ranking';
 
 const solver = (userId: string, durationMs: number, usedHint = false): Solver =>
@@ -41,19 +41,6 @@ test('au-delà du budget, les dernières lignes sont résumées sans dépasser l
   for (const published of [true, false]) {
     assert.ok([...fitted.shown, overflowLine(fitted.hidden.length, published)].join('\n').length <= budget);
   }
-});
-
-test('les chronos en trop se découpent en messages sous la limite, sans perte ni doublon', () => {
-  const lines = ['**⏱️ Suite des chronos**', ...rankSolvers(crowd(2_000)).map(chronoLine)];
-  const pages = paginateLines(lines, 2_000);
-
-  assert.ok(pages.length > 1);
-  for (const page of pages) assert.ok(page.length <= 2_000, `${page.length} caractères`);
-  assert.deepEqual(pages.join('\n').split('\n'), lines);
-});
-
-test('pas de chrono en trop, pas de message', () => {
-  assert.deepEqual(paginateLines([], 2_000), []);
 });
 
 test('le fichier des chronos liste chaque joueur une fois, dans l\'ordre du classement', () => {

@@ -442,8 +442,11 @@ place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/ap
   champ `activeThreadId` des états de jeux contient alors l'id du salon (pas de migration). Énigme en
   cours dans le salon : les messages des joueurs y sont retirés (anti-spoiler, comme le post forum).
   Bingo y pose la lenteur de 5 min et la retire en fin de partie.
-- **Panneau** : programme de la semaine (planning réel, jour mis en avant), créneau du quiz, trois boutons
-  éphémères `games-hub:winners|quiz|faq`. Pas de bouton Activity. Données via `src/shared/games/games-hub-sources.ts`.
+- **Panneau** : programme de la semaine (planning réel, jour mis en avant), créneau du quiz, quatre boutons
+  éphémères `games-hub:winners|quiz|faq|notifications`. Pas de bouton Activity.
+- **Notifications** : une carte éphémère avec Oui / Non par jeu (`games-hub:notif:<jeu>:on|off`), éditée en place ;
+  les rôles viennent de `gamesPingRoles` (`src/shared/games/games-notification-roles.ts`). Rôle absent : boutons
+  désactivés ; refus Discord (*Gérer les rôles*, hiérarchie) : message clair et avertissement journalisé. Données via `src/shared/games/games-hub-sources.ts`.
 - **Anti-spoiler** : « Réponses du quiz » ne lit que le dernier quiz archivé à la révélation
   (`quiz_config.lastRevealed*`), jamais `activeQuestions`. « Gagnants » écarte tout résultat d'un jeu en cours.
 - **Minuit** : `GamesMidnightCron` (`src/shared/cron/games-midnight.cron.ts`) enchaîne nettoyage du salon
@@ -516,6 +519,15 @@ la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Ad
   le travail en double, `grantedSteps` n'est qu'une progression.
 - Annonce publique dans le salon d'activité du Refuge (jamais le salon du panneau), une seule fois
   (`announcedAt`) ; un échec d'envoi est journalisé sans toucher au cadeau.
+
+## TCG (`src/features/tcg/`)
+
+Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans
+[`docs/tcg.md`](docs/tcg.md).** Atelier dans ⚙️ Admin → TCG (`/api/activity/admin/tcg/*`) : séries,
+cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis par
+`GET /api/tcg/assets/:id`. Peak Hunters reste actif tant que `tcg_config.enabled` est `false` ; la
+bascule passe par `src/shared/peak-hunters/` (`memberStocks`, `convertStocksOnce`) et `mintOnce`.
+Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
 
 ## Peak Hunters (montagnes)
 

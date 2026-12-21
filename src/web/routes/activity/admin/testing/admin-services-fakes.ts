@@ -20,6 +20,7 @@ import {
   OTHER_CHANNEL,
   samplePanelData,
 } from '../../../../../features/games-hub/testing/games-hub-fakes';
+import { fakeTcgAdminServices } from '../../../../../features/tcg/testing/tcg-fakes';
 import { RefugeConfigService } from '../../../../../features/refuge/services/refuge-config.service';
 import { RefugePanelService } from '../../../../../features/refuge/services/refuge-panel.service';
 import { refugePanel } from '../../../../../features/refuge/services/refuge-panel.view';
@@ -505,5 +506,6 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         voice.joinChannels = voice.joinChannels.filter((j) => j.id !== id);
       },
     },
+    tcg: fakeTcgAdminServices().deps,
   };
 }

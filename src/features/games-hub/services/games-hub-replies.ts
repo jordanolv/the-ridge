@@ -111,6 +111,7 @@ export function faqSections(quiz: { postHour: number; revealHour: number }): str
     '**💰 Juste Prix**\nÉcris **un** nombre, tu peux le changer jusqu’à la révélation. Le plus proche gagne, le nombre exact fait sauter la banque.',
     '**🏔️ L’Avalanche**\nPrends ta position sur la montagne pendant les inscriptions, puis l’avalanche emporte les grimpeurs un par un. Le dernier debout gagne tout.',
     `**❓ Quiz du jour** · ${quiz.postHour}h\nChoisis ton thème et réponds à ta question. Bonnes réponses et récap à ${quiz.revealHour}h, enchaîne les bonnes réponses pour des expéditions bonus.`,
+    '🔔 Pour être pingé au lancement d’un jeu, utilise le bouton « 🔔 Notifications » du panneau.',
     '-# Un jeu du midi par jour, horaires dans le programme du panneau. Le salon est vidé chaque nuit à minuit, le panneau reste.',
   ];
 }
