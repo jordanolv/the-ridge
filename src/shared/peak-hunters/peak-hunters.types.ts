@@ -76,6 +76,8 @@ export interface PeakHuntersStock {
 
 export interface PeakHuntersMemberStock extends PeakHuntersStock {
   userId: string;
+  /** Stocks figés par une conversion déjà commencée avec ce reçu : c'est eux, pas les stocks courants, qui seront réglés. */
+  converted: PeakHuntersStock | null;
 }
 
 export interface PeakHuntersDailyMountain {

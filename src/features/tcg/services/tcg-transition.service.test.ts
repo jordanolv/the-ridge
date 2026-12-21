@@ -107,8 +107,12 @@ test('reprise après interruption : le membre en échec est repris sans re-tirer
   assert.equal(w.balances.has('alice'), false);
   assert.equal((await w.catalog.config(TCG_GUILD)).enabled, false);
 
-  w.failMintFor.clear();
   w.members.get('alice')!.packs.sommet = 9;
+  const pending = await w.service().preview(TCG_GUILD);
+  assert.equal(pending.totalMoney, 196);
+  assert.deepEqual(pending.packs.sommet, { count: 1, money: 45 });
+
+  w.failMintFor.clear();
   const resumed = await w.service().activate(TCG_GUILD);
   assert.ok(resumed.ok);
   assert.equal(resumed.data.enabled, true);

@@ -8,6 +8,7 @@ import { convertStocksOnceWith, STOCK_FIELDS, type StockConversion, type StockCo
 export interface MemberStockRow extends StockCounts {
   userId: string;
   mountains: number;
+  converted: StockConversion | null;
 }
 
 export interface UnlockedMountainEntry {
@@ -286,7 +287,20 @@ export class UserMountainsRepository {
           ],
         },
       },
-      { $project: { _id: 0, userId: 1, ...counts, mountains: { $size: { $ifNull: ['$unlockedMountains', []] } } } },
+      {
+        $project: {
+          _id: 0,
+          userId: 1,
+          ...counts,
+          mountains: { $size: { $ifNull: ['$unlockedMountains', []] } },
+          converted: {
+            $ifNull: [
+              { $arrayElemAt: [{ $filter: { input: { $ifNull: ['$stockConversions', []] }, as: 'c', cond: { $eq: ['$$c.receipt', receipt] } } }, 0] },
+              null,
+            ],
+          },
+        },
+      },
       { $sort: { userId: 1 } },
     ]);
   }

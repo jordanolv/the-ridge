@@ -223,7 +223,11 @@ export const peakHuntersGateway: PeakHuntersGateway = {
 
   async memberStocks(receipt) {
     const rows = await UserMountainsRepository.conversionCandidates(receipt);
-    return rows.map(row => ({ userId: row.userId, ...toSharedStock(row as unknown as Record<string, number>) }));
+    return rows.map(row => ({
+      userId: row.userId,
+      ...toSharedStock(row as unknown as Record<string, number>),
+      converted: row.converted ? toSharedStock(row.converted as unknown as Record<string, number>) : null,
+    }));
   },
 
   async convertStocksOnce(userId, receipt) {

@@ -1,7 +1,7 @@
 import { TcgCatalogService, TcgDuplicateError, type TcgAssetStore, type TcgCatalogStore, type TcgStoredAsset } from '../services/tcg-catalog.service';
 import type { TcgCardFields, TcgOverlayFields, TcgSetFields } from '../services/tcg-catalog.rules';
 import { tcgConversionRates } from '../services/tcg-transition.rates';
-import { TcgTransitionService, type TcgMemberStock, type TcgTransitionDeps } from '../services/tcg-transition.service';
+import { TcgTransitionService, type TcgFrozenStock, type TcgMemberStock, type TcgTransitionDeps } from '../services/tcg-transition.service';
 import { tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgImageType, type TcgOverlaySlot, type TcgSetView, type TcgTransitionResult } from '../tcg.types';
 
 export const TCG_GUILD = 'guild-tcg';
@@ -156,7 +156,7 @@ export interface MemoryPeakHuntersMember {
   tickets: { sentier: number; falaise: number; sommet: number };
   fragments: number;
   mountains: string[];
-  conversions: Map<string, TcgMemberStock>;
+  conversions: Map<string, TcgFrozenStock>;
 }
 
 export const phMember = (userId: string, stock: Partial<Omit<MemoryPeakHuntersMember, 'userId' | 'conversions'>> = {}): MemoryPeakHuntersMember => ({
@@ -168,12 +168,17 @@ export const phMember = (userId: string, stock: Partial<Omit<MemoryPeakHuntersMe
   conversions: new Map(),
 });
 
-const snapshot = (member: MemoryPeakHuntersMember): TcgMemberStock => ({
-  userId: member.userId,
+const stockOf = (member: MemoryPeakHuntersMember): TcgFrozenStock => ({
   packs: { ...member.packs },
   tickets: { ...member.tickets },
   fragments: member.fragments,
   mountains: member.mountains.length,
+});
+
+const snapshot = (member: MemoryPeakHuntersMember, receipt: string): TcgMemberStock => ({
+  userId: member.userId,
+  ...stockOf(member),
+  converted: structuredClone(member.conversions.get(receipt) ?? null),
 });
 
 export class MemoryTcgTransitionWorld {
@@ -200,17 +205,17 @@ export class MemoryTcgTransitionWorld {
         list: async receipt =>
           [...this.members.values()]
             .filter(member => {
-              const stock = snapshot(member);
+              const stock = stockOf(member);
               const hasStock = stock.fragments > 0 || Object.values(stock.packs).some(Boolean) || Object.values(stock.tickets).some(Boolean);
               return hasStock || stock.mountains > 0 || member.conversions.has(receipt);
             })
-            .map(snapshot),
+            .map(member => snapshot(member, receipt)),
         convertOnce: async (userId, receipt) => {
           const member = this.members.get(userId);
           if (!member) return null;
           const frozen = member.conversions.get(receipt);
           if (frozen) return structuredClone(frozen);
-          const stock = snapshot(member);
+          const stock = stockOf(member);
           member.conversions.set(receipt, stock);
           member.packs = { sentier: 0, falaise: 0, sommet: 0 };
           member.tickets = { sentier: 0, falaise: 0, sommet: 0 };

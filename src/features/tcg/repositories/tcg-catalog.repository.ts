@@ -188,12 +188,18 @@ async function replaceSlot(
   upsert: boolean,
 ): Promise<{ previousAssetId: string | null } | false> {
   if (!filter) return false;
+  const others = {
+    $filter: {
+      input: { $ifNull: ['$overlays', []] },
+      as: 'slot',
+      cond: { $not: [{ $and: [{ $eq: ['$$slot.rarity', rarity] }, { $eq: ['$$slot.mode', mode] }] }] },
+    },
+  };
   const previous = await (model as typeof TcgConfigModel).findOneAndUpdate(
     filter,
-    { $pull: { overlays: { rarity, mode } } },
+    [{ $set: { overlays: { $concatArrays: [others, assetId ? [{ rarity, mode, assetId, hideText }] : []] } } }],
     { upsert, new: false, projection: { overlays: 1 } },
   ).lean<{ overlays?: TcgOverlaySlot[] }>();
   if (!previous && !upsert) return false;
-  if (assetId) await (model as typeof TcgConfigModel).updateOne(filter, { $push: { overlays: { rarity, mode, assetId, hideText } } });
   return { previousAssetId: previous?.overlays?.find(slot => slot.rarity === rarity && slot.mode === mode)?.assetId ?? null };
 }

@@ -2,9 +2,13 @@ import { TCG_PH_TIERS, type TcgConfigView, type TcgConversionRates, type TcgPeak
 import type { TcgResult } from './tcg-catalog.service';
 import { conversionMoney, fragmentsMoney, type ConvertibleStock } from './tcg-transition.rates';
 
-export interface TcgMemberStock extends ConvertibleStock {
-  userId: string;
+export interface TcgFrozenStock extends ConvertibleStock {
   mountains: number;
+}
+
+export interface TcgMemberStock extends TcgFrozenStock {
+  userId: string;
+  converted: TcgFrozenStock | null;
 }
 
 export interface TcgTransitionDeps {
@@ -16,7 +20,7 @@ export interface TcgTransitionDeps {
   rates(): TcgConversionRates;
   stocks: {
     list(receipt: string): Promise<TcgMemberStock[]>;
-    convertOnce(userId: string, receipt: string): Promise<(ConvertibleStock & { mountains: number }) | null>;
+    convertOnce(userId: string, receipt: string): Promise<TcgFrozenStock | null>;
   };
   mintOnce(userId: string, amount: number, reason: string, receipt: string): Promise<void>;
   creditTransitionBooster(guildId: string, userId: string, receipt: string): Promise<void>;
@@ -52,7 +56,8 @@ export class TcgTransitionService {
     const fragments = { count: 0, money: 0 };
     let membersWithStock = 0;
     let transitionBoosters = 0;
-    for (const member of members) {
+    const settled = members.map(member => member.converted ?? member);
+    for (const member of settled) {
       if (hasStock(member)) membersWithStock++;
       if (member.mountains >= 1) transitionBoosters++;
       for (const tier of TCG_PH_TIERS) {
@@ -72,7 +77,7 @@ export class TcgTransitionService {
       packs,
       tickets,
       fragments,
-      totalMoney: members.reduce((total, member) => total + conversionMoney(member, rates), 0),
+      totalMoney: settled.reduce((total, member) => total + conversionMoney(member, rates), 0),
       transitionBoosters,
       prerequisites: { ...playable, ready: playable.activeSets > 0 && playable.playableCards > 0 },
     };

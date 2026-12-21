@@ -1,5 +1,5 @@
 import { ArrowRightLeft, FolderPlus, Layers, Plus, Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   TCG_SET_STATUS_LABELS,
   type TcgCardView,
@@ -32,6 +32,8 @@ export function TcgWorkshop({ session }: { session: Session }) {
   const [transition, setTransition] = useState<TcgTransitionPreview | null>(null);
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
   const [setId, setSetId] = useState<string | null>(null);
+  const selectedSet = useRef<string | null>(null);
+  selectedSet.current = setId;
   const [cards, setCards] = useState<TcgCardView[]>([]);
   const [creatingSet, setCreatingSet] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
@@ -54,7 +56,8 @@ export function TcgWorkshop({ session }: { session: Session }) {
   const loadCards = useCallback(
     async (id: string) => {
       try {
-        setCards((await api.setCards(id)).cards);
+        const { cards: loaded } = await api.setCards(id);
+        if (selectedSet.current === id) setCards(loaded);
       } catch (error) {
         notify('error', errorText(error));
       }
