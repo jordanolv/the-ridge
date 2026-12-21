@@ -139,6 +139,8 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
     enigme: { active: false, type: null, endsAt: null, nextSpawnAt: null, solverCount: 0, attemptCount: 0 },
   };
   let forum: AdminGameForumView = {
+    hubChannelId: null,
+    hubChannelName: null,
     forumChannelId: '444444444444444444',
     forumName: 'jeux',
     quizThreadName: '❓ Quiz',
@@ -326,6 +328,8 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         arcade.bingo.active = true;
         return { ok: true, data: { ok: true } };
       },
+      previewBingoAttemptsRepair: async () => ({ applied: false, fixes: [] }),
+      applyBingoAttemptsRepair: async (_confirmed) => ({ applied: true, fixes: [] }),
       spawnJustePrix: async () => ({ ok: true, data: { ok: true } }),
       spawnAvalanche: async () => ({ ok: true, data: { ok: true } }),
       spawnEnigme: async () => {

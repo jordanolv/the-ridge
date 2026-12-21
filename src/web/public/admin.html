@@ -411,15 +411,19 @@
       </div>
     </div>
     <div class="card">
-      <strong>🗂️ Forum, annonces et notifications</strong>
-      <p class="muted" style="margin-top:6px">
+      <strong id="forumTitle">🗂️ Forum, annonces et notifications</strong>
+      <p id="hubIntro" class="muted" style="margin-top:6px;display:none">
+        Tous les jeux se jouent dans le salon unique. Les annonces, le planning hebdo et les rôles de notification
+        se règlent ici ; aucun forum n'est créé.
+      </p>
+      <p id="forumIntro" class="muted" style="margin-top:6px">
         Un post permanent par jeu (❓ Quiz, 🎯 Bingo, 💰 Juste Prix, 🏔️ Avalanche, 🧩 Énigme, 🕹️ Arcade). Chaque post notifiable
         porte une réaction 🔔 : réagir = recevoir le rôle de notification du jeu, la retirer = ne plus être
         pingé. Choisis un forum existant ou laisse le bot créer le sien.
       </p>
       <div id="forumStatus" class="muted" style="margin-top:12px"></div>
       <div class="grid2" style="margin-top:14px">
-        <label class="muted">Channel forum (vide = le bot le crée)<select id="forumSelect" class="cfg" data-create="forum"></select></label>
+        <label id="forumSelectField" class="muted">Channel forum (vide = le bot le crée)<select id="forumSelect" class="cfg" data-create="forum"></select></label>
         <label class="muted">Channel d'annonces (général)<select id="announceSelect" class="cfg" data-create="text"></select></label>
         <label class="muted">Channel du planning hebdo (vide = annonces)<select id="scheduleSelect" class="cfg" data-create="text"></select></label>
       </div>
@@ -1216,11 +1220,25 @@ async function runRolesNow() {
 // ── Forum des jeux ──
 async function loadForum() {
   const [f, meta] = await Promise.all([api('/api/admin/game-forum'), getMeta()]);
+  const hubMode = Boolean(f.hubChannelId);
   fillSelect($('forumSelect'), meta.forums, f.forumChannelId, '🗂️ ');
   fillSelect($('announceSelect'), meta.channels, f.announceChannelId, '#');
   fillSelect($('scheduleSelect'), meta.channels, f.scheduleChannelId, '#');
-  $('forumSetupBtn').textContent = f.forumChannelId ? '🪄 Mettre à jour' : '🪄 Tout créer';
-  $('forumStatus').innerHTML = f.forumChannelId
+  $('forumTitle').textContent = hubMode ? '🕹️ Salon des jeux, annonces et notifications' : '🗂️ Forum, annonces et notifications';
+  $('hubIntro').style.display = hubMode ? '' : 'none';
+  $('forumIntro').style.display = hubMode ? 'none' : '';
+  $('forumSelectField').style.display = hubMode ? 'none' : '';
+  $('forumSetupBtn').textContent = hubMode || f.forumChannelId ? '🪄 Mettre à jour' : '🪄 Tout créer';
+  const announceStatus = [
+    ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'].every((k) => f.pingRoleNames?.[k])
+      ? '🔔 Rôles notif : <b>' + ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'].map((k) => '@' + esc(f.pingRoleNames[k])).join(', ') + '</b>'
+      : '⚠️ rôles notif manquants',
+    f.announceChannelName ? '📣 Annonces : <b>#' + esc(f.announceChannelName) + '</b>' : '📣 Annonces : désactivées',
+    f.scheduleChannelName ? '📅 Planning : <b>#' + esc(f.scheduleChannelName) + '</b>' : '📅 Planning : désactivé',
+  ];
+  $('forumStatus').innerHTML = hubMode
+    ? ['Salon des jeux : <b>#' + esc(f.hubChannelName ?? '?') + '</b>', ...announceStatus].join(' · ')
+    : f.forumChannelId
     ? [
         'Forum : <b>' + esc(f.forumName ?? '?') + '</b>',
         f.quizThreadName ? '❓ <b>' + esc(f.quizThreadName) + '</b>' : '⚠️ post quiz manquant',
@@ -1229,11 +1247,7 @@ async function loadForum() {
         f.justePrixThreadName ? '💰 <b>' + esc(f.justePrixThreadName) + '</b>' : '⚠️ post Juste Prix manquant',
         f.avalancheThreadName ? '🏔️ <b>' + esc(f.avalancheThreadName) + '</b>' : '⚠️ post Avalanche manquant',
         f.enigmeThreadName ? '🧩 <b>' + esc(f.enigmeThreadName) + '</b>' : '⚠️ post Énigme manquant',
-        ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'].every((k) => f.pingRoleNames?.[k])
-          ? '🔔 Rôles notif : <b>' + ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'].map((k) => '@' + esc(f.pingRoleNames[k])).join(', ') + '</b>'
-          : '⚠️ rôles notif manquants',
-        f.announceChannelName ? '📣 Annonces : <b>#' + esc(f.announceChannelName) + '</b>' : '📣 Annonces : désactivées',
-        f.scheduleChannelName ? '📅 Planning : <b>#' + esc(f.scheduleChannelName) + '</b>' : '📅 Planning : désactivé',
+        ...announceStatus,
       ].join(' · ')
     : 'Rien n\'est configuré — clique sur « Tout créer » et le bot fabrique le forum, le rôle et les posts.';
 }
@@ -1244,7 +1258,7 @@ async function setupForum() {
       method: 'POST',
       body: JSON.stringify({ announceChannelId: $('announceSelect').value, scheduleChannelId: $('scheduleSelect').value, forumChannelId: $('forumSelect').value }),
     });
-    toast('Forum des jeux prêt ✅');
+    toast($('forumSelectField').style.display === 'none' ? 'Annonces et planning mis à jour ✅' : 'Forum des jeux prêt ✅');
     guildMeta = null;
     await loadForum();
   } catch (err) { toast(err.message); }

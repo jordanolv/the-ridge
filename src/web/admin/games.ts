@@ -2,6 +2,7 @@ import type { BotClient } from '../../bot/client';
 import { AvalancheRepository } from '../../features/arcade/avalanche/repositories/avalanche.repository';
 import { AvalancheService } from '../../features/arcade/avalanche/services/avalanche.service';
 import { BingoRepository } from '../../features/arcade/bingo/repositories/bingo.repository';
+import { keepConfirmedFixes, planBingoAttemptsRepair, type BingoAttemptsFix, type ConfirmedBingoAttempts } from '../../features/arcade/bingo/services/bingo-attempts-repair';
 import { BingoService } from '../../features/arcade/bingo/services/bingo.service';
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
 import { EnigmeService } from '../../features/arcade/enigme/services/enigme.service';
@@ -11,6 +12,7 @@ import { ArcadeScheduleService } from '../../features/arcade/schedule/services/a
 import { AppConfigService } from '../../features/discord/services/app-config.service';
 import { GamesForumService } from '../../features/discord/services/games-forum.service';
 import { gamesHubPanels } from '../../features/games-hub/services/games-hub.runtime';
+import { gamesHubChannelId } from '../../shared/games/game-channel';
 import { QuizConfigRepository } from '../../features/quiz/repositories/quiz-config.repository';
 import { QuizService } from '../../features/quiz/services/quiz.service';
 import UserModel from '../../features/user/models/user.model';
@@ -18,19 +20,19 @@ import { WeeklyRecapService } from '../../shared/weekly-recap/weekly-recap.servi
 import {
   ARCADE_GAME_KEYS,
   type AdminArcadeView,
+  type AdminBingoAttemptsRepairView,
   type AdminGameForumView,
   type AdminQuizView,
   type AdminResult,
   type ArcadeGameKey,
 } from './admin-parity.types';
+import { setupGameChannels } from './game-channels-setup';
 
 const isoOrNull = (value?: Date | string | null): string | null => {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
-
-const optionalId = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
 export async function loadQuizState(): Promise<AdminQuizView> {
   const config = await QuizConfigRepository.getOrCreate();
@@ -139,6 +141,44 @@ export async function previewWeeklyRecap(client: BotClient): Promise<void> {
   );
 }
 
+async function planBingoAttemptsFixes(client: BotClient): Promise<BingoAttemptsFix[]> {
+  const users = await UserModel.find({ 'stats.arcade.bingo.attempts': { $gt: 0 } })
+    .select('discordId name stats.arcade')
+    .lean();
+  const members = client.guilds.cache.get(process.env.GUILD_ID!)?.members.cache;
+  return planBingoAttemptsRepair(
+    users.map((u) => {
+      const arcade = u.stats?.arcade;
+      return {
+        userId: u.discordId,
+        name: members?.get(u.discordId)?.displayName ?? u.name,
+        bingoWins: arcade?.bingo?.wins ?? 0,
+        bingoAttempts: arcade?.bingo?.attempts ?? 0,
+        avalancheAttempts: arcade?.avalanche?.attempts ?? 0,
+        justePrixAttempts: arcade?.justePrix?.attempts ?? 0,
+        enigmeAttempts: arcade?.enigme?.attempts ?? 0,
+      };
+    }),
+  );
+}
+
+export async function previewBingoAttemptsRepair(client: BotClient): Promise<AdminBingoAttemptsRepairView> {
+  return { applied: false, fixes: await planBingoAttemptsFixes(client) };
+}
+
+export async function applyBingoAttemptsRepair(client: BotClient, confirmed: ConfirmedBingoAttempts[]): Promise<AdminBingoAttemptsRepairView> {
+  const planned = keepConfirmedFixes(await planBingoAttemptsFixes(client), confirmed);
+  const fixes: BingoAttemptsFix[] = [];
+  for (const fix of planned) {
+    const { modifiedCount } = await UserModel.updateOne(
+      { discordId: fix.userId, 'stats.arcade.bingo.attempts': fix.before },
+      { $set: { 'stats.arcade.bingo.attempts': fix.after } },
+    );
+    if (modifiedCount) fixes.push(fix);
+  }
+  return { applied: true, fixes };
+}
+
 export async function spawnBingo(client: BotClient): Promise<AdminResult> {
   const state = await BingoRepository.get();
   if (state?.activeThreadId) return { ok: false, status: 409, error: 'Un bingo est déjà en cours' };
@@ -226,7 +266,7 @@ export async function toggleArcadeGame(game: string): Promise<AdminResult<{ ok: 
 }
 
 export async function loadGameForum(client: BotClient): Promise<AdminGameForumView> {
-  const config = await GamesForumService.getConfig();
+  const [config, hubChannelId] = await Promise.all([GamesForumService.getConfig(), gamesHubChannelId()]);
   const guild = client.guilds.cache.get(process.env.GUILD_ID!);
   const name = (id?: string | null) => {
     if (!id || !guild) return null;
@@ -234,6 +274,8 @@ export async function loadGameForum(client: BotClient): Promise<AdminGameForumVi
     return channel ? channel.name : `(inconnu : ${id})`;
   };
   return {
+    hubChannelId,
+    hubChannelName: name(hubChannelId),
     forumChannelId: config.forumId,
     forumName: name(config.forumId),
     quizThreadName: name(config.quizThreadId),
@@ -252,15 +294,13 @@ export async function loadGameForum(client: BotClient): Promise<AdminGameForumVi
   };
 }
 
-export async function setupGameForum(client: BotClient, body: Record<string, unknown>): Promise<AdminResult> {
-  try {
-    await GamesForumService.setup(client, {
-      announceChannelId: optionalId(body.announceChannelId),
-      scheduleChannelId: optionalId(body.scheduleChannelId),
-      forumChannelId: optionalId(body.forumChannelId),
-    });
-    return { ok: true, data: { ok: true } };
-  } catch (err) {
-    return { ok: false, status: 500, error: err instanceof Error ? err.message : 'Setup impossible' };
-  }
+export function setupGameForum(client: BotClient, body: Record<string, unknown>): Promise<AdminResult> {
+  return setupGameChannels(
+    {
+      hubChannelId: () => gamesHubChannelId(),
+      updateAnnounceChannels: (channels) => GamesForumService.updateAnnounceChannels(client, channels),
+      setupForum: (options) => GamesForumService.setup(client, options),
+    },
+    body,
+  );
 }

@@ -33,6 +33,24 @@ export default defineActivityAdminEndpoints((router, { services: { games } }) =>
     send(res, await games.spawnBingo());
   });
 
+  router.get('/arcade/bingo/attempts-repair', async (_req, res) => {
+    res.json(await games.previewBingoAttemptsRepair());
+  });
+
+  router.post('/arcade/bingo/attempts-repair', async (req, res) => {
+    if (req.body?.apply !== true) {
+      res.json(await games.previewBingoAttemptsRepair());
+      return;
+    }
+    const confirmed = Array.isArray(req.body.fixes)
+      ? req.body.fixes.filter(
+          (f: unknown): f is { userId: string; before: number } =>
+            typeof (f as { userId?: unknown })?.userId === 'string' && Number.isInteger((f as { before?: unknown })?.before),
+        )
+      : [];
+    res.json(await games.applyBingoAttemptsRepair(confirmed));
+  });
+
   router.post('/arcade/juste-prix/spawn', async (_req, res) => {
     send(res, await games.spawnJustePrix());
   });
