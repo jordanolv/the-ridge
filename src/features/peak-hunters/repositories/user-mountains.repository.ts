@@ -141,11 +141,8 @@ export class UserMountainsRepository {
 
   /** Ajoute des expéditions directement (Sentier par défaut). */
   static async addExpeditions(userId: string, amount: number, tier: ExpeditionTier = 'sentier'): Promise<void> {
-    const doc = await this.getOrCreate(userId);
-    if (tier === 'falaise') doc.falaiseTickets += amount;
-    else if (tier === 'sommet') doc.sommetTickets += amount;
-    else doc.sentierTickets += amount;
-    await doc.save();
+    await this.getOrCreate(userId);
+    await UserMountainsModel.updateOne({ userId }, { $inc: { [`${tier}Tickets`]: amount } });
   }
 
   /** Idempotent : le reçu et les crédits partent dans une seule écriture, un rejeu ne verse rien de plus. */
