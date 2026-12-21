@@ -12,7 +12,7 @@ export default {
   async execute(_client: unknown, interaction: Interaction) {
     if (!interaction.isButton()) return;
     const button = parseGamesHubButtonId(interaction.customId);
-    if (!button) return;
+    if (!button || button === 'notifications') return;
     try {
       const card = await gamesHubReply(button, gamesHubSources(interaction.client));
       await interaction.reply({ components: [card], flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });

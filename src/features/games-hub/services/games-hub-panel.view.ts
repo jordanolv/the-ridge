@@ -34,6 +34,7 @@ export function gamesHubButtons(): ButtonBuilder[] {
     new ButtonBuilder().setCustomId(gamesHubButtonId('winners')).setLabel('Gagnants').setEmoji('🏆').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(gamesHubButtonId('quiz')).setLabel('Réponses du quiz').setEmoji('❓').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(gamesHubButtonId('faq')).setLabel('FAQ / Règles').setEmoji('📖').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(gamesHubButtonId('notifications')).setLabel('Notifications').setEmoji('🔔').setStyle(ButtonStyle.Secondary),
   ];
 }
 

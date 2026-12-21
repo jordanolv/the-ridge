@@ -22,13 +22,13 @@ test('la section du jour donne le jeu du midi et le créneau du quiz', () => {
   ]);
 });
 
-test('le panneau tient sur une ligne de 3 boutons éphémères, sans bouton Activity', () => {
+test('le panneau tient sur une ligne de 4 boutons éphémères, sans bouton Activity', () => {
   const panel = gamesHubPanel(samplePanelData());
   const json = panel.toJSON();
   const rows = json.components.filter(component => component.type === ComponentType.ActionRow);
   assert.equal(rows.length, 1);
   const buttons = buttonsOf(panel);
-  assert.deepEqual(buttons.map(button => button.label), ['Gagnants', 'Réponses du quiz', 'FAQ / Règles']);
+  assert.deepEqual(buttons.map(button => button.label), ['Gagnants', 'Réponses du quiz', 'FAQ / Règles', 'Notifications']);
   assert.ok(buttons.length <= 5);
   for (const button of buttons) {
     assert.ok(button.custom_id.length <= 100);

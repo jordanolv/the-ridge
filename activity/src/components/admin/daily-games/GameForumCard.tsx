@@ -76,7 +76,7 @@ export function GameForumCard({
 
       <p className="text-sm text-white/60">
         {hubMode
-          ? 'Tous les jeux se jouent dans le salon unique. Les annonces, le planning hebdo et les rôles de notification se règlent ici ; aucun forum n’est créé.'
+          ? 'Tous les jeux se jouent dans le salon unique. Les annonces, le planning hebdo et les rôles de notification se règlent ici ; aucun forum n’est créé. Les membres choisissent leurs pings avec le bouton « 🔔 Notifications » du panneau du salon.'
           : 'Un post permanent par jeu (Quiz, Bingo, Juste Prix, Avalanche, Énigme, Arcade). Chaque post notifiable porte une réaction 🔔 pour gérer le rôle de notification.'}
       </p>
 
