@@ -10,6 +10,7 @@ export interface QuizStreakState {
   bestStreak: number | null;
   lastCorrectAt: Date | null;
   lastAnsweredAt: Date | null;
+  weeklyResetAt: Date | null;
 }
 
 export interface QuizStreakChange {
@@ -29,7 +30,7 @@ export interface QuizAnswerStats {
 }
 
 /**
- * La série, `lastCorrectAt` et `lastAnsweredAt` ne s'écrivent que si leur valeur lue n'a pas bougé : une réponse au quiz
+ * La série, `lastCorrectAt`, `lastAnsweredAt` et la remise à zéro hebdo ne s'écrivent que si leur valeur lue n'a pas bougé : une réponse au quiz
  * et un rattrapage d'une ancienne réponse ne peuvent pas écraser l'écriture de l'autre.
  */
 const unchangedStreak = (discordId: string, expected: QuizStreakState) => ({
@@ -37,6 +38,7 @@ const unchangedStreak = (discordId: string, expected: QuizStreakState) => ({
   'stats.quiz.streak': expected.streak,
   'stats.quiz.lastCorrectAt': expected.lastCorrectAt,
   'stats.quiz.lastAnsweredAt': expected.lastAnsweredAt,
+  'stats.quiz.weeklyResetAt': expected.weeklyResetAt,
 });
 
 export async function readQuizStreak(discordId: string): Promise<QuizStreakState | null> {
@@ -48,6 +50,7 @@ export async function readQuizStreak(discordId: string): Promise<QuizStreakState
     bestStreak: typeof quiz.bestStreak === 'number' ? quiz.bestStreak : null,
     lastCorrectAt: quiz.lastCorrectAt ? new Date(quiz.lastCorrectAt) : null,
     lastAnsweredAt: quiz.lastAnsweredAt ? new Date(quiz.lastAnsweredAt) : null,
+    weeklyResetAt: quiz.weeklyResetAt ? new Date(quiz.weeklyResetAt) : null,
   };
 }
 
@@ -96,4 +99,9 @@ export async function applyQuizCatchUp(
   const user = await UserModel.findOne({ discordId }).select('quizCatchUpReceipts').lean<any>();
   if (!user) return 'missing';
   return (user.quizCatchUpReceipts ?? []).includes(receipt) ? 'already' : 'conflict';
+}
+
+/** Le reset change `weeklyResetAt` de chaque joueur : un rattrapage calculé avant lui échoue sa garde et recompte. */
+export async function resetWeeklyQuizCounters(resetAt: Date): Promise<void> {
+  await UserModel.updateMany({}, { $set: { 'stats.quiz.weeklyCorrect': 0, 'stats.quiz.weeklyResetAt': resetAt } });
 }

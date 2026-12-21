@@ -65,6 +65,10 @@ class QuizStats {
   /** Change à chaque réponse : un rattrapage calculé avant une réponse plus récente est refusé. */
   @prop()
   lastAnsweredAt?: Date;
+
+  /** Remise à zéro de `weeklyCorrect` appliquée à ce joueur : garde des rattrapages qui la croisent. */
+  @prop()
+  weeklyResetAt?: Date;
 }
 
 class ArcadeStats {

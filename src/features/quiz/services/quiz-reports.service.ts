@@ -301,7 +301,7 @@ export class QuizReportsService {
   }
 
   private async restoreStats(participation: QuizParticipationRecord, previousStreak: number | null, receipt: string): Promise<boolean> {
-    const weeklyResetAt = await this.deps.snapshots.weeklyResetAt();
+    const lastGlobalReset = await this.deps.snapshots.weeklyResetAt();
     for (let attempt = 0; attempt < STATS_WRITE_ATTEMPTS; attempt++) {
       const current = await this.deps.players.get(participation.userId);
       if (!current) return false;
@@ -316,7 +316,7 @@ export class QuizReportsService {
         answeredLater,
         now: this.deps.now(),
         revealHour: this.options.revealHour,
-        weeklyResetAt,
+        weeklyResetAt: current.weeklyResetAt ?? lastGlobalReset,
       });
       const outcome = await this.deps.players.applyCatchUp(participation.userId, receipt, current, update);
       if (outcome === 'applied') return restored;

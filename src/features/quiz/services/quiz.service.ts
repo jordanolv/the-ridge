@@ -31,7 +31,7 @@ import { loadQuizOverrides, quizOverrideStore, quizParticipationStore } from '..
 import { withCorrectedAnswer } from './quiz-question-overrides';
 import { QUIZ_WIN_LOG } from '../repositories/quiz-history.repository';
 import { adoptLegacyQuizSessions, reconcileActiveParticipations } from './quiz-legacy-session';
-import { recordQuizAnswer } from '../../../shared/games/quiz-player-stats';
+import { recordQuizAnswer, resetWeeklyQuizCounters } from '../../../shared/games/quiz-player-stats';
 
 export interface QuizQuestion {
   id: string;
@@ -279,11 +279,17 @@ export class QuizService {
     );
   }
 
-  /** Les réponses actives sont effacées à la révélation : sans leur archive, signalements et rattrapages les perdraient. */
-  private static async archiveAnswers(config: IQuizConfigDoc): Promise<boolean> {
-    const activeUntil = config.activeUntil ? new Date(config.activeUntil) : new Date();
+  /**
+   * Les réponses actives sont effacées à la révélation : sans session ni archive, signalements et rattrapages
+   * les perdraient. Tant que l'une manque, le récap est reporté.
+   */
+  private static async archiveAnswers(): Promise<boolean> {
     try {
-      await reconcileActiveParticipations(config.activeSessionId!, config.activeSessionId!.slice(0, 10), new Date(Math.min(Date.now(), activeUntil.getTime())));
+      await adoptLegacyQuizSessions();
+      const config = await QuizConfigRepository.getOrCreate();
+      if (!config.activeSessionId) throw new Error('quiz actif sans session');
+      const activeUntil = config.activeUntil ? new Date(config.activeUntil) : new Date();
+      await reconcileActiveParticipations(config.activeSessionId, config.activeSessionId.slice(0, 10), new Date(Math.min(Date.now(), activeUntil.getTime())));
       return true;
     } catch (error) {
       await LogService.error(`Récap du quiz reporté : réponses non archivées (${(error as Error).message}). Relance « Révéler maintenant » depuis l’Admin.`, { feature: 'Quiz' });
@@ -309,10 +315,10 @@ export class QuizService {
   }
 
   static async reveal(client: BotClient): Promise<void> {
-    await this.adoptLegacySessions();
+    if (!(await QuizConfigRepository.getOrCreate()).activeMessageId) return;
+    if (!(await this.archiveAnswers())) return;
     const config = await QuizConfigRepository.getOrCreate();
     if (!config.activeMessageId) return;
-    if (config.activeSessionId && !(await this.archiveAnswers(config))) return;
 
     const overrides = await loadQuizOverrides();
     config.activeQuestions = (config.activeQuestions ?? []).map((q) => withCorrectedAnswer(q, overrides));
@@ -327,8 +333,7 @@ export class QuizService {
       });
     }
     if (extras.isSunday) {
-      await QuizConfigRepository.markWeeklyReset();
-      await UserModel.updateMany({}, { $set: { 'stats.quiz.weeklyCorrect': 0 } });
+      await resetWeeklyQuizCounters(await QuizConfigRepository.markWeeklyReset());
     }
 
     if (config.activeQuestions?.length) {

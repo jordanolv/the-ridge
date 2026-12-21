@@ -16,7 +16,7 @@ const reported = (sessionId = 's-1', dateKey = '2026-12-20'): ReportedQuestion =
 });
 
 function player(world: QuizReportsWorld, userId: string, values: Partial<FakePlayer>): void {
-  world.players.set(userId, { streak: 0, bestStreak: 0, lastCorrectAt: null, lastAnsweredAt: null, totalCorrect: 0, weeklyCorrect: 0, receipts: [], ...values });
+  world.players.set(userId, { streak: 0, bestStreak: 0, lastCorrectAt: null, lastAnsweredAt: null, weeklyResetAt: null, totalCorrect: 0, weeklyCorrect: 0, receipts: [], ...values });
 }
 
 function answer(world: QuizReportsWorld, values: Partial<NewQuizParticipation> & Pick<NewQuizParticipation, 'userId' | 'choiceText'>): void {
@@ -219,4 +219,14 @@ test('compteur hebdo : une réponse antérieure à la remise à zéro effective 
   await service.report(GUILD, reported(), 'bob', null);
   assert.ok((await service.correct(GUILD, QUESTION_ID, 'Canberra', true, 'admin')).ok);
   assert.equal(world.players.get('bob')!.weeklyCorrect, 0);
+});
+
+test('compteur hebdo : la remise à zéro inscrite sur le joueur prime sur la borne globale', async () => {
+  const { world, service } = fakeQuizReportsService(quizReportsWorld(new Date('2026-12-20T19:00:00Z')));
+  seedSession(world);
+  world.players.get('bob')!.weeklyResetAt = new Date('2026-12-20T18:00:00Z');
+  await service.report(GUILD, reported(), 'bob', null);
+  assert.ok((await service.correct(GUILD, QUESTION_ID, 'Canberra', true, 'admin')).ok);
+  assert.equal(world.players.get('bob')!.weeklyCorrect, 0);
+  assert.equal(world.players.get('cleo')!.weeklyCorrect, 1);
 });

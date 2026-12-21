@@ -81,8 +81,9 @@ export class QuizConfigRepository {
     return config?.weeklyResetAt ? new Date(config.weeklyResetAt) : null;
   }
 
-  static async markWeeklyReset(at = new Date()): Promise<void> {
+  static async markWeeklyReset(at = new Date()): Promise<Date> {
     await QuizConfigModel.updateOne({}, { $set: { weeklyResetAt: at } }, { upsert: true });
+    return at;
   }
 
   static async applyCorrection(questionId: string, choiceText: string): Promise<void> {

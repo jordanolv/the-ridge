@@ -133,7 +133,13 @@ export function fakeQuizReportsDeps(world: QuizReportsWorld): QuizReportsDeps {
       async get(userId) {
         const player = world.players.get(userId);
         return player
-          ? { streak: player.streak, bestStreak: player.bestStreak, lastCorrectAt: player.lastCorrectAt, lastAnsweredAt: player.lastAnsweredAt }
+          ? {
+              streak: player.streak,
+              bestStreak: player.bestStreak,
+              lastCorrectAt: player.lastCorrectAt,
+              lastAnsweredAt: player.lastAnsweredAt,
+              weeklyResetAt: player.weeklyResetAt,
+            }
           : null;
       },
       async applyCatchUp(userId, receipt, expected, update: QuizStreakUpdate) {
@@ -141,7 +147,7 @@ export function fakeQuizReportsDeps(world: QuizReportsWorld): QuizReportsDeps {
         if (!player) return 'missing';
         if (player.receipts.includes(receipt)) return 'already';
         const sameDate = (a: Date | null, b: Date | null) => a?.getTime() === b?.getTime();
-        if (player.streak !== expected.streak || !sameDate(player.lastCorrectAt, expected.lastCorrectAt) || !sameDate(player.lastAnsweredAt, expected.lastAnsweredAt)) {
+        if (player.streak !== expected.streak || !sameDate(player.lastCorrectAt, expected.lastCorrectAt) || !sameDate(player.lastAnsweredAt, expected.lastAnsweredAt) || !sameDate(player.weeklyResetAt, expected.weeklyResetAt)) {
           return 'conflict';
         }
         player.streak = update.streak;
