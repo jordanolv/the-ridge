@@ -148,6 +148,15 @@ export class UserMountainsRepository {
     await doc.save();
   }
 
+  /** Idempotent : le reçu et les crédits partent dans une seule écriture, un rejeu ne verse rien de plus. */
+  static async creditGift(userId: string, receipt: string, packs: Partial<Record<ExpeditionTier, number>>, tickets: Partial<Record<ExpeditionTier, number>>): Promise<void> {
+    await this.getOrCreate(userId);
+    const inc: Record<string, number> = {};
+    for (const [tier, amount] of Object.entries(packs)) if (amount) inc[`${tier}Packs`] = amount;
+    for (const [tier, amount] of Object.entries(tickets)) if (amount) inc[`${tier}Tickets`] = amount;
+    await UserMountainsModel.updateOne({ userId, giftReceipts: { $ne: receipt } }, { $inc: inc, $push: { giftReceipts: receipt } });
+  }
+
   static async addExpeditionsToAll(amount: number, tier: ExpeditionTier = 'sentier'): Promise<number> {
     const field = tier === 'falaise' ? 'falaiseTickets' : tier === 'sommet' ? 'sommetTickets' : 'sentierTickets';
     const result = await UserMountainsModel.updateMany({}, { $inc: { [field]: amount } });

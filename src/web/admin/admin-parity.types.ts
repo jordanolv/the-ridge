@@ -175,7 +175,30 @@ export interface AdminArcadeView {
   };
 }
 
+export interface AdminBingoAttemptsFix {
+  userId: string;
+  name: string;
+  wins: number;
+  before: number;
+  after: number;
+  ceiling: number;
+}
+
+export interface AdminBingoHistory {
+  wonGames: number;
+  unwonGamesBound: number;
+  unwonSince: string;
+}
+
+export interface AdminBingoAttemptsRepairView {
+  applied: boolean;
+  history: AdminBingoHistory;
+  fixes: AdminBingoAttemptsFix[];
+}
+
 export interface AdminGameForumView {
+  hubChannelId: string | null;
+  hubChannelName: string | null;
   forumChannelId: string | null;
   forumName: string | null;
   quizThreadName: string | null;

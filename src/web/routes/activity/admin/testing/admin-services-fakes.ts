@@ -1,4 +1,13 @@
 import { createChallengeServices } from '../../../../../features/challenges/services/challenge.services';
+import { ChristmasGiftClaimService } from '../../../../../features/christmas-gift/services/christmas-gift-claim.service';
+import { ChristmasGiftMessageService } from '../../../../../features/christmas-gift/services/christmas-gift-message.service';
+import { christmasGiftMessage } from '../../../../../features/christmas-gift/services/christmas-gift.views';
+import {
+  FakeChristmasGiftGrants,
+  FakeGiftChannelMessages,
+  MemoryChristmasGiftClaims,
+  MemoryChristmasGiftMessages,
+} from '../../../../../features/christmas-gift/testing/christmas-gift-fakes';
 import { FakeDiscord, FakeWallet, MemoryChallenges, MemoryProofs } from '../../../../../features/challenges/testing/challenge-fakes';
 import { GamesHubCleanupService } from '../../../../../features/games-hub/services/games-hub-cleanup.service';
 import { GamesHubConfigService } from '../../../../../features/games-hub/services/games-hub-config.service';
@@ -35,6 +44,7 @@ import type { RocketLeagueOverview, RocketLeagueSettingsView } from '../../../..
 import type { ActivityAdminServices } from '../activity-admin-services';
 
 export const FAKE_GUILD_ID = '111111111111111111';
+const BINGO_HISTORY = { wonGames: 0, unwonGamesBound: 0, unwonSince: '2026-08-31' };
 export const FAKE_ROLE = '888888888888888888';
 export const FAKE_VOICE = '777777777777777777';
 
@@ -79,6 +89,21 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
   const refugeStore = new MemoryRefugeStore();
   const refugeConfig = new RefugeConfigService(refugeStore, { rocketLeagueChannelId: async () => CHANNEL_RL });
   const refugePanels = new RefugePanelService({ config: refugeConfig, messages: new FakePanelMessages(), render: refugePanel });
+
+  const giftClaims = new ChristmasGiftClaimService({
+    claims: new MemoryChristmasGiftClaims(),
+    grants: new FakeChristmasGiftGrants(),
+    announce: async () => {},
+    onAnnounceError: async () => {},
+    clock: () => new Date('2026-12-21T11:00:00Z'),
+  });
+  const giftMessages = new ChristmasGiftMessageService({
+    store: new MemoryChristmasGiftMessages(),
+    messages: new FakeGiftChannelMessages(),
+    refugeChannelId: async () => CHANNEL_A,
+    data: async () => ({ window: giftClaims.window(), openings: 0 }),
+    render: christmasGiftMessage,
+  });
 
   const hubConfig = new GamesHubConfigService(new MemoryGamesHubStore());
   const hubPanels = new GamesHubPanelService({
@@ -139,6 +164,8 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
     enigme: { active: false, type: null, endsAt: null, nextSpawnAt: null, solverCount: 0, attemptCount: 0 },
   };
   let forum: AdminGameForumView = {
+    hubChannelId: null,
+    hubChannelName: null,
     forumChannelId: '444444444444444444',
     forumName: 'jeux',
     quizThreadName: '❓ Quiz',
@@ -233,6 +260,12 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         { id: CHANNEL_RL, name: 'rocket-league', kind: 'thread', parentName: 'jeux' },
       ],
     },
+    christmasGift: {
+      guildId: () => FAKE_GUILD_ID,
+      claims: giftClaims,
+      messages: giftMessages,
+      channelName: channelId => (channelId === CHANNEL_A ? 'le-refuge' : null),
+    },
     gamesHub: {
       guildId: () => FAKE_GUILD_ID,
       config: hubConfig,
@@ -326,6 +359,8 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         arcade.bingo.active = true;
         return { ok: true, data: { ok: true } };
       },
+      previewBingoAttemptsRepair: async () => ({ applied: false, history: BINGO_HISTORY, fixes: [] }),
+      applyBingoAttemptsRepair: async (_confirmed) => ({ applied: true, history: BINGO_HISTORY, fixes: [] }),
       spawnJustePrix: async () => ({ ok: true, data: { ok: true } }),
       spawnAvalanche: async () => ({ ok: true, data: { ok: true } }),
       spawnEnigme: async () => {

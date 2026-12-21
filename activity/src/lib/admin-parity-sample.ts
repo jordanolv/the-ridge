@@ -106,6 +106,8 @@ let arcadeState: AdminArcadeView = {
 };
 
 let gameForumState: AdminGameForumView = {
+  hubChannelId: CH_GAMES,
+  hubChannelName: '🕹️・jeux',
   forumChannelId: FORUM_RL,
   forumName: '🚗・rocket-league',
   quizThreadName: '❓ Quiz',
@@ -357,6 +359,10 @@ export function previewParityCall(method: AdminMethod, rawPath: string, body?: u
     arcadeState.bingo.active = true;
     return { ok: true };
   }
+  if (path === '/arcade/bingo/attempts-repair') {
+    const applied = method === 'POST' && payload.apply === true;
+    return { applied, fixes: [{ userId: '1', name: 'Ada', wins: 4, before: 461, after: 30 }] };
+  }
   if (method === 'POST' && path === '/arcade/juste-prix/spawn') {
     arcadeState.justePrix.active = true;
     return { ok: true };
@@ -390,7 +396,7 @@ export function previewParityCall(method: AdminMethod, rawPath: string, body?: u
 
   if (method === 'GET' && path === '/game-forum') return structuredClone(gameForumState);
   if (method === 'POST' && path === '/game-forum/setup') {
-    if (typeof payload.forumChannelId === 'string' && payload.forumChannelId) gameForumState.forumChannelId = payload.forumChannelId;
+    if (!gameForumState.hubChannelId && typeof payload.forumChannelId === 'string' && payload.forumChannelId) gameForumState.forumChannelId = payload.forumChannelId;
     if ('announceChannelId' in payload) gameForumState.announceChannelId = typeof payload.announceChannelId === 'string' && payload.announceChannelId ? payload.announceChannelId : null;
     if ('scheduleChannelId' in payload) gameForumState.scheduleChannelId = typeof payload.scheduleChannelId === 'string' && payload.scheduleChannelId ? payload.scheduleChannelId : null;
     return { ok: true };

@@ -2,35 +2,48 @@ import type { BotClient } from '../../bot/client';
 import { AvalancheRepository } from '../../features/arcade/avalanche/repositories/avalanche.repository';
 import { AvalancheService } from '../../features/arcade/avalanche/services/avalanche.service';
 import { BingoRepository } from '../../features/arcade/bingo/repositories/bingo.repository';
+import {
+  BINGO_EXPIRY_SINCE,
+  keepConfirmedFixes,
+  planBingoAttemptsRepair,
+  unwonBingoBound,
+  type BingoAttemptsFix,
+  type BingoHistory,
+  type ConfirmedBingoAttempts,
+} from '../../features/arcade/bingo/services/bingo-attempts-repair';
 import { BingoService } from '../../features/arcade/bingo/services/bingo.service';
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
 import { EnigmeService } from '../../features/arcade/enigme/services/enigme.service';
 import { JustePrixRepository } from '../../features/arcade/juste-prix/repositories/juste-prix.repository';
 import { JustePrixService } from '../../features/arcade/juste-prix/services/juste-prix.service';
+import { GameResultRepository } from '../../features/arcade/results/repositories/game-result.repository';
 import { ArcadeScheduleService } from '../../features/arcade/schedule/services/arcade-schedule.service';
 import { AppConfigService } from '../../features/discord/services/app-config.service';
 import { GamesForumService } from '../../features/discord/services/games-forum.service';
 import { gamesHubPanels } from '../../features/games-hub/services/games-hub.runtime';
+import { gamesHubChannelId } from '../../shared/games/game-channel';
 import { QuizConfigRepository } from '../../features/quiz/repositories/quiz-config.repository';
 import { QuizService } from '../../features/quiz/services/quiz.service';
 import UserModel from '../../features/user/models/user.model';
+import { toParisDayYMD } from '../../shared/time/day-split';
 import { WeeklyRecapService } from '../../shared/weekly-recap/weekly-recap.service';
 import {
   ARCADE_GAME_KEYS,
   type AdminArcadeView,
+  type AdminBingoAttemptsRepairView,
+  type AdminBingoHistory,
   type AdminGameForumView,
   type AdminQuizView,
   type AdminResult,
   type ArcadeGameKey,
 } from './admin-parity.types';
+import { setupGameChannels } from './game-channels-setup';
 
 const isoOrNull = (value?: Date | string | null): string | null => {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
-
-const optionalId = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
 export async function loadQuizState(): Promise<AdminQuizView> {
   const config = await QuizConfigRepository.getOrCreate();
@@ -139,6 +152,60 @@ export async function previewWeeklyRecap(client: BotClient): Promise<void> {
   );
 }
 
+async function loadBingoHistory(): Promise<BingoHistory> {
+  const [appConfig, recordedWins, [winsOfPlayers]] = await Promise.all([
+    AppConfigService.getOrCreateConfig(),
+    GameResultRepository.countWins('bingo'),
+    UserModel.aggregate<{ total: number }>([{ $group: { _id: null, total: { $sum: '$stats.arcade.bingo.wins' } } }]),
+  ]);
+  const counted = appConfig.features?.arcade?.bingo?.stats?.totalGames ?? 0;
+  return {
+    wonGames: Math.max(counted, recordedWins, winsOfPlayers?.total ?? 0),
+    unwonGamesBound: unwonBingoBound(toParisDayYMD(new Date())),
+  };
+}
+
+async function planBingoAttemptsFixes(client: BotClient): Promise<{ history: AdminBingoHistory; fixes: BingoAttemptsFix[] }> {
+  const [history, users] = await Promise.all([
+    loadBingoHistory(),
+    UserModel.find({ 'stats.arcade.bingo.attempts': { $gt: 0 } }).select('discordId name stats.arcade').lean(),
+  ]);
+  const members = client.guilds.cache.get(process.env.GUILD_ID!)?.members.cache;
+  const fixes = planBingoAttemptsRepair(
+    users.map((u) => {
+      const arcade = u.stats?.arcade;
+      return {
+        userId: u.discordId,
+        name: members?.get(u.discordId)?.displayName ?? u.name,
+        bingoWins: arcade?.bingo?.wins ?? 0,
+        bingoAttempts: arcade?.bingo?.attempts ?? 0,
+        avalancheAttempts: arcade?.avalanche?.attempts ?? 0,
+        justePrixAttempts: arcade?.justePrix?.attempts ?? 0,
+        enigmeAttempts: arcade?.enigme?.attempts ?? 0,
+      };
+    }),
+    history,
+  );
+  return { history: { ...history, unwonSince: BINGO_EXPIRY_SINCE }, fixes };
+}
+
+export async function previewBingoAttemptsRepair(client: BotClient): Promise<AdminBingoAttemptsRepairView> {
+  return { applied: false, ...(await planBingoAttemptsFixes(client)) };
+}
+
+export async function applyBingoAttemptsRepair(client: BotClient, confirmed: ConfirmedBingoAttempts[]): Promise<AdminBingoAttemptsRepairView> {
+  const { history, fixes: planned } = await planBingoAttemptsFixes(client);
+  const fixes: BingoAttemptsFix[] = [];
+  for (const fix of keepConfirmedFixes(planned, confirmed)) {
+    const { modifiedCount } = await UserModel.updateOne(
+      { discordId: fix.userId, 'stats.arcade.bingo.attempts': fix.before },
+      { $set: { 'stats.arcade.bingo.attempts': fix.after } },
+    );
+    if (modifiedCount) fixes.push(fix);
+  }
+  return { applied: true, history, fixes };
+}
+
 export async function spawnBingo(client: BotClient): Promise<AdminResult> {
   const state = await BingoRepository.get();
   if (state?.activeThreadId) return { ok: false, status: 409, error: 'Un bingo est déjà en cours' };
@@ -226,7 +293,7 @@ export async function toggleArcadeGame(game: string): Promise<AdminResult<{ ok: 
 }
 
 export async function loadGameForum(client: BotClient): Promise<AdminGameForumView> {
-  const config = await GamesForumService.getConfig();
+  const [config, hubChannelId] = await Promise.all([GamesForumService.getConfig(), gamesHubChannelId()]);
   const guild = client.guilds.cache.get(process.env.GUILD_ID!);
   const name = (id?: string | null) => {
     if (!id || !guild) return null;
@@ -234,6 +301,8 @@ export async function loadGameForum(client: BotClient): Promise<AdminGameForumVi
     return channel ? channel.name : `(inconnu : ${id})`;
   };
   return {
+    hubChannelId,
+    hubChannelName: name(hubChannelId),
     forumChannelId: config.forumId,
     forumName: name(config.forumId),
     quizThreadName: name(config.quizThreadId),
@@ -252,15 +321,13 @@ export async function loadGameForum(client: BotClient): Promise<AdminGameForumVi
   };
 }
 
-export async function setupGameForum(client: BotClient, body: Record<string, unknown>): Promise<AdminResult> {
-  try {
-    await GamesForumService.setup(client, {
-      announceChannelId: optionalId(body.announceChannelId),
-      scheduleChannelId: optionalId(body.scheduleChannelId),
-      forumChannelId: optionalId(body.forumChannelId),
-    });
-    return { ok: true, data: { ok: true } };
-  } catch (err) {
-    return { ok: false, status: 500, error: err instanceof Error ? err.message : 'Setup impossible' };
-  }
+export function setupGameForum(client: BotClient, body: Record<string, unknown>): Promise<AdminResult> {
+  return setupGameChannels(
+    {
+      hubChannelId: () => gamesHubChannelId(),
+      updateAnnounceChannels: (channels) => GamesForumService.updateAnnounceChannels(client, channels),
+      setupForum: (options) => GamesForumService.setup(client, options),
+    },
+    body,
+  );
 }

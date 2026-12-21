@@ -6,6 +6,7 @@ import type {
   AdminArcadeView,
   AdminChatGamingView,
   AdminFeaturesConfigView,
+  AdminBingoAttemptsRepairView,
   AdminGameForumView,
   AdminPartyView,
   AdminPeakHuntersView,
@@ -37,7 +38,9 @@ import {
 import { loadEconomyOverview } from '../../../admin/economy';
 import {
   loadArcadeState,
+  applyBingoAttemptsRepair,
   loadGameForum,
+  previewBingoAttemptsRepair,
   loadQuizState,
   previewWeeklyRecap,
   regenerateArcadeSchedule,
@@ -78,6 +81,7 @@ import {
 } from '../../../admin/settings';
 import { gamesHubRouteDeps, type GamesHubRouteDeps } from '../../games-hub.route';
 import { refugeRouteDeps, type RefugeRouteDeps } from '../../refuge.route';
+import { christmasGiftRouteDeps, type ChristmasGiftRouteDeps } from '../../christmas-gift.route';
 import { rocketLeagueRouteDeps, type RocketLeagueRouteDeps } from '../../rocket-league.route';
 
 export interface GuildAdminDeps {
@@ -104,6 +108,8 @@ export interface GamesAdminDeps {
   regenerateSchedule: () => Promise<void>;
   previewRecap: () => Promise<void>;
   spawnBingo: () => Promise<AdminResult>;
+  previewBingoAttemptsRepair: () => Promise<AdminBingoAttemptsRepairView>;
+  applyBingoAttemptsRepair: (confirmed: { userId: string; before: number }[]) => Promise<AdminBingoAttemptsRepairView>;
   spawnJustePrix: () => Promise<AdminResult>;
   spawnAvalanche: () => Promise<AdminResult>;
   spawnEnigme: () => Promise<AdminResult>;
@@ -149,6 +155,7 @@ export interface SettingsAdminDeps {
 export interface ActivityAdminServices {
   guild: GuildAdminDeps;
   refuge: RefugeRouteDeps;
+  christmasGift: ChristmasGiftRouteDeps;
   gamesHub: GamesHubRouteDeps;
   challenges: () => ChallengeServices;
   rocketLeague: RocketLeagueRouteDeps;
@@ -163,6 +170,7 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
   return {
     guild: { meta: () => loadGuildMeta(client), createChannel: (body) => createGuildChannel(client, body) },
     refuge: refugeRouteDeps(client),
+    christmasGift: christmasGiftRouteDeps(client),
     gamesHub: gamesHubRouteDeps(client),
     challenges: challengeServices,
     rocketLeague: rocketLeagueRouteDeps(),
@@ -184,6 +192,8 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       regenerateSchedule: () => regenerateArcadeSchedule(client),
       previewRecap: () => previewWeeklyRecap(client),
       spawnBingo: () => spawnBingo(client),
+      previewBingoAttemptsRepair: () => previewBingoAttemptsRepair(client),
+      applyBingoAttemptsRepair: (confirmed) => applyBingoAttemptsRepair(client, confirmed),
       spawnJustePrix: () => spawnJustePrix(client),
       spawnAvalanche: () => spawnAvalanche(client),
       spawnEnigme: () => spawnEnigme(client),

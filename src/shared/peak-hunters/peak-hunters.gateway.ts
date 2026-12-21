@@ -114,6 +114,8 @@ export const peakHuntersGateway: PeakHuntersGateway = {
 
   grantPacks: (userId, tier, quantity) => grantFeaturePacks(userId, tier, quantity),
 
+  creditGift: (userId, receipt, { packs, tickets }) => UserMountainsRepository.creditGift(userId, receipt, packs, tickets),
+
   async openPack(userId, tier, options) {
     const opened = await openFeaturePack(userId, tier, options);
     if ('reason' in opened) return { ok: false, reason: opened.reason };

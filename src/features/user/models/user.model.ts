@@ -166,6 +166,10 @@ export class User {
 
   @prop({ type: () => UserInfos, default: () => ({}) })
   infos!: UserInfos;
+
+  /** Clés des versements idempotents, écrites dans la même mise à jour que le solde. */
+  @prop({ type: () => [String], default: undefined })
+  mintReceipts?: string[];
 }
 
 const UserModel = getModelForClass(User, {

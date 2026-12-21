@@ -155,3 +155,36 @@ test('aucune réponse admin ne contient de secret de l’environnement', async (
     }
   }
 });
+
+test('cadeau de Noël : routes admin protégées, statut puis publication et retrait du message dédié', async () => {
+  const paths = adminRoutes().map(route => `${route.method} ${route.path}`);
+  for (const route of ['GET /api/activity/admin/christmas-gift', 'POST /api/activity/admin/christmas-gift/publish', 'DELETE /api/activity/admin/christmas-gift']) {
+    assert.ok(paths.includes(route), route);
+  }
+
+  const { call, close } = await server();
+  try {
+    for (const [method, path] of [['GET', '/api/activity/admin/christmas-gift'], ['POST', '/api/activity/admin/christmas-gift/publish'], ['DELETE', '/api/activity/admin/christmas-gift']]) {
+      assert.equal((await call(method, path)).status, 401, `${method} ${path}`);
+      assert.equal((await call(method, path, 'jeton-bob')).status, 403, `${method} ${path}`);
+    }
+
+    const status = await call('GET', '/api/activity/admin/christmas-gift', 'jeton-ada');
+    assert.equal(status.status, 200);
+    assert.equal(status.body.phase, 'before');
+    assert.equal(status.body.openings, 0);
+    assert.equal(status.body.message.published, false);
+    assert.equal(status.body.refugeChannel.name, 'le-refuge');
+
+    const published = await call('POST', '/api/activity/admin/christmas-gift/publish', 'jeton-ada');
+    assert.equal(published.body.outcome, 'created');
+    assert.equal(published.body.message.published, true);
+    assert.equal((await call('POST', '/api/activity/admin/christmas-gift/publish', 'jeton-ada')).body.outcome, 'updated');
+
+    const removed = await call('DELETE', '/api/activity/admin/christmas-gift', 'jeton-ada');
+    assert.equal(removed.body.removed, true);
+    assert.equal(removed.body.message.published, false);
+  } finally {
+    close();
+  }
+});

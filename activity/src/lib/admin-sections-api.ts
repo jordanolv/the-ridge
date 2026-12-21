@@ -8,6 +8,7 @@ import type {
   AdminChatGamingView,
   AdminFeatureKey,
   AdminFeaturesConfigView,
+  AdminBingoAttemptsRepairView,
   AdminGameForumView,
   AdminPartyView,
   AdminPeakHuntersView,
@@ -27,6 +28,9 @@ import type {
   ChallengeListView,
   ChallengePreviewView,
   ChallengeProofDecision,
+  ChristmasGiftAdminView,
+  ChristmasGiftPublishResult,
+  ChristmasGiftRemoveResult,
   CreatableChannelType,
   GamesHubAdminSnapshot,
   GamesHubCleanResult,
@@ -92,6 +96,10 @@ export function adminApi(session: Session) {
     saveRefuge: (patch: RefugePatch) => send<RefugeSaveResult>('PUT', '/refuge/config', patch),
     publishRefugePanel: () => send<RefugePublishResult>('POST', '/refuge/panel/publish'),
     removeRefugePanel: () => send<RefugeRemoveResult>('DELETE', '/refuge/panel'),
+
+    christmasGift: () => get<ChristmasGiftAdminView>('/christmas-gift'),
+    publishChristmasGift: () => send<ChristmasGiftPublishResult>('POST', '/christmas-gift/publish'),
+    removeChristmasGift: () => send<ChristmasGiftRemoveResult>('DELETE', '/christmas-gift'),
 
     gamesHub: () => get<GamesHubAdminSnapshot>('/games-hub/config'),
     saveGamesHub: (settings: GamesHubSettings) => send<GamesHubSaveResult>('PUT', '/games-hub/config', settings),
@@ -159,6 +167,9 @@ export function adminApi(session: Session) {
     regenerateSchedule: () => send<{ ok: true }>('POST', '/arcade/schedule/generate'),
     previewRecap: () => send<{ ok: true }>('POST', '/arcade/recap/preview'),
     spawnBingo: () => send<{ ok: true }>('POST', '/arcade/bingo/spawn'),
+    previewBingoAttemptsRepair: () => get<AdminBingoAttemptsRepairView>('/arcade/bingo/attempts-repair'),
+    applyBingoAttemptsRepair: (fixes: { userId: string; before: number }[]) =>
+      send<AdminBingoAttemptsRepairView>('POST', '/arcade/bingo/attempts-repair', { apply: true, fixes }),
     spawnJustePrix: () => send<{ ok: true }>('POST', '/arcade/juste-prix/spawn'),
     spawnAvalanche: () => send<{ ok: true }>('POST', '/arcade/avalanche/spawn'),
     spawnEnigme: () => send<{ ok: true }>('POST', '/arcade/enigme/spawn'),
