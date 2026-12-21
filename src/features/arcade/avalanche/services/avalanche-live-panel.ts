@@ -11,6 +11,7 @@ export interface AvalancheLivePanelDeps {
   onError: (error: unknown) => void;
   minIntervalMs: number;
   sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -20,6 +21,7 @@ export class AvalancheLivePanel {
   private draining = false;
   private current: Promise<void> = Promise.resolve();
   private messageId: string | null;
+  private lastAppliedAt = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly deps: AvalancheLivePanelDeps) {
     this.messageId = deps.messageId;
@@ -29,7 +31,6 @@ export class AvalancheLivePanel {
     return this.deps.channelId;
   }
 
-  /** Les rendus demandés pendant une édition en cours sont fusionnés : seul le dernier part. */
   refresh(render: PanelRender): Promise<void> {
     this.pending = render;
     if (!this.draining) {
@@ -42,14 +43,20 @@ export class AvalancheLivePanel {
   private async drain(): Promise<void> {
     try {
       while (this.pending) {
-        const render = this.pending;
+        const wait = this.lastAppliedAt + this.deps.minIntervalMs - this.now();
+        if (wait > 0) await (this.deps.sleep ?? defaultSleep)(wait);
+        const render = this.pending!;
         this.pending = null;
         await this.apply(render);
-        if (this.pending && this.deps.minIntervalMs > 0) await (this.deps.sleep ?? defaultSleep)(this.deps.minIntervalMs);
+        this.lastAppliedAt = this.now();
       }
     } finally {
       this.draining = false;
     }
+  }
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
   }
 
   private async apply(render: PanelRender): Promise<void> {

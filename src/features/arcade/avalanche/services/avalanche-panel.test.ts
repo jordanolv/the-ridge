@@ -113,6 +113,26 @@ test('une partie complète édite le même message en place, sans aucun nouvel e
   const before = messages.edits.length;
   await Promise.all(burst);
   assert.equal(messages.edits.length - before, 2, 'une rafale est fusionnée : l’édition en cours puis la dernière');
+
+  let clock = 0;
+  const waits: number[] = [];
+  const throttled = new AvalancheLivePanel({
+    messages,
+    channelId: 'jeux',
+    messageId: spawnId,
+    minIntervalMs: 1500,
+    now: () => clock,
+    sleep: async (ms) => {
+      waits.push(ms);
+      clock += ms;
+    },
+    onRecreated: async () => {},
+    onError: (err) => assert.fail(String(err)),
+  });
+  await throttled.refresh(async () => buildAvalanchePanel(gameViews(5)[1]));
+  clock += 400;
+  await throttled.refresh(async () => buildAvalanchePanel(gameViews(5)[2]));
+  assert.deepEqual(waits, [1100], 'deux rafraîchissements successifs restent espacés de 1,5 s');
 });
 
 test('message supprimé en cours de partie : recréé une fois, sans mention, puis de nouveau édité en place', async () => {
