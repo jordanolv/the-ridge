@@ -18,6 +18,7 @@ import {
 } from '../../../src/web/admin/admin-parity.types';
 import type { AdminMethod } from './admin-sections-api';
 import { sampleAdminLogs } from './admin-sample';
+import { previewQuizReportsCall } from './quiz-reports-sample';
 
 const CH_REFUGE = '100000000000000001';
 const CH_GENERAL = '100000000000000002';
@@ -341,6 +342,9 @@ export function previewParityCall(method: AdminMethod, rawPath: string, body?: u
     return { ok: true };
   }
   if (method === 'POST' && path === '/activity-roles/run') return { ok: true };
+
+  const quizReports = previewQuizReportsCall(method, path, payload);
+  if (quizReports !== undefined) return quizReports;
 
   if (method === 'GET' && path === '/quiz') return structuredClone(quizState);
   if (method === 'POST' && path === '/quiz/repost') {

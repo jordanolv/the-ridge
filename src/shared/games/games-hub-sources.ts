@@ -10,6 +10,8 @@ import type { GamesHubSources } from '../../features/games-hub/services/games-hu
 import type { ActiveHubGame, HubQuizState } from '../../features/games-hub/games-hub.types';
 import { QUIZ_POST_HOUR, QUIZ_REVEAL_HOUR } from '../../features/quiz/cron/quiz.cron';
 import { QuizConfigRepository } from '../../features/quiz/repositories/quiz-config.repository';
+import { loadQuizOverrides } from '../../features/quiz/repositories/quiz-reports.repository';
+import { withCorrectedAnswer } from '../../features/quiz/services/quiz-question-overrides';
 import { parisMidnightUTC, toParisDayYMD } from '../time/day-split';
 
 /** Juste Prix et Avalanche ne gardent pas d'heure de départ : une partie active a démarré aujourd'hui. */
@@ -31,7 +33,7 @@ async function activeGames(): Promise<ActiveHubGame[]> {
 }
 
 async function quizState(): Promise<HubQuizState> {
-  const config = await QuizConfigRepository.get();
+  const [config, overrides] = await Promise.all([QuizConfigRepository.get(), loadQuizOverrides()]);
   const revealedAt = config?.lastRevealedAt ? new Date(config.lastRevealedAt) : null;
   return {
     enabled: config?.enabled ?? true,
@@ -39,7 +41,12 @@ async function quizState(): Promise<HubQuizState> {
     postHour: QUIZ_POST_HOUR,
     revealHour: QUIZ_REVEAL_HOUR,
     lastRevealed: revealedAt
-      ? { revealedAt, questions: config?.lastRevealedQuestions ?? [], firstCorrect: config?.lastRevealedFirstCorrect ?? {} }
+      ? {
+          revealedAt,
+          questions: (config?.lastRevealedQuestions ?? []).map(question => withCorrectedAnswer(question, overrides)),
+          firstCorrect: config?.lastRevealedFirstCorrect ?? {},
+          sessionId: config?.lastRevealedSessionId ?? null,
+        }
       : null,
   };
 }

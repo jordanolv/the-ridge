@@ -35,6 +35,10 @@ const PARITY_ROUTES: [string, string][] = [
   ['GET', '/api/activity/admin/quiz'],
   ['POST', '/api/activity/admin/quiz/repost'],
   ['POST', '/api/activity/admin/quiz/reveal'],
+  ['GET', '/api/activity/admin/quiz-reports'],
+  ['POST', '/api/activity/admin/quiz-reports/bank%3Acapitale-australie/correct'],
+  ['POST', '/api/activity/admin/quiz-reports/bank%3Acapitale-australie/disable'],
+  ['POST', '/api/activity/admin/quiz-reports/bank%3Acapitale-australie/ignore'],
   ['GET', '/api/activity/admin/arcade'],
   ['POST', '/api/activity/admin/arcade/schedule/generate'],
   ['POST', '/api/activity/admin/arcade/recap/preview'],
@@ -200,6 +204,29 @@ test('Jeux, Quiz, Peak Hunters, Communauté et Paramètres : validations et muta
 
   assert.equal((await asAdmin('POST', '/api/activity/admin/voice/join-channels', { channelId: 'invalide' })).status, 400);
   assert.equal((await asAdmin('POST', '/api/activity/admin/voice/join-channels', { channelId: FAKE_VOICE })).status, 200);
+});
+
+test('Signalements du quiz : correction et désactivation depuis un quiz récent, même sans signalement', async () => {
+  const base = '/api/activity/admin/quiz-reports';
+  const question = encodeURIComponent('bank:capitale-australie');
+  const view = await asAdmin('GET', base);
+  assert.equal(view.status, 200);
+  assert.equal(view.body.openCount, 0);
+  assert.equal(view.body.sessions[0].questions[0].questionId, 'bank:capitale-australie');
+
+  assert.equal((await asAdmin('POST', `${base}/${question}/correct`, { choice: 'Canberra' })).status, 404);
+  assert.equal((await asAdmin('POST', `${base}/${question}/ignore`, {})).status, 404);
+  const sessionId = '2026-12-21-abc123';
+  assert.equal((await asAdmin('POST', `${base}/${question}/correct`, { choice: 'Brisbane', sessionId })).status, 400);
+  const corrected = await asAdmin('POST', `${base}/${question}/correct`, { choice: 'Canberra', catchUp: true, sessionId });
+  assert.equal(corrected.status, 200);
+  assert.equal(corrected.body.action, 'corrected');
+  assert.deepEqual(corrected.body.catchUp, { participants: 0, credited: 0, streaksRestored: 0, alreadyCredited: 0, failed: 0 });
+  assert.equal(corrected.body.view.sessions[0].questions[0].answer, 1);
+
+  const disabled = await asAdmin('POST', `${base}/${question}/disable`, { sessionId });
+  assert.equal(disabled.status, 200);
+  assert.equal(disabled.body.view.sessions[0].questions[0].disabled, true);
 });
 
 test('/admin web affiche le bandeau de transition vers l’Activity tout en restant intact', () => {

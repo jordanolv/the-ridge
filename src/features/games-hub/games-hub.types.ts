@@ -55,6 +55,8 @@ export interface RevealedQuiz {
   questions: RevealedQuizQuestion[];
   /** questionId → premier à avoir bien répondu. */
   firstCorrect: Record<string, string>;
+  /** Session du quiz : sans elle, pas de bouton de signalement. */
+  sessionId?: string | null;
 }
 
 export interface HubQuizState {

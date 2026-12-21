@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AdminArcadeView, AdminFeaturesConfigView, AdminGameForumView, AdminQuizView } from '../../../../../src/web/admin/admin-parity.types';
 import type { CreatableChannelType, GuildMeta } from '../../../../../src/web/admin/admin-sections.types';
+import type { QuizReportsAdminView } from '../../../../../src/features/quiz/quiz-reports.types';
 import { adminApi, errorText } from '../../../lib/admin-sections-api';
 import type { Session } from '../../../lib/session';
 import { LoadFailure, Skeleton } from '../../ui';
@@ -10,11 +11,13 @@ import { ArcadeMiniGamesCard } from './ArcadeMiniGamesCard';
 import { DailyGamesControlsCard } from './DailyGamesControlsCard';
 import { GameForumCard } from './GameForumCard';
 import { QuizCard } from './QuizCard';
+import { QuizReportsCard } from './QuizReportsCard';
 
 export function DailyGamesSection({ session }: { session: Session }) {
   const api = useMemo(() => adminApi(session), [session]);
   const { notice, notify, clear } = useNotice();
   const [quiz, setQuiz] = useState<AdminQuizView | null>(null);
+  const [quizReports, setQuizReports] = useState<QuizReportsAdminView | null>(null);
   const [arcade, setArcade] = useState<AdminArcadeView | null>(null);
   const [forum, setForum] = useState<AdminGameForumView | null>(null);
   const [config, setConfig] = useState<AdminFeaturesConfigView | null>(null);
@@ -26,14 +29,16 @@ export function DailyGamesSection({ session }: { session: Session }) {
   const load = useCallback(async () => {
     setStatus((current) => (current === 'ready' ? 'ready' : 'loading'));
     try {
-      const [quizData, arcadeData, forumData, cfgData, metaData] = await Promise.all([
+      const [quizData, reportsData, arcadeData, forumData, cfgData, metaData] = await Promise.all([
         api.quiz(),
+        api.quizReports(),
         api.arcade(),
         api.gameForum(),
         api.featuresConfig(),
         api.guildMeta(),
       ]);
       setQuiz(quizData);
+      setQuizReports(reportsData);
       setArcade(arcadeData);
       setForum(forumData);
       setConfig(cfgData);
@@ -65,12 +70,13 @@ export function DailyGamesSection({ session }: { session: Session }) {
   };
 
   if (status === 'loading') return <Skeleton className="h-72" />;
-  if (status === 'error' || !quiz || !arcade || !forum || !config || !meta) return <LoadFailure onRetry={() => void load()} />;
+  if (status === 'error' || !quiz || !quizReports || !arcade || !forum || !config || !meta) return <LoadFailure onRetry={() => void load()} />;
 
   return (
     <div className="flex flex-col gap-4">
       <NoticeBanner notice={notice} onClose={clear} />
       <QuizCard api={api} quiz={quiz} enabled={config.quiz.enabled} onReload={load} notify={notify} onConfirm={setConfirm} />
+      <QuizReportsCard api={api} view={quizReports} onChange={setQuizReports} notify={notify} onConfirm={setConfirm} />
       <DailyGamesControlsCard api={api} arcade={arcade} onReload={load} notify={notify} onConfirm={setConfirm} />
       <ArcadeMiniGamesCard api={api} arcade={arcade} onReload={load} notify={notify} />
       <GameForumCard api={api} forum={forum} meta={meta} onReload={load} onRequestCreateChannel={requestCreateChannel} notify={notify} />
