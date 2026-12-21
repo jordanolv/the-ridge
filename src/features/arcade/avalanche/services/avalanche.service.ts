@@ -72,7 +72,7 @@ export class AvalancheService {
   }
 
   private static async showFinalPanel(client: BotClient, state: IAvalancheStateDoc, view: AvalanchePanelView): Promise<void> {
-    await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).refresh(async () => buildAvalanchePanel(view));
+    await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => buildAvalanchePanel(view));
     this.livePanel = null;
   }
 

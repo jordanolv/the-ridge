@@ -133,6 +133,12 @@ test('une partie complète édite le même message en place, sans aucun nouvel e
   clock += 400;
   await throttled.refresh(async () => buildAvalanchePanel(gameViews(5)[2]));
   assert.deepEqual(waits, [1100], 'deux rafraîchissements successifs restent espacés de 1,5 s');
+
+  const cancelled = gameViews(5).at(-1)!;
+  const final = throttled.finish(async () => buildAvalanchePanel(cancelled));
+  const late = throttled.refresh(async () => buildAvalanchePanel(gameViews(5)[1]));
+  await Promise.all([final, late]);
+  assert.match(panelText(messages.edits.at(-1)!.panel), /reportée/, 'un rafraîchissement tardif ne remplace pas le rendu final');
 });
 
 test('message supprimé en cours de partie : recréé une fois, sans mention, puis de nouveau édité en place', async () => {

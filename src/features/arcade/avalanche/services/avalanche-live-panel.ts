@@ -22,6 +22,7 @@ export class AvalancheLivePanel {
   private current: Promise<void> = Promise.resolve();
   private messageId: string | null;
   private lastAppliedAt = Number.NEGATIVE_INFINITY;
+  private finished = false;
 
   constructor(private readonly deps: AvalancheLivePanelDeps) {
     this.messageId = deps.messageId;
@@ -32,12 +33,19 @@ export class AvalancheLivePanel {
   }
 
   refresh(render: PanelRender): Promise<void> {
+    if (this.finished) return this.current;
     this.pending = render;
     if (!this.draining) {
       this.draining = true;
       this.current = this.drain();
     }
     return this.current;
+  }
+
+  finish(render: PanelRender): Promise<void> {
+    const done = this.refresh(render);
+    this.finished = true;
+    return done;
   }
 
   private async drain(): Promise<void> {
