@@ -19,6 +19,7 @@ export const ENIGME_REVEAL_BUTTON_ID = 'enigme:reveal';
 export const ENIGME_HINT_BUTTON_ID = 'enigme:hint';
 export const ENIGME_BUTTON_ID = 'enigme:answer';
 export const ENIGME_MODAL_ID = 'enigme:modal';
+export const ENIGME_CHRONOS_BUTTON_PREFIX = 'enigme:chronos:';
 
 export const ENIGME_ACCENT_COLOR = 0xb388eb;
 export const ENIGME_FINISHED_ACCENT_COLOR = 0x57cc99;

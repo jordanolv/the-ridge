@@ -22,11 +22,10 @@ export function chronoLine(solver: Solver): string {
 }
 
 export const CHRONOS_FILE_NAME = 'chronos-enigme.txt';
-export const MESSAGE_CONTENT_LIMIT = 2000;
 
 export function overflowLine(hidden: number, published = true): string {
   const count = `-# … et ${hidden} autre${hidden > 1 ? 's' : ''}`;
-  return published ? `${count} : tous les chronos sont publiés à la révélation, juste en dessous` : count;
+  return published ? `${count} : tous les chronos sous le bouton ⏱️ ci-dessous` : count;
 }
 
 export interface FittedLines {
@@ -45,16 +44,6 @@ export function fitLines(lines: string[], budget: number): FittedLines {
     kept.push(line);
   }
   return { shown: kept, hidden: lines.slice(kept.length) };
-}
-
-export function paginateLines(lines: string[], limit: number): string[] {
-  const pages: string[] = [];
-  for (const line of lines) {
-    const last = pages.at(-1);
-    if (last !== undefined && last.length + 1 + line.length <= limit) pages[pages.length - 1] = `${last}\n${line}`;
-    else pages.push(line);
-  }
-  return pages;
 }
 
 const MEDALS = ['🥇', '🥈', '🥉'];

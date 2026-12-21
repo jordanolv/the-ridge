@@ -1,12 +1,5 @@
-import {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  Message,
-  MessageFlags,
-} from 'discord.js';
+import { Message, MessageFlags } from 'discord.js';
 import { BotClient } from '../../../../bot/client';
-import { getGuildId } from '../../../../shared/guild';
 import { ArcadeScheduleService } from '../../schedule/services/arcade-schedule.service';
 import { todayAtParis } from '../../../../shared/time/day-split';
 import { LogService } from '../../../../shared/logs/logs.service';
@@ -21,9 +14,7 @@ import { GameResultRepository } from '../../results/repositories/game-result.rep
 import { JustePrixRepository } from '../repositories/juste-prix.repository';
 import type { IJustePrixStateDoc } from '../models/juste-prix-state.model';
 import {
-  JP_ACCENT_COLOR,
   JP_EXACT_BONUS_EXPEDITIONS,
-  JP_FINISHED_ACCENT_COLOR,
   JP_SPAWN_HOUR,
   JP_NUMBER_MAX,
   JP_NUMBER_MIN,
@@ -31,68 +22,55 @@ import {
   JP_PARTICIPATION_FRAGMENTS,
   JP_REWARD_CLOSEST,
 } from '../constants/juste-prix.constants';
-import { rc } from '../../../../shared/economy/currency';
+import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
+import { LivePanel } from '../../../../shared/discord/live-panel';
+import { buildJustePrixPanel, participantsInOrder, rankGuesses, type JustePrixPanelView } from './juste-prix-panel';
 
 const LOG_FEATURE = '💰 Juste Prix';
-
+const PANEL_MIN_EDIT_INTERVAL_MS = 1500;
+const TRANSIENT_NOTICE_MS = 6000;
 
 export class JustePrixService {
+  private static livePanel: LivePanel | null = null;
+
   private static async isEnabled(): Promise<boolean> {
     const appConfig = await AppConfigService.getOrCreateConfig();
     return (appConfig.features.arcade as any)?.justePrix?.enabled ?? true;
   }
 
-  private static buildSpawnContainer(endsAt: Date): ContainerBuilder {
-    const unix = Math.floor(endsAt.getTime() / 1000);
-    return new ContainerBuilder()
-      .setAccentColor(JP_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('# 💰 LE JUSTE PRIX'))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [
-          `Un nombre mystère entre **${JP_NUMBER_MIN}** et **${JP_NUMBER_MAX}** a été tiré.`,
-          '',
-          '**Règles :**',
-          '• Propose **UN SEUL** nombre dans le fil — le renvoyer remplace ta proposition',
-          '• Ta proposition reste **secrète** jusqu\'à la révélation',
-          `• Révélation <t:${unix}:R> (<t:${unix}:t>)`,
-          '• **Le plus proche gagne** — tomber juste double la mise !',
-          '',
-          `🏆 Le plus proche : **${JP_REWARD_CLOSEST.money}** ${rc()} · **${JP_REWARD_CLOSEST.xp}** XP · **${JP_REWARD_CLOSEST.expeditions}** packs`,
-          `🎯 Nombre exact : **+${JP_EXACT_BONUS_EXPEDITIONS}** packs bonus !`,
-          `🤝 Les autres participants repartent avec **${JP_PARTICIPATION_FRAGMENTS}** fragments`,
-        ].join('\n'),
-      ));
+  private static panelFor(client: BotClient, channelId: string, messageId: string | null): LivePanel {
+    if (this.livePanel?.channelId === channelId) return this.livePanel;
+    this.livePanel = new LivePanel({
+      messages: discordPanelMessages(client),
+      channelId,
+      messageId,
+      minIntervalMs: PANEL_MIN_EDIT_INTERVAL_MS,
+      onRecreated: (id) => JustePrixRepository.setMessageId(id),
+      onError: (err) => {
+        LogService.warning(`Panneau du Juste Prix non mis à jour : ${err instanceof Error ? err.message : String(err)}`, {
+          feature: LOG_FEATURE,
+          title: '⚠️ Panneau',
+        }).catch(() => {});
+      },
+    });
+    return this.livePanel;
   }
 
-  private static buildResultContainer(state: IJustePrixStateDoc, ranking: { userId: string; value: number; diff: number }[]): ContainerBuilder {
-    const target = state.activeTarget!;
-    const winner = ranking[0];
-    const container = new ContainerBuilder()
-      .setAccentColor(JP_FINISHED_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('# 💰 JUSTE PRIX — RÉSULTAT'))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+  private static refreshParticipants(client: BotClient, state: IJustePrixStateDoc): Promise<void> {
+    return this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).refresh(async () => {
+      const fresh = await JustePrixRepository.get();
+      if (fresh?.activeThreadId !== state.activeThreadId || !fresh?.activeEndsAt) return null;
+      return buildJustePrixPanel({ phase: 'open', endsAt: fresh.activeEndsAt, participants: participantsInOrder(fresh.guesses ?? {}) });
+    });
+  }
 
-    if (!winner) {
-      container.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        `Le nombre mystère était **${target}**… mais personne n'a joué ! 😢`,
-      ));
-      return container;
-    }
+  private static async showFinalPanel(client: BotClient, state: IJustePrixStateDoc, view: JustePrixPanelView): Promise<void> {
+    await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => buildJustePrixPanel(view));
+  }
 
-    const podium = ranking.slice(0, 3).map((r, i) =>
-      `${['🥇', '🥈', '🥉'][i]} <@${r.userId}> — **${r.value}** (à ${r.diff === 0 ? '🎯 EXACT' : r.diff + ' près'})`);
-
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-      [
-        `Le nombre mystère était **${target}** !`,
-        '',
-        ...podium,
-        '',
-        `👥 ${ranking.length} participant${ranking.length > 1 ? 's' : ''}`,
-      ].join('\n'),
-    ));
-    return container;
+  private static async sendTransientNotice(message: Message<true>, content: string): Promise<void> {
+    const notice = await message.channel.send({ content, allowedMentions: { users: [message.author.id] } }).catch(() => null);
+    if (notice) setTimeout(() => notice.delete().catch(() => {}), TRANSIENT_NOTICE_MS);
   }
 
   static async planDay(client: BotClient): Promise<void> {
@@ -176,8 +154,9 @@ export class JustePrixService {
     const target = JP_NUMBER_MIN + Math.floor(Math.random() * (JP_NUMBER_MAX - JP_NUMBER_MIN + 1));
     await GamesForumService.setThreadLocked(client, post.id, false);
     const message = await post.send({
-      components: [this.buildSpawnContainer(endsAt)],
+      components: [buildJustePrixPanel({ phase: 'open', endsAt, participants: [] })],
       flags: MessageFlags.IsComponentsV2,
+      allowedMentions: { parse: [] },
     });
     await GamesForumService.pingGameRole(post, 'justePrix', `Une manche du Juste Prix démarre — un nombre entre ${JP_NUMBER_MIN} et ${JP_NUMBER_MAX}, révélation à ${JP_REVEAL_HOUR}h !`);
     const announceMessageId = await GamesForumService.announce(
@@ -192,6 +171,8 @@ export class JustePrixService {
       endsAt,
       announceMessageId,
     });
+    this.livePanel = null;
+    this.panelFor(client, post.id, message.id);
     this.scheduleTimer(client, endsAt, () => this.resolve(client));
 
     LogService.info(`Juste Prix lancé dans <#${post.id}> (cible ${target}, révélation ${JP_REVEAL_HOUR}h)`, {
@@ -200,7 +181,7 @@ export class JustePrixService {
     }).catch(() => {});
   }
 
-  static async handleMessage(message: Message, _client: BotClient): Promise<void> {
+  static async handleMessage(message: Message, client: BotClient): Promise<void> {
     if (message.author.bot) return;
     if (!message.inGuild()) return;
 
@@ -216,14 +197,14 @@ export class JustePrixService {
 
     const taken = Object.entries(state.guesses ?? {}).some(([userId, g]) => userId !== message.author.id && g.value === num);
     if (taken) {
-      await message.channel.send(`🔄 <@${message.author.id}> ce nombre est déjà pris, tente autre chose !`).catch(() => {});
+      await this.sendTransientNotice(message, `🔄 <@${message.author.id}> ce nombre est déjà pris, tente autre chose !`);
       return;
     }
 
     const isUpdate = Boolean(state.guesses?.[message.author.id]);
     await JustePrixRepository.setGuess(message.author.id, num);
     if (!isUpdate) await UserService.recordArcadeAttempt(message.author.id, 'justePrix' as any);
-    await message.channel.send(`✅ <@${message.author.id}> a participé !`).catch(() => {});
+    if (!isUpdate) void this.refreshParticipants(client, state);
   }
 
   static async resolve(client: BotClient): Promise<void> {
@@ -231,62 +212,39 @@ export class JustePrixService {
     if (!state?.activeThreadId || !state.activeTarget) return;
 
     const target = state.activeTarget;
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
-
-    const ranking = Object.entries(state.guesses ?? {})
-      .map(([userId, g]) => ({ userId, value: g.value, at: new Date(g.at).getTime(), diff: Math.abs(g.value - target) }))
-      .sort((a, b) => a.diff - b.diff || a.at - b.at);
-
+    const ranking = rankGuesses(state.guesses ?? {}, target);
     const winner = ranking[0];
+    let rewardSummary: string | undefined;
 
-    if (thread?.isTextBased()) {
-      if (state.activeMessageId) {
-        const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
-        await mainMessage?.edit({
-          components: [this.buildResultContainer(state, ranking)],
-          flags: MessageFlags.IsComponentsV2,
-        }).catch(() => {});
+    if (winner) {
+      const exact = winner.diff === 0;
+      const packs = JP_REWARD_CLOSEST.expeditions + (exact ? JP_EXACT_BONUS_EXPEDITIONS : 0);
+      await UserService.updateUserMoney(winner.userId, JP_REWARD_CLOSEST.money, 'Juste Prix — gain');
+      await LevelingService.giveXpDirectly(client, winner.userId, JP_REWARD_CLOSEST.xp);
+      const expeditions = await awardExpeditions(winner.userId, packs);
+      rewardSummary = expeditions.summary;
+      await UserService.recordArcadeWin(winner.userId, 'justePrix' as any);
+      await GameResultRepository.record('justePrix', winner.userId, 1, { exact, diff: winner.diff, players: ranking.length });
+      await ArcadeStatsService.incrementTotalGames('justePrix');
+
+      for (const { userId } of ranking.slice(1)) {
+        await addFragmentsAndAward(userId, JP_PARTICIPATION_FRAGMENTS).catch(() => {});
       }
 
-      if (winner) {
-        const exact = winner.diff === 0;
-        const packs = JP_REWARD_CLOSEST.expeditions + (exact ? JP_EXACT_BONUS_EXPEDITIONS : 0);
-        await UserService.updateUserMoney(winner.userId, JP_REWARD_CLOSEST.money, 'Juste Prix — gain');
-        await LevelingService.giveXpDirectly(client, winner.userId, JP_REWARD_CLOSEST.xp);
-        const expeditions = await awardExpeditions(winner.userId, packs);
-        await UserService.recordArcadeWin(winner.userId, 'justePrix' as any);
-        await GameResultRepository.record('justePrix', winner.userId, 1, { exact, diff: winner.diff, players: ranking.length });
-        await ArcadeStatsService.incrementTotalGames('justePrix');
-
-        const participants = ranking.slice(1);
-        for (const { userId } of participants) {
-          await addFragmentsAndAward(userId, JP_PARTICIPATION_FRAGMENTS).catch(() => {});
-        }
-
-        await thread.send({
-          content: [
-            exact
-              ? `🎯 **INCROYABLE !** <@${winner.userId}> a trouvé le nombre EXACT : **${target}** !`
-              : `💰 **RÉVÉLATION !** Le nombre était **${target}** — <@${winner.userId}> gagne avec **${winner.value}** (à ${winner.diff} près) !`,
-            `🏆 +**${JP_REWARD_CLOSEST.money}** ${rc()} · +**${JP_REWARD_CLOSEST.xp}** XP · +**${packs}** pack${packs > 1 ? 's' : ''} ${expeditions.summary}`,
-            ...(participants.length > 0 ? [`🤝 ${participants.length} participant${participants.length > 1 ? 's' : ''} repartent avec **${JP_PARTICIPATION_FRAGMENTS}** fragments chacun !`] : []),
-          ].join('\n'),
-        }).catch(() => {});
-
-        LogService.success(
-          `<@${winner.userId}> gagne le Juste Prix (cible **${target}**, proposé **${winner.value}**)${exact ? ' — EXACT 🎯' : ''}`,
-          { feature: LOG_FEATURE, title: '🏆 Gagnant' },
-        ).catch(() => {});
-      } else {
-        await thread.send(`💨 Le nombre était **${target}**… mais personne n'a joué cette fois !`).catch(() => {});
-      }
+      LogService.success(
+        `<@${winner.userId}> gagne le Juste Prix (cible **${target}**, proposé **${winner.value}**)${exact ? ' — EXACT 🎯' : ''}`,
+        { feature: LOG_FEATURE, title: '🏆 Gagnant' },
+      ).catch(() => {});
     }
 
-    if (thread?.isThread()) {
-      await thread.setLocked(true).catch(() => {});
-    }
+    await this.showFinalPanel(client, state, { phase: 'finished', target, ranking, rewardSummary });
+    await this.lockThread(client, state.activeThreadId);
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await JustePrixRepository.clearActive();
+  }
+
+  private static async lockThread(client: BotClient, channelId: string): Promise<void> {
+    const channel = await client.channels.fetch(channelId).catch(() => null);
+    if (channel?.isThread()) await channel.setLocked(true).catch(() => {});
   }
 }

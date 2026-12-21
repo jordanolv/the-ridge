@@ -26,6 +26,11 @@ export interface Solver {
   usedHint: boolean;
 }
 
+export interface LastChronos {
+  key: string;
+  file: string;
+}
+
 export class EnigmeState {
   @prop()
   nextSpawnAt?: Date;
@@ -63,6 +68,10 @@ export class EnigmeState {
 
   @prop()
   announceMessageId?: string;
+
+  /** Classement complet de la dernière énigme, servi en éphémère par le bouton ⏱️ du message final */
+  @prop({ type: Object })
+  lastChronos?: LastChronos;
 
   /** Clés des dernières énigmes posées, de la plus ancienne à la plus récente (anti-répétition) */
   @prop({ type: () => [String], default: [] })
