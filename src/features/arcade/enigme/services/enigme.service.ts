@@ -90,7 +90,6 @@ export class EnigmeService {
 
   private static async showFinalPanel(client: BotClient, state: IEnigmeStateDoc, view: EnigmeFinishedView): Promise<void> {
     await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => buildEnigmePanel(view));
-    this.livePanel = null;
   }
 
   private static buildPlayRow(usedHint: boolean): ActionRowBuilder<ButtonBuilder> {

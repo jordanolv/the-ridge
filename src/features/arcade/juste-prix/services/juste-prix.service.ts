@@ -66,7 +66,6 @@ export class JustePrixService {
 
   private static async showFinalPanel(client: BotClient, state: IJustePrixStateDoc, view: JustePrixPanelView): Promise<void> {
     await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => buildJustePrixPanel(view));
-    this.livePanel = null;
   }
 
   private static async sendTransientNotice(message: Message<true>, content: string): Promise<void> {
