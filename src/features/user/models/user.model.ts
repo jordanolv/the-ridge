@@ -61,6 +61,10 @@ class QuizStats {
 
   @prop()
   lastCorrectAt?: Date;
+
+  /** Change à chaque réponse : un rattrapage calculé avant une réponse plus récente est refusé. */
+  @prop()
+  lastAnsweredAt?: Date;
 }
 
 class ArcadeStats {

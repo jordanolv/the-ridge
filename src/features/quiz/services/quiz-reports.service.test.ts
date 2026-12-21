@@ -16,7 +16,7 @@ const reported = (sessionId = 's-1', dateKey = '2026-12-20'): ReportedQuestion =
 });
 
 function player(world: QuizReportsWorld, userId: string, values: Partial<FakePlayer>): void {
-  world.players.set(userId, { streak: 0, bestStreak: 0, lastCorrectAt: null, totalCorrect: 0, weeklyCorrect: 0, receipts: [], ...values });
+  world.players.set(userId, { streak: 0, bestStreak: 0, lastCorrectAt: null, lastAnsweredAt: null, totalCorrect: 0, weeklyCorrect: 0, receipts: [], ...values });
 }
 
 function answer(world: QuizReportsWorld, values: Partial<NewQuizParticipation> & Pick<NewQuizParticipation, 'userId' | 'choiceText'>): void {
@@ -173,4 +173,17 @@ test('correction sans rattrapage : la bonne réponse change, aucun joueur crédi
   assert.equal(world.overrides.get(QUESTION_ID)?.correctChoiceText, 'Canberra');
   assert.equal(world.credits.size, 0);
   assert.equal(world.players.get('bob')!.streak, 0);
+});
+
+test('rattrapage : une réponse plus récente, même pas encore archivée, empêche de ressusciter la série', async () => {
+  const { world, service } = fakeQuizReportsService();
+  seedSession(world);
+  world.players.get('bob')!.lastAnsweredAt = new Date('2026-12-21T12:30:00Z');
+  await service.report(GUILD, reported(), 'bob', null);
+
+  const result = await service.correct(GUILD, QUESTION_ID, 'Canberra', true, 'admin');
+  assert.ok(result.ok);
+  assert.equal(ticketsOf(world, 'bob'), 4, 'la récompense du jour rattrapé reste due');
+  assert.equal(world.players.get('bob')!.streak, 0);
+  assert.equal(world.players.get('bob')!.bestStreak, 5);
 });

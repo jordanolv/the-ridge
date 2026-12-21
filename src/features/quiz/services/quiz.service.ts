@@ -421,7 +421,7 @@ export class QuizService {
     const isCorrect = choiceIndex === question.answer;
     const isFirst = isCorrect && !config.firstCorrectByQuestion?.[questionId];
 
-    await QuizConfigRepository.saveAnswer(userId, choiceIndex, questionId, isFirst);
+    await QuizConfigRepository.saveAnswer(userId, choiceIndex, questionId, isCorrect, isFirst);
     const { streak, previousStreak } = await recordQuizAnswer(userId, isCorrect);
     const sessionId = config.activeSessionId;
     if (sessionId) {

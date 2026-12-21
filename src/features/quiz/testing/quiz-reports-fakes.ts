@@ -124,13 +124,18 @@ export function fakeQuizReportsDeps(world: QuizReportsWorld): QuizReportsDeps {
     players: {
       async get(userId) {
         const player = world.players.get(userId);
-        return player ? { streak: player.streak, bestStreak: player.bestStreak, lastCorrectAt: player.lastCorrectAt } : null;
+        return player
+          ? { streak: player.streak, bestStreak: player.bestStreak, lastCorrectAt: player.lastCorrectAt, lastAnsweredAt: player.lastAnsweredAt }
+          : null;
       },
       async applyCatchUp(userId, receipt, expected, update: QuizStreakUpdate) {
         const player = world.players.get(userId);
         if (!player) return 'missing';
         if (player.receipts.includes(receipt)) return 'already';
-        if (player.streak !== expected.streak || player.lastCorrectAt?.getTime() !== expected.lastCorrectAt?.getTime()) return 'conflict';
+        const sameDate = (a: Date | null, b: Date | null) => a?.getTime() === b?.getTime();
+        if (player.streak !== expected.streak || !sameDate(player.lastCorrectAt, expected.lastCorrectAt) || !sameDate(player.lastAnsweredAt, expected.lastAnsweredAt)) {
+          return 'conflict';
+        }
         player.streak = update.streak;
         player.bestStreak = update.bestStreak;
         if (update.lastCorrectAt) player.lastCorrectAt = update.lastCorrectAt;

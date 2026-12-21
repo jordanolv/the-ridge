@@ -9,6 +9,7 @@ export interface QuizStreakState {
   streak: number | null;
   bestStreak: number | null;
   lastCorrectAt: Date | null;
+  lastAnsweredAt: Date | null;
 }
 
 export interface QuizStreakChange {
@@ -28,13 +29,14 @@ export interface QuizAnswerStats {
 }
 
 /**
- * La série et `lastCorrectAt` ne s'écrivent que si leur valeur lue n'a pas bougé : une réponse au quiz
+ * La série, `lastCorrectAt` et `lastAnsweredAt` ne s'écrivent que si leur valeur lue n'a pas bougé : une réponse au quiz
  * et un rattrapage d'une ancienne réponse ne peuvent pas écraser l'écriture de l'autre.
  */
 const unchangedStreak = (discordId: string, expected: QuizStreakState) => ({
   discordId,
   'stats.quiz.streak': expected.streak,
   'stats.quiz.lastCorrectAt': expected.lastCorrectAt,
+  'stats.quiz.lastAnsweredAt': expected.lastAnsweredAt,
 });
 
 export async function readQuizStreak(discordId: string): Promise<QuizStreakState | null> {
@@ -45,6 +47,7 @@ export async function readQuizStreak(discordId: string): Promise<QuizStreakState
     streak: typeof quiz.streak === 'number' ? quiz.streak : null,
     bestStreak: typeof quiz.bestStreak === 'number' ? quiz.bestStreak : null,
     lastCorrectAt: quiz.lastCorrectAt ? new Date(quiz.lastCorrectAt) : null,
+    lastAnsweredAt: quiz.lastAnsweredAt ? new Date(quiz.lastAnsweredAt) : null,
   };
 }
 
@@ -59,11 +62,11 @@ export async function recordQuizAnswer(discordId: string, isCorrect: boolean, no
     const streak = isCorrect ? previousStreak + 1 : 0;
     const update = isCorrect
       ? {
-          $set: { 'stats.quiz.streak': streak, 'stats.quiz.lastCorrectAt': now },
+          $set: { 'stats.quiz.streak': streak, 'stats.quiz.lastCorrectAt': now, 'stats.quiz.lastAnsweredAt': now },
           $max: { 'stats.quiz.bestStreak': streak },
           $inc: { 'stats.quiz.totalAnswered': 1, 'stats.quiz.totalCorrect': 1, 'stats.quiz.weeklyCorrect': 1 },
         }
-      : { $set: { 'stats.quiz.streak': 0 }, $inc: { 'stats.quiz.totalAnswered': 1 } };
+      : { $set: { 'stats.quiz.streak': 0, 'stats.quiz.lastAnsweredAt': now }, $inc: { 'stats.quiz.totalAnswered': 1 } };
     const result = await UserModel.updateOne(unchangedStreak(discordId, current), update);
     if (result.modifiedCount === 1) return { streak: isCorrect ? streak : current.streak ?? 0, previousStreak };
   }

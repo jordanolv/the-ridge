@@ -25,16 +25,23 @@ export async function recoverPreviousStreak(userId: string, dateKey: string, isC
   return Math.max(1, consecutiveDaysBefore(await QuizHistoryRepository.winDays(userId, since), dateKey));
 }
 
-/** Archive en participation chaque réponse du quiz actif qui n'en a pas encore ; rejouable sans doublon. */
+/**
+ * Archive en participation chaque réponse du quiz actif qui n'en a pas encore ; rejouable sans doublon.
+ * Le verdict est celui rendu au joueur (`activeAnswerCorrect`), sinon celui des questions tirées : jamais
+ * la copie active, qu'une correction a pu modifier depuis.
+ */
 export async function reconcileActiveParticipations(sessionId: string, dateKey: string, answeredAt: Date): Promise<void> {
-  const [config, recorded] = await Promise.all([QuizConfigModel.findOne().lean(), quizParticipationStore.userIds(sessionId)]);
-  if (config?.activeSessionId !== sessionId) return;
-  const questions = config.activeQuestions ?? [];
+  const [config, recorded, session] = await Promise.all([
+    QuizConfigModel.findOne().lean(),
+    quizParticipationStore.userIds(sessionId),
+    QuizSessionRepository.find(sessionId),
+  ]);
+  if (config?.activeSessionId !== sessionId || !session) return;
   for (const [userId, choiceIndex] of Object.entries(config.activeAnswers ?? {})) {
     if (recorded.has(userId)) continue;
-    const question = questions.find(q => q.id === config?.activeThemeChoices?.[userId]);
+    const question = session.questions.find(q => q.id === config.activeThemeChoices?.[userId]);
     if (!question) continue;
-    const isCorrect = choiceIndex === question.answer;
+    const isCorrect = config.activeAnswerCorrect?.[userId] ?? choiceIndex === question.answer;
     await quizParticipationStore.record({
       sessionId,
       dateKey,

@@ -23,12 +23,14 @@ export class QuizConfigRepository {
     doc.activeUntil = activeUntil;
     doc.activeThemeChoices = {};
     doc.activeAnswers = {};
+    doc.activeAnswerCorrect = {};
     doc.firstCorrectByQuestion = {};
     const prev = doc.recentQuestionTexts ?? [];
     doc.recentQuestionTexts = [...prev, ...questions.map((q) => q.id)].slice(-RECENT_QUESTIONS_KEPT);
     doc.markModified('activeQuestions');
     doc.markModified('activeThemeChoices');
     doc.markModified('activeAnswers');
+    doc.markModified('activeAnswerCorrect');
     doc.markModified('firstCorrectByQuestion');
     doc.markModified('recentQuestionTexts');
     await doc.save();
@@ -45,12 +47,13 @@ export class QuizConfigRepository {
     await QuizConfigModel.updateOne({}, { $set: { [`activeThemeChoices.${userId}`]: questionId } });
   }
 
-  static async saveAnswer(userId: string, choiceIndex: number, questionId: string, isFirstCorrect: boolean): Promise<void> {
+  static async saveAnswer(userId: string, choiceIndex: number, questionId: string, isCorrect: boolean, isFirstCorrect: boolean): Promise<void> {
     await QuizConfigModel.updateOne(
       {},
       {
         $set: {
           [`activeAnswers.${userId}`]: choiceIndex,
+          [`activeAnswerCorrect.${userId}`]: isCorrect,
           ...(isFirstCorrect ? { [`firstCorrectByQuestion.${questionId}`]: userId } : {}),
         },
       },
@@ -94,10 +97,12 @@ export class QuizConfigRepository {
     doc.activeUntil = undefined;
     doc.activeThemeChoices = {};
     doc.activeAnswers = {};
+    doc.activeAnswerCorrect = {};
     doc.firstCorrectByQuestion = {};
     doc.markModified('activeQuestions');
     doc.markModified('activeThemeChoices');
     doc.markModified('activeAnswers');
+    doc.markModified('activeAnswerCorrect');
     doc.markModified('firstCorrectByQuestion');
     await doc.save();
   }

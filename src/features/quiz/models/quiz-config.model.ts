@@ -39,6 +39,10 @@ export class QuizConfig {
   @prop({ type: Object, default: {} })
   activeAnswers!: Record<string, number>;
 
+  /** userId -> réponse jugée bonne au moment de la réponse, avant toute correction */
+  @prop({ type: Object, default: {} })
+  activeAnswerCorrect!: Record<string, boolean>;
+
   /** questionId -> userId du premier à avoir bien répondu */
   @prop({ type: Object, default: {} })
   firstCorrectByQuestion!: Record<string, string>;

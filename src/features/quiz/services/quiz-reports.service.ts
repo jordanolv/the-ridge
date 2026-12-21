@@ -13,6 +13,7 @@ import {
   type QuizReportsAdminView,
 } from '../quiz-reports.types';
 import type { QuizReportsDeps } from './quiz-reports.ports';
+import { toParisDayYMD } from '../../../shared/time/day-split';
 import { restoreQuizStreak } from './quiz-streak-restore';
 
 const BASE_PACKS = 2;
@@ -283,10 +284,12 @@ export class QuizReportsService {
   }
 
   private async restoreStats(participation: QuizParticipationRecord, receipt: string): Promise<boolean> {
-    const answeredLater = await this.deps.participations.answeredAfter(participation.userId, participation.dateKey);
     for (let attempt = 0; attempt < STATS_WRITE_ATTEMPTS; attempt++) {
       const current = await this.deps.players.get(participation.userId);
       if (!current) return false;
+      const answeredLater =
+        (current.lastAnsweredAt !== null && toParisDayYMD(current.lastAnsweredAt) > participation.dateKey) ||
+        (await this.deps.participations.answeredAfter(participation.userId, participation.dateKey));
       const { update, restored } = restoreQuizStreak({
         dateKey: participation.dateKey,
         answeredAt: participation.answeredAt,
