@@ -31,6 +31,8 @@ function answer(world: QuizReportsWorld, values: Partial<NewQuizParticipation> &
     previousStreak: 0,
     answeredAt: new Date('2026-12-20T12:05:00Z'),
     catchUp: null,
+    milestoneTiers: null,
+    milestoneCompletedAt: null,
     ...values,
   });
 }
@@ -251,4 +253,34 @@ test('compteur hebdo : la remise à zéro inscrite sur le joueur prime sur la bo
   assert.ok((await service.correct(GUILD, QUESTION_ID, 'Canberra', true, 'admin')).ok);
   assert.equal(world.players.get('bob')!.weeklyCorrect, 0);
   assert.equal(world.players.get('cleo')!.weeklyCorrect, 1);
+});
+
+test('rattrapages simultanés de jours consécutifs : le second attend le premier et recolle la série', async () => {
+  const { world, service } = fakeQuizReportsService();
+  consecutiveWrongDays(world);
+  const results = await Promise.all([
+    service.correct(GUILD, 'bank:q-a', 'Canberra', true, 'admin-1', 's-a'),
+    service.correct(GUILD, 'bank:q-b', 'Canberra', true, 'admin-2', 's-b'),
+  ]);
+  assert.ok(results.every(result => result.ok));
+  assert.equal(world.players.get('eve')!.streak, 5);
+  assert.equal(ticketsOf(world, 'eve'), 7);
+});
+
+test('palier d’un jour resté correct : versé une fois quand le rattrapage de la veille le fait atteindre', async () => {
+  const { world, service } = fakeQuizReportsService();
+  player(world, 'eve', { streak: 1, bestStreak: 3, lastCorrectAt: new Date('2026-12-19T12:00:00Z') });
+  for (const [sessionId, dateKey, questionId, choiceText, previousStreak] of [
+    ['s-a', '2026-12-18', 'bank:q-a', 'Canberra', 3],
+    ['s-b', '2026-12-19', 'bank:q-b', 'Sydney', 0],
+  ] as const) {
+    world.sessions.push({ sessionId, dateKey, questions: [{ id: questionId, question: '?', choices: CHOICES, answer: 0 }] });
+    answer(world, { userId: 'eve', choiceText, sessionId, dateKey, questionId, previousStreak, answeredAt: new Date(`${dateKey}T12:00:00Z`) });
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.ok((await service.correct(GUILD, 'bank:q-a', 'Canberra', true, 'admin', 's-a')).ok);
+  }
+  assert.equal(world.players.get('eve')!.streak, 5);
+  assert.equal(world.credits.get('eve')?.has('quiz-palier:s-b:eve'), true);
+  assert.equal(ticketsOf(world, 'eve'), 4);
 });

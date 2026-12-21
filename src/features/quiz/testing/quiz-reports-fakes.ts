@@ -102,7 +102,7 @@ export function fakeQuizReportsDeps(world: QuizReportsWorld): QuizReportsDeps {
     participations: {
       async record(participation) {
         if (world.participations.some(p => p.sessionId === participation.sessionId && p.userId === participation.userId)) return;
-        world.participations.push({ ...participation, id: `participation-${nextId++}`, catchUp: null });
+        world.participations.push({ ...participation, id: `participation-${nextId++}`, catchUp: null, milestoneTiers: null, milestoneCompletedAt: null });
       },
       async forQuestion(sessionIds, questionId) {
         return world.participations
@@ -120,14 +120,14 @@ export function fakeQuizReportsDeps(world: QuizReportsWorld): QuizReportsDeps {
         if (plan && !plan.completedAt) Object.assign(plan, { completedAt, streakRestored });
       },
       async planBonus(id, tiers) {
-        const plan = world.participations.find(p => p.id === id)?.catchUp;
-        if (!plan?.completedAt) return null;
-        plan.bonusTiers ??= [...tiers];
-        return [...plan.bonusTiers];
+        const participation = world.participations.find(p => p.id === id);
+        if (!participation) return null;
+        participation.milestoneTiers ??= [...tiers];
+        return [...participation.milestoneTiers];
       },
       async completeBonus(id, completedAt) {
-        const plan = world.participations.find(p => p.id === id)?.catchUp;
-        if (plan && !plan.bonusCompletedAt) plan.bonusCompletedAt = completedAt;
+        const participation = world.participations.find(p => p.id === id);
+        if (participation && !participation.milestoneCompletedAt) participation.milestoneCompletedAt = completedAt;
       },
       async history(userId) {
         return world.participations

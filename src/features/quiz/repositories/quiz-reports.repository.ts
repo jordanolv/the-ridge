@@ -44,8 +44,6 @@ function toPlan(raw: any): QuizCatchUpPlan | null {
     completedAt: raw.completedAt ? new Date(raw.completedAt) : null,
     streakRestored: raw.streakRestored === true,
     streakBonus: raw.streakBonus === true,
-    bonusTiers: Array.isArray(raw.bonusTiers) ? raw.bonusTiers : null,
-    bonusCompletedAt: raw.bonusCompletedAt ? new Date(raw.bonusCompletedAt) : null,
   };
 }
 
@@ -63,6 +61,8 @@ function toParticipation(doc: any): QuizParticipationRecord {
     previousStreak: typeof doc.previousStreak === 'number' ? doc.previousStreak : null,
     answeredAt: new Date(doc.answeredAt),
     catchUp: toPlan(doc.catchUp),
+    milestoneTiers: Array.isArray(doc.milestoneTiers) ? doc.milestoneTiers : null,
+    milestoneCompletedAt: doc.milestoneCompletedAt ? new Date(doc.milestoneCompletedAt) : null,
   };
 }
 
@@ -122,7 +122,7 @@ export const quizParticipationStore: QuizParticipationStore & { userIds(sessionI
     try {
       await QuizParticipationModel.updateOne(
         { sessionId: participation.sessionId, userId: participation.userId },
-        { $setOnInsert: { ...participation, catchUp: null } },
+        { $setOnInsert: { ...participation, catchUp: null, milestoneTiers: null, milestoneCompletedAt: null } },
         { upsert: true },
       );
     } catch (error) {
@@ -153,16 +153,12 @@ export const quizParticipationStore: QuizParticipationStore & { userIds(sessionI
     return new Set((await QuizParticipationModel.find({ sessionId }).select('userId').lean()).map(p => p.userId));
   },
   async planBonus(id, tiers) {
-    const doc = await QuizParticipationModel.findOneAndUpdate(
-      { _id: id, 'catchUp.completedAt': { $ne: null }, 'catchUp.bonusTiers': null },
-      { $set: { 'catchUp.bonusTiers': tiers } },
-      { new: true },
-    ).lean();
+    const doc = await QuizParticipationModel.findOneAndUpdate({ _id: id, milestoneTiers: null }, { $set: { milestoneTiers: tiers } }, { new: true }).lean();
     const stored = doc ?? (await QuizParticipationModel.findById(id).lean());
-    return toPlan(stored?.catchUp)?.bonusTiers ?? null;
+    return stored?.milestoneTiers ?? null;
   },
   async completeBonus(id, completedAt) {
-    await QuizParticipationModel.updateOne({ _id: id, 'catchUp.bonusCompletedAt': null }, { $set: { 'catchUp.bonusCompletedAt': completedAt } });
+    await QuizParticipationModel.updateOne({ _id: id, milestoneCompletedAt: null }, { $set: { milestoneCompletedAt: completedAt } });
   },
   async history(userId) {
     return (await QuizParticipationModel.find({ userId }).sort({ dateKey: 1, answeredAt: 1 }).lean()).map(toParticipation);

@@ -50,6 +50,20 @@ const latestFirst = (a: QuizReportRecord, b: QuizReportRecord) => b.createdAt.ge
 
 const RECENT_SESSIONS = 3;
 
+const userQueues = new Map<string, Promise<unknown>>();
+
+// Bot et serveur web de l'Admin partagent le processus : une file en mémoire suffit à sérialiser un joueur.
+async function serializedFor<T>(userId: string, task: () => Promise<T>): Promise<T> {
+  const run = (userQueues.get(userId) ?? Promise.resolve()).catch(() => {}).then(task);
+  const tail = run.catch(() => {});
+  userQueues.set(userId, tail);
+  try {
+    return await run;
+  } finally {
+    if (userQueues.get(userId) === tail) userQueues.delete(userId);
+  }
+}
+
 const isStreakMilestone = (previousStreak: number | null) =>
   previousStreak !== null && (previousStreak + 1) % STREAK_BONUS_EVERY === 0;
 
@@ -260,34 +274,42 @@ export class QuizReportsService {
 
     for (const participation of candidates) {
       try {
-        const first = !firstTaken.has(participation.sessionId);
-        const previousStreak = await this.effectivePreviousStreak(participation);
-        const plan =
-          participation.catchUp ??
-          (await this.deps.participations.planCatchUp(participation.id, this.plan(previousStreak, choiceText, first)));
-        if (!plan) throw new Error('participation introuvable');
-        if (plan.first) firstTaken.add(participation.sessionId);
-        if (plan.completedAt) {
-          summary.alreadyCredited++;
-          await this.reconcileMilestones(participation.userId);
-          continue;
+        const outcome = await serializedFor(participation.userId, () => this.catchUpOne(participation, choiceText, !firstTaken.has(participation.sessionId)));
+        if (outcome.first) firstTaken.add(participation.sessionId);
+        if (outcome.kind === 'already') summary.alreadyCredited++;
+        else {
+          summary.credited++;
+          if (outcome.restored) summary.streaksRestored++;
         }
-        const receipt = catchUpReceipt(participation);
-        await this.deps.rewards.credit(participation.userId, receipt, countTiers(plan.tiers));
-        const restored = await this.restoreStats(participation, previousStreak, receipt);
-        await this.deps.participations.completeCatchUp(participation.id, this.deps.now(), restored);
-        await this.reconcileMilestones(participation.userId);
-        summary.credited++;
-        if (restored) summary.streaksRestored++;
-        await this.deps.log(
-          `<@${participation.userId}> rattrapé sur le quiz du ${participation.dateKey} : **${plan.tiers.length} expédition(s)**${restored ? ', série 🔥 restaurée' : ''}`,
-        );
       } catch (error) {
         summary.failed++;
         await this.deps.log(`Rattrapage du quiz en échec pour <@${participation.userId}> (${participation.dateKey}) : ${(error as Error).message}`, 'warning');
       }
     }
     return summary;
+  }
+
+  private async catchUpOne(
+    participation: QuizParticipationRecord,
+    choiceText: string,
+    first: boolean,
+  ): Promise<{ kind: 'already' | 'credited'; first: boolean; restored: boolean }> {
+    const previousStreak = await this.effectivePreviousStreak(participation);
+    const plan = await this.deps.participations.planCatchUp(participation.id, this.plan(previousStreak, choiceText, first));
+    if (!plan) throw new Error('participation introuvable');
+    if (plan.completedAt) {
+      await this.reconcileMilestones(participation.userId);
+      return { kind: 'already', first: plan.first, restored: false };
+    }
+    const receipt = catchUpReceipt(participation);
+    await this.deps.rewards.credit(participation.userId, receipt, countTiers(plan.tiers));
+    const restored = await this.restoreStats(participation, previousStreak, receipt);
+    await this.deps.participations.completeCatchUp(participation.id, this.deps.now(), restored);
+    await this.reconcileMilestones(participation.userId);
+    await this.deps.log(
+      `<@${participation.userId}> rattrapé sur le quiz du ${participation.dateKey} : **${plan.tiers.length} expédition(s)**${restored ? ', série 🔥 restaurée' : ''}`,
+    );
+    return { kind: 'credited', first: plan.first, restored };
   }
 
   private async historyByDay(userId: string): Promise<Map<string, QuizParticipationRecord>> {
@@ -298,16 +320,19 @@ export class QuizReportsService {
     return previousStreakIn(await this.historyByDay(participation.userId), participation);
   }
 
-  /** Verse l'expédition de palier d'un rattrapage terminé quand un rattrapage plus ancien l'a rendue due. */
+  /**
+   * Verse l'expédition de palier d'un jour crédité (bonne réponse d'origine ou rattrapage) quand un
+   * rattrapage d'une veille l'a rendue due après coup, comme si la correction avait précédé la réponse.
+   */
   private async reconcileMilestones(userId: string): Promise<void> {
     const byDay = await this.historyByDay(userId);
     for (const record of byDay.values()) {
-      const plan = record.catchUp;
-      if (!plan?.completedAt || plan.streakBonus || plan.bonusCompletedAt) continue;
-      if (!isStreakMilestone(previousStreakIn(byDay, record))) continue;
-      const tiers = plan.bonusTiers ?? (await this.deps.participations.planBonus(record.id, [this.deps.rewards.rollTier()]));
+      if (!isCredited(record) || record.milestoneCompletedAt) continue;
+      const alreadyPaid = record.isCorrect ? isStreakMilestone(record.previousStreak) : record.catchUp!.streakBonus;
+      if (alreadyPaid || !isStreakMilestone(previousStreakIn(byDay, record))) continue;
+      const tiers = record.milestoneTiers ?? (await this.deps.participations.planBonus(record.id, [this.deps.rewards.rollTier()]));
       if (!tiers) continue;
-      await this.deps.rewards.credit(userId, `${catchUpReceipt(record)}:palier`, countTiers(tiers));
+      await this.deps.rewards.credit(userId, `quiz-palier:${record.sessionId}:${userId}`, countTiers(tiers));
       await this.deps.participations.completeBonus(record.id, this.deps.now());
       await this.deps.log(`<@${userId}> reçoit l'expédition de palier de série du quiz du ${record.dateKey} après un rattrapage`);
     }
@@ -324,8 +349,6 @@ export class QuizReportsService {
       completedAt: null,
       streakRestored: false,
       streakBonus,
-      bonusTiers: null,
-      bonusCompletedAt: null,
     };
   }
 

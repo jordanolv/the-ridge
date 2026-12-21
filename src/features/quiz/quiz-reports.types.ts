@@ -49,9 +49,6 @@ export interface QuizCatchUpPlan {
   streakRestored: boolean;
   /** Le lot inclut l'expédition du palier de série. */
   streakBonus: boolean;
-  /** Expédition de palier devenue due après coup (veille rattrapée plus tard), versée à part. */
-  bonusTiers: string[] | null;
-  bonusCompletedAt: Date | null;
 }
 
 export interface QuizParticipationRecord {
@@ -68,9 +65,12 @@ export interface QuizParticipationRecord {
   previousStreak: number | null;
   answeredAt: Date;
   catchUp: QuizCatchUpPlan | null;
+  /** Expédition de palier devenue due après coup (une veille rattrapée plus tard), versée à part. */
+  milestoneTiers: string[] | null;
+  milestoneCompletedAt: Date | null;
 }
 
-export type NewQuizParticipation = Omit<QuizParticipationRecord, 'id' | 'catchUp'>;
+export type NewQuizParticipation = Omit<QuizParticipationRecord, 'id' | 'catchUp' | 'milestoneTiers' | 'milestoneCompletedAt'>;
 
 export interface QuizQuestionOverrideRecord {
   questionId: string;

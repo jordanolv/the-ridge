@@ -21,12 +21,6 @@ class QuizCatchUp {
 
   @prop({ default: false })
   streakBonus!: boolean;
-
-  @prop({ type: () => [String], default: null })
-  bonusTiers!: string[] | null;
-
-  @prop({ type: () => Date, default: null })
-  bonusCompletedAt!: Date | null;
 }
 
 @index({ sessionId: 1, userId: 1 }, { unique: true })
@@ -65,6 +59,12 @@ export class QuizParticipation {
 
   @prop({ type: () => QuizCatchUp, _id: false, default: null })
   catchUp!: QuizCatchUp | null;
+
+  @prop({ type: () => [String], default: null })
+  milestoneTiers!: string[] | null;
+
+  @prop({ type: () => Date, default: null })
+  milestoneCompletedAt!: Date | null;
 }
 
 const QuizParticipationModel = getModelForClass(QuizParticipation, {
