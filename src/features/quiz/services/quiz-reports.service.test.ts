@@ -284,3 +284,17 @@ test('palier d’un jour resté correct : versé une fois quand le rattrapage de
   assert.equal(world.credits.get('eve')?.has('quiz-palier:s-b:eve'), true);
   assert.equal(ticketsOf(world, 'eve'), 4);
 });
+
+test('bonus du premier : réservé dès que son lot est figé, même si son versement échoue', async () => {
+  const { world, service } = fakeQuizReportsService();
+  seedSession(world);
+  await service.report(GUILD, reported(), 'bob', null);
+  world.failCreditFor.add('bob');
+  assert.equal((await service.correct(GUILD, QUESTION_ID, 'Canberra', true, 'admin')).ok, false);
+  assert.equal(ticketsOf(world, 'cleo'), 2);
+
+  world.failCreditFor.clear();
+  assert.ok((await service.correct(GUILD, QUESTION_ID, 'Canberra', true, 'admin')).ok);
+  assert.equal(ticketsOf(world, 'bob'), 4);
+  assert.equal(ticketsOf(world, 'cleo'), 2);
+});

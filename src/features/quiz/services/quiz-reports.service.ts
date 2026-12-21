@@ -274,8 +274,7 @@ export class QuizReportsService {
 
     for (const participation of candidates) {
       try {
-        const outcome = await serializedFor(participation.userId, () => this.catchUpOne(participation, choiceText, !firstTaken.has(participation.sessionId)));
-        if (outcome.first) firstTaken.add(participation.sessionId);
+        const outcome = await serializedFor(participation.userId, () => this.catchUpOne(participation, choiceText, firstTaken));
         if (outcome.kind === 'already') summary.alreadyCredited++;
         else {
           summary.credited++;
@@ -292,14 +291,15 @@ export class QuizReportsService {
   private async catchUpOne(
     participation: QuizParticipationRecord,
     choiceText: string,
-    first: boolean,
-  ): Promise<{ kind: 'already' | 'credited'; first: boolean; restored: boolean }> {
+    firstTaken: Set<string>,
+  ): Promise<{ kind: 'already' | 'credited'; restored: boolean }> {
     const previousStreak = await this.effectivePreviousStreak(participation);
-    const plan = await this.deps.participations.planCatchUp(participation.id, this.plan(previousStreak, choiceText, first));
+    const plan = await this.deps.participations.planCatchUp(participation.id, this.plan(previousStreak, choiceText, !firstTaken.has(participation.sessionId)));
     if (!plan) throw new Error('participation introuvable');
+    if (plan.first) firstTaken.add(participation.sessionId);
     if (plan.completedAt) {
       await this.reconcileMilestones(participation.userId);
-      return { kind: 'already', first: plan.first, restored: false };
+      return { kind: 'already', restored: false };
     }
     const receipt = catchUpReceipt(participation);
     await this.deps.rewards.credit(participation.userId, receipt, countTiers(plan.tiers));
@@ -309,7 +309,7 @@ export class QuizReportsService {
     await this.deps.log(
       `<@${participation.userId}> rattrapé sur le quiz du ${participation.dateKey} : **${plan.tiers.length} expédition(s)**${restored ? ', série 🔥 restaurée' : ''}`,
     );
-    return { kind: 'credited', first: plan.first, restored };
+    return { kind: 'credited', restored };
   }
 
   private async historyByDay(userId: string): Promise<Map<string, QuizParticipationRecord>> {
