@@ -2,7 +2,7 @@ import {
   CHRISTMAS_GIFT_GRANT_STEPS,
   type ChristmasGiftClaim,
   type ChristmasGiftGrantStep,
-  type ChristmasGiftPackTier,
+  type ChristmasGiftRewards,
   type ChristmasWindow,
 } from '../christmas-gift.types';
 import { christmasGiftTier, drawChristmasGift, type RandomSource } from './christmas-gift.rewards';
@@ -20,8 +20,7 @@ export interface ChristmasGiftClaimStore {
   takeDelivery(claimId: string, now: Date, until: Date): Promise<boolean>;
   releaseDelivery(claimId: string): Promise<void>;
   markSettled(claimId: string, at: Date): Promise<void>;
-  takeStep(claimId: string, step: ChristmasGiftGrantStep): Promise<boolean>;
-  releaseStep(claimId: string, step: ChristmasGiftGrantStep): Promise<void>;
+  markStep(claimId: string, step: ChristmasGiftGrantStep): Promise<void>;
   takeAnnouncement(claimId: string, at: Date): Promise<boolean>;
   countForYear(guildId: string, year: number): Promise<number>;
 }
@@ -33,9 +32,9 @@ export interface ChristmasGiftMember {
 
 export interface ChristmasGiftGrants {
   ensureAccount(member: ChristmasGiftMember): Promise<void>;
-  money(userId: string, amount: number, reason: string): Promise<void>;
-  packs(userId: string, tier: ChristmasGiftPackTier, quantity: number): Promise<void>;
-  tickets(userId: string, tier: ChristmasGiftPackTier, quantity: number): Promise<void>;
+  /** Chaque crédit écrit son reçu dans la même écriture : rejoué avec le même reçu, il ne verse rien. */
+  money(userId: string, amount: number, reason: string, receipt: string): Promise<void>;
+  peakHunters(userId: string, receipt: string, rewards: Pick<ChristmasGiftRewards, 'packs' | 'tickets'>): Promise<void>;
 }
 
 export interface ChristmasGiftClaimDeps {
@@ -91,17 +90,11 @@ export class ChristmasGiftClaimService {
     const now = this.now();
     if (!(await this.deps.claims.takeDelivery(claim.id, now, new Date(now.getTime() + DELIVERY_LEASE_MS)))) return claim;
 
-    const granted = new Set(claim.grantedSteps);
     try {
       for (const step of CHRISTMAS_GIFT_GRANT_STEPS) {
-        if (granted.has(step) || !(await this.deps.claims.takeStep(claim.id, step))) continue;
-        try {
-          await this.apply(claim, step);
-        } catch (error) {
-          await this.deps.claims.releaseStep(claim.id, step);
-          throw error;
-        }
-        granted.add(step);
+        if (claim.grantedSteps.includes(step)) continue;
+        await this.apply(claim, step);
+        await this.deps.claims.markStep(claim.id, step);
       }
     } catch (error) {
       await this.deps.claims.releaseDelivery(claim.id);
@@ -115,15 +108,13 @@ export class ChristmasGiftClaimService {
     return settled;
   }
 
-  private async apply({ userId, year, tier, rewards }: ChristmasGiftClaim, step: ChristmasGiftGrantStep): Promise<void> {
-    const { grants } = this.deps;
+  private async apply({ id, userId, year, tier, rewards }: ChristmasGiftClaim, step: ChristmasGiftGrantStep): Promise<void> {
+    const receipt = `christmas-gift:${id}`;
     if (step === 'money') {
-      if (rewards.money > 0) await grants.money(userId, rewards.money, `Cadeau de Noël ${year} — ${christmasGiftTier(tier).label}`);
+      if (rewards.money > 0) await this.deps.grants.money(userId, rewards.money, `Cadeau de Noël ${year} — ${christmasGiftTier(tier).label}`, receipt);
       return;
     }
-    const [packTier, kind] = step.split('-') as [ChristmasGiftPackTier, 'packs' | 'tickets'];
-    const quantity = rewards[kind][packTier];
-    if (quantity > 0) await grants[kind](userId, packTier, quantity);
+    await this.deps.grants.peakHunters(userId, receipt, { packs: rewards.packs, tickets: rewards.tickets });
   }
 
   private async announceOnce(claim: ChristmasGiftClaim): Promise<void> {

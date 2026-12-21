@@ -486,8 +486,10 @@ la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Ad
   (`ChristmasGiftCron`) et au démarrage.
 - Un cadeau par membre et par an : index unique `guildId + userId + year` sur `christmas_gift_claims`.
   Le lot est tiré avant l'insertion et figé dans le document.
-- Livraison sous bail (`takeDelivery`, 60 s), étape par étape (`grantedSteps`, prise avant le crédit) :
-  un double clic ne livre qu'une fois, une étape en échec est rendue et reprise au clic suivant.
+- Chaque crédit écrit son reçu (`christmas-gift:<id du lot>`) dans la même mise à jour : `mintReceipts` sur
+  `users` (`mintOnce`), `giftReceipts` sur `user_mountains` (`creditGift`). Un rejeu ne verse rien ; une livraison
+  interrompue (crash, acquittement perdu) reprend au clic suivant. Le bail `takeDelivery` (60 s) évite seulement
+  le travail en double, `grantedSteps` n'est qu'une progression.
 - Annonce publique dans le salon d'activité du Refuge (jamais le salon du panneau), une seule fois
   (`announcedAt`) ; un échec d'envoi est journalisé sans toucher au cadeau.
 

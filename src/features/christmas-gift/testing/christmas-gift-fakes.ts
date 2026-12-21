@@ -54,17 +54,10 @@ export class MemoryChristmasGiftClaims implements ChristmasGiftClaimStore {
     this.leases.delete(claimId);
   }
 
-  async takeStep(claimId: string, step: ChristmasGiftClaim['grantedSteps'][number]) {
+  async markStep(claimId: string, step: ChristmasGiftClaim['grantedSteps'][number]) {
     await tick();
     const claim = this.byId(claimId);
-    if (!claim || claim.grantedSteps.includes(step)) return false;
-    claim.grantedSteps.push(step);
-    return true;
-  }
-
-  async releaseStep(claimId: string, step: ChristmasGiftClaim['grantedSteps'][number]) {
-    const claim = this.byId(claimId);
-    if (claim) claim.grantedSteps = claim.grantedSteps.filter(entry => entry !== step);
+    if (claim && !claim.grantedSteps.includes(step)) claim.grantedSteps.push(step);
   }
 
   async takeAnnouncement(claimId: string, at: Date) {
@@ -86,10 +79,13 @@ export interface Wallet {
   tickets: Record<ChristmasGiftPackTier, number>;
 }
 
+export type GrantFailure = 'before-credit' | 'lost-ack';
+
 export class FakeChristmasGiftGrants implements ChristmasGiftGrants {
   readonly wallets = new Map<string, Wallet>();
   readonly accounts = new Set<string>();
-  failNext: 'money' | 'packs' | 'tickets' | null = null;
+  private readonly receipts = new Set<string>();
+  failNext: { kind: 'money' | 'peak-hunters'; when: GrantFailure } | null = null;
 
   wallet(userId: string): Wallet {
     let wallet = this.wallets.get(userId);
@@ -100,10 +96,17 @@ export class FakeChristmasGiftGrants implements ChristmasGiftGrants {
     return wallet;
   }
 
-  private maybeFail(kind: 'money' | 'packs' | 'tickets') {
-    if (this.failNext !== kind) return;
-    this.failNext = null;
-    throw new Error(`échec ${kind}`);
+  private async credit(kind: 'money' | 'peak-hunters', receipt: string, apply: () => void) {
+    await tick();
+    const failure = this.failNext?.kind === kind ? this.failNext.when : null;
+    if (failure) this.failNext = null;
+    if (failure === 'before-credit') throw new Error(`échec ${kind}`);
+    const key = `${kind}:${receipt}`;
+    if (!this.receipts.has(key)) {
+      this.receipts.add(key);
+      apply();
+    }
+    if (failure === 'lost-ack') throw new Error(`acquittement perdu ${kind}`);
   }
 
   async ensureAccount(member: ChristmasGiftMember) {
@@ -111,22 +114,20 @@ export class FakeChristmasGiftGrants implements ChristmasGiftGrants {
     this.accounts.add(member.id);
   }
 
-  async money(userId: string, amount: number) {
-    await tick();
-    this.maybeFail('money');
-    this.wallet(userId).money += amount;
+  money(userId: string, amount: number, _reason: string, receipt: string) {
+    return this.credit('money', receipt, () => {
+      this.wallet(userId).money += amount;
+    });
   }
 
-  async packs(userId: string, tier: ChristmasGiftPackTier, quantity: number) {
-    await tick();
-    this.maybeFail('packs');
-    this.wallet(userId).packs[tier] += quantity;
-  }
-
-  async tickets(userId: string, tier: ChristmasGiftPackTier, quantity: number) {
-    await tick();
-    this.maybeFail('tickets');
-    this.wallet(userId).tickets[tier] += quantity;
+  peakHunters(userId: string, receipt: string, { packs, tickets }: Pick<Wallet, 'packs' | 'tickets'>) {
+    return this.credit('peak-hunters', receipt, () => {
+      const wallet = this.wallet(userId);
+      for (const tier of ['falaise', 'sommet'] as const) {
+        wallet.packs[tier] += packs[tier];
+        wallet.tickets[tier] += tickets[tier];
+      }
+    });
   }
 }
 

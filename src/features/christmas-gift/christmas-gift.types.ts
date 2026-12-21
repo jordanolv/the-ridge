@@ -23,7 +23,7 @@ export interface ChristmasWindow {
   closesAt: Date;
 }
 
-export const CHRISTMAS_GIFT_GRANT_STEPS = ['money', 'falaise-packs', 'sommet-packs', 'falaise-tickets', 'sommet-tickets'] as const;
+export const CHRISTMAS_GIFT_GRANT_STEPS = ['money', 'peak-hunters'] as const;
 export type ChristmasGiftGrantStep = (typeof CHRISTMAS_GIFT_GRANT_STEPS)[number];
 
 export interface ChristmasGiftClaim extends ChristmasGiftDraw {

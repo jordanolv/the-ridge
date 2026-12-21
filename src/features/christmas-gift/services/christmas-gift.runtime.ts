@@ -1,6 +1,6 @@
 import { MessageFlags, type Client } from 'discord.js';
 import { discordPanelMessages } from '../../../shared/discord/panel-messages';
-import { ensurePlayerAccount, mintToPlayer } from '../../../shared/economy/wallet';
+import { ensurePlayerAccount, mintOnce } from '../../../shared/economy/wallet';
 import { LogService } from '../../../shared/logs/logs.service';
 import { peakHuntersGateway } from '../../../shared/peak-hunters';
 import { loadRefugeGiftChannels } from '../../../shared/refuge/refuge-gift-channels';
@@ -35,9 +35,8 @@ export function christmasGiftClaims(client: Client): ChristmasGiftClaimService {
     claims: ChristmasGiftClaimRepository,
     grants: {
       ensureAccount: ensurePlayerAccount,
-      money: mintToPlayer,
-      packs: (userId, tier, quantity) => peakHuntersGateway.giftPacks(userId, tier, quantity),
-      tickets: (userId, tier, quantity) => peakHuntersGateway.giftExpeditionTickets(userId, tier, quantity),
+      money: (userId, amount, reason, receipt) => mintOnce(userId, amount, reason, receipt, CHRISTMAS_GIFT_LOG.feature),
+      peakHunters: (userId, receipt, gift) => peakHuntersGateway.creditGift(userId, receipt, gift),
     },
     announce: claim => announceInActivityChannel(client, claim),
     onAnnounceError: (error, claim) =>

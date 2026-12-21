@@ -63,13 +63,8 @@ export const ChristmasGiftClaimRepository: ChristmasGiftClaimStore = {
     await ChristmasGiftClaimModel.updateOne({ _id: claimId }, { $set: { settledAt: at, deliveryLeaseUntil: null } });
   },
 
-  async takeStep(claimId, step) {
-    const res = await ChristmasGiftClaimModel.updateOne({ _id: claimId, grantedSteps: { $ne: step } }, { $addToSet: { grantedSteps: step } });
-    return res.modifiedCount === 1;
-  },
-
-  async releaseStep(claimId, step) {
-    await ChristmasGiftClaimModel.updateOne({ _id: claimId }, { $pull: { grantedSteps: step } });
+  async markStep(claimId, step) {
+    await ChristmasGiftClaimModel.updateOne({ _id: claimId }, { $addToSet: { grantedSteps: step } });
   },
 
   async takeAnnouncement(claimId, at) {

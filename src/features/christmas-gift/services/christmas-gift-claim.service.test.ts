@@ -74,18 +74,27 @@ test('déjà ouvert : rappel du même lot, rien de plus', async () => {
   assert.equal(grants.wallet('ada').money, first.claim.rewards.money);
 });
 
-test('une livraison interrompue reprend au clic suivant sans rien verser deux fois', async () => {
-  const { service, grants, announced } = setup();
-  grants.failNext = 'tickets';
-  await assert.rejects(service.claim(GUILD, ADA));
-  assert.equal(announced.length, 0);
+for (const [kind, when] of [
+  ['money', 'before-credit'],
+  ['money', 'lost-ack'],
+  ['peak-hunters', 'before-credit'],
+  ['peak-hunters', 'lost-ack'],
+] as const) {
+  test(`livraison interrompue (${kind}, ${when}) : reprise au clic suivant, chaque crédit versé une seule fois`, async () => {
+    const { service, grants, announced } = setup();
+    grants.failNext = { kind, when };
+    await assert.rejects(service.claim(GUILD, ADA));
+    assert.equal(announced.length, 0);
 
-  const retry = await service.claim(GUILD, ADA);
-  assert.equal(retry.kind, 'already-opened');
-  if (retry.kind !== 'already-opened') return;
-  assert.deepEqual(grants.wallet('ada'), { money: retry.claim.rewards.money, packs: retry.claim.rewards.packs, tickets: retry.claim.rewards.tickets });
-  assert.equal(announced.length, 1);
-});
+    const retry = await service.claim(GUILD, ADA);
+    assert.equal(retry.kind, 'already-opened');
+    if (retry.kind !== 'already-opened') return;
+    assert.deepEqual(grants.wallet('ada'), { money: retry.claim.rewards.money, packs: retry.claim.rewards.packs, tickets: retry.claim.rewards.tickets });
+    assert.equal(announced.length, 1);
+    await service.claim(GUILD, ADA);
+    assert.equal(grants.wallet('ada').money, retry.claim.rewards.money);
+  });
+}
 
 test('une annonce publique en échec est journalisée sans faire échouer le cadeau', async () => {
   const { service, failAnnouncements, announceErrors, grants } = setup();
