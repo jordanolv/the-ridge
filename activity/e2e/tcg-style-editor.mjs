@@ -75,9 +75,31 @@ async function pixelDiff(page, draft, saved) {
   );
 }
 
+const PREVIEWS = ['tcg-style-draft', 'tcg-style-saved'];
+
+function stackPreviews(page, shown) {
+  return page.evaluate(
+    ([ids, visible]) => {
+      for (const id of ids) {
+        const figure = document.querySelector(`[data-testid="${id}"]`);
+        if (!visible) figure.removeAttribute('style');
+        else figure.style.cssText = `position: fixed; top: 0; left: 0; width: 300px; z-index: 2147483647; visibility: ${id === visible ? 'visible' : 'hidden'}`;
+      }
+    },
+    [PREVIEWS, shown],
+  );
+}
+
+async function shotAtSamePlace(page, testId) {
+  await stackPreviews(page, testId);
+  await page.waitForTimeout(100);
+  return cardShot(page, testId);
+}
+
 async function sameCards(page, message) {
-  const draft = await cardShot(page, 'tcg-style-draft');
-  const saved = await cardShot(page, 'tcg-style-saved');
+  const draft = await shotAtSamePlace(page, 'tcg-style-draft');
+  const saved = await shotAtSamePlace(page, 'tcg-style-saved');
+  await stackPreviews(page, null);
   if (draft.equals(saved)) return;
   const diff = await pixelDiff(page, draft, saved);
   if (!diff.size && diff.max <= DITHER_NOISE) return console.log(`  (tramage des dégradés : ${diff.count} pixels, écart max ${diff.max})`);

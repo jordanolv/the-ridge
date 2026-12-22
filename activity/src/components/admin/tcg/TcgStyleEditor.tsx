@@ -84,7 +84,7 @@ export function TcgStyleEditor({ session, onBack }: { session: Session; onBack: 
   const [workshop, setWorkshop] = useState<TcgWorkshopView | null>(null);
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
   const [setId, setSetId] = useState<string | null>(null);
-  const [cards, setCards] = useState<TcgCardView[]>([]);
+  const [loaded, setLoaded] = useState<{ setId: string; cards: TcgCardView[] } | null>(null);
   const [cardId, setCardId] = useState<string | null>(null);
   const [scope, setScope] = useState<TcgStyleScope>('global');
   const [rarity, setRarity] = useState<TcgRarity>('rare');
@@ -115,12 +115,14 @@ export function TcgStyleEditor({ session, onBack }: { session: Session; onBack: 
     let live = true;
     api
       .setCards(setId)
-      .then(({ cards: loaded }) => {
+      .then(({ cards }) => {
         if (!live) return;
-        setCards(loaded);
-        setCardId(current => (loaded.some(card => card.id === current) ? current : (loaded.find(card => card.imageUrl) ?? loaded[0])?.id ?? null));
+        setLoaded({ setId, cards });
+        setCardId(current => (cards.some(card => card.id === current) ? current : (cards.find(card => card.imageUrl) ?? cards[0])?.id ?? null));
       })
-      .catch(error => notify('error', errorText(error)));
+      .catch(error => {
+        if (live) notify('error', errorText(error));
+      });
     return () => {
       live = false;
     };
@@ -130,6 +132,8 @@ export function TcgStyleEditor({ session, onBack }: { session: Session; onBack: 
   if (status === 'error' || !workshop) return <LoadFailure onRetry={() => void load()} />;
 
   const set: TcgSetView | null = workshop.sets.find(candidate => candidate.id === setId) ?? null;
+  const cardsReady = !set || loaded?.setId === set.id;
+  const cards = cardsReady ? (loaded?.cards ?? []) : [];
   const picked = cards.find(card => card.id === cardId) ?? null;
   const effectiveScope: TcgStyleScope = (scope === 'set' && !set) || (scope === 'card' && !picked) ? 'global' : scope;
   const slotRarity = effectiveScope === 'card' && picked ? picked.rarity : rarity;
@@ -281,7 +285,7 @@ export function TcgStyleEditor({ session, onBack }: { session: Session; onBack: 
           </div>
           <TcgStyleCodeField value={draft} check={check} mode={slotMode} disabled={busy} onChange={editDraft} />
           <div className="mt-3 flex flex-wrap gap-2">
-            <ActionButton busy={busy} disabled={!check.ok || draft === saved?.css} icon={<Save size={15} />} onClick={() => void write(draft, `Style ${slotName} enregistré.`)}>
+            <ActionButton busy={busy} disabled={!cardsReady || !check.ok || draft === saved?.css} icon={<Save size={15} />} onClick={() => void write(draft, `Style ${slotName} enregistré.`)}>
               Enregistrer
             </ActionButton>
             <ActionButton variant="ghost" disabled={busy || drafts[key] === undefined} icon={<Undo2 size={15} />} onClick={dropDraft}>
@@ -291,7 +295,7 @@ export function TcgStyleEditor({ session, onBack }: { session: Session; onBack: 
               Restaurer le défaut
             </ActionButton>
             {saved && (
-              <ActionButton variant="danger" disabled={busy} icon={<Trash2 size={15} />} onClick={requestRemove} className="ml-auto">
+              <ActionButton variant="danger" disabled={busy || !cardsReady} icon={<Trash2 size={15} />} onClick={requestRemove} className="ml-auto">
                 Retirer le style
               </ActionButton>
             )}
