@@ -119,9 +119,13 @@ async function desktop(browser, problems) {
   await area.click();
   await page.keyboard.press('Control+End');
   const before = await titleColor(page, 'tcg-style-draft');
-  await page.keyboard.type('\n[data-tcg="titre"] { color: #ff3b3b');
-  assert.equal(await titleColor(page, 'tcg-style-draft'), 'rgb(255, 59, 59)', 'chaque frappe met le brouillon à jour');
-  await page.keyboard.type('; }\n[data-tcg="cadre"] { background: linear-gradient(135deg, #0f766e, #134e4a); }\n');
+  await page.keyboard.type('\n[data-tcg="titre"] {  }');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('color: #ff3b3b');
+  assert.equal(await titleColor(page, 'tcg-style-draft'), 'rgb(255, 59, 59)', 'chaque frappe met le brouillon à jour, sans attendre le point-virgule');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('\n[data-tcg="cadre"] { background: linear-gradient(135deg, #0f766e, #134e4a); }\n');
   assert.equal(await titleColor(page, 'tcg-style-saved'), before, 'le rendu enregistré ne bouge pas avant l’enregistrement');
   step('2. brouillon en direct, rendu enregistré inchangé');
 
