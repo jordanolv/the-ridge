@@ -217,6 +217,8 @@ async function mobile(browser, problems) {
   await page.keyboard.press('Control+End');
   await page.keyboard.type('\n[data-tcg="titre"] { color: #22d3ee; }');
   assert.equal(await titleColor(page, 'tcg-style-draft'), 'rgb(34, 211, 238)');
+  await page.locator('[data-testid="tcg-style-draft"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/7-apercu-mobile.png` });
   step('6. mobile : pas de débordement, aperçu = rendu (pixels), frappe en direct');
 
   await context.close();
