@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
@@ -42,8 +42,46 @@ const pageLook = page =>
     return [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color, heading && getComputedStyle(heading).color];
   });
 
+let shotIndex = 0;
+
+async function pixelDiff(page, draft, saved) {
+  return page.evaluate(
+    async ([a, b]) => {
+      const pixels = async data => {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext('2d');
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      const [left, right] = await Promise.all([pixels(a), pixels(b)]);
+      if (left.width !== right.width || left.height !== right.height) return { size: `${left.width}×${left.height} / ${right.width}×${right.height}` };
+      let count = 0;
+      let max = 0;
+      const boxes = { minX: Infinity, minY: Infinity, maxX: -1, maxY: -1 };
+      for (let index = 0; index < left.data.length; index += 4) {
+        const delta = Math.max(...[0, 1, 2, 3].map(channel => Math.abs(left.data[index + channel] - right.data[index + channel])));
+        if (!delta) continue;
+        count++;
+        max = Math.max(max, delta);
+        const x = (index / 4) % left.width;
+        const y = Math.floor(index / 4 / left.width);
+        Object.assign(boxes, { minX: Math.min(boxes.minX, x), minY: Math.min(boxes.minY, y), maxX: Math.max(boxes.maxX, x), maxY: Math.max(boxes.maxY, y) });
+      }
+      return { count, max, total: left.width * left.height, box: count ? boxes : null };
+    },
+    [draft.toString('base64'), saved.toString('base64')],
+  );
+}
+
 async function sameCards(page, message) {
-  assert.ok((await cardShot(page, 'tcg-style-draft')).equals(await cardShot(page, 'tcg-style-saved')), message);
+  const draft = await cardShot(page, 'tcg-style-draft');
+  const saved = await cardShot(page, 'tcg-style-saved');
+  if (draft.equals(saved)) return;
+  const name = `${OUT}/ecart-${++shotIndex}`;
+  writeFileSync(`${name}-brouillon.png`, draft);
+  writeFileSync(`${name}-enregistre.png`, saved);
+  assert.fail(`${message} : ${JSON.stringify(await pixelDiff(page, draft, saved))}`);
 }
 
 async function openEditor(page) {
