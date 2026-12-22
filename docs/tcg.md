@@ -40,7 +40,7 @@ et numéro quand le PNG les contient déjà.
 Le CSS s'édite dans ⚙️ Admin → TCG → *Overlays CSS* (`?view=admin&section=tcg&page=styles`,
 `PUT /api/activity/admin/tcg/styles`, `css: null` retire le style), avec le vrai `<TcgCard />` en aperçu
 à chaque frappe. `scopeTcgStyle` le valide au serveur comme au front et préfixe chaque sélecteur par
-`.tcg-card .tcg-card__body[data-tcg-style="<clé>"]` ; le corps de la carte porte `contain: layout paint style`.
+`.tcg-card .tcg-card__body[data-tcg-style="<clé>"]` ; toute carte porte `contain: layout paint style`, le brouillon et le jeu passent par le même rendu.
 Refusés : règles `@`, `url()`, `image()` et toute fonction qui charge une ressource, antislash, `<`, `&`,
 sélecteur ouvert par `+` ou `~`, 20 000 caractères au-delà. Les parties visées sont les attributs
 `data-tcg` du composant (`cadre`, `fenetre`, `bandeau`, `titre`, `cartouche`…) ; le CSS de départ

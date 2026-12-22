@@ -20,6 +20,7 @@
   position: relative;
   aspect-ratio: 5 / 7;
   overflow: hidden;
+  contain: layout paint style;
   border-radius: 4.2cqw;
   background: var(--tcg-ink);
   box-shadow: 0 1.6cqw 6cqw rgba(0, 0, 0, 0.55);
@@ -190,8 +191,6 @@
 
 .tcg-card--sm .tcg-card__quote { display: none; }
 
-
-.tcg-card__body[data-tcg-style] { contain: layout paint style; }
 
 .tcg-card__cadre {
   position: absolute;
