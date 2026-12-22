@@ -1,4 +1,4 @@
-import { ArrowRightLeft, FolderPlus, Layers, Plus, Sparkles } from 'lucide-react';
+import { ArrowRightLeft, FolderPlus, Layers, Paintbrush, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   TCG_SET_STATUS_LABELS,
@@ -11,7 +11,7 @@ import {
 import { errorText } from '../../../lib/admin-sections-api';
 import type { Session } from '../../../lib/session';
 import { tcgAdminApi } from '../../../lib/tcg-admin-api';
-import { tcgCardFace, tcgCardOverlay, tcgCardSet } from '../../../lib/tcg-display';
+import { tcgCardFace, tcgCardLook, tcgCardSet } from '../../../lib/tcg-display';
 import { TcgCard } from '../../tcg/TcgCard';
 import { Card, CardTitle, LoadFailure, Skeleton } from '../../ui';
 import { ActionButton, NoticeBanner, StatusPill, useNotice } from '../shared/AdminControls';
@@ -25,7 +25,7 @@ const STATUS_TONES = { draft: 'warn', active: 'ok', archived: 'off' } as const;
 
 type Editing = { kind: 'card'; card: TcgCardView | null } | null;
 
-export function TcgWorkshop({ session }: { session: Session }) {
+export function TcgWorkshop({ session, onOpenStyles }: { session: Session; onOpenStyles: () => void }) {
   const api = useMemo(() => tcgAdminApi(session), [session]);
   const { notice, notify, clear } = useNotice();
   const [workshop, setWorkshop] = useState<TcgWorkshopView | null>(null);
@@ -203,6 +203,7 @@ export function TcgWorkshop({ session }: { session: Session }) {
                 api={api}
                 set={shownSet}
                 config={workshop.config}
+                styles={workshop.styles}
                 card={editing.card}
                 nextNumber={nextNumber}
                 notify={notify}
@@ -222,13 +223,29 @@ export function TcgWorkshop({ session }: { session: Session }) {
             <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] justify-items-center gap-4">
               {cards.map(card => (
                 <button key={card.id} type="button" onClick={() => setEditing({ kind: 'card', card })} className="w-full max-w-[168px] rounded-[4.2%] text-left focus-visible:outline-2 focus-visible:outline-glow-cyan">
-                  <TcgCard card={tcgCardFace(card)} set={tcgCardSet(shownSet)} overlay={tcgCardOverlay(card, shownSet, workshop.config)} size="sm" />
+                  <TcgCard card={tcgCardFace(card)} set={tcgCardSet(shownSet)} {...tcgCardLook(card, shownSet, workshop.config, workshop.styles)} size="sm" />
                 </button>
               ))}
             </div>
           )}
         </Card>
       )}
+
+      <Card delay={110}>
+        <CardTitle
+          icon={<Paintbrush size={16} />}
+          aside={
+            <ActionButton size="sm" icon={<Paintbrush size={13} />} onClick={onOpenStyles}>
+              Ouvrir l’éditeur
+            </ActionButton>
+          }
+        >
+          Overlays CSS
+        </CardTitle>
+        <p className="text-sm text-white/60">
+          Dessine le cadre en CSS, avec l’aperçu de la vraie carte à chaque frappe. {workshop.styles.length ? `${workshop.styles.length} style(s) enregistré(s).` : 'Aucun style enregistré pour l’instant.'}
+        </p>
+      </Card>
 
       <Card delay={120}>
         <details>

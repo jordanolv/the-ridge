@@ -1,3 +1,5 @@
+import type { TcgStyleView } from './tcg-style';
+
 export const TCG_RARITIES = ['common', 'rare', 'epic', 'legendary'] as const;
 export type TcgRarity = (typeof TCG_RARITIES)[number];
 
@@ -53,22 +55,6 @@ export interface TcgResolvedOverlay {
   assetId: string;
   url: string;
   hideText: boolean;
-}
-
-const slotFor = (slots: readonly TcgOverlaySlot[] | undefined, rarity: TcgRarity, mode: TcgCardMode) =>
-  slots?.find(slot => slot.rarity === rarity && slot.mode === mode);
-
-export function resolveTcgOverlay(
-  card: Pick<TcgCardView, 'rarity' | 'fullArt' | 'customOverlayAssetId' | 'customOverlayHidesText'>,
-  setSlots?: readonly TcgOverlaySlot[],
-  globalSlots?: readonly TcgOverlaySlot[],
-): TcgResolvedOverlay | null {
-  if (card.customOverlayAssetId) {
-    return { assetId: card.customOverlayAssetId, url: tcgAssetUrl(card.customOverlayAssetId), hideText: card.customOverlayHidesText };
-  }
-  const mode: TcgCardMode = card.fullArt ? 'fullArt' : 'classic';
-  const slot = slotFor(setSlots, card.rarity, mode) ?? slotFor(globalSlots, card.rarity, mode);
-  return slot ? { assetId: slot.assetId, url: tcgAssetUrl(slot.assetId), hideText: slot.hideText } : null;
 }
 
 export interface TcgConfigView {
@@ -143,6 +129,7 @@ export interface TcgAssetUploadView {
 export interface TcgWorkshopView {
   config: TcgConfigView;
   sets: TcgSetView[];
+  styles: TcgStyleView[];
 }
 
 export interface TcgSetCardsView {

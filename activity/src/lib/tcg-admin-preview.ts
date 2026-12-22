@@ -9,6 +9,8 @@ import {
   type TcgOverlaySlot,
   type TcgSetView,
 } from '../../../src/features/tcg/tcg.types';
+import { tcgStyleFields } from '../../../src/features/tcg/services/tcg-catalog.rules';
+import type { TcgStyleView } from '../../../src/features/tcg/tcg-style';
 import type { AdminMethod } from './admin-sections-api';
 import { SAMPLE_TCG_CARDS, SAMPLE_TCG_SET, SAMPLE_TCG_TRANSITION, SAMPLE_TCG_TRANSITION_RESULT } from './tcg-sample';
 
@@ -18,6 +20,34 @@ const uploads = new Map<string, string>();
 let enabled = false;
 let globalOverlays: TcgOverlaySlot[] = [];
 let sequence = 100;
+
+const STYLES_KEY = 'the-ridge:tcg-preview-styles';
+
+function storedStyles(): TcgStyleView[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(STYLES_KEY) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as TcgStyleView[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+let styles: TcgStyleView[] = storedStyles();
+
+function saveStyle(input: unknown): void {
+  const fields = tcgStyleFields(input);
+  if (fields.ok === false) throw new Error(fields.error);
+  const { css, ...slot } = fields.value;
+  if (slot.scope === 'set' && !sets.some(set => set.id === slot.ownerId)) throw new Error('Série introuvable');
+  if (slot.scope === 'card' && !cards.some(card => card.id === slot.ownerId)) throw new Error('Carte introuvable');
+  styles = styles.filter(style => style.scope !== slot.scope || style.ownerId !== slot.ownerId || style.rarity !== slot.rarity || style.mode !== slot.mode);
+  if (css !== null) styles.push({ ...slot, css, updatedAt: stamp() });
+  try {
+    localStorage.setItem(STYLES_KEY, JSON.stringify(styles));
+  } catch {
+    return;
+  }
+}
 
 const nextId = () => (sequence++).toString(16).padStart(24, '0');
 const stamp = () => new Date().toISOString();
@@ -69,6 +99,7 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
     return {
       config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 15, cardsPerBooster: 3, weeklyTradeLimit: 2, fragmentsPerBooster: 20, overlays: globalOverlays },
       sets: sets.map(withCount),
+      styles,
     };
   }
   if (method === 'POST' && path === '/tcg/sets') {
@@ -105,6 +136,7 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
   if (cardMatch && method === 'DELETE') {
     const index = cards.findIndex(card => card.id === cardMatch[1]);
     if (index >= 0) cards.splice(index, 1);
+    styles = styles.filter(style => style.scope !== 'card' || style.ownerId !== cardMatch[1]);
     return { ok: true };
   }
   if (method === 'PUT' && path === '/tcg/overlays') {
@@ -116,6 +148,10 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
     if (assetId) next.push({ rarity, mode, assetId, hideText: !!hideText });
     if (owner) owner.overlays = next;
     else globalOverlays = next;
+    return previewTcgCall('GET', '/tcg');
+  }
+  if (method === 'PUT' && path === '/tcg/styles') {
+    saveStyle(payload);
     return previewTcgCall('GET', '/tcg');
   }
   if (method === 'GET' && path === '/tcg/transition') {

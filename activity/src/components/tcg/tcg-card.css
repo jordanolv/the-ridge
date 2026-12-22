@@ -191,9 +191,17 @@
 .tcg-card--sm .tcg-card__quote { display: none; }
 
 
-.tcg-card--framed .tcg-card__body { background: var(--tcg-metal); }
+.tcg-card__body[data-tcg-style] { contain: layout paint style; }
 
-.tcg-card--framed .tcg-card__body::before {
+.tcg-card__cadre {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tcg-card--framed .tcg-card__cadre { background: var(--tcg-metal); }
+
+.tcg-card--framed .tcg-card__cadre::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -383,9 +391,6 @@
   object-fit: fill;
   pointer-events: none;
 }
-
-.tcg-card--overlay.tcg-card--framed .tcg-card__body { background: var(--tcg-ink); }
-.tcg-card--overlay.tcg-card--framed .tcg-card__body::before { content: none; }
 
 .tcg-card--overlay .tcg-card__plate,
 .tcg-card--overlay .tcg-card__cartouche {

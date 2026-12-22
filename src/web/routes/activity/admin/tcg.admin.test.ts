@@ -31,6 +31,7 @@ const TCG_ROUTES: [string, string][] = [
   ['DELETE', '/tcg/cards/x'],
   ['POST', '/tcg/assets'],
   ['PUT', '/tcg/overlays'],
+  ['PUT', '/tcg/styles'],
   ['GET', '/tcg/transition'],
   ['POST', '/tcg/transition'],
 ];
@@ -65,7 +66,7 @@ test('atelier TCG : chaque route admin répond 401 sans session et 403 à un non
   const { call, tcg, close } = await server();
   try {
     for (const [method, path] of TCG_ROUTES) {
-      const body = path === '/tcg/assets' ? PNG : { confirm: true, code: 'TRG', name: 'The Ridge' };
+      const body = path === '/tcg/assets' ? PNG : { confirm: true, code: 'TRG', name: 'The Ridge', scope: 'global', rarity: 'rare', mode: 'classic', css: 'a { color: red }' };
       for (const token of [undefined, 'jeton-bidon']) {
         const response = await call(method, path, token, method === 'GET' ? undefined : body);
         assert.equal(response.status, 401, `${method} ${path}`);
@@ -78,6 +79,7 @@ test('atelier TCG : chaque route admin répond 401 sans session et 403 à un non
       }
     }
     assert.equal(tcg.world.catalog.sets.length, 0);
+    assert.equal(tcg.world.styles.styles.length, 0);
     assert.equal((await tcg.world.catalog.config(GUILD)).enabled, false);
   } finally {
     close();
@@ -123,6 +125,50 @@ test('atelier TCG : un admin crée une série, téléverse une illustration et c
 
     const transition = await call('POST', '/tcg/transition', 'jeton-ada', {});
     assert.equal(transition.status, 400);
+  } finally {
+    close();
+  }
+});
+
+test('atelier TCG : un admin enregistre, relit et retire un style CSS, refusé s’il sort de la carte', async () => {
+  const { call, close } = await server();
+  try {
+    const set = await call('POST', '/tcg/sets', 'jeton-ada', { code: 'TRG', name: 'The Ridge' });
+    const card = await call('POST', `/tcg/sets/${set.body.id}/cards`, 'jeton-ada', { number: 1, title: 'Le Camp', categoryLabel: 'ref', rarity: 'rare' });
+    const css = '/* cadre */\n[data-tcg="cadre"] { background: linear-gradient(90deg, red, blue); }';
+
+    const global = await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'global', rarity: 'rare', mode: 'classic', css });
+    assert.equal(global.status, 200);
+    assert.deepEqual(
+      global.body.styles.map(({ updatedAt: _at, ...style }: Record<string, unknown>) => style),
+      [{ scope: 'global', ownerId: null, rarity: 'rare', mode: 'classic', css }],
+    );
+    assert.equal((await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'set', ownerId: set.body.id, rarity: 'rare', mode: 'fullArt', css: 'a { color: red }' })).status, 200);
+    const own = await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'card', ownerId: card.body.id, rarity: 'epic', mode: 'classic', css: 'a { color: blue }' });
+    assert.equal(own.status, 200);
+    assert.deepEqual(
+      own.body.styles.find((style: { scope: string }) => style.scope === 'card'),
+      { scope: 'card', ownerId: card.body.id, rarity: null, mode: null, css: 'a { color: blue }', updatedAt: own.body.styles[0].updatedAt },
+    );
+
+    const reloaded = await call('GET', '/tcg', 'jeton-ada');
+    assert.equal(reloaded.body.styles.length, 3);
+    assert.equal(reloaded.body.styles.find((style: { scope: string }) => style.scope === 'global').css, css);
+
+    const external = await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'global', rarity: 'rare', mode: 'classic', css: 'a { background: url(https://exemple.fr/x.png) }' });
+    assert.equal(external.status, 400);
+    assert.match(external.body.error, /ressource externe/);
+    assert.equal((await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'global', rarity: 'rare', mode: 'classic', css: '@import "x.css";' })).status, 400);
+    assert.equal((await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'set', ownerId: '0'.repeat(24), rarity: 'rare', mode: 'classic', css: 'a { color: red }' })).status, 404);
+    assert.equal((await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'set', rarity: 'rare', mode: 'classic', css: 'a { color: red }' })).status, 400);
+    assert.equal((await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'global', rarity: 'rare', mode: 'classic', css: 'a { color: red }', extra: 1 })).status, 400);
+
+    const removed = await call('PUT', '/tcg/styles', 'jeton-ada', { scope: 'global', rarity: 'rare', mode: 'classic', css: null });
+    assert.equal(removed.status, 200);
+    assert.equal(removed.body.styles.length, 2);
+    assert.equal((await call('DELETE', `/tcg/cards/${card.body.id}`, 'jeton-ada')).status, 200);
+    const left = await call('GET', '/tcg', 'jeton-ada');
+    assert.deepEqual(left.body.styles.map((style: { scope: string }) => style.scope), ['set']);
   } finally {
     close();
   }

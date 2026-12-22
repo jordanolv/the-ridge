@@ -68,6 +68,11 @@ export default defineActivityAdminEndpoints((router, { services: { tcg } }) => {
     if (guildId) sendAdminResult(res, await tcg.catalog.saveOverlay(guildId, req.body));
   });
 
+  router.put('/tcg/styles', async (req, res) => {
+    const guildId = guildOf(res);
+    if (guildId) sendAdminResult(res, await tcg.catalog.saveStyle(guildId, req.body));
+  });
+
   router.get('/tcg/transition', async (_req, res) => {
     const guildId = guildOf(res);
     if (guildId) res.json(await tcg.transition.preview(guildId));

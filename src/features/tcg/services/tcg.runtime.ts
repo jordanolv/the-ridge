@@ -6,6 +6,7 @@ import { findItem } from '../../../shared/shop';
 import { TcgAssetRepository } from '../repositories/tcg-asset.repository';
 import { TcgCatalogRepository } from '../repositories/tcg-catalog.repository';
 import { TcgInventoryRepository } from '../repositories/tcg-inventory.repository';
+import { TcgStyleRepository } from '../repositories/tcg-style.repository';
 import type { TcgPeakHuntersTier, TcgTransitionResult } from '../tcg.types';
 import { TcgCatalogService } from './tcg-catalog.service';
 import { byTier, tcgConversionRates } from './tcg-transition.rates';
@@ -39,7 +40,7 @@ async function logTransition(result: TcgTransitionResult): Promise<void> {
 let catalog: TcgCatalogService | null = null;
 
 export function tcgCatalog(): TcgCatalogService {
-  catalog ??= new TcgCatalogService({ catalog: TcgCatalogRepository, assets: TcgAssetRepository });
+  catalog ??= new TcgCatalogService({ catalog: TcgCatalogRepository, assets: TcgAssetRepository, styles: TcgStyleRepository });
   return catalog;
 }
 

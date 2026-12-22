@@ -37,7 +37,7 @@ const GEM_FACETS: Record<TcgRarity, string> = {
 
 export function TcgGem({ rarity, color }: { rarity: TcgRarity; color: string }) {
   return (
-    <svg className="tcg-card__gem" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="tcg-card__gem" data-tcg="gemme" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 0.8 23.2 12 12 23.2 0.8 12Z" fill="#0b0816" stroke={color} strokeWidth={1.4} />
       <path d="M12 4.5 19.5 12 12 19.5 4.5 12Z" fill={color} opacity={rarity === 'common' ? 0.6 : 0.92} />
       <path d={GEM_FACETS[rarity]} fill="none" stroke="#fff" strokeOpacity={0.5} strokeWidth={0.6} />

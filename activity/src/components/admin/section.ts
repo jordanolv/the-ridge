@@ -8,6 +8,7 @@ export interface AdminSectionContext {
   session: Session;
   home: HomeSummary;
   navigate: Navigate;
+  page?: string;
 }
 
 export interface AdminSection {

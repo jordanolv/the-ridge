@@ -11,6 +11,7 @@ import type {
   TcgTransitionResult,
   TcgWorkshopView,
 } from '../../../src/features/tcg/tcg.types';
+import type { TcgStyleInput } from '../../../src/features/tcg/tcg-style';
 import { AdminActionError, adminCall } from './admin-sections-api';
 import type { Session } from './session';
 import { previewTcgUpload } from './tcg-admin-preview';
@@ -38,6 +39,7 @@ export function tcgAdminApi(session: Session) {
     deleteCard: (id: string) => adminCall<{ ok: true }>(session, 'DELETE', `/tcg/cards/${id}`),
     uploadImage: (file: Blob, kind: TcgAssetKind = 'illustration') => uploadImage(session, file, kind),
     saveOverlay: (body: TcgOverlayInput) => adminCall<TcgWorkshopView>(session, 'PUT', '/tcg/overlays', body),
+    saveStyle: (body: TcgStyleInput) => adminCall<TcgWorkshopView>(session, 'PUT', '/tcg/styles', body),
     transition: () => adminCall<TcgTransitionPreview>(session, 'GET', '/tcg/transition'),
     activate: () => adminCall<TcgTransitionResult>(session, 'POST', '/tcg/transition', { confirm: true }),
   };

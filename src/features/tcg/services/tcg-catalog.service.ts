@@ -11,7 +11,17 @@ import {
   type TcgSetView,
   type TcgWorkshopView,
 } from '../tcg.types';
-import { tcgCardFields, tcgOverlayFields, tcgSetFields, type TcgCardFields, type TcgOverlayFields, type TcgSetFields } from './tcg-catalog.rules';
+import type { TcgStyleView } from '../tcg-style';
+import {
+  tcgCardFields,
+  tcgOverlayFields,
+  tcgSetFields,
+  tcgStyleFields,
+  type TcgCardFields,
+  type TcgOverlayFields,
+  type TcgSetFields,
+  type TcgStyleFields,
+} from './tcg-catalog.rules';
 import { checkTcgImage } from './tcg-image.validation';
 
 export type TcgResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
@@ -43,6 +53,12 @@ export interface TcgAssetStore {
   save(guildId: string, asset: TcgStoredAsset): Promise<string>;
   contentType(guildId: string, assetId: string): Promise<TcgImageType | null>;
   remove(guildId: string, assetId: string): Promise<void>;
+}
+
+export interface TcgStyleStore {
+  list(guildId: string): Promise<TcgStyleView[]>;
+  save(guildId: string, fields: TcgStyleFields): Promise<void>;
+  removeCard(guildId: string, cardId: string): Promise<void>;
 }
 
 const notFound = (what: string) => ({ ok: false as const, status: 404, error: `${what} introuvable` });
@@ -87,11 +103,11 @@ async function duplicateAs<T>(write: () => Promise<T>, error: string): Promise<T
 }
 
 export class TcgCatalogService {
-  constructor(private readonly deps: { catalog: TcgCatalogStore; assets: TcgAssetStore }) {}
+  constructor(private readonly deps: { catalog: TcgCatalogStore; assets: TcgAssetStore; styles: TcgStyleStore }) {}
 
   async workshop(guildId: string): Promise<TcgWorkshopView> {
-    const [config, sets] = await Promise.all([this.deps.catalog.config(guildId), this.deps.catalog.listSets(guildId)]);
-    return { config, sets };
+    const [config, sets, styles] = await Promise.all([this.deps.catalog.config(guildId), this.deps.catalog.listSets(guildId), this.deps.styles.list(guildId)]);
+    return { config, sets, styles };
   }
 
   async setCards(guildId: string, setId: string): Promise<TcgResult<TcgSetCardsView>> {
@@ -146,6 +162,7 @@ export class TcgCatalogService {
   async deleteCard(guildId: string, cardId: string): Promise<TcgResult<{ ok: true }>> {
     const current = await this.deps.catalog.findCard(guildId, cardId);
     if (!current || !(await this.deps.catalog.deleteCard(guildId, cardId))) return notFound('Carte');
+    await this.deps.styles.removeCard(guildId, cardId);
     await this.removeIfOrphan(guildId, current.imageAssetId);
     await this.removeIfOrphan(guildId, current.customOverlayAssetId);
     return { ok: true, data: { ok: true } };
@@ -158,6 +175,16 @@ export class TcgCatalogService {
     const saved = await this.deps.catalog.saveOverlay(guildId, fields.value);
     if (!saved) return notFound('Série');
     await this.removeIfOrphan(guildId, saved.previousAssetId);
+    return { ok: true, data: await this.workshop(guildId) };
+  }
+
+  async saveStyle(guildId: string, input: unknown): Promise<TcgResult<TcgWorkshopView>> {
+    const fields = tcgStyleFields(input);
+    if (fields.ok === false) return invalid(fields.error);
+    const { scope, ownerId } = fields.value;
+    if (scope === 'set' && !(await this.deps.catalog.findSet(guildId, ownerId as string))) return notFound('Série');
+    if (scope === 'card' && !(await this.deps.catalog.findCard(guildId, ownerId as string))) return notFound('Carte');
+    await this.deps.styles.save(guildId, fields.value);
     return { ok: true, data: await this.workshop(guildId) };
   }
 

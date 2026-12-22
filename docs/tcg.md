@@ -31,10 +31,20 @@ Le prix d'un booster (15) est celui d'un Pack Sentier : trois cartes à 5 (`shop
 
 ## Overlays
 
-Un PNG transparent 5:7 remplace le cadre par défaut. Ordre : overlay de la carte, puis celui de la
-série, puis le global, pour la rareté et le mode (`classic` / `fullArt`) de la carte
-(`resolveTcgOverlay`, partagé avec le front). `hideText` masque titre, lore et numéro quand le PNG les
-contient déjà.
+Un cadre se remplace par un PNG transparent 5:7 ou par du CSS (`tcg_styles`, un document par serveur ×
+portée × propriétaire × rareté × mode). Ordre : PNG de la carte, CSS de la carte, puis série, puis global,
+pour la rareté et le mode (`classic` / `fullArt`) de la carte ; à portée égale, le PNG passe avant le CSS
+(`resolveTcgFrame`, `src/features/tcg/tcg-style.ts`, partagé avec le front). `hideText` masque titre, lore
+et numéro quand le PNG les contient déjà.
+
+Le CSS s'édite dans ⚙️ Admin → TCG → *Overlays CSS* (`?view=admin&section=tcg&page=styles`,
+`PUT /api/activity/admin/tcg/styles`, `css: null` retire le style), avec le vrai `<TcgCard />` en aperçu
+à chaque frappe. `scopeTcgStyle` le valide au serveur comme au front et préfixe chaque sélecteur par
+`.tcg-card .tcg-card__body[data-tcg-style="<clé>"]` ; le corps de la carte porte `contain: layout paint style`.
+Refusés : règles `@`, `url()`, `image()` et toute fonction qui charge une ressource, antislash, `<`, `&`,
+sélecteur ouvert par `+` ou `~`, 20 000 caractères au-delà. Les parties visées sont les attributs
+`data-tcg` du composant (`cadre`, `fenetre`, `bandeau`, `titre`, `cartouche`…) ; le CSS de départ
+(`tcg-style-presets.ts`) reproduit le cadre actuel au pixel près.
 
 ## Bascule Peak Hunters → TCG
 
