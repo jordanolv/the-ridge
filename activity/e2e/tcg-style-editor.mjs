@@ -7,7 +7,6 @@ const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
 const WORKSHOP = `${BASE}/?view=admin&as=admin&section=tcg`;
 const EDITOR = `${WORKSHOP}&page=styles`;
-const DITHER_NOISE = 16;
 const DEFAULT_CLASSIC = /Cadre classique, repris du rendu actuel/;
 const EXTERNAL_RULE = '[data-tcg="titre"] { background: url(https://exemple.fr/x.png); }';
 const HOSTILE_CSS = [
@@ -102,7 +101,6 @@ async function sameCards(page, message) {
   await stackPreviews(page, null);
   if (draft.equals(saved)) return;
   const diff = await pixelDiff(page, draft, saved);
-  if (!diff.size && diff.max <= DITHER_NOISE) return console.log(`  (tramage des dégradés : ${diff.count} pixels, écart max ${diff.max})`);
   const name = `${OUT}/ecart-${++shotIndex}`;
   writeFileSync(`${name}-brouillon.png`, draft);
   writeFileSync(`${name}-enregistre.png`, saved);
