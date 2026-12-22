@@ -267,12 +267,12 @@ export function TcgStyleEditor({ session, onBack }: { session: Session; onBack: 
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="order-first grid grid-cols-2 gap-3 lg:order-none lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4 lg:self-start">
-          <figure className="flex min-w-0 flex-col items-center gap-2" data-testid="tcg-style-draft">
-            <figcaption className="text-[11px] font-semibold uppercase tracking-wider text-glow-cyan/80">Brouillon (en direct)</figcaption>
+          <figure className="flex min-w-0 flex-col items-center justify-end gap-2" data-testid="tcg-style-draft">
+            <figcaption className="text-center text-[11px] font-semibold uppercase tracking-wider text-glow-cyan/80">Brouillon (en direct)</figcaption>
             <TcgCard card={face} set={cardSet} customCss={previewCss} size="lg" />
           </figure>
-          <figure className="flex min-w-0 flex-col items-center gap-2" data-testid="tcg-style-saved">
-            <figcaption className="text-[11px] font-semibold uppercase tracking-wider text-white/45">Enregistré (rendu du jeu)</figcaption>
+          <figure className="flex min-w-0 flex-col items-center justify-end gap-2" data-testid="tcg-style-saved">
+            <figcaption className="text-center text-[11px] font-semibold uppercase tracking-wider text-white/45">Enregistré (rendu du jeu)</figcaption>
             <TcgCard card={face} set={cardSet} {...tcgCardLook(previewCard, set, workshop.config, workshop.styles)} size="lg" />
           </figure>
           {shadow && <p className="col-span-2 rounded-xl border border-amber-300/30 bg-amber-300/10 p-2.5 text-xs text-amber-100">{shadow}</p>}
