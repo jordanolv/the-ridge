@@ -10,6 +10,7 @@ import {
   type TcgSetInput,
   type TcgSetStatus,
 } from '../tcg.types';
+import { scopeTcgStyle, TCG_STYLE_SCOPES, type TcgStyleScope } from '../tcg-style';
 
 export type TcgRuleResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -175,5 +176,32 @@ export function tcgOverlayFields(input: unknown): TcgRuleResult<TcgOverlayFields
       assetId: assetId(raw.assetId, 'Overlay inconnu'),
       hideText: hideText as boolean,
     };
+  });
+}
+
+export interface TcgStyleFields {
+  scope: TcgStyleScope;
+  ownerId: string | null;
+  rarity: TcgRarity | null;
+  mode: TcgCardMode | null;
+  css: string | null;
+}
+
+const OWNER_ERRORS: Record<Exclude<TcgStyleScope, 'global'>, string> = { set: 'Série inconnue', card: 'Carte inconnue' };
+
+export function tcgStyleFields(input: unknown): TcgRuleResult<TcgStyleFields> {
+  return run(() => {
+    const raw = only(input, ['scope', 'ownerId', 'rarity', 'mode', 'css']);
+    const scope = oneOf(raw.scope, TCG_STYLE_SCOPES, 'Portée');
+    if (raw.css !== null && raw.css !== undefined && typeof raw.css !== 'string') fail('CSS : texte attendu');
+    const css = typeof raw.css === 'string' && raw.css.trim() ? raw.css : null;
+    if (css !== null) {
+      const check = scopeTcgStyle(css, 'verification');
+      if (check.ok === false) fail(check.error);
+    }
+    const ownerId = scope === 'global' ? null : assetId(raw.ownerId, OWNER_ERRORS[scope]);
+    if (scope !== 'global' && !ownerId) fail(OWNER_ERRORS[scope]);
+    if (scope === 'card') return { scope, ownerId, rarity: null, mode: null, css };
+    return { scope, ownerId, rarity: oneOf(raw.rarity, TCG_RARITIES, 'Rareté'), mode: oneOf(raw.mode, TCG_CARD_MODES, 'Mode'), css };
   });
 }

@@ -36,3 +36,6 @@ src/bot/uploads/*
 uploads
 .grepai/
 .zed/debug.json
+
+# Captures des tests navigateur
+activity/e2e-shots/

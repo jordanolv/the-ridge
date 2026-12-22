@@ -1,5 +1,6 @@
-import { TcgCatalogService, TcgDuplicateError, type TcgAssetStore, type TcgCatalogStore, type TcgStoredAsset } from '../services/tcg-catalog.service';
-import type { TcgCardFields, TcgOverlayFields, TcgSetFields } from '../services/tcg-catalog.rules';
+import { TcgCatalogService, TcgDuplicateError, type TcgAssetStore, type TcgCatalogStore, type TcgStoredAsset, type TcgStyleStore } from '../services/tcg-catalog.service';
+import type { TcgCardFields, TcgOverlayFields, TcgSetFields, TcgStyleFields } from '../services/tcg-catalog.rules';
+import type { TcgStyleView } from '../tcg-style';
 import { tcgConversionRates } from '../services/tcg-transition.rates';
 import { TcgTransitionService, type TcgFrozenStock, type TcgMemberStock, type TcgTransitionDeps } from '../services/tcg-transition.service';
 import { tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgImageType, type TcgOverlaySlot, type TcgSetView, type TcgTransitionResult } from '../tcg.types';
@@ -150,6 +151,29 @@ export class MemoryTcgAssets implements TcgAssetStore {
   }
 }
 
+export class MemoryTcgStyles implements TcgStyleStore {
+  readonly styles: (TcgStyleView & { guildId: string })[] = [];
+
+  async list(guildId: string): Promise<TcgStyleView[]> {
+    return this.styles.filter(style => style.guildId === guildId).map(({ guildId: _guildId, ...view }) => structuredClone(view));
+  }
+
+  async save(guildId: string, { css, ...slot }: TcgStyleFields): Promise<void> {
+    const index = this.styles.findIndex(
+      style => style.guildId === guildId && style.scope === slot.scope && style.ownerId === slot.ownerId && style.rarity === slot.rarity && style.mode === slot.mode,
+    );
+    if (index >= 0) this.styles.splice(index, 1);
+    if (css !== null) this.styles.push({ guildId, ...slot, css, updatedAt: stamp() });
+  }
+
+  async removeCard(guildId: string, cardId: string): Promise<void> {
+    for (let index = this.styles.length - 1; index >= 0; index--) {
+      const style = this.styles[index];
+      if (style.guildId === guildId && style.scope === 'card' && style.ownerId === cardId) this.styles.splice(index, 1);
+    }
+  }
+}
+
 export interface MemoryPeakHuntersMember {
   userId: string;
   packs: { sentier: number; falaise: number; sommet: number };
@@ -183,6 +207,7 @@ const snapshot = (member: MemoryPeakHuntersMember, receipt: string): TcgMemberSt
 
 export class MemoryTcgTransitionWorld {
   readonly catalog = new MemoryTcgCatalog();
+  readonly styles = new MemoryTcgStyles();
   readonly members = new Map<string, MemoryPeakHuntersMember>();
   readonly balances = new Map<string, number>();
   readonly mintReceipts = new Map<string, Set<string>>();
@@ -286,7 +311,7 @@ export function fakeTcgAdminServices(guildId: string | null = TCG_GUILD) {
     world,
     deps: {
       guildId: () => guildId,
-      catalog: new TcgCatalogService({ catalog: world.catalog, assets: new MemoryTcgAssets() }),
+      catalog: new TcgCatalogService({ catalog: world.catalog, assets: new MemoryTcgAssets(), styles: world.styles }),
       transition: world.service(),
     },
   };

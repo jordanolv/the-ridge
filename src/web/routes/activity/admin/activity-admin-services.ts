@@ -158,7 +158,7 @@ export interface SettingsAdminDeps {
 
 export interface TcgAdminDeps {
   guildId: () => string | null;
-  catalog: Pick<TcgCatalogService, 'workshop' | 'setCards' | 'createSet' | 'updateSet' | 'createCard' | 'updateCard' | 'deleteCard' | 'uploadImage' | 'saveOverlay'>;
+  catalog: Pick<TcgCatalogService, 'workshop' | 'setCards' | 'createSet' | 'updateSet' | 'createCard' | 'updateCard' | 'deleteCard' | 'uploadImage' | 'saveOverlay' | 'saveStyle'>;
   transition: Pick<TcgTransitionService, 'preview' | 'activate'>;
 }
 
