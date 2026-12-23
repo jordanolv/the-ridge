@@ -620,6 +620,13 @@ Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au dé
   fil). `RlChannelDirectory` (`rl-channels.ts`) vérifie les permissions, désarchive le post avant
   chaque envoi et chaque clic de bouton, refuse un id de forum ; le dashboard liste et crée les posts.
 
+## Kickoff 1v1 (tournoi simulé)
+
+Dossier `src/features/kickoff/`, sous-onglet `🏆 Kickoff 1v1` de l'onglet Rocket League, section
+`Kickoff 1v1` de l'admin. **Lire [`docs/kickoff.md`](docs/kickoff.md) avant d'y toucher** :
+le moteur est déterministe et son équilibrage est gardé par un test, l'anti-spoiler est fait
+par l'API, les récompenses passent par `KickoffPrizeGranter`.
+
 ## Système de patchnotes
 
 - Données dans `src/features/admin/data/patchnotes.json` — tableau d'objets, le dernier est envoyé par `/patchnote`
