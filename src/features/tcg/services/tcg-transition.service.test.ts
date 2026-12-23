@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryTcgTransitionWorld, phMember, SHOP_RATES, TCG_GUILD } from '../testing/tcg-fakes';
 import { conversionMoney } from './tcg-transition.rates';
-import { tcgTransitionReceipt } from './tcg-transition.service';
+import { TcgTransitionService, tcgTransitionReceipt } from './tcg-transition.service';
 
 const RECEIPT = tcgTransitionReceipt(TCG_GUILD);
 
@@ -46,6 +46,7 @@ test('refusée sans série active avec au moins une carte : rien n’est convert
   assert.equal(w.members.get('alice')!.packs.sentier, 2);
   assert.equal(w.balances.size, 0);
   assert.equal((await w.catalog.config(TCG_GUILD)).enabled, false);
+  assert.equal(w.catalog.started.has(TCG_GUILD), false);
 });
 
 test('bascule : stocks convertis en monnaie puis remis à zéro, montagnes intactes, booster pour ≥ 1 montagne, TCG activé', async () => {
@@ -74,6 +75,22 @@ test('bascule : stocks convertis en monnaie puis remis à zéro, montagnes intac
   const config = await w.catalog.config(TCG_GUILD);
   assert.equal(config.enabled, true);
   assert.equal(config.transitionDoneAt, '2026-12-21T12:00:00.000Z');
+});
+
+test('Peak Hunters est coupé avant la première conversion : aucun crédit ne peut arriver dans un stock déjà converti', async () => {
+  const w = world();
+  await w.seedPlayableSet();
+  const steps: string[] = [];
+  const deps = w.deps();
+  const service = new TcgTransitionService({
+    ...deps,
+    config: { ...deps.config, markStarted: async (guildId, at) => (steps.push('started'), deps.config.markStarted(guildId, at)) },
+    waitForPeakHuntersCutoff: async () => void steps.push('cutoff'),
+    stocks: { ...deps.stocks, convertOnce: async (userId, receipt) => (steps.push(`convert:${userId}`), deps.stocks.convertOnce(userId, receipt)) },
+  });
+  assert.ok((await service.activate(TCG_GUILD)).ok);
+  assert.deepEqual(steps.slice(0, 3), ['started', 'cutoff', 'convert:alice']);
+  assert.ok(w.catalog.started.has(TCG_GUILD));
 });
 
 test('double appel : aucun double crédit de monnaie ni de booster', async () => {

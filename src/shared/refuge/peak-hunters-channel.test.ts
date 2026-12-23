@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeStoredSettings } from '../../features/refuge/services/refuge-config.rules';
 import { EMPTY_PANEL_STATE, type RefugeSettings } from '../../features/refuge/refuge.types';
-import { peakHuntersTargetResolver } from './peak-hunters-channel';
+import { activityTargetResolver, peakHuntersTargetResolver } from './peak-hunters-channel';
 
 const PANEL = 'salon-le-refuge';
 
@@ -73,4 +73,21 @@ test('une erreur de lecture d’un repli remonte au lieu de rabattre la publicat
     },
   });
   await assert.rejects(resolve('g'), /Mongo indisponible/);
+});
+
+function activityResolver(overrides: Partial<RefugeSettings> = {}, fallback: string | null = null) {
+  const settings = { ...normalizeStoredSettings(undefined), panelChannelId: PANEL, ...overrides };
+  return activityTargetResolver({
+    load: async () => ({ settings, panel: { ...EMPTY_PANEL_STATE, channelId: null } }),
+    fallbacks: { collectionChannelId: async () => 'salon-collection', activityChannelId: async () => fallback },
+  })('g');
+}
+
+test('les ouvertures TCG vont dans le salon activité, jamais dans le salon collection', async () => {
+  assert.equal(await activityResolver({ collectionChannelId: 'salon-collection', activityChannelId: 'salon-activite' }), 'salon-activite');
+});
+
+test('sans salon activité, le TCG prend le repli, et jamais le salon du panneau', async () => {
+  assert.equal(await activityResolver({ activityChannelId: null }, 'commandes'), 'commandes');
+  assert.equal(await activityResolver({ activityChannelId: PANEL }, PANEL), null);
 });

@@ -551,9 +551,18 @@ Phaser reste hors du bundle principal.
 Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans
 [`docs/tcg.md`](docs/tcg.md).** Atelier dans ⚙️ Admin → TCG (`/api/activity/admin/tcg/*`) : séries,
 cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis par
-`GET /api/tcg/assets/:id`. Peak Hunters reste actif tant que `tcg_config.enabled` est `false` ; la
-bascule passe par `src/shared/peak-hunters/` (`memberStocks`, `convertStocksOnce`) et `mintOnce`.
+`GET /api/tcg/assets/:id`. La bascule passe par `src/shared/peak-hunters/` (`memberStocks`,
+`convertStocksOnce`) et `mintOnce` ; elle marque d'abord `transitionStartedAt`, qui coupe Peak Hunters.
+**Toute nouvelle source de packs, expéditions ou fragments Peak Hunters doit vérifier
+`tcgGateway.peakHuntersRetired()` (`src/shared/tcg/`)** et convertir sa part en monnaie, sinon elle crédite
+un stock que plus personne ne peut dépenser.
 Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
+Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idempotents par `requestId`
+(`/api/activity/tcg/*`, onglet 🃏 Cartes ouvert à tous), reprises et annonces dans #📡・activité par
+`TcgBoostersCron` toutes les 5 s. Gains (booster du lundi, fragments vocaux, jeux, recyclage des doubles)
+réglés dans l'atelier, via `src/shared/tcg/` pour les autres features. Échanges asynchrones (`tcg_trades`) :
+cartes offertes réservées, règlement par reçus `tcg-trade:<id>:*` dans l'inventaire, jamais de transaction
+multi-documents ; tout ce qui retire des cartes d'un inventaire doit respecter `tcgReservedCards`.
 
 ## Peak Hunters (montagnes)
 
@@ -645,6 +654,13 @@ Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au dé
 - Annonces et boutique vont dans un salon texte ou dans un **post de forum** (on stocke l'id du
   fil). `RlChannelDirectory` (`rl-channels.ts`) vérifie les permissions, désarchive le post avant
   chaque envoi et chaque clic de bouton, refuse un id de forum ; le dashboard liste et crée les posts.
+
+## Kickoff 1v1 (tournoi simulé)
+
+Dossier `src/features/kickoff/`, sous-onglet `🏆 Kickoff 1v1` de l'onglet Rocket League, section
+`Kickoff 1v1` de l'admin. **Lire [`docs/kickoff.md`](docs/kickoff.md) avant d'y toucher** :
+le moteur est déterministe et son équilibrage est gardé par un test, l'anti-spoiler est fait
+par l'API, les récompenses passent par `KickoffPrizeGranter`.
 
 ## Système de patchnotes
 

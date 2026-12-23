@@ -87,6 +87,7 @@ export interface HomeSummary {
   user: ActivityUser;
   /** Vérifié côté serveur à chaque chargement ; ne sert qu'à afficher l'onglet Admin, chaque route admin revérifie. */
   isAdmin: boolean;
+  tcgEnabled: boolean;
   profile: {
     level: number;
     xp: { current: number; required: number };

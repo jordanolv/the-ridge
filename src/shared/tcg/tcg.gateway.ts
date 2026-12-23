@@ -1,0 +1,35 @@
+import { TcgCatalogRepository } from '../../features/tcg/repositories/tcg-catalog.repository';
+import { tcgRewards } from '../../features/tcg/services/tcg-rewards.runtime';
+import { tcgShopRates } from '../../features/tcg/services/tcg-shop-rates';
+import { byTier, conversionMoney } from '../../features/tcg/services/tcg-transition.rates';
+import { TCG_SWITCH_CACHE_MS, type TcgPeakHuntersTier } from '../../features/tcg/tcg.types';
+import { getGuildId } from '../guild';
+
+export interface TcgPeakHuntersStock {
+  packs?: Partial<Record<TcgPeakHuntersTier, number>>;
+  tickets?: Partial<Record<TcgPeakHuntersTier, number>>;
+  fragments?: number;
+}
+
+let cachedSwitch: { retired: boolean; at: number } | null = null;
+
+export const tcgGateway = {
+  async peakHuntersRetired(): Promise<boolean> {
+    if (cachedSwitch?.retired || (cachedSwitch && Date.now() - cachedSwitch.at < TCG_SWITCH_CACHE_MS)) return cachedSwitch.retired;
+    const retired = await TcgCatalogRepository.peakHuntersRetired(getGuildId());
+    cachedSwitch = { retired, at: Date.now() };
+    return retired;
+  },
+
+  peakHuntersValue(stock: TcgPeakHuntersStock, packCards: Record<TcgPeakHuntersTier, number>, fragmentsPerCard: number): number {
+    const rates = tcgShopRates(packCards, fragmentsPerCard);
+    return conversionMoney(
+      { packs: byTier(tier => stock.packs?.[tier] ?? 0), tickets: byTier(tier => stock.tickets?.[tier] ?? 0), fragments: stock.fragments ?? 0 },
+      rates,
+    );
+  },
+
+  addVoiceFragments: (userId: string, activeSeconds: number) => tcgRewards().addVoiceFragments(getGuildId(), userId, activeSeconds),
+
+  rollGameBooster: (userId: string) => tcgRewards().rollGameBooster(getGuildId(), userId),
+};

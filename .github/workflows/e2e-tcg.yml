@@ -7,6 +7,9 @@ on:
       - 'activity/src/components/tcg/**'
       - 'activity/src/components/admin/tcg/**'
       - 'activity/src/lib/tcg-*.ts'
+      - 'activity/src/pages/Tcg*.tsx'
+      - 'activity/src/components/SectionTabs.tsx'
+      - 'activity/src/views/tcg.view.tsx'
       - 'activity/e2e/**'
       - 'src/features/tcg/**'
       - '.github/workflows/e2e-tcg.yml'
@@ -44,6 +47,10 @@ jobs:
 
       - name: Contrôles navigateur
         run: node e2e/tcg-style-editor.mjs
+
+      - name: Boosters, gains, échanges et album
+        if: ${{ !cancelled() }}
+        run: node e2e/tcg-boosters.mjs
 
       - if: always()
         uses: actions/upload-artifact@v4

@@ -295,6 +295,7 @@ export const SAMPLE_PARTIES: PartiesSummary = {
 export const SAMPLE_HOME: HomeSummary = {
   user: { id: '0', username: 'apercu', displayName: 'Grimpeur' },
   isAdmin: false,
+  tcgEnabled: false,
   profile: {
     level: 42,
     xp: { current: 640, required: 1000 },

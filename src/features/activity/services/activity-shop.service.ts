@@ -16,12 +16,14 @@ import type {
   ShopWalletInfo,
 } from '../activity.types';
 import { hexColor } from './hex-color';
+import { tcgGateway } from '../../../shared/tcg';
 
 export interface ActivityShopDeps {
   shop: ShopGateway;
   peakHunters: PeakHuntersGateway;
   resolveGuild(): Promise<Guild | null>;
   resolveMember(userId: string): Promise<GuildMember | null>;
+  packsRetired?(): Promise<boolean>;
 }
 
 function serializeWallet(wallet: ShopWalletSnapshot): ShopWalletInfo {
@@ -48,6 +50,7 @@ export function activityShopDeps(client: BotClient): ActivityShopDeps {
   return {
     shop: shopGateway,
     peakHunters: peakHuntersGateway,
+    packsRetired: () => tcgGateway.peakHuntersRetired(),
     resolveGuild: () => guildFromClient(client),
     resolveMember: async userId => {
       const guild = await guildFromClient(client);
@@ -62,14 +65,16 @@ export class ActivityShopService {
   }
 
   static async summaryWith(deps: ActivityShopDeps, userId: string): Promise<ShopSummary> {
-    const [open, wallet, rentals, packStock, activeCardTheme, guild] = await Promise.all([
+    const [open, wallet, rentals, packStock, activeCardTheme, guild, packsRetired] = await Promise.all([
       deps.shop.isOpen(),
       deps.shop.wallet(userId),
       deps.shop.activeRentals(userId),
       deps.peakHunters.packStock(userId),
       deps.shop.activeCardTheme(userId),
       deps.resolveGuild(),
+      deps.packsRetired?.() ?? false,
     ]);
+    const items = deps.shop.items().filter(item => !(packsRetired && packTierOf(item)));
 
     const rentalByItem = new Map(rentals.map(r => [r.itemId, r]));
     const tiersById = new Map(deps.peakHunters.tiers().map(t => [t.id, t]));
@@ -79,8 +84,11 @@ export class ActivityShopService {
       wallet: serializeWallet(wallet),
       maxQuantity: deps.shop.maxQuantity(),
       supportsGradient: deps.shop.supportsGradient(guild),
-      categories: deps.shop.categories().map(({ id, label }) => ({ id, label })),
-      items: deps.shop.items().map(item => {
+      categories: deps.shop
+        .categories()
+        .filter(category => !packsRetired || items.some(item => item.category === category.id))
+        .map(({ id, label }) => ({ id, label })),
+      items: items.map(item => {
         const packTier = (packTierOf(item) as ExpeditionTierName | undefined) ?? null;
         const rental = rentalByItem.get(item.id);
         const rentalVariant = rental?.variantId ? findVariant(item, rental.variantId) : undefined;

@@ -1,0 +1,113 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ARCHETYPES } from '../kickoff.rules';
+import { FIELD, REGULATION_SECONDS, simulateGame, simulateSeries, type EnginePlayer } from './match-engine';
+import { hashSeed } from './rng';
+
+const player = (id: string, name = id): EnginePlayer => ({ name, stats: ARCHETYPES.find(archetype => archetype.id === id)!.stats });
+
+test('même graine, mêmes joueurs : la manche est rejouée à l’identique', () => {
+  const first = simulateGame(1234, 0, player('buteur'), player('muraille'));
+  const second = simulateGame(1234, 0, player('buteur'), player('muraille'));
+  assert.deepEqual(first, second);
+});
+
+test('une graine différente donne une autre manche', () => {
+  const first = simulateGame(1, 0, player('buteur'), player('muraille'));
+  const second = simulateGame(2, 0, player('buteur'), player('muraille'));
+  assert.notDeepEqual(first.keyframes, second.keyframes);
+});
+
+test('une manche se termine toujours sur un vainqueur, avec un score cohérent avec les événements', () => {
+  for (let seed = 0; seed < 300; seed++) {
+    const game = simulateGame(seed, 0, player('voltigeur'), player('demolisseur'));
+    assert.notEqual(game.score[0], game.score[1]);
+    const goals = game.events.filter(event => event.kind === 'goal');
+    assert.equal(goals.filter(goal => goal.side === 'a').length, game.score[0]);
+    assert.equal(goals.filter(goal => goal.side === 'b').length, game.score[1]);
+    assert.equal(game.stats.a.goals, game.score[0]);
+    assert.equal(game.stats.b.goals, game.score[1]);
+    assert.equal(game.events[game.events.length - 1].kind, 'end');
+    if (game.overtime) {
+      assert.ok(game.duration >= REGULATION_SECONDS);
+      assert.ok(game.events.some(event => event.kind === 'overtime'));
+    }
+  }
+});
+
+test('la prolongation est un but en or : rien ne se passe après le but décisif', () => {
+  for (let seed = 0; seed < 400; seed++) {
+    const game = simulateGame(seed, 0, player('polyvalent'), player('polyvalent'));
+    if (!game.overtime) continue;
+    const decisive = game.events.filter(event => event.kind === 'goal').pop()!;
+    assert.ok(decisive.t >= REGULATION_SECONDS);
+    assert.deepEqual(
+      game.events.filter(event => event.t > decisive.t).map(event => event.kind),
+      ['end'],
+    );
+  }
+});
+
+test('le temps avance et la balle reste sur le terrain', () => {
+  const game = simulateGame(99, 0, player('buteur'), player('voltigeur'));
+  for (let i = 1; i < game.keyframes.length; i++) assert.ok(game.keyframes[i].t >= game.keyframes[i - 1].t);
+  for (const frame of game.keyframes) {
+    assert.ok(Math.abs(frame.ball[0]) <= FIELD.halfLength + 4);
+    assert.ok(Math.abs(frame.ball[1]) <= FIELD.halfWidth);
+    for (const car of [frame.a, frame.b]) assert.ok(Math.abs(car[0]) <= FIELD.halfLength && Math.abs(car[1]) <= FIELD.halfWidth);
+  }
+});
+
+test('aucun archétype ne domine : chaque duel reste entre 35 % et 65 % de victoires', () => {
+  const runs = 300;
+  for (const left of ARCHETYPES) {
+    for (const right of ARCHETYPES) {
+      if (left.id >= right.id) continue;
+      let wins = 0;
+      for (let i = 0; i < runs; i++) {
+        const swap = i % 2 === 1;
+        const game = simulateGame(hashSeed(left.id, right.id, i), 0, player(swap ? right.id : left.id), player(swap ? left.id : right.id));
+        const leftWon = swap ? game.score[1] > game.score[0] : game.score[0] > game.score[1];
+        if (leftWon) wins++;
+      }
+      const rate = wins / runs;
+      assert.ok(rate > 0.35 && rate < 0.65, `${left.id} contre ${right.id} : ${(rate * 100).toFixed(0)} %`);
+    }
+  }
+});
+
+test('le joueur rapide gagne plus de kickoffs, le démolisseur fait plus de démos', () => {
+  let kickoffs = 0;
+  let opponentKickoffs = 0;
+  let demos = 0;
+  let opponentDemos = 0;
+  for (let seed = 0; seed < 200; seed++) {
+    const game = simulateGame(seed, 0, player('buteur'), player('muraille'));
+    kickoffs += game.stats.a.kickoffsWon;
+    opponentKickoffs += game.stats.b.kickoffsWon;
+    const brawl = simulateGame(seed, 0, player('demolisseur'), player('voltigeur'));
+    demos += brawl.stats.a.demos;
+    opponentDemos += brawl.stats.b.demos;
+  }
+  assert.ok(kickoffs > opponentKickoffs);
+  assert.ok(demos > opponentDemos);
+});
+
+test('un BO3 s’arrête à deux victoires, un BO5 à trois', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    const bo3 = simulateSeries(seed, 3, player('buteur'), player('muraille'));
+    assert.equal(Math.max(...bo3.wins), 2);
+    assert.ok(bo3.games.length >= 2 && bo3.games.length <= 3);
+    const bo5 = simulateSeries(seed, 5, player('buteur'), player('muraille'));
+    assert.equal(Math.max(...bo5.wins), 3);
+    assert.ok(bo5.games.length >= 3 && bo5.games.length <= 5);
+    assert.equal(bo5.winner, bo5.wins[0] === 3 ? 'a' : 'b');
+  }
+});
+
+test('les commentaires citent les joueurs par leur nom', () => {
+  const game = simulateGame(7, 0, player('buteur', 'Alpha'), player('muraille', 'Bravo'));
+  const kickoff = game.events.find(event => event.kind === 'kickoff')!;
+  assert.match(kickoff.text, kickoff.side === 'a' ? /Alpha/ : /Bravo/);
+  assert.match(game.events[game.events.length - 1].text, /Alpha|Bravo/);
+});

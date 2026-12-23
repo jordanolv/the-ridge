@@ -15,7 +15,9 @@ export interface TcgTransitionDeps {
   config: {
     get(guildId: string): Promise<TcgConfigView>;
     markEnabled(guildId: string, at: Date): Promise<void>;
+    markStarted(guildId: string, at: Date): Promise<void>;
   };
+  waitForPeakHuntersCutoff(): Promise<void>;
   playable(guildId: string): Promise<{ activeSets: number; playableCards: number }>;
   rates(): TcgConversionRates;
   stocks: {
@@ -91,6 +93,8 @@ export class TcgTransitionService {
       if (playable.activeSets === 0 || playable.playableCards === 0) {
         return { ok: false, status: 409, error: 'Il faut au moins une série active avec une carte avant d’activer le TCG' };
       }
+      await this.deps.config.markStarted(guildId, this.deps.now());
+      await this.deps.waitForPeakHuntersCutoff();
       const receipt = tcgTransitionReceipt(guildId);
       const rates = this.deps.rates();
       const result: TcgTransitionResult = { enabled: false, processed: 0, moneyMinted: 0, boostersCredited: 0, failures: [] };

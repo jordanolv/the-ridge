@@ -1,0 +1,89 @@
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
+import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
+import { getBranding } from '../../../shared/config/branding';
+import { rc } from '../../../shared/economy/currency';
+import { placements } from '../bracket/bracket';
+import type { KickoffAnnouncement, KickoffEditionRecord } from '../kickoff.ports';
+import { roundCount, roundName } from '../kickoff.rules';
+import { nextEventAt } from './kickoff-view';
+
+const KICKOFF_ORANGE = 0xf97316;
+export const KICKOFF_ACTIVITY_TARGET = { view: 'rocket-league', params: { section: 'kickoff' } } as const;
+
+const text = (content: string) => new TextDisplayBuilder().setContent(content);
+const unix = (date: Date) => Math.floor(date.getTime() / 1000);
+
+function rewardsLine(edition: KickoffEditionRecord): string {
+  const { champion, finalist, semifinalist } = edition.rewards;
+  const currency = `${rc()} ${getBranding().currencyName}`;
+  return `🏆 Champion **${champion}** · 🥈 Finaliste **${finalist}** · 🥉 Demi-finalistes **${semifinalist}** — en ${currency}`;
+}
+
+function lastPlayedRound(edition: KickoffEditionRecord): string {
+  const played = edition.rounds.filter(round => round.resolved);
+  const last = played[played.length - 1];
+  return last ? roundName(last.index, roundCount(edition.bracketSize)) : 'Tour';
+}
+
+function body(kind: KickoffAnnouncement, edition: KickoffEditionRecord): string[] {
+  const title = `# 🏆 Kickoff 1v1 · Édition #${edition.number}`;
+  const next = nextEventAt(edition);
+  switch (kind) {
+    case 'open':
+      return [
+        title,
+        'Les inscriptions sont ouvertes ! Crée ton pilote en 1 minute — 5 stats, une voiture, tes couleurs — et laisse-le jouer pour toi.',
+        `Tableau de **${edition.bracketSize}** pilotes, complété par des bots. Clôture <t:${unix(edition.startsAt)}:R>, puis un tour par jour à ${edition.roundHour} h.`,
+        rewardsLine(edition),
+      ];
+    case 'draw':
+      return [
+        title,
+        `Le tableau est tiré : **${edition.registrations.length}** pilote${edition.registrations.length > 1 ? 's' : ''} du serveur sur la grille.`,
+        next ? `Premier tour <t:${unix(next)}:R>. Les replays s’ouvrent dans l’Activity.` : '',
+      ];
+    case 'round':
+      return [
+        title,
+        `**${lastPlayedRound(edition)}** : les matchs sont joués. Pas de score ici — regarde les replays avant de te faire spoiler.`,
+        edition.status === 'awards' && edition.awardsAt
+          ? `Remise des prix <t:${unix(edition.awardsAt)}:R> : le temps de regarder la finale.`
+          : next
+            ? `Tour suivant <t:${unix(next)}:R>.`
+            : '',
+      ];
+    case 'awards': {
+      const { champion, finalist } = placements(edition.matches);
+      const name = (id: string | null) => {
+        const entrant = edition.entrants.find(candidate => candidate.id === id);
+        if (!entrant) return '—';
+        return entrant.isBot ? `🤖 ${entrant.name}` : `<@${entrant.id}>`;
+      };
+      return [
+        title,
+        `🏆 **Champion : ${name(champion)}**`,
+        `🥈 Finaliste : ${name(finalist)}`,
+        'Les récompenses sont versées. Hall of Fame, meilleurs buteurs et rois des démos dans l’Activity.',
+      ];
+    }
+    case 'cancelled':
+      return [title, 'Cette édition est annulée. Rendez-vous à la prochaine !'];
+  }
+}
+
+export function kickoffAnnouncement(kind: KickoffAnnouncement, edition: KickoffEditionRecord): ContainerBuilder {
+  const container = new ContainerBuilder().setAccentColor(KICKOFF_ORANGE);
+  container.addTextDisplayComponents(text(body(kind, edition).filter(Boolean).join('\n\n')));
+  if (kind === 'cancelled') return container;
+  container.addSeparatorComponents(new SeparatorBuilder());
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(activityLaunchButtonId(KICKOFF_ACTIVITY_TARGET.view, KICKOFF_ACTIVITY_TARGET.params))
+        .setLabel(kind === 'open' ? 'Créer mon pilote' : 'Ouvrir la Kickoff')
+        .setEmoji('🚀')
+        .setStyle(kind === 'open' ? ButtonStyle.Success : ButtonStyle.Primary),
+    ),
+  );
+  return container;
+}
