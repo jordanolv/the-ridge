@@ -1,10 +1,10 @@
-import { CalendarDays, Flag, Newspaper, RefreshCw, Wrench, Zap } from 'lucide-react';
+import { CalendarDays, Flag, Newspaper, RefreshCw, Save, Wrench, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { AdminArcadeView, AdminBingoAttemptsRepairView, ArcadeGameKey } from '../../../../../src/web/admin/admin-parity.types';
 import { errorText, type AdminApi } from '../../../lib/admin-sections-api';
 import { formatNumber } from '../../../lib/format';
 import { Card, CardTitle } from '../../ui';
-import { ActionButton, CheckRow, StatusPill, type NoticeTone } from '../shared/AdminControls';
+import { ActionButton, CheckRow, Input, StatusPill, type NoticeTone } from '../shared/AdminControls';
 import type { ConfirmState } from '../shared/AdminDialogs';
 
 export const GAME_LABELS: Record<ArcadeGameKey, string> = {
@@ -122,7 +122,7 @@ export function DailyGamesControlsCard({
   const bingoLine = [
     arcade.bingo.active ? `Partie en cours — ${arcade.bingo.guessCount} tentative(s)` : 'Pas de partie en cours',
     formatHour(arcade.bingo.nextSpawnAt) ? `Prochain spawn : ${formatHour(arcade.bingo.nextSpawnAt)}` : null,
-    'Essais illimités · numéros bonus cachés',
+    'Essais illimités · numéros bonus cachés · pas de slowmode, le bot gère le temps de recharge',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -250,6 +250,25 @@ export function DailyGamesControlsCard({
               <StatusPill tone={arcade.bingo.active ? 'ok' : 'info'}>{arcade.bingo.active ? 'En cours' : 'Inactif'}</StatusPill>
             </div>
             <p className="mt-1 text-xs text-white/60">{bingoLine}</p>
+            <BingoCooldownField
+              key={arcade.bingo.cooldownSeconds}
+              saved={arcade.bingo.cooldownSeconds}
+              max={arcade.bingo.maxCooldownSeconds}
+              busy={busy === 'bingo-cooldown'}
+              disabled={busy !== null}
+              onSave={async (seconds) => {
+                setBusy('bingo-cooldown');
+                try {
+                  await api.setBingoCooldown(seconds);
+                  await onReload();
+                  notify('success', `Temps de recharge du Bingo : ${seconds} s.`);
+                } catch (error) {
+                  notify('error', errorText(error));
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            />
           </div>
           <div className="flex flex-wrap gap-2">
             <ActionButton
@@ -429,6 +448,53 @@ function BingoRepairPreview({
           Recaler {selection.size} ligne(s)
         </ActionButton>
       </div>
+    </div>
+  );
+}
+
+function BingoCooldownField({
+  saved,
+  max,
+  busy,
+  disabled,
+  onSave,
+}: {
+  saved: number;
+  max: number;
+  busy: boolean;
+  disabled: boolean;
+  onSave: (seconds: number) => Promise<void>;
+}) {
+  const [value, setValue] = useState(String(saved));
+  const seconds = Number(value);
+  const valid = value.trim() !== '' && Number.isInteger(seconds) && seconds >= 0 && seconds <= max;
+
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-white/60">
+      <label htmlFor="bingo-cooldown">Temps de recharge entre deux coups valides</label>
+      <Input
+        id="bingo-cooldown"
+        type="number"
+        min={0}
+        max={max}
+        step={1}
+        inputMode="numeric"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        className="w-24"
+      />
+      <span>s</span>
+      <ActionButton
+        variant="ghost"
+        size="sm"
+        busy={busy}
+        disabled={disabled || !valid || seconds === saved}
+        icon={<Save size={13} />}
+        onClick={() => void onSave(seconds)}
+      >
+        Enregistrer
+      </ActionButton>
+      {!valid && <span className="text-rose-300">Entre 0 et {max} s.</span>}
     </div>
   );
 }

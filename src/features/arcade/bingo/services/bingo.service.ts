@@ -1,12 +1,15 @@
 import {
+  ActionRowBuilder,
+  ButtonInteraction,
   Message,
-  TextChannel,
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
   MessageFlags,
+  ModalBuilder,
+  ModalSubmitInteraction,
+  TextChannel,
+  TextInputBuilder,
+  TextInputStyle,
   ThreadChannel,
-  GuildTextBasedChannel,
+  type GuildTextBasedChannel,
 } from 'discord.js';
 import { BotClient } from '../../../../bot/client';
 import { getGuildId } from '../../../../shared/guild';
@@ -16,7 +19,7 @@ import { resolveGameChannel } from '../../../../shared/games/game-channel';
 import { ArcadeStatsService } from '../../services/arcade-stats.service';
 import { UserService } from '../../../user/services/user.service';
 import { LevelingService } from '../../../leveling/services/leveling.service';
-import { awardExpeditions } from '../../../peak-hunters/services/expedition.service';
+import { awardExpeditions, addFragmentsAndAward } from '../../../peak-hunters/services/expedition.service';
 import { ArcadeScheduleService } from '../../schedule/services/arcade-schedule.service';
 import { LogService } from '../../../../shared/logs/logs.service';
 import { toParisDayYMD, todayAtParis } from '../../../../shared/time/day-split';
@@ -24,110 +27,161 @@ import { GameResultRepository } from '../../results/repositories/game-result.rep
 import { BingoRepository } from '../repositories/bingo.repository';
 import type { IBingoStateDoc } from '../models/bingo-state.model';
 import {
-  BINGO_SPAWN_HOUR,
-  BINGO_ACCENT_COLOR,
+  BINGO_BOARD_MIN_EDIT_INTERVAL_MS,
   BINGO_BONUS_COUNT,
   BINGO_BONUS_EXPEDITIONS,
-  BINGO_PARTICIPATION_FRAGMENTS,
-  BINGO_FINISHED_ACCENT_COLOR,
+  BINGO_NOTICE_MS,
   BINGO_NUMBER_MAX,
   BINGO_NUMBER_MIN,
-  BINGO_RECAP_EVERY,
+  BINGO_PARTICIPATION_FRAGMENTS,
+  BINGO_PLAY_INPUT_ID,
+  BINGO_PLAY_MODAL_ID,
   BINGO_REWARD,
+  BINGO_SPAWN_HOUR,
   BINGO_THREAD_AUTO_ARCHIVE_MINUTES,
-  BINGO_THREAD_SLOWMODE_SECONDS,
 } from '../constants/bingo.constants';
-import { addFragmentsAndAward } from '../../../peak-hunters/services/expedition.service';
 import { rc } from '../../../../shared/economy/currency';
 import { signalHubActivityChanged } from '../../../../shared/games/games-hub-signal';
+import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
+import { LivePanel } from '../../../../shared/discord/live-panel';
+import { sendTransientNotice } from '../../../../shared/discord/transient-notice';
+import { buildBingoBoard, type BingoBoardView } from './bingo-board';
+import { BingoMessageCleaner } from './bingo-message-cleaner';
+import { launchBingo } from './bingo-launch';
+import {
+  cooldownOf,
+  cooldownSecondsOf,
+  isPlayable,
+  parseEntry,
+  rejectionOf,
+  rejectionText,
+  turnBlocker,
+  type BingoRejection,
+} from './bingo-rules';
 
 const LOG_FEATURE = '🎯 Bingo';
 
+export type BingoPlayOutcome =
+  | { kind: 'inactive' }
+  | { kind: 'rejected'; rejection: BingoRejection; num: number; cooldownUntil: Date | null }
+  | { kind: 'miss'; num: number; cooldownUntil: Date | null }
+  | { kind: 'bonus'; num: number; cooldownUntil: Date | null; summary: string }
+  | { kind: 'won'; num: number; summary: string };
+
+const unix = (date: Date) => Math.floor(date.getTime() / 1000);
+const nextTurnText = (until: Date | null) =>
+  until ? `Prochain coup <t:${unix(until)}:R>.` : 'Prochain coup dès qu’un autre joueur a tenté sa chance.';
+const isActive = (state: IBingoStateDoc | null, now = new Date()): state is IBingoStateDoc => isPlayable(state, now);
+
+function cooldownsOf(state: IBingoStateDoc): Map<string, Date> {
+  return new Map([...(state.activeCooldownUntil?.entries() ?? [])].map(([userId, until]) => [userId, new Date(until)]));
+}
+
+const gameKey = (state: IBingoStateDoc) => `${state.activeThreadId}:${state.activeStartedAt?.getTime() ?? ''}`;
+
+function boardChannelOf(state: IBingoStateDoc): string {
+  return state.activeBoardChannelId ?? state.activeThreadId!;
+}
+
+function openView(state: IBingoStateDoc, cooldownSeconds: number, now: Date): BingoBoardView {
+  return {
+    phase: 'open',
+    guesses: state.activeGuesses ?? [],
+    guessers: state.activeGuessers ?? [],
+    bonusFound: state.activeBonusFound ?? [],
+    bonusLeft: state.activeBonusNumbers?.length ?? 0,
+    lastGuesserId: state.activeLastGuesserId ?? null,
+    cooldowns: cooldownsOf(state),
+    cooldownSeconds,
+    now,
+  };
+}
+
+function playModal(): ModalBuilder {
+  return new ModalBuilder()
+    .setCustomId(BINGO_PLAY_MODAL_ID)
+    .setTitle('🎯 Jouer un numéro')
+    .addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(
+        new TextInputBuilder()
+          .setCustomId(BINGO_PLAY_INPUT_ID)
+          .setLabel(`Ton numéro (${BINGO_NUMBER_MIN} à ${BINGO_NUMBER_MAX})`)
+          .setStyle(TextInputStyle.Short)
+          .setPlaceholder('42')
+          .setMinLength(1)
+          .setMaxLength(String(BINGO_NUMBER_MAX).length)
+          .setRequired(true),
+      ),
+    );
+}
+
 export class BingoService {
-  private static buildSpawnContainer(): ContainerBuilder {
-    return new ContainerBuilder()
-      .setAccentColor(BINGO_ACCENT_COLOR)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent('# 🎯 C\'EST L\'HEURE DU BINGO !'),
-      )
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `Devinez le nombre entre **${BINGO_NUMBER_MIN}** et **${BINGO_NUMBER_MAX}** dans le fil ci-dessous !`,
-        ),
-      )
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          [
-            '**Règles :**',
-            `• Réponds avec un nombre entre ${BINGO_NUMBER_MIN} et ${BINGO_NUMBER_MAX} dans le fil`,
-            '• Pas deux réponses d\'affilée (attends qu\'un autre joueur tente)',
-            `• Cooldown de ${Math.floor(BINGO_THREAD_SLOWMODE_SECONDS / 60)} minutes entre chaque réponse`,
-          ].join('\n'),
-        ),
-      )
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(false))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          [
-            `🏆 Numéro gagnant : **${BINGO_REWARD.money}** ${rc()} · **${BINGO_REWARD.xp}** XP · **${BINGO_REWARD.expeditions}** pack(s) (termine le bingo)`,
-            `🎁 ${BINGO_BONUS_COUNT} numéros bonus cachés : **${BINGO_BONUS_EXPEDITIONS}** pack chacun (sans arrêter le bingo !)`,
-            `🤝 Tous les participants gagnent **${BINGO_PARTICIPATION_FRAGMENTS}** fragments à la victoire`,
-          ].join('\n'),
-        ),
-      );
+  private static board: LivePanel | null = null;
+  private static boardKey: string | null = null;
+  private static readonly lastNoticeAt = new Map<string, number>();
+  private static readonly cleaner = new BingoMessageCleaner(
+    (channelId) =>
+      void LogService.warning(
+        `Il me manque *Gérer les messages* dans <#${channelId}> : les numéros joués restent dans le salon le temps de la partie. Le tableau, lui, est à jour.`,
+        { feature: LOG_FEATURE, title: '⚠️ Permission manquante' },
+      ).catch(() => {}),
+    (error) =>
+      void LogService.warning(`Numéro joué non supprimé : ${error instanceof Error ? error.message : String(error)}`, {
+        feature: LOG_FEATURE,
+        title: '⚠️ Suppression',
+      }).catch(() => {}),
+  );
+
+  static async cooldownSeconds(): Promise<number> {
+    const appConfig = await AppConfigService.getOrCreateConfig();
+    return cooldownSecondsOf(appConfig.features.arcade?.bingo?.cooldownSeconds);
   }
 
-  private static buildParticipantLines(guessers: string[]): string[] {
-    const total = guessers.length;
-    if (total === 0) return [];
-    const counts = new Map<string, number>();
-    for (const id of guessers) counts.set(id, (counts.get(id) ?? 0) + 1);
-    return [...counts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .map(([id, n]) => `<@${id}> — **${n}** coup${n > 1 ? 's' : ''} (${Math.round((n / total) * 100)}%)`);
+  private static boardFor(client: BotClient, state: IBingoStateDoc): LivePanel {
+    const key = gameKey(state);
+    if (this.board && this.boardKey === key) return this.board;
+    this.boardKey = key;
+    this.board = new LivePanel({
+      messages: discordPanelMessages(client),
+      channelId: boardChannelOf(state),
+      messageId: state.activeMessageId ?? null,
+      minIntervalMs: BINGO_BOARD_MIN_EDIT_INTERVAL_MS,
+      onRecreated: (id) => BingoRepository.setMessageId(id),
+      onError: (err) =>
+        void LogService.warning(`Tableau du bingo non mis à jour : ${err instanceof Error ? err.message : String(err)}`, {
+          feature: LOG_FEATURE,
+          title: '⚠️ Tableau',
+        }).catch(() => {}),
+    });
+    return this.board;
   }
 
-  private static buildFinishedContainer(
-    winnerId: string,
-    target: number,
-    guessCount: number,
-    guessers: string[],
-  ): ContainerBuilder {
-    const container = new ContainerBuilder()
-      .setAccentColor(BINGO_FINISHED_ACCENT_COLOR)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent('# ✅ BINGO TERMINÉ'),
-      )
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          [
-            `🏆 Gagnant : <@${winnerId}>`,
-            `🔢 Nombre à trouver : **${target}**`,
-            `🎲 Trouvé en : **${guessCount}** coup${guessCount > 1 ? 's' : ''}`,
-          ].join('\n'),
-        ),
-      );
+  private static refreshBoard(client: BotClient, state: IBingoStateDoc): Promise<void> {
+    const key = gameKey(state);
+    return this.boardFor(client, state).refresh(async () => {
+      const fresh = await BingoRepository.get();
+      if (!isActive(fresh) || gameKey(fresh) !== key) return null;
+      return buildBingoBoard(openView(fresh, await this.cooldownSeconds(), new Date()));
+    });
+  }
 
-    const participantLines = this.buildParticipantLines(guessers);
-    if (participantLines.length > 0) {
-      container
-        .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-        .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            [`## 👥 Participants — ${guessers.length} coup${guessers.length > 1 ? 's' : ''}`, ...participantLines].join('\n'),
-          ),
-        );
-    }
+  /** Le compte à rebours `<t:…:R>` avance seul ; seul le passage à « ✅ prêt » demande une édition. */
+  private static refreshWhenReady(client: BotClient, state: IBingoStateDoc, until: Date | null): void {
+    if (!until) return;
+    const delay = until.getTime() - Date.now() + 1000;
+    if (delay <= 0) return;
+    const key = gameKey(state);
+    setTimeout(async () => {
+      const fresh = await BingoRepository.get().catch(() => null);
+      if (isActive(fresh) && gameKey(fresh) === key) await this.refreshBoard(client, fresh).catch(() => {});
+    }, delay).unref();
+  }
 
-    return container
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(false))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `Récompense remportée : **${BINGO_REWARD.money}** ${rc()} · **${BINGO_REWARD.xp}** XP · **${BINGO_REWARD.expeditions}** pack(s)`,
-        ),
-      );
+  private static newGame(): void {
+    this.board = null;
+    this.boardKey = null;
+    this.lastNoticeAt.clear();
+    this.cleaner.newGame();
   }
 
   static async planDay(client: BotClient): Promise<void> {
@@ -148,8 +202,8 @@ export class BingoService {
     await BingoRepository.setNextSpawn(nextSpawnAt);
     this.scheduleTimer(client, nextSpawnAt);
 
-    const unix = Math.floor(nextSpawnAt.getTime() / 1000);
-    LogService.info(`Bingo programmé <t:${unix}:T> (<t:${unix}:R>)`, {
+    const unixAt = unix(nextSpawnAt);
+    LogService.info(`Bingo programmé <t:${unixAt}:T> (<t:${unixAt}:R>)`, {
       feature: LOG_FEATURE,
       title: '🗓️ Planification du jour',
     }).catch(() => {});
@@ -159,6 +213,11 @@ export class BingoService {
     const state = await BingoRepository.get();
     if (state?.activeThreadId && state.activeStartedAt && toParisDayYMD(state.activeStartedAt) !== toParisDayYMD(new Date())) {
       await this.expire(client, state);
+      return;
+    }
+    if (state?.activeThreadId && state.activeTarget) {
+      await this.refreshBoard(client, state);
+      for (const until of cooldownsOf(state).values()) this.refreshWhenReady(client, state, until);
       return;
     }
     if (!state?.nextSpawnAt) return;
@@ -172,8 +231,8 @@ export class BingoService {
     }
 
     this.scheduleTimer(client, state.nextSpawnAt);
-    const unix = Math.floor(ts / 1000);
-    LogService.info(`Bingo réhydraté <t:${unix}:T> (<t:${unix}:R>)`, {
+    const unixAt = unix(state.nextSpawnAt);
+    LogService.info(`Bingo réhydraté <t:${unixAt}:T> (<t:${unixAt}:R>)`, {
       feature: LOG_FEATURE,
       title: '🔄 Réhydratation',
     }).catch(() => {});
@@ -188,6 +247,12 @@ export class BingoService {
     setTimeout(() => {
       this.spawn(client).catch((err) => console.error('[Bingo] spawn error:', err));
     }, delay);
+  }
+
+  private static async restoreSlowmode(channel: GuildTextBasedChannel, state: IBingoStateDoc): Promise<void> {
+    const original = state.activeOriginalSlowmode ?? 0;
+    const current = 'rateLimitPerUser' in channel ? channel.rateLimitPerUser ?? 0 : 0;
+    if (current !== original) await channel.setRateLimitPerUser(original).catch(() => {});
   }
 
   static async spawn(client: BotClient): Promise<void> {
@@ -225,30 +290,56 @@ export class BingoService {
 
     const target = Math.floor(Math.random() * BINGO_NUMBER_MAX) + BINGO_NUMBER_MIN;
     const bonusNumbers = this.pickBonusNumbers(target);
+    const board = buildBingoBoard({
+      phase: 'open',
+      guesses: [],
+      guessers: [],
+      bonusFound: [],
+      bonusLeft: bonusNumbers.length,
+      lastGuesserId: null,
+      cooldowns: new Map(),
+      cooldownSeconds: cooldownSecondsOf(appConfig.features.arcade?.bingo?.cooldownSeconds),
+      now: new Date(),
+    });
+    const boardMessage = { components: board, flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] } };
 
     if (destination) {
       const post = destination.channel;
       await GamesForumService.setThreadLocked(client, post.id, false);
-      await post.setRateLimitPerUser(BINGO_THREAD_SLOWMODE_SECONDS).catch(() => {});
-      const message = await post.send({
-        components: [this.buildSpawnContainer()],
-        flags: MessageFlags.IsComponentsV2,
-      });
-      await GamesForumService.pingGameRole(post, 'bingo', `Un bingo démarre — devinez le nombre entre ${BINGO_NUMBER_MIN} et ${BINGO_NUMBER_MAX} !`);
-      const announceMessageId = await GamesForumService.announce(
-        client,
-        `🎯 **Un bingo vient de démarrer !** Trouvez le nombre mystère → <#${post.id}>`,
-      );
-
-      await BingoRepository.setActive({
-        channelId: (post.isThread() ? post.parentId : null) ?? post.id,
-        messageId: message.id,
-        threadId: post.id,
-        target,
-        bonusNumbers,
-        startedAt: new Date(),
-        announceMessageId,
-      });
+      try {
+        await launchBingo({
+          currentSlowmode: () => ('rateLimitPerUser' in post ? post.rateLimitPerUser ?? 0 : 0),
+          postBoard: () => post.send(boardMessage),
+          announce: async () => {
+            await GamesForumService.pingGameRole(post, 'bingo', `Un bingo démarre — devinez le nombre entre ${BINGO_NUMBER_MIN} et ${BINGO_NUMBER_MAX} !`);
+            return GamesForumService.announce(client, `🎯 **Un bingo vient de démarrer !** Trouvez le nombre mystère → <#${post.id}>`);
+          },
+          activate: ({ messageId, announceMessageId, originalSlowmode }) =>
+            BingoRepository.setActive({
+              channelId: (post.isThread() ? post.parentId : null) ?? post.id,
+              messageId,
+              threadId: post.id,
+              boardChannelId: post.id,
+              originalSlowmode,
+              target,
+              bonusNumbers,
+              startedAt: new Date(),
+              announceMessageId,
+            }),
+          setSlowmode: async (seconds) => void (await post.setRateLimitPerUser(seconds)),
+          withdraw: async ({ messageId, announceMessageId }) => {
+            await post.messages.delete(messageId).catch(() => {});
+            await GamesForumService.deleteAnnounce(client, announceMessageId);
+          },
+        });
+      } catch (err) {
+        LogService.error(`Lancement du bingo dans <#${post.id}> en échec, rien n'a été modifié : ${err instanceof Error ? err.message : String(err)}`, {
+          feature: LOG_FEATURE,
+          title: '⚠️ Spawn annulé',
+        }).catch(() => {});
+        return;
+      }
+      this.newGame();
       signalHubActivityChanged();
 
       LogService.info(`Bingo lancé dans <#${post.id}>`, {
@@ -267,21 +358,14 @@ export class BingoService {
       return;
     }
 
-    const message = await (channel as TextChannel).send({
-      components: [this.buildSpawnContainer()],
-      flags: MessageFlags.IsComponentsV2,
-    });
+    const message = await (channel as TextChannel).send(boardMessage);
 
     let thread: ThreadChannel;
     try {
       thread = await message.startThread({
         name: '🎯 Bingo — trouvez le nombre !',
         autoArchiveDuration: BINGO_THREAD_AUTO_ARCHIVE_MINUTES,
-        rateLimitPerUser: BINGO_THREAD_SLOWMODE_SECONDS,
       });
-      await thread.send(
-        `🎯 **Devinez le nombre entre ${BINGO_NUMBER_MIN} et ${BINGO_NUMBER_MAX}.** Bonne chance !`,
-      );
     } catch (err) {
       console.error('[Bingo] startThread error:', err);
       await message.delete().catch(() => {});
@@ -292,10 +376,13 @@ export class BingoService {
       channelId: channel.id,
       messageId: message.id,
       threadId: thread.id,
+      boardChannelId: channel.id,
+      originalSlowmode: 0,
       target,
       bonusNumbers,
       startedAt: new Date(),
     });
+    this.newGame();
     signalHubActivityChanged();
 
     LogService.info(`Bingo lancé dans <#${channel.id}>`, {
@@ -317,95 +404,159 @@ export class BingoService {
     return picked;
   }
 
-  static async handleMessage(message: Message, client: BotClient): Promise<void> {
-    if (message.author.bot) return;
-    if (!message.inGuild()) return;
-
+  static async play(client: BotClient, userId: string, num: number): Promise<BingoPlayOutcome> {
     const state = await BingoRepository.get();
-    if (!state?.activeThreadId || !state.activeTarget) return;
-    if (message.channel.id !== state.activeThreadId) return;
+    if (!isActive(state)) return { kind: 'inactive' };
 
-    const content = message.content.trim();
-    const num = Number(content);
-    if (!Number.isInteger(num) || num < BINGO_NUMBER_MIN || num > BINGO_NUMBER_MAX) return;
+    const now = new Date();
+    const rejection = rejectionOf(state, userId, num, now);
+    if (rejection) return { kind: 'rejected', rejection, num, cooldownUntil: cooldownOf(state, userId, now) };
 
-    if (state.activeLastGuesserId === message.author.id) {
-      await message.reply({
-        content: '⏳ Pas deux réponses d\'affilée ! Laisse un autre joueur tenter sa chance.',
-      }).catch(() => {});
-      return;
+    const cooldownSeconds = await this.cooldownSeconds();
+    const cooldownUntil = new Date(now.getTime() + cooldownSeconds * 1000);
+    const registered = await BingoRepository.registerGuess(userId, num, now, cooldownUntil, num === state.activeTarget);
+    if (!registered) {
+      const fresh = await BingoRepository.get();
+      if (!isActive(fresh)) return { kind: 'inactive' };
+      const late = new Date();
+      return { kind: 'rejected', rejection: rejectionOf(fresh, userId, num, late) ?? 'already-played', num, cooldownUntil: cooldownOf(fresh, userId, late) };
     }
-
-    const isDuplicateGuess = state.activeGuesses?.includes(num) ?? false;
-    const { state: updatedState, firstOfGame } = await BingoRepository.registerGuess(message.author.id, num);
-    if (firstOfGame) await UserService.recordArcadeAttempt(message.author.id, 'bingo');
-    const guessCount = updatedState?.activeGuesses?.length ?? (state.activeGuesses?.length ?? 0) + 1;
+    if (registered.firstOfGame) await UserService.recordArcadeAttempt(userId, 'bingo');
+    const updated = registered.state;
 
     if (num === state.activeTarget) {
-      await this.handleWin(message, client, updatedState ?? state, guessCount);
+      return { kind: 'won', num, summary: await this.handleWin(client, updated, userId) };
+    }
+
+    const nextTurn = cooldownSeconds > 0 ? cooldownUntil : null;
+    let bonusSummary: string | null = null;
+    if (state.activeBonusNumbers?.includes(num) && (await BingoRepository.claimBonus(num))) {
+      const expeditions = await awardExpeditions(userId, BINGO_BONUS_EXPEDITIONS, { reason: 'Bingo — numéro bonus' });
+      bonusSummary = expeditions.summary;
+      LogService.info(`<@${userId}> a trouvé un numéro bonus (**${num}**) — ${expeditions.summary}`, {
+        feature: LOG_FEATURE,
+        title: '🎁 Bonus',
+      }).catch(() => {});
+    }
+
+    void this.refreshBoard(client, updated).catch(() => {});
+    this.refreshWhenReady(client, updated, nextTurn);
+    return bonusSummary === null
+      ? { kind: 'miss', num, cooldownUntil: nextTurn }
+      : { kind: 'bonus', num, cooldownUntil: nextTurn, summary: bonusSummary };
+  }
+
+  static async handleMessage(message: Message, client: BotClient): Promise<void> {
+    if (message.author.bot || !message.inGuild()) return;
+    const num = parseEntry(message.content);
+    if (num === null) return;
+
+    const state = await BingoRepository.get();
+    if (!isActive(state) || message.channel.id !== state.activeThreadId) return;
+
+    const deleted = await this.cleaner.remove(message);
+    const outcome = await this.play(client, message.author.id, num);
+    await this.answerInChannel(message, outcome, deleted);
+  }
+
+  private static async answerInChannel(message: Message<true>, outcome: BingoPlayOutcome, deleted: boolean): Promise<void> {
+    const userId = message.author.id;
+    const notice = (content: string) =>
+      sendTransientNotice(message.channel, `<@${userId}> ${content}`, { ttlMs: BINGO_NOTICE_MS, mentionUserId: userId });
+
+    switch (outcome.kind) {
+      case 'rejected':
+        if (this.mayNotify(userId)) await notice(rejectionText(outcome.rejection, outcome.num, outcome.cooldownUntil));
+        return;
+      case 'miss':
+        if (!deleted) await message.react('❌').catch(() => {});
+        return;
+      case 'bonus':
+        if (!deleted) await message.react('🎁').catch(() => {});
+        await notice(`🎁 **Numéro bonus !** Le **${outcome.num}** rapporte ${BINGO_BONUS_EXPEDITIONS} pack ${outcome.summary}, le bingo continue !`);
+        return;
+      case 'won':
+        if (!deleted) await message.react('🎉').catch(() => {});
+        await notice(`🎉 **BINGO !** Le **${outcome.num}** était le nombre mystère : ${outcome.summary}`);
+        return;
+      case 'inactive':
+        return;
+    }
+  }
+
+  private static mayNotify(userId: string, now = Date.now()): boolean {
+    const last = this.lastNoticeAt.get(userId);
+    if (last !== undefined && now - last < BINGO_NOTICE_MS) return false;
+    this.lastNoticeAt.set(userId, now);
+    return true;
+  }
+
+  static async handleButton(interaction: ButtonInteraction): Promise<void> {
+    const state = await BingoRepository.get();
+    if (!isActive(state)) {
+      await interaction.reply({ content: 'Le bingo est terminé.', flags: MessageFlags.Ephemeral });
       return;
     }
+    const now = new Date();
+    const blocker = turnBlocker(state, interaction.user.id, now);
+    if (blocker) {
+      await interaction.reply({ content: rejectionText(blocker, 0, cooldownOf(state, interaction.user.id, now)), flags: MessageFlags.Ephemeral });
+      return;
+    }
+    await interaction.showModal(playModal());
+  }
 
-    if (state.activeBonusNumbers?.includes(num) && (await BingoRepository.claimBonus(num))) {
-      const expeditions = await awardExpeditions(message.author.id, BINGO_BONUS_EXPEDITIONS, { reason: 'Bingo — numéro bonus' });
-      await message.react('🎁').catch(() => {});
-      await message.reply({
-        content: `🎁 **NUMÉRO BONUS !** <@${message.author.id}> décroche **${BINGO_BONUS_EXPEDITIONS}** pack ${expeditions.summary} — le bingo continue !`,
+  static async handleModal(interaction: ModalSubmitInteraction): Promise<void> {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const num = parseEntry(interaction.fields.getTextInputValue(BINGO_PLAY_INPUT_ID));
+    if (num === null) {
+      await interaction.editReply({ content: rejectionText('out-of-range', 0, null) });
+      return;
+    }
+    try {
+      const outcome = await this.play(interaction.client as BotClient, interaction.user.id, num);
+      await interaction.editReply({ content: this.privateAnswer(outcome) });
+    } catch (err) {
+      LogService.error(`Coup du bingo par le formulaire en échec : ${err instanceof Error ? err.message : String(err)}`, {
+        feature: LOG_FEATURE,
+        title: '⚠️ Formulaire',
       }).catch(() => {});
-      LogService.info(
-        `<@${message.author.id}> a trouvé un numéro bonus (**${num}**) — ${expeditions.summary}`,
-        { feature: LOG_FEATURE, title: '🎁 Bonus' },
-      ).catch(() => {});
-    } else {
-      await message.react(isDuplicateGuess ? '🔁' : '❌').catch(() => {});
-    }
-
-    if (guessCount > 0 && guessCount % BINGO_RECAP_EVERY === 0) {
-      await this.sendRemainingRecap(message.channel, updatedState ?? state);
+      await interaction.editReply({ content: '⚠️ Une erreur m’a empêché de traiter ton coup : vérifie le tableau avant de rejouer.' }).catch(() => {});
     }
   }
 
-  private static buildRemainingNumbers(guesses: number[]): number[] {
-    const guessed = new Set(guesses);
-    const remaining: number[] = [];
-    for (let n = BINGO_NUMBER_MIN; n <= BINGO_NUMBER_MAX; n++) {
-      if (!guessed.has(n)) remaining.push(n);
+  private static privateAnswer(outcome: BingoPlayOutcome): string {
+    switch (outcome.kind) {
+      case 'inactive':
+        return 'Le bingo est terminé.';
+      case 'rejected':
+        return rejectionText(outcome.rejection, outcome.num, outcome.cooldownUntil);
+      case 'miss':
+        return `❌ Le **${outcome.num}** n’est pas le nombre mystère. ${nextTurnText(outcome.cooldownUntil)}`;
+      case 'bonus':
+        return `🎁 **Numéro bonus !** Le **${outcome.num}** te rapporte ${BINGO_BONUS_EXPEDITIONS} pack ${outcome.summary}, le bingo continue. ${nextTurnText(outcome.cooldownUntil)}`;
+      case 'won':
+        return `🎉 **BINGO !** Le **${outcome.num}** était le nombre mystère : ${outcome.summary}`;
     }
-    return remaining;
   }
 
-  private static async sendRemainingRecap(thread: GuildTextBasedChannel, state: IBingoStateDoc): Promise<void> {
-    const remaining = this.buildRemainingNumbers(state.activeGuesses ?? []);
-    if (remaining.length === 0) return;
-
-    const container = new ContainerBuilder()
-      .setAccentColor(BINGO_ACCENT_COLOR)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `## 🔢 Numéros encore disponibles — ${remaining.length}/${BINGO_NUMBER_MAX}`,
-        ),
-      )
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(remaining.join(' · ')),
-      );
-
-    await thread.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-    }).catch(() => {});
-  }
-
-  /** Minuit : partie non gagnée → nombre révélé, post reverrouillé, état effacé. */
+  /** Minuit : le nettoyage du salon des jeux est passé avant, le tableau n'est édité que s'il existe encore. */
   static async expire(client: BotClient, state: IBingoStateDoc): Promise<void> {
     if (!state.activeThreadId) return;
 
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
-    if (thread?.isTextBased()) {
-      await thread.send(`⏰ Minuit ! Personne n'a trouvé le nombre mystère… c'était **${state.activeTarget}**. À la prochaine partie !`).catch(() => {});
-      await this.closeGameChannel(thread);
+    const winPending = Boolean(state.activeWinnerId);
+    if (!winPending) await this.board?.finish(async () => null);
+    if (!winPending && state.activeMessageId && state.activeTarget) {
+      const view: BingoBoardView = {
+        phase: 'expired',
+        target: state.activeTarget,
+        guesses: state.activeGuesses ?? [],
+        guessers: state.activeGuessers ?? [],
+        bonusFound: state.activeBonusFound ?? [],
+      };
+      await discordPanelMessages(client).edit(boardChannelOf(state), state.activeMessageId, buildBingoBoard(view)).catch(() => false);
     }
+    await this.closeGameChannel(client, state);
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await BingoRepository.clearActive();
@@ -416,88 +567,55 @@ export class BingoService {
     }).catch(() => {});
   }
 
-  private static async handleWin(
-    message: Message,
-    client: BotClient,
-    state: IBingoStateDoc,
-    guessCount: number,
-  ): Promise<void> {
-    const user = message.author;
-    const target = state.activeTarget;
-    if (!target) return;
-
+  private static async handleWin(client: BotClient, state: IBingoStateDoc, winnerId: string): Promise<string> {
+    const target = state.activeTarget!;
+    const guessCount = state.activeGuesses?.length ?? 0;
     const totalPacks = BINGO_REWARD.expeditions;
 
-    await UserService.updateUserMoney(user.id, BINGO_REWARD.money, 'Bingo — gain');
-    await LevelingService.giveXpDirectly(client, user.id, BINGO_REWARD.xp);
-    const expeditions = await awardExpeditions(user.id, totalPacks, { gameWin: true, reason: 'Bingo — victoire' });
-    await UserService.recordArcadeWin(user.id, 'bingo');
-    await GameResultRepository.record('bingo', user.id, 1, { attempts: guessCount, players: new Set(state.activeGuessers ?? []).size });
+    await UserService.updateUserMoney(winnerId, BINGO_REWARD.money, 'Bingo — gain');
+    await LevelingService.giveXpDirectly(client, winnerId, BINGO_REWARD.xp);
+    const expeditions = await awardExpeditions(winnerId, totalPacks, { gameWin: true, reason: 'Bingo — victoire' });
+    await UserService.recordArcadeWin(winnerId, 'bingo');
+    await GameResultRepository.record('bingo', winnerId, 1, { attempts: guessCount, players: new Set(state.activeGuessers ?? []).size });
 
-    const participants = [...new Set(state.activeGuessers ?? [])].filter((id) => id !== user.id);
+    const participants = [...new Set(state.activeGuessers ?? [])].filter((id) => id !== winnerId);
     for (const participantId of participants) {
       await addFragmentsAndAward(participantId, BINGO_PARTICIPATION_FRAGMENTS).catch(() => {});
     }
 
     await ArcadeStatsService.incrementTotalGames('bingo');
 
-    await this.updateMainMessage(message, state, user.id, target, guessCount, state.activeGuessers ?? []);
-
-    await message.reply({
-      content: [
-        `🎉 **BINGO !** <@${user.id}> a trouvé le nombre **${target}** en **${guessCount}** coup${guessCount > 1 ? 's' : ''} !`,
-        `🏆 +**${BINGO_REWARD.money}** ${rc()} · +**${BINGO_REWARD.xp}** XP · +**${totalPacks}** pack(s) ${expeditions.summary}`,
-        ...(participants.length > 0 ? [`🤝 ${participants.length} participant${participants.length > 1 ? 's' : ''} repartent avec **${BINGO_PARTICIPATION_FRAGMENTS}** fragments chacun !`] : []),
-      ].join('\n'),
-    }).catch(() => {});
-
-    if (message.inGuild()) await this.closeGameChannel(message.channel);
+    await this.boardFor(client, state).finish(async () =>
+      buildBingoBoard({
+        phase: 'won',
+        target,
+        winnerId,
+        guesses: state.activeGuesses ?? [],
+        guessers: state.activeGuessers ?? [],
+        bonusFound: state.activeBonusFound ?? [],
+      }),
+    );
+    await this.closeGameChannel(client, state);
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await BingoRepository.clearActive();
     signalHubActivityChanged();
 
     LogService.success(
-      `<@${user.id}> a gagné le bingo (cible **${target}**, **${guessCount}** coup${guessCount > 1 ? 's' : ''}) — +${BINGO_REWARD.money} 💰 · +${BINGO_REWARD.xp} XP · ${expeditions.summary}`,
+      `<@${winnerId}> a gagné le bingo (cible **${target}**, **${guessCount}** coup${guessCount > 1 ? 's' : ''}) — +${BINGO_REWARD.money} 💰 · +${BINGO_REWARD.xp} XP · ${expeditions.summary}`,
       { feature: LOG_FEATURE, title: '🏆 Gagnant' },
     ).catch(() => {});
+
+    return `+**${BINGO_REWARD.money}** ${rc()} · +**${BINGO_REWARD.xp}** XP · +**${totalPacks}** packs ${expeditions.summary}`;
   }
 
-  private static async closeGameChannel(channel: GuildTextBasedChannel): Promise<void> {
-    if (!channel.isThread()) {
-      await channel.setRateLimitPerUser(0).catch(() => {});
-      return;
-    }
+  private static async closeGameChannel(client: BotClient, state: IBingoStateDoc): Promise<void> {
+    const channel = await client.channels.fetch(state.activeThreadId!).catch(() => null);
+    if (!channel?.isTextBased() || channel.isDMBased()) return;
+    await this.restoreSlowmode(channel, state);
+    if (!channel.isThread()) return;
     await channel.setLocked(true).catch(() => {});
     const forumConfig = await GamesForumService.getConfig();
     if (channel.id !== forumConfig.bingoThreadId) await channel.setArchived(true).catch(() => {});
-  }
-
-  private static async updateMainMessage(
-    message: Message,
-    state: IBingoStateDoc,
-    winnerId: string,
-    target: number,
-    guessCount: number,
-    guessers: string[],
-  ): Promise<void> {
-    if (!state.activeMessageId) return;
-
-    if (!message.inGuild()) return;
-    const thread = message.channel;
-
-    // Salon des jeux ou post forum : le message principal vit dans le salon ; mode legacy : dans le channel parent du thread
-    const parent = thread.isThread() ? thread.parent : null;
-    const starterMessage =
-      (await thread.messages.fetch(state.activeMessageId).catch(() => null)) ??
-      (parent && parent.isTextBased() && !parent.isThread()
-        ? await parent.messages.fetch(state.activeMessageId).catch(() => null)
-        : null);
-    if (!starterMessage) return;
-
-    await starterMessage.edit({
-      components: [this.buildFinishedContainer(winnerId, target, guessCount, guessers)],
-      flags: MessageFlags.IsComponentsV2,
-    }).catch(() => {});
   }
 }

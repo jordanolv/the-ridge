@@ -13,11 +13,19 @@ export class BingoState {
   @prop()
   activeThreadId?: string;
 
+  /** Salon du tableau : le fil lui-même, sauf en mode historique où le tableau reste dans le salon parent. */
+  @prop()
+  activeBoardChannelId?: string;
+
   @prop()
   activeTarget?: number;
 
   @prop()
   activeLastGuesserId?: string;
+
+  /** Posé avec le coup gagnant : ferme la partie pendant le versement des récompenses. */
+  @prop()
+  activeWinnerId?: string;
 
   @prop({ type: () => [Number], default: [] })
   activeGuesses?: number[];
@@ -27,6 +35,17 @@ export class BingoState {
 
   @prop({ type: () => [Number], default: [] })
   activeBonusNumbers?: number[];
+
+  @prop({ type: () => [Number], default: [] })
+  activeBonusFound?: number[];
+
+  /** joueur → fin de son temps de recharge, posée par un coup valide. */
+  @prop({ type: () => Date, default: () => new Map() })
+  activeCooldownUntil?: Map<string, Date>;
+
+  /** Slowmode du salon avant la partie, remis à la fin ; absent pour une partie lancée avant le cooldown géré par le bot. */
+  @prop()
+  activeOriginalSlowmode?: number;
 
   @prop()
   activeStartedAt?: Date;

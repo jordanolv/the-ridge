@@ -50,6 +50,7 @@ import {
   setupGameForum,
   spawnAvalanche,
   spawnBingo,
+  setBingoCooldown,
   spawnEnigme,
   spawnJustePrix,
   toggleAllArcade,
@@ -116,6 +117,7 @@ export interface GamesAdminDeps {
   regenerateSchedule: () => Promise<void>;
   previewRecap: () => Promise<void>;
   spawnBingo: () => Promise<AdminResult>;
+  setBingoCooldown: (seconds: unknown) => Promise<AdminResult<{ ok: true; cooldownSeconds: number }>>;
   previewBingoAttemptsRepair: () => Promise<AdminBingoAttemptsRepairView>;
   applyBingoAttemptsRepair: (confirmed: { userId: string; before: number }[]) => Promise<AdminBingoAttemptsRepairView>;
   spawnJustePrix: () => Promise<AdminResult>;
@@ -210,6 +212,7 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       regenerateSchedule: () => regenerateArcadeSchedule(client),
       previewRecap: () => previewWeeklyRecap(client),
       spawnBingo: () => spawnBingo(client),
+      setBingoCooldown,
       previewBingoAttemptsRepair: () => previewBingoAttemptsRepair(client),
       applyBingoAttemptsRepair: (confirmed) => applyBingoAttemptsRepair(client, confirmed),
       spawnJustePrix: () => spawnJustePrix(client),

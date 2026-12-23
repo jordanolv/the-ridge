@@ -47,6 +47,8 @@ import {
   handleDraftStringSelect,
 } from '../../draft/events/draft-interactions';
 import { EnigmeService } from '../../arcade/enigme/services/enigme.service';
+import { BINGO_PLAY_BUTTON_ID, BINGO_PLAY_MODAL_ID } from '../../arcade/bingo/constants/bingo.constants';
+import { BingoService } from '../../arcade/bingo/services/bingo.service';
 import { ENIGME_BUTTON_ID, ENIGME_CHRONOS_BUTTON_PREFIX, ENIGME_HINT_BUTTON_ID, ENIGME_MODAL_ID, ENIGME_REVEAL_BUTTON_ID } from '../../arcade/enigme/constants/enigme.constants';
 import { QuizService, QUIZ_BUTTON_PREFIX, QUIZ_THEME_PREFIX } from '../../quiz/services/quiz.service';
 import { PersonalityTestService, PTEST_BUTTON_PREFIX } from '../../personality-test/services/personality-test.service';
@@ -141,6 +143,8 @@ export default {
           await QuizService.handleAnswer(client, interaction);
         } else if (interaction.customId.startsWith(QUIZ_THEME_PREFIX + ':')) {
           await QuizService.handleThemePick(client, interaction);
+        } else if (interaction.customId === BINGO_PLAY_BUTTON_ID) {
+          await BingoService.handleButton(interaction);
         } else if (interaction.customId === ENIGME_REVEAL_BUTTON_ID) {
           await EnigmeService.handleReveal(interaction);
         } else if (interaction.customId === ENIGME_HINT_BUTTON_ID) {
@@ -188,6 +192,8 @@ export default {
       else if (interaction.isModalSubmit()) {
         if (interaction.customId === ENIGME_MODAL_ID) {
           await EnigmeService.handleModal(interaction);
+        } else if (interaction.customId === BINGO_PLAY_MODAL_ID) {
+          await BingoService.handleModal(interaction);
         } else if (interaction.customId.startsWith(GROUP_DESC_MODAL_PREFIX + ':')) {
           await handleGroupDescModal(interaction);
         } else if (interaction.customId.startsWith(GROUP_TIME_MODAL_PREFIX + ':')) {
