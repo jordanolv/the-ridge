@@ -1,0 +1,166 @@
+import {
+  KICKOFF_BRACKET_SIZES,
+  KICKOFF_CAR_BODIES,
+  KICKOFF_STATS,
+  type KickoffBracketSize,
+  type KickoffCar,
+  type KickoffCarBody,
+  type KickoffLaunchInput,
+  type KickoffProfileInput,
+  type KickoffRewards,
+  type KickoffStat,
+  type KickoffStats,
+} from './kickoff.types';
+
+export const STAT_BUDGET = 30;
+export const STAT_MIN = 1;
+export const STAT_MAX = 10;
+
+export const STAT_LABELS: Record<KickoffStat, { label: string; emoji: string; hint: string }> = {
+  shooting: { label: 'Tir', emoji: '🎯', hint: 'Cadre et puissance des frappes au sol' },
+  aerial: { label: 'Aérienne', emoji: '🪂', hint: 'Frappes en l’air, plus dures à arrêter' },
+  demo: { label: 'Bump / Démo', emoji: '💥', hint: 'Démolir l’adversaire pour ouvrir le but' },
+  defense: { label: 'Défense', emoji: '🧱', hint: 'Arrêts, dégagements et interceptions' },
+  speed: { label: 'Vitesse / Kickoff', emoji: '⚡', hint: 'Kickoffs gagnés, échappe aux démos' },
+};
+
+export interface KickoffArchetype {
+  id: string;
+  label: string;
+  emoji: string;
+  pitch: string;
+  stats: KickoffStats;
+}
+
+export const ARCHETYPES: readonly KickoffArchetype[] = [
+  { id: 'buteur', label: 'Buteur', emoji: '🎯', pitch: 'Frappe dès qu’il voit le cadre.', stats: { shooting: 10, aerial: 4, demo: 3, defense: 5, speed: 8 } },
+  { id: 'voltigeur', label: 'Voltigeur', emoji: '🪂', pitch: 'Vit au plafond, finit en l’air.', stats: { shooting: 4, aerial: 10, demo: 3, defense: 5, speed: 8 } },
+  { id: 'demolisseur', label: 'Démolisseur', emoji: '💥', pitch: 'Fait le vide avant de marquer.', stats: { shooting: 5, aerial: 3, demo: 10, defense: 5, speed: 7 } },
+  { id: 'muraille', label: 'Muraille', emoji: '🧱', pitch: 'Rien ne passe, tout repart en contre.', stats: { shooting: 5, aerial: 4, demo: 5, defense: 10, speed: 6 } },
+  { id: 'polyvalent', label: 'Polyvalent', emoji: '⚖️', pitch: 'Aucun point faible, aucun excès.', stats: { shooting: 6, aerial: 6, demo: 6, defense: 6, speed: 6 } },
+];
+
+export const CAR_BODIES: Record<KickoffCarBody, { label: string; pitch: string }> = {
+  fleche: { label: 'Flèche', pitch: 'Longue et basse' },
+  bloc: { label: 'Bloc', pitch: 'Carrée, faite pour encaisser' },
+  raie: { label: 'Raie', pitch: 'Large et plate' },
+  chamois: { label: 'Chamois', pitch: 'Compacte, garde au sol haute' },
+};
+
+export const CAR_COLORS: readonly string[] = [
+  '#38bdf8',
+  '#22d3ee',
+  '#34d399',
+  '#a3e635',
+  '#facc15',
+  '#fb923c',
+  '#f87171',
+  '#f472b6',
+  '#c084fc',
+  '#818cf8',
+  '#f8fafc',
+  '#1e293b',
+];
+
+export const DEFAULT_CAR: KickoffCar = { body: 'fleche', primary: '#38bdf8', accent: '#f8fafc' };
+
+export const REWARD_CAP_PER_PLACE = 50;
+export const REWARD_BUDGET_PER_EDITION = 150;
+export const DEFAULT_REWARDS: KickoffRewards = { champion: 50, finalist: 30, semifinalist: 15 };
+
+export function statTotal(stats: KickoffStats): number {
+  return KICKOFF_STATS.reduce((sum, stat) => sum + stats[stat], 0);
+}
+
+export function dominantStat(stats: KickoffStats): KickoffStat {
+  return KICKOFF_STATS.reduce((best, stat) => (stats[stat] > stats[best] ? stat : best), KICKOFF_STATS[0]);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+export function parseStats(raw: unknown): KickoffStats | null {
+  if (!isRecord(raw)) return null;
+  const stats = {} as KickoffStats;
+  for (const stat of KICKOFF_STATS) {
+    const value = raw[stat];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < STAT_MIN || value > STAT_MAX) return null;
+    stats[stat] = value;
+  }
+  return statTotal(stats) === STAT_BUDGET ? stats : null;
+}
+
+export function parseCar(raw: unknown): KickoffCar | null {
+  if (!isRecord(raw)) return null;
+  const { body, primary, accent } = raw;
+  if (typeof body !== 'string' || !KICKOFF_CAR_BODIES.includes(body as KickoffCarBody)) return null;
+  if (typeof primary !== 'string' || !CAR_COLORS.includes(primary)) return null;
+  if (typeof accent !== 'string' || !CAR_COLORS.includes(accent)) return null;
+  return { body: body as KickoffCarBody, primary, accent };
+}
+
+export function parseProfileInput(raw: unknown): KickoffProfileInput | null {
+  if (!isRecord(raw)) return null;
+  const stats = parseStats(raw.stats);
+  const car = parseCar(raw.car);
+  return stats && car ? { stats, car } : null;
+}
+
+function rewardAmount(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= REWARD_CAP_PER_PLACE ? raw : null;
+}
+
+export function rewardsTotal(rewards: KickoffRewards): number {
+  return rewards.champion + rewards.finalist + 2 * rewards.semifinalist;
+}
+
+export function parseRewards(raw: unknown): KickoffRewards | null {
+  if (!isRecord(raw)) return null;
+  const champion = rewardAmount(raw.champion);
+  const finalist = rewardAmount(raw.finalist);
+  const semifinalist = rewardAmount(raw.semifinalist);
+  if (champion === null || finalist === null || semifinalist === null) return null;
+  const rewards = { champion, finalist, semifinalist };
+  return rewardsTotal(rewards) <= REWARD_BUDGET_PER_EDITION ? rewards : null;
+}
+
+export function parseBracketSize(raw: unknown): KickoffBracketSize | null {
+  return KICKOFF_BRACKET_SIZES.includes(raw as KickoffBracketSize) ? (raw as KickoffBracketSize) : null;
+}
+
+export function parseRoundHour(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 23 ? raw : null;
+}
+
+export type LaunchInputError = 'startsAt' | 'bracketSize' | 'roundHour' | 'rewards';
+
+export function parseLaunchInput(raw: unknown, now: Date): { ok: true; input: KickoffLaunchInput } | { ok: false; field: LaunchInputError } {
+  if (!isRecord(raw)) return { ok: false, field: 'startsAt' };
+  const startsAt = typeof raw.startsAt === 'string' ? new Date(raw.startsAt) : null;
+  if (!startsAt || Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= now.getTime()) return { ok: false, field: 'startsAt' };
+  const bracketSize = parseBracketSize(raw.bracketSize);
+  if (!bracketSize) return { ok: false, field: 'bracketSize' };
+  const roundHour = parseRoundHour(raw.roundHour);
+  if (roundHour === null) return { ok: false, field: 'roundHour' };
+  const rewards = parseRewards(raw.rewards);
+  if (!rewards) return { ok: false, field: 'rewards' };
+  return { ok: true, input: { startsAt: startsAt.toISOString(), bracketSize, roundHour, rewards } };
+}
+
+export function roundCount(size: KickoffBracketSize): number {
+  return Math.log2(size);
+}
+
+export function roundName(index: number, total: number): string {
+  const remaining = total - index;
+  if (remaining === 1) return 'Finale';
+  if (remaining === 2) return 'Demi-finales';
+  if (remaining === 3) return 'Quarts de finale';
+  if (remaining === 4) return 'Huitièmes de finale';
+  return 'Seizièmes de finale';
+}
+
+export function bestOfFor(index: number, total: number): number {
+  return index === total - 1 ? 5 : 3;
+}
