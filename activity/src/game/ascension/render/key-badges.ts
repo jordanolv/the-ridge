@@ -83,7 +83,7 @@ export function drawKeyBadges(ctx: CanvasRenderingContext2D, view: View, level: 
   if (climber.mode === 'summit' || climber.mode === 'caught' || climber.mode === 'air') return [];
   const { targets, arriving } = litTargets(level, climber);
   const size = Math.max(21, 15 * view.scale);
-  const lift = Math.max(19, 16 * view.scale);
+  const lift = Math.max(22, 18 * view.scale);
   const litHolds = new Set(targets.filter(target => target.kind === 'hold').map(target => target.id));
 
   const { holds } = level;
