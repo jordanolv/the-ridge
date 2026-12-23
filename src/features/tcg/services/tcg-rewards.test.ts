@@ -118,6 +118,30 @@ test('recyclage : garde un exemplaire et les cartes réservées, rejouer ne rend
   assert.deepEqual(await rewardsWorld({ config: { enabled: false } }).service.recycle(GUILD, MEMBER), { ok: false, reason: 'disabled' });
 });
 
+test('recyclage d’une sélection : seules les cartes choisies, toujours en gardant un exemplaire et les réservées', async () => {
+  const at = new Date('2026-12-22T10:00:00Z');
+  const world = rewardsWorld({
+    config: { fragmentsPerBooster: 20 },
+    rarities: { a: 'common', b: 'legendary', c: 'rare' },
+    reserved: { c: 1 },
+  });
+  world.member().cards = [
+    { cardId: 'a', count: 4, firstObtainedAt: at },
+    { cardId: 'b', count: 2, firstObtainedAt: at },
+    { cardId: 'c', count: 2, firstObtainedAt: at },
+  ];
+  assert.deepEqual(await world.service.recycle(GUILD, MEMBER, ['b', 'c']), { ok: true, cards: 1, fragmentsGained: 30, gain: { fragments: 10, boosters: 1 } });
+  assert.deepEqual(
+    world.member().cards.map(card => [card.cardId, card.count]),
+    [
+      ['a', 4],
+      ['b', 1],
+      ['c', 2],
+    ],
+  );
+  assert.deepEqual(await world.service.recycle(GUILD, MEMBER, ['b']), { ok: true, cards: 0, fragmentsGained: 0, gain: { fragments: 10, boosters: 0 } });
+});
+
 test('aperçu des doubles identique au recyclage', () => {
   const owned = [
     { cardId: 'a', count: 3 },

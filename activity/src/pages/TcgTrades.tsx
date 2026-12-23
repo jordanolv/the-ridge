@@ -88,13 +88,14 @@ export function TcgTrades({ session, myId, onNotice }: { session: Session; myId:
   };
 
   const { rules } = trades;
+  const pendingIncoming = trades.incoming.filter(trade => trade.status === 'pending' && Date.parse(trade.expiresAt) > Date.now()).length;
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-white/55">
         Cartes contre cartes, {rules.tolerance === 0 ? 'de même rareté' : `à ${plural(rules.tolerance, 'rareté')} d’écart au plus`}, jusqu’à {rules.maxCards} de chaque côté. Une offre
         tient 72 h.
         {rules.weeklyLimit > 0 && ` ${rules.completedThisWeek}/${rules.weeklyLimit} échange${rules.weeklyLimit > 1 ? 's' : ''} conclu${rules.weeklyLimit > 1 ? 's' : ''} cette semaine.`}
-        {' '}Pour proposer, ouvre l’album d’un membre.
+        {' '}Pour proposer : dans ton album, touche une carte ou sélectionne-en plusieurs, ou ouvre l’album d’un membre.
       </p>
 
       {countering && (
@@ -103,7 +104,7 @@ export function TcgTrades({ session, myId, onNotice }: { session: Session; myId:
           partner={countering.from}
           counterTradeId={countering.id}
           submitLabel="Envoyer la contre-offre"
-          onSubmit={cards => counterTcgTrade(session, countering.id, cards)}
+          onSubmit={(_, cards) => counterTcgTrade(session, countering.id, cards)}
           onDone={message => {
             setCountering(null);
             onNotice('success', message);
@@ -114,7 +115,9 @@ export function TcgTrades({ session, myId, onNotice }: { session: Session; myId:
       )}
 
       <section className="flex flex-col gap-3">
-        <CardTitle icon={<Inbox size={16} />}>Offres reçues</CardTitle>
+        <CardTitle icon={<Inbox size={16} />} aside={pendingIncoming > 0 ? <Badge className="text-rose-200">{plural(pendingIncoming, 'offre')} à traiter</Badge> : undefined}>
+          Offres reçues
+        </CardTitle>
         {trades.incoming.length === 0 && <p className="text-sm text-white/45">Aucune offre en attente.</p>}
         {trades.incoming.map(trade => (
           <TradeCard key={trade.id} trade={trade} myId={myId}>

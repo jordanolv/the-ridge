@@ -25,9 +25,11 @@ export function planRecycle(
   rarityOf: (cardId: string) => TcgRarity | undefined,
   reserved: ReadonlyMap<string, number>,
   values: Record<TcgRarity, number>,
+  only: ReadonlySet<string> | null = null,
 ): TcgRecyclePlan {
   const plan: TcgRecyclePlan = { cards: 0, fragments: 0, spares: new Map() };
   for (const { cardId, count } of owned) {
+    if (only && !only.has(cardId)) continue;
     const rarity = rarityOf(cardId);
     if (!rarity) continue;
     const spare = Math.max(0, count - 1 - (reserved.get(cardId) ?? 0));

@@ -32,12 +32,14 @@ export class TcgAlbumService {
         .sort((a, b) => a.number - b.number)
         .map(card => {
           const count = owned.get(card.id) ?? 0;
+          const free = Math.max(0, count - (reserved.get(card.id) ?? 0));
           return {
             id: card.id,
             number: card.number,
             rarity: card.rarity,
             count,
-            tradeable: isTcgTradeable(card.rarity) ? Math.max(0, count - (reserved.get(card.id) ?? 0)) : 0,
+            tradeable: isTcgTradeable(card.rarity) ? free : 0,
+            spare: Math.max(0, free - 1),
             display: count > 0 ? (displays.get(card.id) ?? null) : null,
           };
         });

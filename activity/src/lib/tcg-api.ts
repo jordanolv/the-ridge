@@ -2,6 +2,7 @@ import type {
   TcgAlbumView,
   TcgBuyResult,
   TcgOpenResult,
+  TcgPendingTradesView,
   TcgPlayerSummary,
   TcgRecycleView,
   TcgTradeResult,
@@ -10,7 +11,7 @@ import type {
 } from '../../../src/features/tcg/tcg.types';
 import { getJson, postJson } from './http';
 import type { Session } from './session';
-import { sampleCounterTcgTrade, sampleProposeTcgTrade, sampleRespondTcgTrade, sampleTcgAlbum, sampleTcgTrades } from './tcg-trade-sample';
+import { sampleCounterTcgTrade, samplePendingTcgTrades, sampleProposeTcgTrade, sampleRecycleTcgSelection, sampleRespondTcgTrade, sampleTcgAlbum, sampleTcgTrades } from './tcg-trade-sample';
 import { sampleBuyTcgBooster, sampleClaimTcgWeekly, sampleOpenTcgBooster, sampleRecycleTcgDuplicates, sampleTcgSummary } from './tcg-player-sample';
 
 export type TcgBoosterSource = 'stock' | 'transition';
@@ -40,9 +41,9 @@ export async function claimTcgWeekly(session: Session): Promise<TcgWeeklyResult>
   return postJson<TcgWeeklyResult>('/api/activity/tcg/weekly/claim', {}, session.accessToken);
 }
 
-export async function recycleTcgDuplicates(session: Session): Promise<TcgRecycleView> {
-  if (session.mode === 'preview') return sampleRecycleTcgDuplicates();
-  return postJson<TcgRecycleView>('/api/activity/tcg/duplicates/recycle', {}, session.accessToken);
+export async function recycleTcgDuplicates(session: Session, cardIds?: readonly string[]): Promise<TcgRecycleView> {
+  if (session.mode === 'preview') return cardIds ? sampleRecycleTcgSelection(cardIds) : sampleRecycleTcgDuplicates();
+  return postJson<TcgRecycleView>('/api/activity/tcg/duplicates/recycle', cardIds ? { cardIds } : {}, session.accessToken);
 }
 
 export type TcgTradeAction = 'accept' | 'refuse' | 'cancel';
@@ -65,6 +66,11 @@ export async function fetchTcgAlbum(session: Session, userId?: string, counterTr
 export async function fetchTcgTrades(session: Session): Promise<TcgTradesView> {
   if (session.mode === 'preview') return sampleTcgTrades();
   return getJson<TcgTradesView>('/api/activity/tcg/trades', session.accessToken);
+}
+
+export async function fetchTcgPendingTrades(session: Session): Promise<TcgPendingTradesView> {
+  if (session.mode === 'preview') return samplePendingTcgTrades();
+  return getJson<TcgPendingTradesView>('/api/activity/tcg/trades/pending', session.accessToken);
 }
 
 export async function proposeTcgTrade(session: Session, input: TcgTradeCards & { toUserId: string }): Promise<TcgTradeResult> {

@@ -30,6 +30,7 @@ const records = (docs: TcgTradeDoc[]) => docs.map(toRecord);
 
 export const TcgTradeRepository: TcgTradeStore & {
   recent(guildId: string, limit: number): Promise<TcgTradeRecord[]>;
+  pendingIncoming(guildId: string, userId: string, now: Date): Promise<number>;
 } = {
   async insert(trade) {
     try {
@@ -54,6 +55,10 @@ export const TcgTradeRepository: TcgTradeStore & {
         .sort({ createdAt: 1, tradeId: 1 })
         .lean<TcgTradeDoc[]>(),
     );
+  },
+
+  async pendingIncoming(guildId, userId, now) {
+    return TcgTradeModel.countDocuments({ guildId, toUserId: userId, status: 'pending', expiresAt: { $gt: now } });
   },
 
   async blockedSince(guildId, fromUserId, toUserId, since) {

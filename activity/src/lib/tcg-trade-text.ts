@@ -1,4 +1,5 @@
-import { TCG_RARITY_SYMBOLS, tcgRarityRank, type TcgRarity, type TcgTradeFailure, type TcgTradeGuard, type TcgTradeStatus } from '../../../src/features/tcg/tcg.types';
+import type { TcgTradeBalance } from '../../../src/features/tcg/tcg-selection';
+import { TCG_RARITY_SYMBOLS, type TcgRarity, type TcgTradeFailure, type TcgTradeGuard, type TcgTradeStatus } from '../../../src/features/tcg/tcg.types';
 
 export const TRADE_ERRORS: Record<TcgTradeFailure, string> = {
   disabled: 'Les échanges ouvrent avec le TCG.',
@@ -43,9 +44,14 @@ export const TRADE_STATUS_LABELS: Record<TcgTradeStatus, string> = {
 
 export const cardLabel = (card: { title: string; rarity: TcgRarity }) => `${TCG_RARITY_SYMBOLS[card.rarity]} ${card.title}`;
 
-export function equivalent(given: readonly TcgRarity[], wanted: readonly TcgRarity[], tolerance: number): boolean {
-  if (given.length === 0 || given.length !== wanted.length) return false;
-  const ranks = (side: readonly TcgRarity[]) => side.map(tcgRarityRank).sort((a, b) => a - b);
-  const [a, b] = [ranks(given), ranks(wanted)];
-  return a.every((rank, index) => Math.abs(rank - b[index]) <= tolerance);
+export function tradeBalanceText(balance: TcgTradeBalance, tolerance: number, maxCards: number): string {
+  const texts: Record<TcgTradeBalance, string> = {
+    empty: 'Choisis les cartes de chaque côté.',
+    uneven: 'Autant de cartes de chaque côté, carte pour carte.',
+    'too-many': `${maxCards} cartes au plus de chaque côté.`,
+    untradeable: 'Les Secrètes Or ne s’échangent pas.',
+    unequal: tolerance === 0 ? 'Pas équivalent : les cartes doivent être de même rareté.' : `Pas équivalent : ${tolerance} rareté${tolerance > 1 ? 's' : ''} d’écart au plus, carte pour carte.`,
+    equivalent: 'Offre équivalente',
+  };
+  return texts[balance];
 }

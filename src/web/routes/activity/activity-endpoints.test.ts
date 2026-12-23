@@ -41,6 +41,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/tcg',
     'get /api/activity/tcg/album',
     'get /api/activity/tcg/trades',
+    'get /api/activity/tcg/trades/pending',
     'get /api/tcg/assets/:id',
     'post /api/activity/ascension/character',
     'post /api/activity/ascension/finish',
