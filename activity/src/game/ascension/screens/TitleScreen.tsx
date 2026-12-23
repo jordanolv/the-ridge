@@ -39,6 +39,10 @@ export function TitleScreen({ character, avatar, playerName, onSolo, onLeaderboa
             <span className="text-gradient">Ascension</span>
           </h1>
           <p className="mt-2 text-sm font-semibold text-white/75">Saisis les prises, gère ton souffle, plante le drapeau.</p>
+          <button onClick={onCharacter} className="mt-3 flex items-center gap-2 rounded-full border border-white/15 bg-night-950/55 py-0.5 pl-0.5 pr-4 backdrop-blur md:hidden">
+            <ClimberPreview look={character.look} size={44} />
+            <span className="text-sm font-black uppercase tracking-widest">{character.name}</span>
+          </button>
         </div>
         <nav onKeyDown={moveFocus} className="animate-rise flex flex-col gap-2.5" style={{ animationDelay: '80ms' }}>
           <MenuButton primary autoFocus testId="menu-solo" icon={<Mountain size={18} />} onClick={onSolo}>

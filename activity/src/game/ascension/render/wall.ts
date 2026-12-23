@@ -127,6 +127,19 @@ function pineShape(ctx: CanvasRenderingContext2D, x: number, y: number, h: numbe
   ctx.closePath();
 }
 
+/** Congère posée sur une aspérité : dessus arrondi, dessous plat, ombre portée. */
+function drift(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  ctx.fillStyle = 'rgba(20,30,60,0.22)';
+  ctx.fillRect(x - w * 0.9, y + 1, w * 1.8, Math.max(1.5, h * 0.35));
+  ctx.fillStyle = 'rgba(240,246,255,0.78)';
+  ctx.beginPath();
+  ctx.moveTo(x - w, y);
+  ctx.quadraticCurveTo(x - w * 0.6, y - h * 1.1, x - w * 0.1, y - h);
+  ctx.quadraticCurveTo(x + w * 0.5, y - h * 1.3, x + w, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
 export interface WallOverlay {
   reachable: ReadonlySet<number>;
   checkpoint: number;
@@ -325,7 +338,11 @@ export class WallRenderer {
         ctx.fillRect(x - 4 * s, y - patch.rx * 3 * s, 8 * s, patch.rx * 6 * s);
         continue;
       }
-      ctx.fillStyle = patch.kind === 'snow' ? 'rgba(244,248,255,0.85)' : patch.kind === 'moss' ? 'rgba(70,112,60,0.42)' : 'rgba(176,186,120,0.22)';
+      if (patch.kind === 'snow') {
+        drift(ctx, x, y, patch.rx * s, patch.ry * 0.45 * s);
+        continue;
+      }
+      ctx.fillStyle = patch.kind === 'moss' ? 'rgba(70,112,60,0.42)' : 'rgba(176,186,120,0.22)';
       ctx.beginPath();
       for (let k = 0; k < 3; k++) {
         const ox = (k - 1) * patch.rx * 0.6 * s;

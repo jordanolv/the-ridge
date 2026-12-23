@@ -47,8 +47,8 @@ export function CharacterScreen({ selected, avatar, playerName, saving, onPick, 
                 <ClimberPreview look={character.look} size={96} />
                 <span className="text-sm font-black uppercase tracking-wider">{character.name}</span>
                 <span className="mt-1 flex gap-1">
-                  {[character.look.jacket, character.look.headColor, character.look.pack].map(color => (
-                    <span key={color} className="size-2.5 rounded-full border border-white/20" style={{ background: color }} />
+                  {[character.look.jacket, character.look.headColor, character.look.pack].map((color, i) => (
+                    <span key={i} className="size-2.5 rounded-full border border-white/20" style={{ background: color }} />
                   ))}
                 </span>
               </button>

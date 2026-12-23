@@ -233,7 +233,7 @@ export function RunView({ session, course, character, avatar, options, autoplay,
         lastZone = zone.id;
         containerRef.current?.setAttribute('data-zone', zone.id);
       }
-      hud.update(world, { warning: windy ? wind.warning : 0, gust: windy ? wind.gust : 0, hint: hintFor(level, world.climber), steps: world.steps, zone, course });
+      hud.update(world, { warning: windy ? wind.warning : 0, gust: windy ? wind.gust : 0, hint: hintFor(level, world.climber), steps: world.steps, zone, course, touch });
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -242,7 +242,7 @@ export function RunView({ session, course, character, avatar, options, autoplay,
       observer.disconnect();
       gameAudio.setWind(0);
     };
-  }, [attempt, autoplay, avatar, character.look, controls, course, hud, level, session.mode, setPhase, submit]);
+  }, [attempt, autoplay, avatar, character.look, controls, course, hud, level, session.mode, setPhase, submit, touch]);
 
   const restart = () => {
     controls.release();
@@ -252,7 +252,7 @@ export function RunView({ session, course, character, avatar, options, autoplay,
   return (
     <div ref={containerRef} tabIndex={-1} data-testid="ascension-run" data-phase={phase} className="fixed inset-0 select-none overflow-hidden bg-night-950 outline-none" onPointerDown={() => gameAudio.unlock()}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      <Hud refs={hud.refs} character={character} avatar={avatar} course={course} level={level} />
+      <Hud refs={hud.refs} character={character} avatar={avatar} course={course} level={level} touch={touch} />
       {phase === 'playing' && (
         <button aria-label="Pause" onClick={pause} className="top-below-overlay-3 absolute right-3 z-20 grid size-10 place-items-center rounded-full border border-white/15 bg-night-950/60 text-white/80 backdrop-blur transition hover:bg-white/10">
           <Pause size={18} />

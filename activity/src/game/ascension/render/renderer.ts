@@ -2,7 +2,7 @@ import type { ClimberLook } from '../../../../../src/features/ascension/characte
 import type { ClimbEvent, Climber } from '../../../../../src/features/ascension/game/climber';
 import { REACH } from '../../../../../src/features/ascension/game/constants';
 import { firstHoldAbove, zoneAt, type Level } from '../../../../../src/features/ascension/game/level';
-import { makeView, sx, sy, type View } from './camera';
+import { lowestCamera, makeView, sx, sy, type View } from './camera';
 import { drawClimberBack, type Pose } from './climber-sprite';
 import { css } from './color';
 import { ambienceAt } from './palette';
@@ -73,7 +73,7 @@ export class AscensionRenderer {
   }
 
   private follow(climber: Climber, dt: number): number {
-    const minCam = (this.height * 0.38) / makeView(this.width, this.height, 0).scale - 70;
+    const minCam = lowestCamera(this.width, this.height);
     const lead = climber.mode === 'caught' ? 0 : 36;
     const target = Math.max(minCam, Math.min(this.level.height + 40, climber.y + lead));
     if (this.camY === null) this.camY = target;

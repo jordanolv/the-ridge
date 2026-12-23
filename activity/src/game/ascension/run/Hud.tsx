@@ -20,6 +20,7 @@ interface HudState {
   steps: number;
   zone: Zone;
   course: AscensionCourse;
+  touch: boolean;
 }
 
 const TOASTS: Partial<Record<ClimbEvent, string>> = {
@@ -31,6 +32,10 @@ const TOASTS: Partial<Record<ClimbEvent, string>> = {
 const TOAST_MS = 1800;
 const BANNER_MS = 2600;
 const CONTROLS_HINT_SECONDS = 7;
+const CONTROLS_TEXT = {
+  keyboard: '↑ ← → pour saisir les prises · Espace pour sauter · ↓ + Espace pour lâcher',
+  touch: 'Stick vers une prise pour la saisir · SAUT pour un jeté · stick ↓ + SAUT pour lâcher',
+};
 
 export function useHudWriter() {
   const refs: HudRefs = useRef({});
@@ -99,9 +104,9 @@ export function useHudWriter() {
           el.textContent = wind;
           el.style.opacity = wind ? '1' : '0';
         });
-        const hint = seconds < CONTROLS_HINT_SECONDS && climber.mode === 'stand' ? 'controls' : state.hint ?? '';
+        const hint = seconds < CONTROLS_HINT_SECONDS && climber.mode === 'stand' ? (state.touch ? 'touch' : 'keyboard') : state.hint ?? '';
         write('hint', hint, el => {
-          el.textContent = hint === 'controls' ? '↑ ← → pour saisir les prises · Espace pour sauter · ↓ + Espace pour lâcher' : hint ? HINT_TEXT[hint as Exclude<Hint, null>] : '';
+          el.textContent = hint === 'touch' || hint === 'keyboard' ? CONTROLS_TEXT[hint] : hint ? HINT_TEXT[hint as Exclude<Hint, null>] : '';
           el.style.opacity = hint ? '1' : '0';
         });
         hide('toast', toastUntil);
@@ -117,9 +122,10 @@ interface HudProps {
   avatar: HTMLImageElement | null;
   course: AscensionCourse;
   level: Level;
+  touch: boolean;
 }
 
-export function Hud({ refs, character, avatar, course, level }: HudProps) {
+export function Hud({ refs, character, avatar, course, level, touch }: HudProps) {
   const set = (slot: Slot) => (el: HTMLElement | null) => {
     refs.current[slot] = el;
   };
@@ -154,7 +160,7 @@ export function Hud({ refs, character, avatar, course, level }: HudProps) {
         <span ref={set('progress')} className="absolute -left-1 size-3.5 translate-y-1/2 rounded-full border-2 border-white bg-glow-cyan" style={{ bottom: 0 }} />
       </div>
 
-      <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-2 px-4">
+      <div className={`absolute inset-x-0 flex flex-col items-center gap-2 px-4 ${touch ? 'top-below-overlay-28 flex-col-reverse' : 'bottom-6'}`}>
         <p ref={set('hint')} className="max-w-md rounded-full bg-night-950/60 px-3 py-1 text-center text-xs font-semibold text-white/85 opacity-0 backdrop-blur transition-opacity" />
         <div ref={set('staminaWrap')} className="w-56 max-w-[70vw]">
           <div className="mb-0.5 flex justify-between text-[10px] font-bold uppercase tracking-wider text-white/70">

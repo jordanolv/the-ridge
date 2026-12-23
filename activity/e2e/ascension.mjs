@@ -146,7 +146,19 @@ async function mobile(browser, problems) {
   await page.getByTestId('ascension-touch').waitFor();
   await settle(page, 300);
   await page.screenshot({ path: `${OUT}/m2-jeu-tactile.png` });
-  step('9. mobile : menu et contrôles tactiles');
+
+  const cdp = await context.newCDPSession(page);
+  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 90, y, id: 1 }] });
+  const start = await altitude(page);
+  await touch('touchStart', 640);
+  await touch('touchMove', 610);
+  await touch('touchMove', 570);
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${OUT}/m3-stick-tactile.png` });
+  await touch('touchEnd');
+  const climbed = await altitude(page);
+  assert.ok(climbed > start + 20, `le stick tactile fait grimper (${start} → ${climbed} m)`);
+  step(`9. mobile : menu, stick tactile qui fait grimper (${start} → ${climbed} m)`);
   await context.close();
 }
 

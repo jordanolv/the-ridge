@@ -28,7 +28,7 @@ export function ResultPanel({ phase, result, course, falls, onRetry, onLeaderboa
   const summit = course.baseAltitude + metersClimbed(levelFor(course).height);
   const ok = result?.ok ? result : null;
   return (
-    <div data-testid="ascension-result" className="absolute inset-0 z-30 grid place-items-center bg-gradient-to-b from-night-950/20 via-night-950/55 to-night-950/85 p-5">
+    <div data-testid="ascension-result" className="absolute inset-0 z-30 grid place-items-center bg-gradient-to-b from-night-950/10 via-night-950/40 to-night-950/80 p-5 md:justify-items-end md:bg-gradient-to-r md:from-transparent md:via-night-950/20 md:to-night-950/75 md:px-16">
       <div className="glass animate-rise w-full max-w-sm p-6 text-center">
         <p className="text-xs font-bold uppercase tracking-[0.3em] text-glow-cyan">Sommet atteint</p>
         <h2 className="mt-1 text-2xl font-black">{course.name}</h2>
