@@ -31,7 +31,7 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
         transitionDoneAt: null,
         boosterPrice: 25,
         cardsPerBooster: 5,
-        weeklyTradeLimit: 2,
+        weeklyTradeLimit: 0,
         fragmentsPerBooster: 20,
         shopWeeklyLimit: null,
         weeklyFreeBoosters: 1,
