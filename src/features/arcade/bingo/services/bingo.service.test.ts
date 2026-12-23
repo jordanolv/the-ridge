@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DiscordAPIError, RESTJSONErrorCodes, type Message, type ModalSubmitInteraction } from 'discord.js';
+import { DiscordAPIError, MessageFlags, RESTJSONErrorCodes, type ButtonInteraction, type Message } from 'discord.js';
 import type { BotClient } from '../../../../bot/client';
 import { LivePanel, type PanelRender } from '../../../../shared/discord/live-panel';
 import { LogService } from '../../../../shared/logs/logs.service';
@@ -240,21 +240,111 @@ test('après minuit, avant l’expiration : ni coup accepté ni tableau reposté
   assert.deepEqual(bingo.activeGuesses, [12]);
 });
 
-test('formulaire : le joueur a toujours une réponse, même si le coup plante', async () => {
-  mock.method(BingoService, 'play', async () => {
+interface Clicked {
+  replies: string[];
+  deferred: boolean;
+}
+
+async function click(userId: string): Promise<Clicked> {
+  const clicked: Clicked = { replies: [], deferred: false };
+  const interaction = {
+    user: { id: userId },
+    client: {},
+    reply: async ({ content, flags }: { content: string; flags: number }) => {
+      assert.equal(flags, MessageFlags.Ephemeral);
+      clicked.replies.push(content);
+    },
+    deferReply: async ({ flags }: { flags: number }) => {
+      assert.equal(flags, MessageFlags.Ephemeral);
+      clicked.deferred = true;
+    },
+    editReply: async ({ content }: { content: string }) => void clicked.replies.push(content),
+  } as unknown as ButtonInteraction;
+  await BingoService.handleButton(interaction);
+  return clicked;
+}
+
+test('« Aléatoire » joue tout de suite un numéro restant pour celui qui clique', async () => {
+  cooldownSeconds = 300;
+  bingo.activeGuesses = [1, 2, 3];
+  bingo.activeGuessers = ['bob', 'carol', 'bob'];
+  bingo.activeLastGuesserId = 'bob';
+  mock.method(Math, 'random', () => 0);
+
+  const clicked = await click('alice');
+
+  assert.deepEqual(bingo.activeGuesses, [1, 2, 3, 4]);
+  assert.equal(bingo.activeGuessers.at(-1), 'alice');
+  assert.equal(bingo.activeLastGuesserId, 'alice');
+  const until = Math.floor(bingo.activeCooldownUntil.get('alice')!.getTime() / 1000);
+  assert.deepEqual(clicked.replies, [`🎲 Tu as joué le **4** : ce n’est pas le nombre mystère. Prochain coup <t:${until}:R>.`]);
+  assert.equal(attempts.get('alice'), 1);
+  assert.equal(refreshes, 1);
+});
+
+test('« Aléatoire » pendant le temps de recharge : seulement le temps restant, aucun coup', async () => {
+  cooldownSeconds = 300;
+  await click('alice');
+  await click('bob');
+  const until = bingo.activeCooldownUntil.get('alice')!;
+  const played = [...bingo.activeGuesses];
+
+  const early = await click('alice');
+
+  assert.equal(early.deferred, false);
+  assert.deepEqual(early.replies, [`⏳ Prochain coup <t:${Math.floor(until.getTime() / 1000)}:R>.`]);
+  assert.deepEqual(bingo.activeGuesses, played);
+  assert.equal(bingo.activeCooldownUntil.get('alice')!.getTime(), until.getTime(), 'le temps de recharge n’est pas relancé');
+});
+
+test('« Aléatoire » deux fois d’affilée : refusé sans coup', async () => {
+  await click('alice');
+  const again = await click('alice');
+
+  assert.equal(again.deferred, false);
+  assert.match(again.replies[0], /Pas deux coups d’affilée/);
+  assert.equal(bingo.activeGuesses.length, 1);
+});
+
+test('« Aléatoire » sur le nombre mystère : victoire par le même chemin qu’une saisie', async () => {
+  bingo.activeGuesses = Array.from({ length: 100 }, (_, i) => i + 1).filter((n) => n !== TARGET);
+  const handleWin = mock.method(BingoService as unknown as { handleWin(): Promise<string> }, 'handleWin', async () => '+40 récompenses');
+
+  const clicked = await click('alice');
+
+  assert.equal(bingo.activeWinnerId, 'alice');
+  assert.equal(handleWin.mock.callCount(), 1);
+  assert.deepEqual(clicked.replies, [`🎲 Tu as joué le **${TARGET}** : 🎉 **BINGO !** C’était le nombre mystère : +40 récompenses`]);
+});
+
+test('« Aléatoire » : un numéro pris au même instant par un autre joueur est retiré parmi ceux qui restent', async () => {
+  mock.method(Math, 'random', () => 0);
+  const register = BingoRepository.registerGuess;
+  let stolen = false;
+  mock.method(BingoRepository, 'registerGuess', async (userId: string, num: number, now: Date, until: Date, winning: boolean) => {
+    if (!stolen) {
+      stolen = true;
+      bingo.activeGuesses.push(num);
+      bingo.activeGuessers.push('bob');
+      bingo.activeLastGuesserId = 'bob';
+    }
+    return register(userId, num, now, until, winning);
+  });
+
+  const clicked = await click('alice');
+
+  assert.deepEqual(bingo.activeGuesses, [1, 2]);
+  assert.deepEqual(clicked.replies, ['🎲 Tu as joué le **2** : ce n’est pas le nombre mystère. Prochain coup dès qu’un autre joueur a tenté sa chance.']);
+});
+
+test('« Aléatoire » : le joueur a toujours une réponse, même si le coup plante', async () => {
+  mock.method(BingoService, 'playRandom', async () => {
     throw new Error('Mongo indisponible');
   });
   mock.method(LogService, 'error', async () => {});
-  const replies: string[] = [];
-  const interaction = {
-    user: { id: 'alice' },
-    client: {},
-    fields: { getTextInputValue: () => '42' },
-    deferReply: async () => undefined,
-    editReply: async ({ content }: { content: string }) => void replies.push(content),
-  } as unknown as ModalSubmitInteraction;
 
-  await BingoService.handleModal(interaction);
-  assert.equal(replies.length, 1);
-  assert.match(replies[0], /erreur/);
+  const clicked = await click('alice');
+
+  assert.equal(clicked.replies.length, 1);
+  assert.match(clicked.replies[0], /erreur/);
 });

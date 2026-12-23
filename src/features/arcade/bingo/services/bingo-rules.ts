@@ -35,6 +35,13 @@ export function isInRange(num: number): boolean {
   return num >= BINGO_NUMBER_MIN && num <= BINGO_NUMBER_MAX;
 }
 
+export function pickRemainingNumber(played: readonly number[], random: () => number = Math.random): number | null {
+  const taken = new Set(played);
+  const remaining: number[] = [];
+  for (let n = BINGO_NUMBER_MIN; n <= BINGO_NUMBER_MAX; n++) if (!taken.has(n)) remaining.push(n);
+  return remaining.length ? remaining[Math.floor(random() * remaining.length)] : null;
+}
+
 export function cooldownOf(state: BingoTurnState, userId: string, now: Date): Date | null {
   const until = state.activeCooldownUntil?.get(userId);
   return until && new Date(until).getTime() > now.getTime() ? new Date(until) : null;
