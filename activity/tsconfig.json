@@ -13,5 +13,6 @@
     "noEmit": true,
     "types": ["vite/client", "geojson"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
 }

@@ -1,9 +1,12 @@
-import { ArrowLeftRight, Maximize2, Recycle } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { ArrowLeftRight, CheckSquare, Maximize2, Recycle } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { plural } from '../../lib/format';
+import { placeBeside, type MenuPlacement } from '../../lib/menu-placement';
 
 export interface CardActions {
   onInspect: () => void;
+  onSelect: () => void;
   onRecycle?: () => void;
   onTrade?: () => void;
 }
@@ -15,6 +18,7 @@ export function CardActionMenu({
   spare,
   tradeable,
   tradeLabel,
+  selected,
   actions,
   trigger,
   onClose,
@@ -23,32 +27,51 @@ export function CardActionMenu({
   spare: number | null;
   tradeable: number;
   tradeLabel: string;
+  selected: boolean;
   actions: CardActions;
   trigger: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState<MenuPlacement | null>(null);
   const items = () => [...(root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? [])];
   const closeToTrigger = () => {
     onClose();
     trigger.current?.focus();
   };
 
+  useLayoutEffect(() => {
+    const anchor = trigger.current?.getBoundingClientRect();
+    const menu = root.current?.getBoundingClientRect();
+    if (!anchor || !menu) return;
+    setPlacement(placeBeside(anchor, menu, { width: window.innerWidth, height: window.innerHeight }));
+  }, [trigger]);
+
   useEffect(() => {
-    items()[0]?.focus();
+    if (placement) items()[0]?.focus({ preventScroll: true });
+  }, [placement]);
+
+  useEffect(() => {
     const outside = (event: PointerEvent) => {
-      if (!root.current?.parentElement?.contains(event.target as Node)) onClose();
+      if (!root.current?.contains(event.target as Node)) onClose();
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       onClose();
       trigger.current?.focus();
     };
+    const moved = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) onClose();
+    };
     document.addEventListener('pointerdown', outside);
     window.addEventListener('keydown', escape);
+    window.addEventListener('scroll', moved, { capture: true, passive: true });
+    window.addEventListener('resize', onClose);
     return () => {
       document.removeEventListener('pointerdown', outside);
       window.removeEventListener('keydown', escape);
+      window.removeEventListener('scroll', moved, { capture: true });
+      window.removeEventListener('resize', onClose);
     };
   }, [onClose, trigger]);
 
@@ -74,13 +97,16 @@ export function CardActionMenu({
     action();
   };
 
-  return (
+  return createPortal(
     <div
       ref={root}
       role="menu"
       onKeyDown={navigate}
+      onContextMenu={event => event.preventDefault()}
       aria-label={`Actions pour ${title}`}
-      className="absolute left-1/2 top-1/2 z-30 flex w-48 -translate-x-1/2 -translate-y-1/2 flex-col gap-0.5 rounded-2xl border border-white/15 bg-night-900/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.6)] backdrop-blur-xl"
+      data-side={placement?.side}
+      style={placement ? { left: placement.left, top: placement.top } : { left: 0, top: 0, visibility: 'hidden' }}
+      className="fixed z-40 flex w-48 flex-col gap-0.5 rounded-2xl border border-white/15 bg-night-900/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.6)] backdrop-blur-xl"
     >
       <button type="button" role="menuitem" onClick={run(actions.onInspect)} className={ITEM}>
         <Maximize2 size={15} /> Inspecter
@@ -97,6 +123,10 @@ export function CardActionMenu({
           <ArrowLeftRight size={15} /> {tradeLabel}
         </button>
       )}
-    </div>
+      <button type="button" role="menuitem" onClick={run(actions.onSelect)} className={ITEM}>
+        <CheckSquare size={15} /> {selected ? 'Retirer de la sélection' : 'Sélectionner'}
+      </button>
+    </div>,
+    document.body,
   );
 }

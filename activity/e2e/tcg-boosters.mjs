@@ -155,6 +155,14 @@ const focusedLabel = page => page.evaluate(() => document.activeElement?.getAttr
 
 const albumCard = (page, title) => page.getByTestId('tcg-album-card').filter({ has: page.getByRole('img', { name: new RegExp(`^${title},`) }) });
 
+async function assertBeside(page, card, menu, viewport) {
+  const [cardBox, menuBox] = [await card.boundingBox(), await menu.boundingBox()];
+  const apart =
+    menuBox.x >= cardBox.x + cardBox.width || menuBox.x + menuBox.width <= cardBox.x || menuBox.y >= cardBox.y + cardBox.height || menuBox.y + menuBox.height <= cardBox.y;
+  assert.ok(apart, `le menu masque la carte : carte ${JSON.stringify(cardBox)}, menu ${JSON.stringify(menuBox)}`);
+  assert.ok(menuBox.x >= 0 && menuBox.y >= 0 && menuBox.x + menuBox.width <= viewport.width && menuBox.y + menuBox.height <= viewport.height, 'le menu reste à l’écran');
+}
+
 async function collection(browser, problems) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
   context.setDefaultTimeout(10_000);
@@ -166,23 +174,31 @@ async function collection(browser, problems) {
   await page.getByRole('tab', { name: /Échanges.*1 offre en attente/ }).waitFor();
   step('7. onglet Échanges : badge des offres reçues');
 
+  await page.getByText('Clic gauche : inspecter · Clic droit : actions').waitFor();
   const feu = albumCard(page, 'Le Feu de camp');
-  await feu.click();
+  await page.evaluate(() => document.addEventListener('contextmenu', event => (window.nativeMenuShown = !event.defaultPrevented)));
+  await feu.click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Actions pour Le Feu de camp' });
   await menu.waitFor();
+  assert.equal(await page.evaluate(() => window.nativeMenuShown), false, 'le menu du navigateur ne s’ouvre pas');
+  assert.equal(await menu.getAttribute('data-side'), 'right', 'le menu s’ouvre à droite de la carte');
+  await assertBeside(page, feu, menu, { width: 1440, height: 1000 });
   await page.screenshot({ path: `${OUT}/c1-menu-carte.png` });
   assert.equal(await focusedLabel(page), 'Inspecter', 'le focus entre dans le menu');
   await page.keyboard.press('ArrowDown');
   assert.match(await focusedLabel(page), /Recycler/, 'flèche bas : entrée suivante');
   await page.keyboard.press('End');
-  assert.match(await focusedLabel(page), /Échanger/, 'Fin : dernière entrée');
+  assert.match(await focusedLabel(page), /Sélectionner/, 'Fin : dernière entrée');
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'detached' });
   assert.equal(await focusedLabel(page), 'Le Feu de camp, ×3', 'Échap rend le focus à la carte');
-  step('8. menu de carte au clavier : flèches, Échap, focus rendu à la carte');
+  await feu.click({ button: 'right' });
+  await menu.waitFor();
+  await page.getByText('Mon album').click();
+  await menu.waitFor({ state: 'detached' });
+  step('8. clic droit : menu à côté de la carte, clavier, fermeture à Échap et au clic dehors');
 
   await feu.click();
-  await menu.getByRole('menuitem', { name: 'Inspecter' }).click();
   const inspector = page.getByRole('dialog', { name: 'Inspecter Le Feu de camp' });
   await inspector.waitFor();
   await inspector.getByText('Possédée').waitFor();
@@ -212,7 +228,7 @@ async function collection(browser, problems) {
   assert.equal(await page.evaluate(() => document.querySelector('main').style.overflow), '', 'la page défile de nouveau');
   step('8b. inspection : focus retenu, page figée, inclinaison stable sous le pointeur');
 
-  await albumCard(page, 'Le Feu de camp').click();
+  await albumCard(page, 'Le Feu de camp').click({ button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: /Recycler/ }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Confirmer le recyclage' });
   await confirm.getByText(/\+2 🧩 fragments/).waitFor();
@@ -222,12 +238,12 @@ async function collection(browser, problems) {
   await page.getByRole('button', { name: 'Le Feu de camp', exact: true }).waitFor();
   step('9. recyclage d’une carte : confirmation avec les fragments gagnés');
 
-  await albumCard(page, 'Le Feu de camp').click();
+  await albumCard(page, 'Le Feu de camp').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Échanger' }).click();
   await page.getByRole('button', { name: 'Membre affiché : Choisis un membre' }).click();
   await page.getByRole('option', { name: /Emma/ }).click();
   await page.getByRole('button', { name: 'Retirer Le Feu de camp' }).waitFor();
-  await albumCard(page, 'La Pause café').click();
+  await albumCard(page, 'La Pause café').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Échanger' }).click();
   await page.getByRole('button', { name: 'Membre affiché : Choisis un membre' }).click();
   await page.getByRole('option', { name: /Emma/ }).click();
@@ -237,8 +253,8 @@ async function collection(browser, problems) {
   await page.getByText('Échange avec Emma').waitFor({ state: 'detached' });
   step('9b. un second « Échanger » rouvre le compositeur avec la nouvelle carte');
 
-  await page.getByRole('button', { name: 'Sélectionner' }).click();
-  await albumCard(page, 'Nuit des aurores').click();
+  await albumCard(page, 'Nuit des aurores').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Sélectionner' }).click();
   await albumCard(page, 'Le Guetteur').click();
   const bar = page.getByRole('toolbar', { name: 'Cartes sélectionnées' });
   await bar.getByText('2 cartes sélectionnées').waitFor();
@@ -293,6 +309,7 @@ async function collectionMobile(browser, problems) {
 
   await page.goto(`${PLAYER}&section=album`);
   await page.getByText('Mon album').waitFor();
+  await page.getByText('Appui : inspecter · Appui long : actions').waitFor();
   const card = albumCard(page, 'Le Feu de camp');
   await card.scrollIntoViewIfNeeded();
   const box = await card.boundingBox();
@@ -300,6 +317,15 @@ async function collectionMobile(browser, problems) {
   await page.mouse.down();
   await page.waitForTimeout(700);
   await page.mouse.up();
+  const menu = page.getByRole('menu', { name: 'Actions pour Le Feu de camp' });
+  await menu.waitFor();
+  await assertBeside(page, card, menu, { width: 390, height: 844 });
+  for (const item of await menu.getByRole('menuitem').all()) {
+    const size = await item.boundingBox();
+    assert.ok(size.height >= 44, `entrée de menu de ${size.height}px`);
+  }
+  await page.screenshot({ path: `${OUT}/c6-menu-mobile.png` });
+  await menu.getByRole('menuitem', { name: 'Sélectionner' }).tap();
   const bar = page.getByRole('toolbar', { name: 'Cartes sélectionnées' });
   await bar.getByText('1 carte sélectionnée').waitFor();
   await albumCard(page, 'Nuit des aurores').tap();
@@ -310,15 +336,10 @@ async function collectionMobile(browser, problems) {
   assert.ok(barBox.y + barBox.height <= 844, 'la barre de sélection reste à l’écran');
   assert.ok((await overflowOf(page)) <= 0, 'pas de débordement horizontal en sélection');
   await page.screenshot({ path: `${OUT}/c6-selection-mobile.png` });
-  step('12. mobile : appui long pour sélectionner, barre d’action en bas');
+  step('12. mobile : appui long pour le menu à côté de la carte, puis sélection et barre d’action en bas');
 
   await bar.getByRole('button', { name: 'Quitter la sélection' }).tap();
   await albumCard(page, 'Nuit des aurores').tap();
-  for (const item of await page.getByRole('menuitem').all()) {
-    const size = await item.boundingBox();
-    assert.ok(size.height >= 44, `entrée de menu de ${size.height}px`);
-  }
-  await page.getByRole('menuitem', { name: 'Inspecter' }).tap();
   const inspector = page.getByRole('dialog', { name: 'Inspecter Nuit des aurores' });
   await inspector.waitFor();
   const stage = await page.getByTestId('tcg-inspector-surface').boundingBox();

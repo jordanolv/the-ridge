@@ -13,6 +13,7 @@ import { fetchStatsMembers } from '../lib/api';
 import { formatNumber, plural } from '../lib/format';
 import type { Session } from '../lib/session';
 import { fetchTcgAlbum, proposeTcgTrade, recycleTcgDuplicates } from '../lib/tcg-api';
+import { useCoarsePointer } from '../lib/use-coarse-pointer';
 import { useLongPress } from '../lib/use-long-press';
 import { useResource } from '../lib/use-resource';
 
@@ -53,7 +54,7 @@ function OwnedCard({
   menuOpen,
   actions,
   onPress,
-  onLongPress,
+  onOpenMenu,
   onCloseMenu,
 }: {
   card: TcgAlbumCard;
@@ -63,10 +64,10 @@ function OwnedCard({
   menuOpen: boolean;
   actions: CardActions;
   onPress: () => void;
-  onLongPress: () => void;
+  onOpenMenu: () => void;
   onCloseMenu: () => void;
 }) {
-  const { consumeLongPress, handlers } = useLongPress(onLongPress);
+  const { consumeLongPress, handlers } = useLongPress(onOpenMenu);
   const button = useRef<HTMLButtonElement>(null);
   const title = titleOf(card);
   return (
@@ -77,10 +78,19 @@ function OwnedCard({
         data-testid="tcg-album-card"
         aria-label={`${title}${card.count > 1 ? `, ×${card.count}` : ''}`}
         aria-pressed={selecting ? selected : undefined}
-        aria-haspopup={selecting ? undefined : 'menu'}
-        aria-expanded={selecting ? undefined : menuOpen}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
         onClick={() => {
           if (!consumeLongPress()) onPress();
+        }}
+        onContextMenu={event => {
+          event.preventDefault();
+          onOpenMenu();
+        }}
+        onKeyDown={event => {
+          if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+          event.preventDefault();
+          onOpenMenu();
         }}
         {...handlers}
         className={`block select-none rounded-xl transition [-webkit-touch-callout:none] ${selected ? 'ring-4 ring-cyan-300 ring-offset-2 ring-offset-night-950' : ''} ${selecting && !selected ? 'opacity-60' : ''}`}
@@ -102,6 +112,7 @@ function OwnedCard({
           spare={self ? card.spare : null}
           tradeable={card.tradeable}
           tradeLabel={self ? 'Échanger' : 'Demander en échange'}
+          selected={selected}
           actions={actions}
           trigger={button}
           onClose={onCloseMenu}
@@ -222,6 +233,7 @@ export function TcgAlbum({
   const [recycleBusy, setRecycleBusy] = useState(false);
   const composer = useRef<HTMLDivElement>(null);
   const composerOpenings = useRef(0);
+  const coarsePointer = useCoarsePointer();
   const [viewedUser, setViewedUser] = useState(userId);
   if (viewedUser !== userId) {
     setViewedUser(userId);
@@ -292,6 +304,7 @@ export function TcgAlbum({
 
   const actionsFor = (card: TcgAlbumCard): CardActions => ({
     onInspect: () => setInspecting(card),
+    onSelect: () => (selected.includes(card.id) ? toggle(card.id) : startSelection(card.id)),
     onRecycle: owner.self ? () => askRecycle([card]) : undefined,
     onTrade: album.enabled ? () => trade([card.id]) : undefined,
   });
@@ -328,11 +341,7 @@ export function TcgAlbum({
         </div>
       </div>
       {album.notice === 'member-unavailable' && <p className="text-sm text-white/55">Ce membre n’est pas sur le serveur : voici ton album.</p>}
-      {ownedCards.length > 0 && !selecting && (
-        <p className="text-sm text-white/50">
-          Touche une carte pour l’inspecter{owner.self ? ', la recycler ou l’échanger' : ' ou la demander en échange'}. Appui long ou « Sélectionner » pour en choisir plusieurs.
-        </p>
-      )}
+      {ownedCards.length > 0 && !selecting && <p className="text-xs text-white/40">{coarsePointer ? 'Appui : inspecter · Appui long : actions' : 'Clic gauche : inspecter · Clic droit : actions'}</p>}
       {composing && (
         <div ref={composer} className="relative z-20 scroll-mt-24">
           <TradeComposer
@@ -366,8 +375,8 @@ export function TcgAlbum({
                 selected={selected.includes(card.id)}
                 menuOpen={menuFor === card.id}
                 actions={actionsFor(card)}
-                onPress={() => (selecting ? toggle(card.id) : setMenuFor(current => (current === card.id ? null : card.id)))}
-                onLongPress={() => startSelection(card.id)}
+                onPress={() => (selecting ? toggle(card.id) : setInspecting(card))}
+                onOpenMenu={() => setMenuFor(card.id)}
                 onCloseMenu={closeMenu}
               />
             )}
