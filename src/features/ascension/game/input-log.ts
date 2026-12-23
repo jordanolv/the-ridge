@@ -1,5 +1,5 @@
 import { STEPS_PER_SECOND } from './constants';
-import type { PlayerInput } from './player';
+import type { PlayerInput } from './climber';
 
 const KEYS = ['left', 'right', 'up', 'down', 'jump'] as const;
 

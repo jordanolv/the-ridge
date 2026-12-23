@@ -1,14 +1,30 @@
 /** Contrat de l'API Ascension, importé tel quel par l'Activity (`activity/`). */
 
+import type { CourseDifficulty } from './game/courses';
+
 export interface AscensionCourseInfo {
   id: string;
   name: string;
 }
 
+export interface AscensionCourseSummary extends AscensionCourseInfo {
+  tagline: string;
+  difficulty: CourseDifficulty;
+  baseAltitude: number;
+  summitAltitude: number;
+  players: number;
+  bestMs: number | null;
+  rank: number | null;
+}
+
+export interface AscensionMenu {
+  characterId: string;
+  courses: AscensionCourseSummary[];
+}
+
 export interface AscensionRunStart {
   runId: string;
   course: AscensionCourseInfo;
-  seed: number;
 }
 
 export type AscensionRejection = 'unknown-run' | 'invalid-run' | 'summit-not-reached' | 'clock-mismatch';
@@ -22,6 +38,7 @@ export interface AscensionLeaderboardEntry {
   userId: string;
   displayName: string;
   bestMs: number;
+  characterId: string;
 }
 
 export interface AscensionLeaderboard {

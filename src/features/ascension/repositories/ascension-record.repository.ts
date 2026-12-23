@@ -4,7 +4,7 @@ const ranked = (courseId: string) => ({ courseId, bestMs: { $ne: null } });
 
 export class AscensionRecordRepository {
   /** Compte l'arrivée et ne remplace le record que s'il est battu, en une écriture conditionnelle. */
-  static async recordFinish(userId: string, courseId: string, displayName: string, timeMs: number, at: Date): Promise<{ bestMs: number; improved: boolean }> {
+  static async recordFinish(userId: string, courseId: string, displayName: string, characterId: string, timeMs: number, at: Date): Promise<{ bestMs: number; improved: boolean }> {
     const before = await AscensionRecordModel.findOneAndUpdate(
       { userId, courseId },
       { $inc: { finishedRuns: 1 }, $set: { displayName } },
@@ -16,7 +16,7 @@ export class AscensionRecordRepository {
 
     await AscensionRecordModel.updateOne(
       { userId, courseId, $or: [{ bestMs: null }, { bestMs: { $gt: timeMs } }] },
-      { $set: { bestMs: timeMs, achievedAt: at } },
+      { $set: { bestMs: timeMs, achievedAt: at, characterId } },
     );
     return { bestMs: timeMs, improved: true };
   }

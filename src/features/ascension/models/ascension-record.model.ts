@@ -16,6 +16,9 @@ export class AscensionRecord {
   bestMs?: number;
 
   @prop()
+  characterId?: string;
+
+  @prop()
   achievedAt?: Date;
 
   @prop({ default: 0 })
