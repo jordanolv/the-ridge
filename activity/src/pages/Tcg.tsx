@@ -20,7 +20,7 @@ import { Badge, Card, CardTitle, LoadFailure, PageHeader, Skeleton } from '../co
 import { useBranding } from '../lib/branding';
 import { formatNumber, plural } from '../lib/format';
 import type { Session } from '../lib/session';
-import { buyTcgBooster, claimTcgWeekly, fetchTcg, openTcgBooster, recycleTcgDuplicates, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
+import { buyTcgBooster, claimTcgWeekly, fetchTcg, fetchTcgTrades, openTcgBooster, recycleTcgDuplicates, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
 import { useResource } from '../lib/use-resource';
 import tcgView from '../../../src/features/activity/views/tcg.view';
 import type { Navigate } from '../views/view';
@@ -446,11 +446,19 @@ const SECTIONS: readonly SectionTab<TcgSection>[] = [
   { id: 'trades', emoji: '🔁', label: 'Échanges' },
 ];
 
+function usePendingTrades(session: Session, refreshKey: string): number {
+  const load = useCallback(() => fetchTcgTrades(session), [session, refreshKey]);
+  const { resource } = useResource(load);
+  return resource.status === 'ready' ? resource.data.incoming.filter(trade => trade.status === 'pending').length : 0;
+}
+
 const tcgSection = (value: string | undefined): TcgSection => SECTIONS.find(section => section.id === value)?.id ?? 'boosters';
 
 export function Tcg({ session, myId, params, navigate }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate }) {
   const section = tcgSection(params.section);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const pendingTrades = usePendingTrades(session, `${section}:${notice?.text ?? ''}`);
+  const tabs = SECTIONS.map(tab => (tab.id === 'trades' ? { ...tab, badge: pendingTrades } : tab));
   const go = (next: TcgSection, extra: Record<string, string> = {}) => {
     setNotice(null);
     navigate(tcgView.id, { section: next, ...extra });
@@ -458,7 +466,7 @@ export function Tcg({ session, myId, params, navigate }: { session: Session; myI
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Cartes" subtitle="Ouvre des boosters, complète tes séries et échange tes doubles." />
-      <SectionTabs label="Cartes" tabs={SECTIONS} active={section} onSelect={next => go(next)} />
+      <SectionTabs label="Cartes" tabs={tabs} active={section} onSelect={next => go(next)} />
       {notice && (
         <p role="status" className={`rounded-xl px-4 py-2 text-sm ${notice.tone === 'error' ? 'bg-rose-500/15 text-rose-200' : 'bg-emerald-500/15 text-emerald-200'}`}>
           {notice.text}
@@ -472,7 +480,7 @@ export function Tcg({ session, myId, params, navigate }: { session: Session; myI
             myId={myId}
             userId={params.user}
             onSelectMember={userId => go('album', userId === myId ? {} : { user: userId })}
-            onTradeSent={text => setNotice({ tone: 'success', text })}
+            onNotice={(tone, text) => setNotice({ tone, text })}
           />
         )}
         {section === 'trades' && <TcgTrades session={session} myId={myId} onNotice={(tone, text) => setNotice({ tone, text })} />}

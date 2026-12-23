@@ -106,6 +106,13 @@ export function sampleClaimTcgWeekly(): TcgWeeklyResult {
   return { ok: true, boosters: state.weekly.boosters, summary: snapshot() };
 }
 
+export function sampleAddTcgFragments(amount: number): { boostersGained: number; summary: TcgPlayerSummary } {
+  const total = state.fragments + amount;
+  const boostersGained = Math.floor(total / state.fragmentsPerBooster);
+  state = { ...state, fragments: total % state.fragmentsPerBooster, transitionBoosters: state.transitionBoosters + boostersGained };
+  return { boostersGained, summary: snapshot() };
+}
+
 export function sampleRecycleTcgDuplicates(): TcgRecycleView {
   const { cards, fragments } = state.duplicates;
   const total = state.fragments + fragments;

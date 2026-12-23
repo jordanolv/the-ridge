@@ -3,6 +3,7 @@ import { findVisibleMember } from '../../../features/activity/services/activity-
 import { guildMembers } from '../../../features/activity/services/activity-members.runtime';
 import { TcgActivityService, type TcgMemberNames } from '../../../features/tcg/services/tcg-activity.service';
 import { TCG_TRADE_MAX_CARDS } from '../../../features/tcg/tcg.types';
+import { parseRecycleSelection } from '../../../features/tcg/tcg-selection';
 import { tcgPublications } from '../../../features/tcg/services/tcg-boosters.runtime';
 import { isTcgRequestId } from '../../../features/tcg/services/tcg-opening.service';
 import { TCG_MAX_PURCHASE_QUANTITY } from '../../../features/tcg/services/tcg-purchase.service';
@@ -104,8 +105,13 @@ export default defineActivityEndpoints((router, { client }) => {
     res.json(await TcgActivityService.claimWeekly(getGuildId(), activityUser(res).id));
   });
 
-  router.post('/api/activity/tcg/duplicates/recycle', ...player, async (_req, res) => {
-    res.json(await TcgActivityService.recycle(getGuildId(), activityUser(res).id));
+  router.post('/api/activity/tcg/duplicates/recycle', ...player, async (req, res) => {
+    const cardIds = parseRecycleSelection(req.body, isObjectIdString);
+    if (cardIds === undefined) {
+      res.status(400).json({ error: 'Sélection de cartes invalide' });
+      return;
+    }
+    res.json(await TcgActivityService.recycle(getGuildId(), activityUser(res).id, cardIds));
   });
 
   router.post('/api/activity/tcg/boosters/buy', ...player, async (req, res) => {

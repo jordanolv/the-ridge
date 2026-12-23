@@ -10,7 +10,7 @@ import type {
 } from '../../../src/features/tcg/tcg.types';
 import { getJson, postJson } from './http';
 import type { Session } from './session';
-import { sampleCounterTcgTrade, sampleProposeTcgTrade, sampleRespondTcgTrade, sampleTcgAlbum, sampleTcgTrades } from './tcg-trade-sample';
+import { sampleCounterTcgTrade, sampleProposeTcgTrade, sampleRecycleTcgSelection, sampleRespondTcgTrade, sampleTcgAlbum, sampleTcgTrades } from './tcg-trade-sample';
 import { sampleBuyTcgBooster, sampleClaimTcgWeekly, sampleOpenTcgBooster, sampleRecycleTcgDuplicates, sampleTcgSummary } from './tcg-player-sample';
 
 export type TcgBoosterSource = 'stock' | 'transition';
@@ -40,9 +40,9 @@ export async function claimTcgWeekly(session: Session): Promise<TcgWeeklyResult>
   return postJson<TcgWeeklyResult>('/api/activity/tcg/weekly/claim', {}, session.accessToken);
 }
 
-export async function recycleTcgDuplicates(session: Session): Promise<TcgRecycleView> {
-  if (session.mode === 'preview') return sampleRecycleTcgDuplicates();
-  return postJson<TcgRecycleView>('/api/activity/tcg/duplicates/recycle', {}, session.accessToken);
+export async function recycleTcgDuplicates(session: Session, cardIds?: readonly string[]): Promise<TcgRecycleView> {
+  if (session.mode === 'preview') return cardIds ? sampleRecycleTcgSelection(cardIds) : sampleRecycleTcgDuplicates();
+  return postJson<TcgRecycleView>('/api/activity/tcg/duplicates/recycle', cardIds ? { cardIds } : {}, session.accessToken);
 }
 
 export type TcgTradeAction = 'accept' | 'refuse' | 'cancel';

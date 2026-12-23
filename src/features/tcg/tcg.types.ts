@@ -491,6 +491,7 @@ export interface TcgAlbumCard {
   rarity: TcgRarity;
   count: number;
   tradeable: number;
+  spare: number;
   display: TcgDisplayCard | null;
 }
 
@@ -510,6 +511,7 @@ export interface TcgAlbumView {
   owner: TcgTradeMember & { self: boolean };
   notice: 'member-unavailable' | null;
   trade: { tolerance: number; maxCards: number };
+  recycle: { fragments: Record<TcgRarity, number>; perBooster: number };
   sets: TcgAlbumSet[];
 }
 

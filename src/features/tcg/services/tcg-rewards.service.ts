@@ -36,14 +36,14 @@ export class TcgRewardsService {
     return credited ? { ok: true, boosters: config.weeklyFreeBoosters } : { ok: false, reason: 'already' };
   }
 
-  async recycle(guildId: string, userId: string): Promise<TcgRecycleResult> {
+  async recycle(guildId: string, userId: string, cardIds: readonly string[] | null = null): Promise<TcgRecycleResult> {
     const config = await this.deps.config(guildId);
     if (!config.enabled) return { ok: false, reason: 'disabled' };
     const [rarities, reserved] = await Promise.all([this.deps.ownedRarities(guildId, userId), this.deps.reservedCards(guildId, userId)]);
     const outcome = await this.deps.recycleDuplicates(
       guildId,
       userId,
-      owned => planRecycle(owned, cardId => rarities.get(cardId), reserved, config.duplicateFragments),
+      owned => planRecycle(owned, cardId => rarities.get(cardId), reserved, config.duplicateFragments, cardIds && new Set(cardIds)),
       config.fragmentsPerBooster,
     );
     return { ok: true, ...outcome };

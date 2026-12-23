@@ -115,7 +115,9 @@ Les valeurs par défaut sont à valider en jeu.
   carte, plus ceux réservés par un échange en cours (§ Échanges). Une seule écriture gardée par `revision`
   (cartes, fragments, boosters) ; relancer ne recycle rien de plus. L'aperçu de l'onglet et le recyclage
   partagent le même calcul (`planRecycle`). Les fragments par rareté s'enregistrent rareté par rareté :
-  modifier l'une ne remet pas les autres à zéro.
+  modifier l'une ne remet pas les autres à zéro. Avec `{ cardIds }` dans le corps (album : menu d'une carte
+  ou sélection multiple), seules ces cartes sont recyclées, aux mêmes règles ; la confirmation affiche les
+  fragments gagnés d'après `previewRecycle` (`tcg-selection.ts`).
 - **Jeux** : la part Peak Hunters des récompenses (expéditions, fragments) est versée en monnaie au barème
   de la bascule (`mint`), en plus du gain d'argent habituel ; une victoire tire en plus la chance de booster.
   La participation ne tire rien.
@@ -124,8 +126,10 @@ Les valeurs par défaut sont à valider en jeu.
 
 ## Échanges
 
-Onglet 🃏 Cartes → *Échanges* (`section=trades`) et *Album* d'un membre (`section=album&user=<id>`) pour
-proposer. Routes `GET /api/activity/tcg/trades`, `POST /api/activity/tcg/trades`,
+Onglet 🃏 Cartes → *Échanges* (`section=trades`, badge du nombre d'offres reçues en attente) et *Album*
+pour proposer : depuis son album (menu d'une carte ou sélection multiple, puis choix du membre et de ses
+cartes) ou depuis l'album d'un membre (`section=album&user=<id>`). Le compositeur affiche l'équivalence au fil
+de la sélection (`tradeBalance`, même règle que `checkTradeCards`). Routes `GET /api/activity/tcg/trades`, `POST /api/activity/tcg/trades`,
 `POST /api/activity/tcg/trades/:id/accept|refuse|cancel|counter`. Cartes seulement, jamais de fragments ni
 de monnaie.
 
@@ -167,10 +171,15 @@ de monnaie.
 ## Album
 
 `GET /api/activity/tcg/album[?userId=]` : séries publiées par `sortOrder`, chaque carte avec le nombre
-possédé, le nombre échangeable (possédé moins réservé, 0 pour une Secrète Or) et son rendu seulement si
+possédé, le nombre échangeable (possédé moins réservé, 0 pour une Secrète Or), le nombre recyclable (`spare` :
+échangeable moins un, Secrètes Or comprises) et son rendu seulement si
 elle est possédée (les manquantes restent des emplacements numérotés). L'album d'un autre membre suit les
 règles de la collection Peak Hunters : les deux membres doivent être sur le serveur, sinon c'est l'album
-du joueur avec `notice: 'member-unavailable'`.
+du joueur avec `notice: 'member-unavailable'`. `recycle` donne les fragments par rareté et le seuil d'un booster.
+
+Un clic sur une carte possédée ouvre *Inspecter* (plein écran, inclinaison à la souris ou au doigt, fiche de
+la carte), *Recycler* (son album) et *Échanger* / *Demander en échange*. Appui long ou « Sélectionner » : mode
+sélection avec une barre d'action (recycler les doubles, proposer ou demander un échange).
 
 ### Annonce dans #📡・activité
 

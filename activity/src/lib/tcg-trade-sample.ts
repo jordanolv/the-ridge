@@ -1,21 +1,25 @@
 import {
+  TCG_DEFAULT_DUPLICATE_FRAGMENTS,
   TCG_TRADE_MAX_CARDS,
   TCG_TRADE_TTL_MS,
   isTcgTradeable,
   type TcgAlbumView,
   type TcgDisplayCard,
+  type TcgRecycleView,
   type TcgTradeLogEntry,
   type TcgTradeMember,
   type TcgTradeResult,
   type TcgTradesView,
   type TcgTradeView,
 } from '../../../src/features/tcg/tcg.types';
+import { sampleAddTcgFragments } from './tcg-player-sample';
 import { SAMPLE_TCG_CARDS, SAMPLE_TCG_SET } from './tcg-sample';
 
 export const SAMPLE_TCG_ME: TcgTradeMember = { id: '0', displayName: 'Grimpeur' };
 export const SAMPLE_TCG_PARTNER: TcgTradeMember = { id: '2', displayName: 'Emma' };
 
 const TOLERANCE = 1;
+const SAMPLE_FRAGMENTS_PER_BOOSTER = 20;
 
 const owned = new Map<string, Map<number, number>>([
   [SAMPLE_TCG_ME.id, new Map([[1, 3], [2, 2], [3, 2], [5, 1], [61, 1]])],
@@ -75,12 +79,14 @@ export function sampleTcgAlbum(userId?: string): TcgAlbumView {
     .sort((a, b) => a.number - b.number)
     .map(card => {
       const count = counts.get(card.number) ?? 0;
+      const free = Math.max(0, count - (reserved.get(card.number) ?? 0));
       return {
         id: card.id,
         number: card.number,
         rarity: card.rarity,
         count,
-        tradeable: isTcgTradeable(card.rarity) ? Math.max(0, count - (reserved.get(card.number) ?? 0)) : 0,
+        tradeable: isTcgTradeable(card.rarity) ? free : 0,
+        spare: Math.max(0, free - 1),
         display: count > 0 ? display(card.number) : null,
       };
     });
@@ -89,6 +95,7 @@ export function sampleTcgAlbum(userId?: string): TcgAlbumView {
     owner: { ...owner, self: owner.id === SAMPLE_TCG_ME.id },
     notice: null,
     trade: { tolerance: TOLERANCE, maxCards: TCG_TRADE_MAX_CARDS },
+    recycle: { fragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS }, perBooster: SAMPLE_FRAGMENTS_PER_BOOSTER },
     sets: [
       {
         id: SAMPLE_TCG_SET.id,
@@ -102,6 +109,23 @@ export function sampleTcgAlbum(userId?: string): TcgAlbumView {
       },
     ],
   };
+}
+
+export function sampleRecycleTcgSelection(cardIds: readonly string[]): TcgRecycleView {
+  const counts = owned.get(SAMPLE_TCG_ME.id)!;
+  const reserved = reservedOf(SAMPLE_TCG_ME.id);
+  let cards = 0;
+  let fragments = 0;
+  for (const cardId of cardIds) {
+    const card = byId.get(cardId);
+    if (!card) continue;
+    const spare = Math.max(0, (counts.get(card.number) ?? 0) - 1 - (reserved.get(card.number) ?? 0));
+    counts.set(card.number, (counts.get(card.number) ?? 0) - spare);
+    cards += spare;
+    fragments += spare * TCG_DEFAULT_DUPLICATE_FRAGMENTS[card.rarity];
+  }
+  const { boostersGained, summary } = sampleAddTcgFragments(fragments);
+  return { ok: true, cards, fragmentsGained: fragments, boostersGained, summary };
 }
 
 export function sampleTcgTrades(): TcgTradesView {

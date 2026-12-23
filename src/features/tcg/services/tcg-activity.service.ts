@@ -105,8 +105,8 @@ export const TcgActivityService = {
     return 'reason' in result ? { ok: false, reason: result.reason, summary } : { ok: true, boosters: result.boosters, summary };
   },
 
-  async recycle(guildId: string, userId: string): Promise<TcgRecycleView> {
-    const result = await tcgRewards().recycle(guildId, userId);
+  async recycle(guildId: string, userId: string, cardIds: readonly string[] | null = null): Promise<TcgRecycleView> {
+    const result = await tcgRewards().recycle(guildId, userId, cardIds);
     const summary = await summaryOrNull(guildId, userId);
     if ('reason' in result) return { ok: false, reason: result.reason, summary };
     return { ok: true, cards: result.cards, fragmentsGained: result.fragmentsGained, boostersGained: result.gain.boosters, summary };
@@ -119,6 +119,7 @@ export const TcgActivityService = {
       owner,
       notice,
       trade: { tolerance: config.tradeRarityTolerance, maxCards: TCG_TRADE_MAX_CARDS },
+      recycle: { fragments: config.duplicateFragments, perBooster: config.fragmentsPerBooster },
       sets: await tcgAlbum().sets(guildId, owner.id, release),
     };
   },

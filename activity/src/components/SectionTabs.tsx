@@ -2,6 +2,7 @@ export interface SectionTab<T extends string> {
   id: T;
   emoji: string;
   label: string;
+  badge?: number;
 }
 
 export function SectionTabs<T extends string>({ label, tabs, active, onSelect }: { label: string; tabs: readonly SectionTab<T>[]; active: T; onSelect: (id: T) => void }) {
@@ -26,6 +27,11 @@ export function SectionTabs<T extends string>({ label, tabs, active, onSelect }:
           >
             <span aria-hidden>{tab.emoji}</span>
             <span className="truncate">{tab.label}</span>
+            {tab.badge ? (
+              <span aria-label={`${tab.badge} en attente`} className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-500 px-1.5 text-[11px] font-black text-white">
+                {tab.badge}
+              </span>
+            ) : null}
           </button>
         );
       })}
