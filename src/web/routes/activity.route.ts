@@ -9,6 +9,7 @@ import { ActivityStatsService } from '../../features/activity/services/activity-
 import { ActivityPartiesService } from '../../features/activity/services/activity-parties.service';
 import { isMountainImageSize, mountainImageSource } from '../../features/activity/services/mountain-image';
 import { MountainService } from '../../features/peak-hunters/services/mountain.service';
+import { AscensionService } from '../../features/ascension/services/ascension.service';
 import type { ActivityConfig, ActivityUser } from '../../features/activity/activity.types';
 import { defaultTheme } from '../../features/user/services/profile-card/engine/themes';
 import { fetchImage } from '../../features/user/services/profile-card/engine/remote-image';
@@ -104,6 +105,19 @@ export default function activityRoute(client: BotClient): Router {
 
   router.get('/api/activity/parties', requireActivityUser, async (_req, res) => {
     res.json(await ActivityPartiesService.summary(activityUser(res).id));
+  });
+
+  router.post('/api/activity/ascension/start', requireActivityUser, (_req, res) => {
+    res.json(AscensionService.start(activityUser(res)));
+  });
+
+  router.post('/api/activity/ascension/finish', requireActivityUser, async (req, res) => {
+    const { runId, timeMs } = req.body ?? {};
+    res.json(await AscensionService.finish(activityUser(res), runId, timeMs));
+  });
+
+  router.get('/api/activity/ascension/leaderboard', requireActivityUser, async (_req, res) => {
+    res.json(await AscensionService.leaderboard(activityUser(res).id));
   });
 
   router.get('/api/activity/parties/:id/image', async (req, res) => {

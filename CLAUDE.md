@@ -267,7 +267,7 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
 - Ouverte hors Discord (pas de `frame_id` dans l'URL), elle passe en aperçu avec
   `activity/src/lib/sample.ts`.
 - Onglets : une page par section (`activity/src/pages/`), chacune charge son endpoint
-  (`/api/activity/home|packs|collection|stats|parties`) via `useResource`, avec ses données
+  (`/api/activity/home|packs|collection|stats|parties|ascension/leaderboard`) via `useResource`, avec ses données
   d'aperçu dans `sample.ts`. Ajouter un onglet = une entrée dans `navigation.ts`, une page,
   un endpoint + son service dans `src/features/activity/services/`.
 - Images relayées : sommets (`/api/activity/mountains/:id/image`, `?size=thumb` pour la
@@ -304,6 +304,25 @@ faut `cloudflared` et ses identifiants (`cloudflared tunnel login`) sur la machi
 Dans chaque application : *Activities → Settings* activé, *URL Mappings* comme ci-dessus,
 *OAuth2 → Redirects* : `https://127.0.0.1`. `DISCORD_CLIENT_ID` et `DISCORD_CLIENT_SECRET`
 de cette application dans l'env correspondant.
+
+## Ascension (jeu de l'Activity)
+
+Onglet « Ascension » de l'Activity : platformer d'escalade en Phaser 3, chronométré, avec
+un classement par montagne. Dossier `src/features/ascension/`, front dans
+`activity/src/game/ascension/` (chargé à la demande : Phaser reste hors du bundle principal).
+
+- `game/` est le moteur, pur et déterministe, partagé tel quel par le front et le serveur :
+  niveau généré depuis une graine (`level.ts`), physique au pas fixe de 1/120 s (`player.ts`),
+  endurance, dangers (pierres, rafales, avalanches), chrono. Même graine + mêmes entrées =
+  même ascension : c'est la base prévue pour les fantômes et un contrôle serveur par rejeu.
+- Phaser ne fait que dessiner (`scene.ts`) ; clavier, tactile et HUD sont en React/DOM.
+- Une course = un ticket (`POST /api/activity/ascension/start`), à usage unique, en mémoire,
+  30 min max. `finish` refuse un temps sous le minimum physique de la montagne
+  (`minimumRunMs`) ou supérieur au temps écoulé côté serveur, puis garde le meilleur temps
+  par membre et par montagne (`ascension_records`). Aucune récompense en argent.
+- Le contrat d'API est `src/features/ascension/ascension.types.ts`.
+- Nouvelle montagne = une entrée dans `game/courses.ts` (id + graine) : les records sont
+  rangés par `courseId`, rien d'autre à migrer.
 
 ## Peak Hunters (montagnes)
 

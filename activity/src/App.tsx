@@ -8,6 +8,7 @@ import { fetchHome } from './lib/api';
 import { startLive } from './lib/live';
 import { connect, describeError, type Session } from './lib/session';
 import type { SectionId } from './navigation';
+import { Ascension } from './pages/Ascension';
 import { Collection } from './pages/Collection';
 import { Home } from './pages/Home';
 import { Packs } from './pages/Packs';
@@ -66,6 +67,8 @@ export function App() {
                 <Home home={state.home} onNavigate={setSection} />
               ) : section === 'packs' ? (
                 <Packs session={state.session} />
+              ) : section === 'ascension' ? (
+                <Ascension session={state.session} me={state.home.user} />
               ) : section === 'stats' ? (
                 <Stats session={state.session} myId={state.home.user.id} />
               ) : section === 'parties' ? (
