@@ -1,6 +1,6 @@
 import { CalendarClock, Gauge, ListOrdered, Trophy, Users } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import type { KickoffEditionView, KickoffMatchView, KickoffProfileInput, KickoffRoundView, KickoffSummary } from '../../../../src/features/kickoff/kickoff.types';
+import type { KickoffEditionView, KickoffMatchView, KickoffProfileInput, KickoffSummary } from '../../../../src/features/kickoff/kickoff.types';
 import { useBranding } from '../../lib/branding';
 import { fetchKickoff, registerKickoff, revealKickoff, saveKickoffProfile, setKickoffSpoiler, type RevealTarget } from '../../lib/kickoff-api';
 import type { Session } from '../../lib/session';
@@ -28,7 +28,7 @@ function nextStepLabel(edition: KickoffEditionView): string | null {
   if (!edition.nextEventAt) return null;
   if (edition.status === 'registration') return `Clôture des inscriptions ${dateLabel(edition.nextEventAt)}`;
   if (edition.status === 'awards') return `Remise des prix ${dateLabel(edition.nextEventAt)}`;
-  return `Prochain tour ${dateLabel(edition.nextEventAt)}`;
+  return `Prochains matchs ${dateLabel(edition.nextEventAt)}`;
 }
 
 function defaultTab(summary: KickoffSummary): Tab {
@@ -65,7 +65,7 @@ function EditionBanner({ summary, busy, onRegistration }: { summary: KickoffSumm
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
             <Badge className={open ? 'text-emerald-300' : 'text-glow-cyan'}>{STATUS_LABEL[edition.status]}</Badge>
             <Badge>
-              <Users size={12} /> {edition.status === 'registration' ? edition.entrants.length : edition.entrants.filter(entrant => !entrant.isBot).length} / {edition.bracketSize}
+              <Users size={12} /> {edition.status === 'registration' ? edition.entrants.length : edition.entrants.filter(entrant => !entrant.isBot).length} / {edition.config.bracketSize}
             </Badge>
             <Badge>
               <Trophy size={12} /> {edition.rewards.champion} · {edition.rewards.finalist} · {edition.rewards.semifinalist} {currencySymbol}
@@ -100,7 +100,7 @@ function Registered({ edition }: { edition: KickoffEditionView }) {
   return (
     <Card>
       <p className="mb-3 text-sm text-white/60">
-        Le tableau sera tiré {dateLabel(edition.startsAt)} et complété par des bots. Inscrits pour l’instant :
+        Le Swiss sera tiré {dateLabel(edition.startsAt)} et complété par des bots. Inscrits pour l’instant :
       </p>
       {edition.entrants.length === 0 ? (
         <p className="text-sm text-white/45">Personne… pour l’instant.</p>
@@ -124,7 +124,7 @@ export function KickoffSection({ session }: { session: Session }) {
   const [tab, setTab] = useState<Tab | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const [viewing, setViewing] = useState<{ editionId: string; match: KickoffMatchView; round: KickoffRoundView } | null>(null);
+  const [viewing, setViewing] = useState<{ editionId: string; match: KickoffMatchView } | null>(null);
 
   const run = useCallback(
     async (action: () => Promise<unknown>, success?: string) => {
@@ -195,7 +195,7 @@ export function KickoffSection({ session }: { session: Session }) {
         {current === 'tableau' && (
           <div className="flex flex-col gap-4">
             {edition?.status === 'registration' && <Registered edition={edition} />}
-            {board && board.rounds.length > 0 ? (
+            {board && board.schedule.length > 0 ? (
               <>
                 {pastBoard}
                 <BracketView
@@ -203,7 +203,7 @@ export function KickoffSection({ session }: { session: Session }) {
                   antiSpoiler={me.antiSpoiler}
                   onToggleSpoiler={enabled => run(() => setKickoffSpoiler(session, enabled))}
                   onRevealAll={() => reveal({ all: true, editionId: board.id })}
-                  onOpen={(match, round) => setViewing({ editionId: board.id, match, round })}
+                  onOpen={match => setViewing({ editionId: board.id, match })}
                 />
               </>
             ) : (
@@ -228,7 +228,6 @@ export function KickoffSection({ session }: { session: Session }) {
           session={session}
           editionId={viewing.editionId}
           matchId={viewing.match.id}
-          roundName={viewing.round.name}
           revealed={viewing.match.state === 'revealed'}
           onClose={() => setViewing(null)}
           onRevealed={reload}

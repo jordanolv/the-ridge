@@ -1,4 +1,5 @@
-import { DEFAULT_REWARDS, roundCount, roundName } from '../../../src/features/kickoff/kickoff.rules';
+import { plannedSteps } from '../../../src/features/kickoff/bracket/tournament';
+import { DEFAULT_FORMAT, DEFAULT_REWARDS } from '../../../src/features/kickoff/kickoff.rules';
 import type { KickoffAdminEdition, KickoffAdminSettings, KickoffAdminView, KickoffLaunchInput } from '../../../src/features/kickoff/kickoff.types';
 import { adminCall } from './admin-sections-api';
 import type { Session } from './session';
@@ -12,28 +13,27 @@ const preview: KickoffAdminView = {
   settings: {
     announceChannelId: null,
     recurrence: { enabled: false, registrationDays: 3 },
-    defaults: { startsAt: new Date(Date.now() + 3 * DAY).toISOString(), bracketSize: 16, roundHour: 21, rewards: DEFAULT_REWARDS },
+    defaults: { startsAt: new Date(Date.now() + 3 * DAY).toISOString(), ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS },
   },
   current: null,
   nextRecurrenceAt: null,
   history: [{ id: 'apercu-1', number: 1, status: 'finished', champion: 'Emma', finishedAt: new Date(Date.now() - 6 * DAY).toISOString() }],
 };
 
-function previewEdition(input: KickoffLaunchInput): KickoffAdminEdition {
+function previewEdition({ startsAt, rewards, ...config }: KickoffLaunchInput): KickoffAdminEdition {
   return {
     id: 'apercu-2',
     number: 2,
     status: 'registration',
-    startsAt: input.startsAt,
-    roundHour: input.roundHour,
-    bracketSize: input.bracketSize,
-    rewards: input.rewards,
+    startsAt,
+    config,
+    rewards,
     humans: [
       { id: '1', name: 'Lucas' },
       { id: '2', name: 'Emma' },
     ],
-    rounds: [],
-    nextEventAt: input.startsAt,
+    schedule: [],
+    nextEventAt: startsAt,
     rewardsPaid: false,
   };
 }
@@ -42,16 +42,21 @@ function previewForce(): KickoffForceStep {
   const current = preview.current;
   if (!current) return 'idle';
   if (current.status === 'registration') {
-    const total = roundCount(current.bracketSize);
+    const perDay = current.config.matchHours.length;
     current.status = 'running';
-    current.rounds = Array.from({ length: total }, (_, index) => ({ index, name: roundName(index, total), resolvesAt: new Date(Date.now() + (index + 1) * DAY).toISOString(), resolved: false }));
-    current.nextEventAt = current.rounds[0].resolvesAt;
+    current.schedule = plannedSteps(current.config).map((name, index) => ({
+      index,
+      name,
+      resolvesAt: new Date(Date.now() + (1 + Math.floor(index / perDay)) * DAY + (index % perDay) * 3 * 3600_000).toISOString(),
+      resolved: false,
+    }));
+    current.nextEventAt = current.schedule[0].resolvesAt;
     return 'draw';
   }
-  const round = current.rounds.find(candidate => !candidate.resolved);
-  if (round) {
-    round.resolved = true;
-    if (round.index === current.rounds.length - 1) current.status = 'awards';
+  const step = current.schedule.find(candidate => !candidate.resolved);
+  if (step) {
+    step.resolved = true;
+    if (step.index === current.schedule.length - 1) current.status = 'awards';
     return 'round';
   }
   preview.history.unshift({ id: current.id, number: current.number, status: 'finished', champion: 'Lucas', finishedAt: new Date().toISOString() });

@@ -197,7 +197,7 @@ test('anti-spoiler désactivé : tout est visible, le classement compte tous les
   assert.ok(allMatches(summary).every(match => match.state === 'revealed' || (match.id === 'gf-reset' && match.state === 'skipped')));
   assert.equal(summary.leaderboards!.scope, 'all');
   assert.ok(summary.leaderboards!.podium.champion);
-  assert.equal(summary.leaderboards!.podium.semifinalists.length, 2);
+  assert.ok(summary.leaderboards!.podium.third && summary.leaderboards!.podium.fourth);
   assert.equal(summary.hallOfFame.length, 1);
   assert.equal(summary.hallOfFame[0].hidden, false);
 });

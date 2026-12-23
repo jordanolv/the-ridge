@@ -229,7 +229,7 @@ vérifié côté serveur). **Une seule récompense par membre et par semaine**, 
 versement quelle que soit la grille réglée). Voir [`rocket-league.md`](rocket-league.md).
 
 Kickoff 1v1 (tournoi simulé, une édition par semaine au plus) : **50 / 30 / 15** pour le
-champion, le finaliste et chaque demi-finaliste, réglables de 0 à **50** par place et **150 au
+champion, le finaliste, le 3e et le 4e (double élimination), réglables de 0 à **50** par place et **150 au
 total par édition** (plafonds vérifiés côté serveur). Les bots ne touchent rien. Voir
 [`kickoff.md`](kickoff.md).
 

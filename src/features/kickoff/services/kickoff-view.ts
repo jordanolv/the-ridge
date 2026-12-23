@@ -1,4 +1,4 @@
-import { decisiveFinal, isGrandFinalReset, placements, semifinalMatches, sourceOf, winnerOf, type KickoffEntrant, type KickoffMatch, type KickoffSlotSource } from '../bracket/bracket';
+import { decisiveFinal, isGrandFinalReset, placements, semifinalMatches, sourceOf, loserOf, winnerOf, type KickoffEntrant, type KickoffMatch, type KickoffSlotSource } from '../bracket/bracket';
 import { SWISS_ROUNDS, swissStatus } from '../bracket/swiss';
 import { matchCode, matchRoundName, roundName, roundsByStage, stepNames } from '../bracket/tournament';
 import { revealKey, type KickoffEditionRecord, type KickoffGameStatsRow, type KickoffViewerState } from '../kickoff.ports';
@@ -216,18 +216,18 @@ export function leaderboards(edition: KickoffEditionRecord, rows: readonly Kicko
   const final = decisiveFinal(edition.matches);
   const finalShown = reader.revealed(final);
   const podium = placements(edition.matches);
-  const semifinalists = semifinalMatches(edition.matches)
-    .filter(match => reader.revealed(match))
-    .map(match => (match.winner === 'a' ? match.b : match.a))
-    .filter((id): id is string => id !== null)
-    .map(id => reader.entrant(id));
+  const [third, fourth] = semifinalMatches(edition.matches).map(match => {
+    const loser = loserOf(match);
+    return reader.revealed(match) && loser ? reader.entrant(loser) : null;
+  });
 
   return {
     scope: viewer.antiSpoiler ? 'revealed' : 'all',
     podium: {
       champion: finalShown && podium.champion ? reader.entrant(podium.champion) : null,
       finalist: finalShown && podium.finalist ? reader.entrant(podium.finalist) : null,
-      semifinalists,
+      third: third ?? null,
+      fourth: fourth ?? null,
     },
     scorers: topRows(totals.goals, reader),
     demos: topRows(totals.demos, reader),

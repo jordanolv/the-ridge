@@ -174,7 +174,8 @@ export interface KickoffStepView {
 export interface KickoffPodiumView {
   champion: KickoffEntrantView | null;
   finalist: KickoffEntrantView | null;
-  semifinalists: KickoffEntrantView[];
+  third: KickoffEntrantView | null;
+  fourth: KickoffEntrantView | null;
 }
 
 export interface KickoffLeaderRow {
