@@ -55,12 +55,6 @@ export function rejectionOf(state: BingoTurnState, userId: string, num: number, 
   return null;
 }
 
-export function turnBlocker(state: BingoTurnState, userId: string, now: Date): BingoRejection | null {
-  if (state.activeLastGuesserId === userId) return 'not-your-turn';
-  if (cooldownOf(state, userId, now)) return 'cooldown';
-  return null;
-}
-
 export function rejectionText(rejection: BingoRejection, num: number, cooldownUntil: Date | null): string {
   switch (rejection) {
     case 'out-of-range':

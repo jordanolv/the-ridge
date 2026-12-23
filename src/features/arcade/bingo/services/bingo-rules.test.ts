@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cooldownSecondsOf, formatCooldown, isPlayable, parseEntry, pickRemainingNumber, rejectionOf, rejectionText, turnBlocker } from './bingo-rules';
+import { cooldownSecondsOf, formatCooldown, isPlayable, parseEntry, pickRemainingNumber, rejectionOf, rejectionText } from './bingo-rules';
 
 const NOW = new Date('2026-12-23T11:00:00Z');
 const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
@@ -25,13 +25,6 @@ test('refus : hors plage, déjà joué, deux d’affilée, temps de recharge', (
   assert.equal(rejectionOf(state, 'alice', 13, NOW), 'cooldown');
   assert.equal(rejectionOf(state, 'alice', 13, later(60)), null, 'le temps de recharge se termine pile à l’heure');
   assert.equal(rejectionOf(state, 'carol', 13, NOW), null);
-});
-
-test('le bouton est refusé avant même le formulaire si le joueur ne peut pas jouer', () => {
-  const state = { activeLastGuesserId: 'bob', activeCooldownUntil: new Map([['alice', later(30)]]) };
-  assert.equal(turnBlocker(state, 'bob', NOW), 'not-your-turn');
-  assert.equal(turnBlocker(state, 'alice', NOW), 'cooldown');
-  assert.equal(turnBlocker(state, 'carol', NOW), null);
 });
 
 test('le temps de recharge restant s’affiche en horodatage relatif Discord', () => {

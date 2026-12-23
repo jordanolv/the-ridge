@@ -50,7 +50,6 @@ import {
   pickRemainingNumber,
   rejectionOf,
   rejectionText,
-  turnBlocker,
   type BingoRejection,
 } from './bingo-rules';
 
@@ -485,17 +484,6 @@ export class BingoService {
   }
 
   static async handleButton(interaction: ButtonInteraction): Promise<void> {
-    const state = await BingoRepository.get();
-    if (!isActive(state)) {
-      await interaction.reply({ content: 'Le bingo est terminé.', flags: MessageFlags.Ephemeral });
-      return;
-    }
-    const now = new Date();
-    const blocker = turnBlocker(state, interaction.user.id, now);
-    if (blocker) {
-      await interaction.reply({ content: rejectionText(blocker, 0, cooldownOf(state, interaction.user.id, now)), flags: MessageFlags.Ephemeral });
-      return;
-    }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
       const outcome = await this.playRandom(interaction.client as BotClient, interaction.user.id);
@@ -514,7 +502,9 @@ export class BingoService {
       case 'inactive':
         return 'Le bingo est terminé.';
       case 'rejected':
-        return rejectionText(outcome.rejection, outcome.num, outcome.cooldownUntil);
+        return outcome.rejection === 'already-played'
+          ? '🎲 Trop de monde en même temps : tous mes tirages ont été pris, reclique !'
+          : rejectionText(outcome.rejection, outcome.num, outcome.cooldownUntil);
       case 'miss':
         return `🎲 Tu as joué le **${outcome.num}** : ce n’est pas le nombre mystère. ${nextTurnText(outcome.cooldownUntil)}`;
       case 'bonus':
