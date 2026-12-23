@@ -5,6 +5,7 @@ import type { KickoffPlayerService } from '../../../features/kickoff/services/ki
 import { kickoffPlayers } from '../../../features/kickoff/services/kickoff.runtime';
 import { isRocketLeagueEnabled } from '../../../shared/config/features';
 import { activityUser, defineActivityEndpoints, requireActivityUser } from './activity-endpoints';
+import { sendCompressedJson } from './compressed-json';
 
 const FAILURE_STATUS: Record<KickoffFailureReason, number> = {
   'no-edition': 404,
@@ -100,7 +101,9 @@ export function registerKickoffEndpoints(router: Router, deps: KickoffEndpointDe
       res.status(400).json({ error: 'Match invalide' });
       return;
     }
-    reply(res, await deps.service().matchDetail(member.id, id, editionId));
+    const detail = await deps.service().matchDetail(member.id, id, editionId);
+    if (detail.ok) await sendCompressedJson(req, res, detail.data);
+    else reply(res, detail);
   }));
 }
 

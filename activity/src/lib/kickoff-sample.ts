@@ -1,5 +1,6 @@
 import type { KickoffEntrant } from '../../../src/features/kickoff/bracket/bracket';
-import { drawTournament, resolveStep, stepCount } from '../../../src/features/kickoff/bracket/tournament';
+import { drawTournament, resolvingStep, stepCount } from '../../../src/features/kickoff/bracket/tournament';
+import { runYielding } from '../../../src/features/kickoff/engine/stepwise';
 import { ENGINE_VERSION } from '../../../src/features/kickoff/engine/match-engine';
 import { revealKey } from '../../../src/features/kickoff/kickoff.ports';
 import { ARCHETYPES, DEFAULT_FORMAT, DEFAULT_REWARDS } from '../../../src/features/kickoff/kickoff.rules';
@@ -13,6 +14,7 @@ export type KickoffPreviewVariant = 'inscriptions' | 'en-cours' | 'terminee';
 const DAY = 24 * 3600_000;
 const SWISS_AND_TWO_PLAYOFF_STEPS = 7;
 const ALL_STEPS = Number.POSITIVE_INFINITY;
+const PAST_EDITION_ENGINE = 2;
 
 const SAMPLE_MEMBERS: { id: string; name: string; archetype: number; car: KickoffCar }[] = [
   { id: '1', name: 'Lucas', archetype: 0, car: { body: 'octane', primary: '#fb923c', accent: '#1e293b', decal: 'stripes' } },
@@ -37,7 +39,7 @@ function sampleEntrants(): KickoffEntrant[] {
   ];
 }
 
-async function runEdition(editions: MemoryEditionStore, startsAt: Date, registrations: KickoffEntrant[], played: number, now: Date): Promise<string> {
+async function runEdition(editions: MemoryEditionStore, startsAt: Date, registrations: KickoffEntrant[], played: number, now: Date, engineVersion = ENGINE_VERSION): Promise<string> {
   const config = DEFAULT_FORMAT;
   const created = await editions.create({
     status: 'registration',
@@ -53,7 +55,7 @@ async function runEdition(editions: MemoryEditionStore, startsAt: Date, registra
     rewardsPaidAt: null,
     finishedAt: null,
     createdAt: new Date(startsAt.getTime() - 3 * DAY),
-    engineVersion: ENGINE_VERSION,
+    engineVersion,
   });
   if (played === 0) return created.id;
 
@@ -61,7 +63,7 @@ async function runEdition(editions: MemoryEditionStore, startsAt: Date, registra
   const steps = stepCount(tournament.matches);
   const count = Math.min(played, steps);
   for (let step = 0; step < count; step++) {
-    const result = resolveStep(created.id, tournament, step);
+    const result = await runYielding(resolvingStep(created.id, tournament, step, engineVersion));
     tournament = result.tournament;
     await editions.saveGames(created.id, result.played);
   }
@@ -93,7 +95,7 @@ export async function createKickoffPreview(variant: KickoffPreviewVariant, now =
 
   await players.save(ME.id, { name: ME.displayName, stats: ARCHETYPES[0].stats, car: MY_CAR, updatedAt: now.toISOString() });
 
-  if (variant !== 'en-cours') await runEdition(editions, new Date(now.getTime() - 11 * DAY), registrations, ALL_STEPS, now);
+  if (variant !== 'en-cours') await runEdition(editions, new Date(now.getTime() - 11 * DAY), registrations, ALL_STEPS, now, PAST_EDITION_ENGINE);
 
   if (variant === 'inscriptions') {
     await runEdition(editions, new Date(now.getTime() + 2 * DAY), registrations.slice(1), 0, now);

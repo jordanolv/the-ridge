@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { FIELD } from '../../../../../src/features/kickoff/engine/match-engine';
+import { ARENA } from '../../../../../src/features/kickoff/engine/physics/constants';
 
 export const GOAL = { height: 8, depth: 6, halfWidth: FIELD.goalHalfWidth } as const;
-export const WALL_HEIGHT = 13;
+export const WALL_HEIGHT = ARENA.ceiling;
 export const TEAM_COLORS = { a: '#3b82f6', b: '#f97316' } as const;
 
 const CORNER = 9;
