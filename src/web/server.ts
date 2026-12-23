@@ -5,9 +5,14 @@ import mountainMapRoute from './routes/mountain-map.route';
 import adminRoute from './routes/admin.route';
 import logsRoute from './routes/logs.route';
 import activityRoute from './routes/activity.route';
+import challengesRoute from './routes/challenges.route';
+import rocketLeagueRoute from './routes/rocket-league.route';
+import refugeRoute from './routes/refuge.route';
+import gamesHubRoute from './routes/games-hub.route';
 import { ActivityLiveService } from '../features/activity/services/activity-live.service';
 import fs from 'fs';
 import { BotClient } from '../bot/client';
+import { isActivityHost } from '../shared/config/features';
 
 export function startWebServer(client: BotClient): void {
   const port = parseInt(process.env.WEB_PORT ?? '3001', 10);
@@ -20,13 +25,16 @@ export function startWebServer(client: BotClient): void {
   app.use(adminRoute(client));
   app.use(logsRoute(client));
   app.use(activityRoute(client));
+  app.use(challengesRoute(client));
+  app.use(rocketLeagueRoute());
+  app.use(refugeRoute(client));
+  app.use(gamesHubRoute(client));
 
-  // Les URL mappings Discord pointent sur la racine des sous-domaines activity*.theridge.fr.
   const activityDist = path.join(process.cwd(), 'activity', 'dist');
   const hasActivity = fs.existsSync(activityDist);
   if (hasActivity) app.use(express.static(activityDist, { index: false }));
   app.get('/', (req, res) => {
-    if (hasActivity && req.hostname.startsWith('activity')) res.sendFile(path.join(activityDist, 'index.html'));
+    if (hasActivity && isActivityHost(req.hostname)) res.sendFile(path.join(activityDist, 'index.html'));
     else res.redirect('/admin');
   });
 

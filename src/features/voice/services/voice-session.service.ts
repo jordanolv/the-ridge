@@ -1,4 +1,4 @@
-import { ChannelType, TextChannel, VoiceState, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MessageFlags } from 'discord.js';
+import { ChannelType, TextChannel, VoiceBasedChannel, VoiceChannel, VoiceState, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MessageFlags } from 'discord.js';
 import { BotClient } from '../../../bot/client';
 import { getGuildId } from '../../../shared/guild';
 import { LogService } from '../../../shared/logs/logs.service';
@@ -8,6 +8,7 @@ import '../events/voice.events';
 import type { VoiceTickSession } from '../events/voice.events';
 import { VoiceConfigRepository } from '../repositories/voice-config.repository';
 import { VoiceSessionRepository } from '../repositories/voice-session.repository';
+import { temporaryChannelIndex } from './temporary-channel-position';
 import { VOICE_XP_PER_MINUTE, VOICE_MIN_RECAP_SECONDS } from '../constants/voice.constants';
 import { estimateWeeklySalary, SalaryEstimate } from '../../../shared/economy/salary-estimate';
 import UserModel from '../../user/models/user.model';
@@ -593,6 +594,25 @@ export class VoiceSessionService {
     return rest === 0 ? `${hours}h` : `${hours}h${rest.toString().padStart(2, '0')}`;
   }
 
+  private static async placeBelowTrigger(channel: VoiceChannel, triggerId: string, temporaryIds: string[]): Promise<void> {
+    const siblingIds = channel.guild.channels.cache
+      .filter((c): c is VoiceBasedChannel => c.isVoiceBased() && c.id !== channel.id && c.parentId === channel.parentId)
+      .sort((a, b) => a.rawPosition - b.rawPosition || Number(BigInt(a.id) - BigInt(b.id)))
+      .map(c => c.id);
+
+    const index = temporaryChannelIndex(siblingIds, triggerId, id => temporaryIds.includes(id));
+    if (index === null || index === channel.position) return;
+
+    try {
+      await channel.setPosition(index);
+    } catch (err) {
+      await LogService.warning(`Salon temporaire <#${channel.id}> laissé en bas de sa catégorie : ${String(err)}`, {
+        feature: 'voice',
+        title: 'Position du salon vocal',
+      });
+    }
+  }
+
   private static async createUserChannel(
     _client: BotClient,
     newState: VoiceState,
@@ -649,8 +669,9 @@ export class VoiceSessionService {
         });
       }
 
-      await VoiceConfigRepository.addCreatedChannel(newChannel.id);
+      const voiceConfig = await VoiceConfigRepository.addCreatedChannel(newChannel.id);
       this.channelCreatedAt.set(newChannel.id, Date.now());
+      await this.placeBelowTrigger(newChannel, joinChannel.id, voiceConfig?.createdChannels ?? []);
 
       BotEventBus.emit('voice:channel:created', {
         channel: newChannel,

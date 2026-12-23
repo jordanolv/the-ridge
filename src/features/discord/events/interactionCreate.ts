@@ -47,12 +47,13 @@ import {
   handleDraftStringSelect,
 } from '../../draft/events/draft-interactions';
 import { EnigmeService } from '../../arcade/enigme/services/enigme.service';
-import { ENIGME_BUTTON_ID, ENIGME_HINT_BUTTON_ID, ENIGME_MODAL_ID, ENIGME_REVEAL_BUTTON_ID } from '../../arcade/enigme/constants/enigme.constants';
+import { ENIGME_BUTTON_ID, ENIGME_CHRONOS_BUTTON_PREFIX, ENIGME_HINT_BUTTON_ID, ENIGME_MODAL_ID, ENIGME_REVEAL_BUTTON_ID } from '../../arcade/enigme/constants/enigme.constants';
 import { QuizService, QUIZ_BUTTON_PREFIX, QUIZ_THEME_PREFIX } from '../../quiz/services/quiz.service';
 import { PersonalityTestService, PTEST_BUTTON_PREFIX } from '../../personality-test/services/personality-test.service';
 import { COLOR_MODAL_ID, handleShopButton, handleShopColorModal, handleShopSelect, SHOP_PREFIX } from '../../shop/events/shop-interactions';
 import { handleMeButton, ME_BUTTON_PREFIX } from '../../user/events/me-interactions';
 import { handlePackButton, PACK_BUTTON_PREFIX } from '../../peak-hunters/services/pack.service';
+import { handlePayslipButton, PAYSLIP_BUTTON_ID } from '../../payroll/events/payslip-button';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 const PROFILE_MODAL_ID = 'profile-config-modal';
 
@@ -146,10 +147,14 @@ export default {
           await EnigmeService.handleHint(interaction);
         } else if (interaction.customId === ENIGME_BUTTON_ID) {
           await EnigmeService.handleButton(interaction);
+        } else if (interaction.customId.startsWith(ENIGME_CHRONOS_BUTTON_PREFIX)) {
+          await EnigmeService.handleChronos(interaction);
         } else if (interaction.customId.startsWith(PTEST_BUTTON_PREFIX + ':')) {
           await PersonalityTestService.handleButton(client, interaction);
         } else if (interaction.customId.startsWith(GIVE_EXPEDITION_BUTTON_PREFIX)) {
           await giveExpeditionCommand.handleButton(interaction, client);
+        } else if (interaction.customId === PAYSLIP_BUTTON_ID) {
+          await handlePayslipButton(interaction);
         }
       }
 

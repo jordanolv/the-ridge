@@ -23,7 +23,7 @@
     }
   },
   "include": ["src/**/*", "types/**/*", "bot-todel/handlers"],
-  "exclude": ["node_modules", "src/frontend", "src/**/*.test.ts"],
+  "exclude": ["node_modules", "src/frontend", "src/**/*.test.ts", "src/**/testing/**"],
   "ts-node": {
     "require": ["tsconfig-paths/register"]
   },

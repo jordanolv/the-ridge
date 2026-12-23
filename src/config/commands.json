@@ -68,6 +68,11 @@
           "name": "group",
           "description": "Créez un groupe pour trouver des coéquipiers pour une session de jeu",
           "usage": ""
+        },
+        {
+          "name": "rl",
+          "description": "Rocket League : tes ranks en image, le classement du serveur et la liaison de ton compte Epic",
+          "usage": "rank membre:@user · classement · lier pseudo:<Epic> · delier"
         }
       ]
     },
@@ -102,6 +107,21 @@
           "name": "reply",
           "description": "Fait répondre le bot à un message spécifique",
           "usage": "channel-id:123456 message-id:789012 contenu:\"Message\""
+        },
+        {
+          "name": "panneau-activite",
+          "description": "Publie, met à jour en place ou retire le panneau de boutons qui ouvrent le camp de base",
+          "usage": "publier salon:#camp-de-base"
+        },
+        {
+          "name": "refuge",
+          "description": "Publie, met à jour en place ou retire le panneau permanent du Refuge (réglages dans le dashboard)",
+          "usage": "publier salon:#le-refuge"
+        },
+        {
+          "name": "jeux-panneau",
+          "description": "Publie ou met à jour le panneau du salon unique des jeux, ou vide ce salon sans toucher au panneau",
+          "usage": "publier salon:#jeux"
         }
       ]
     }

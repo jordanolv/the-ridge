@@ -659,5 +659,191 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.12.0",
+    "timestamp": 1797352200,
+    "sections": [
+      {
+        "type": "new",
+        "blocks": [
+          {
+            "title": "🏁 #challenges — les défis du serveur",
+            "items": [
+              "Un nouveau salon **#challenges** : des **défis collectifs** où tout le serveur avance ensemble, chaque défi dans son propre fil",
+              "Premier défi : **Rocket League**, en relais. La vitesse de but à battre monte de **+1 km/h à chaque palier**, à raison d'**un palier par jour**",
+              "Pour valider un palier, poste ton **clip ou ton screen** dans le fil, avec la vitesse et ton pseudo bien visibles : un modo **valide ou refuse en un clic**",
+              "C'est un relais : une fois ton palier validé, tu passes la main aux autres pendant quelques jours avant de pouvoir recontribuer",
+              "**Deux jours de suite** sans preuve validée et la série repart **à zéro** — le **record**, lui, est conservé",
+              "Chaque preuve validée rapporte une **prime en 💰**, versée au récap",
+              "🎁 **Paliers de récompense** : quand le serveur atteint une **vitesse clé**, tous ceux qui ont déjà eu une preuve validée dans le défi reçoivent une récompense, **une fois par palier**",
+              "Un **récap chaque jour** dans le fil : les contributions de chacun, la série, le record et les paliers de récompense qu'il reste à atteindre"
+            ]
+          },
+          {
+            "title": "💼 Ton salaire en un clic",
+            "items": [
+              "La fiche de paie n'arrive plus en **MP**",
+              "Un bouton **« Mon salaire »** dans l'annonce du lundi affiche ta fiche de paie de la semaine — base, part d'activité, total et ton rang — visible de toi seul"
+            ]
+          },
+          {
+            "title": "🧩 Énigmes & charades",
+            "items": [
+              "**66 nouvelles énigmes et charades**, tirées de recueils du XIXᵉ siècle : la source de chacune s'affiche à la révélation",
+              "Les **chronos restent secrets** jusqu'à la révélation : plus aucun temps affiché avant",
+              "À la révélation, le récap montre **le chrono de tous ceux qui ont trouvé**, pas seulement le podium"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.13.0",
+    "timestamp": 1797440400,
+    "sections": [
+      {
+        "type": "new",
+        "blocks": [
+          {
+            "title": "🚗 Rocket League — les tournois du jour",
+            "items": [
+              "Les **tournois en jeu** (Europe) sont annoncés sur le serveur **3 h avant** le coup d'envoi : l'heure, le mode, la taille d'équipe et, s'il y en a une, l'heure de la **seconde chance**",
+              "Inscris-toi avec **« Je participe »**, **« Seconde chance »** ou les deux, pour savoir qui sera de la partie : le nombre d'inscrits s'affiche sur l'annonce, et **« Me désinscrire »** te retire des deux listes",
+              "**30 min avant** le tournoi, un **rappel** mentionne les inscrits. Inscrit seulement à la seconde chance ? Ton rappel arrive 30 min avant elle",
+              "Les inscriptions ferment quand le tournoi commence"
+            ]
+          },
+          {
+            "title": "🛍️ Rocket League — la boutique du jour",
+            "items": [
+              "Chaque jour, la **boutique d'objets** de Rocket League est publiée en **image** : vignette, nom, rareté, peinture et **prix en crédits** de chaque objet, les objets **à la une** mis en avant",
+              "Sous l'image, **un bouton par vitrine** : un clic l'affiche dans le même message, sans en poster un nouveau",
+              "L'heure de la **prochaine rotation** est indiquée en bas de l'image"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "update",
+        "blocks": [
+          {
+            "title": "🏁 #challenges",
+            "items": [
+              "Le fil d'un défi peut être **réservé aux preuves** : les messages sans vidéo, capture ou lien y sont supprimés, avec un petit mot qui t'invite à discuter dans #général. Les **liens** (Medal, YouTube…) restent",
+              "Les règles d'un défi en cours peuvent maintenant être **ajustées** : délai avant de recontribuer, prime par preuve, objectif final, paliers de récompense…",
+              "Ce qui est **déjà gagné ne bouge pas** : une prime due garde son montant et un palier de récompense atteint reste acquis",
+              "Si le délai avant la remise à zéro est raccourci, **les jours déjà passés ne comptent pas** : la série ne retombe pas à cause d'un changement de règle"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.13.1",
+    "timestamp": 1797526800,
+    "sections": [
+      {
+        "type": "update",
+        "blocks": [
+          {
+            "title": "🚗 Rocket League — les tournois",
+            "items": [
+              "**Changement par rapport à la 1.13.0** : plus d'annonce 3 h avant ni de rappel 30 min avant. Chaque tournoi a maintenant **une seule annonce, 30 min avant** le coup d'envoi",
+              "L'annonce tient en **deux lignes** : le mode, la taille d'équipe et l'heure du tournoi, puis le nombre d'inscrits et l'heure de la **seconde chance** s'il y en a une",
+              "Les boutons **« Je participe »**, **« Seconde chance »** et **« Me désinscrire »** sont juste en dessous, et les compteurs se mettent à jour à chaque inscription",
+              "**Plus aucun message après l'annonce** : les inscrits ne sont plus mentionnés, ni pour le tournoi ni pour la seconde chance"
+            ]
+          },
+          {
+            "title": "🛍️ Rocket League — la boutique du jour",
+            "items": [
+              "Nouvelle présentation : un **titre daté**, la **fourchette de prix** de la vitrine en crédits, et l'heure à laquelle les objets **à la une** et **du jour** quittent la boutique",
+              "L'**image de la vitrine** est toujours là, juste en dessous",
+              "Les **boutons de vitrine** restent : un clic change le titre, les prix, les heures et l'image dans le même message"
+            ]
+          },
+          {
+            "title": "📌 Rocket League — dans un post de forum",
+            "items": [
+              "Les annonces de tournois et la boutique peuvent maintenant être publiées dans un **post de forum**, pas seulement dans un salon",
+              "Si le post a été fermé faute d'activité, il **se rouvre tout seul** à chaque publication et à chaque clic sur un bouton"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.14.0",
+    "timestamp": 1797534000,
+    "sections": [
+      {
+        "type": "new",
+        "blocks": [
+          {
+            "title": "🏆 Rocket League — tes ranks sur le serveur",
+            "items": [
+              "**/rl lier** avec ton **pseudo Epic** exact relie ton compte Rocket League à ton profil, **/rl delier** retire le lien. Un compte Epic ne peut être lié qu'à un seul membre",
+              "**/rl rank** affiche ta carte, ou celle d'un membre : en **Duel**, **Doubles** et **Standard**, ton rank, ta division, ton MMR et ta série de victoires en cours, avec ton meilleur rank et tes totaux de victoires et de MVP",
+              "**/rl classement** : les **5 meilleurs** membres liés dans chaque mode"
+            ]
+          },
+          {
+            "title": "🥇 Rocket League — le podium du lundi",
+            "items": [
+              "Chaque **lundi à 10 h**, le podium de la semaine classe les membres liés dans trois catégories : les **plus actifs** (victoires), la **plus grosse montée de MMR** et le **meilleur taux de MVP** (MVP ÷ victoires, avec un minimum de victoires dans la semaine)",
+              "Les **3 premiers** de chaque catégorie gagnent des 💰. **Une seule récompense par semaine** : sur plusieurs podiums, tu gardes tes places mais tu ne touches que la plus grosse prime",
+              "Ta première semaine compte à partir du moment où tu lies ton compte"
+            ]
+          },
+          {
+            "title": "🎖️ Rocket League — les rôles de rank",
+            "items": [
+              "Compte lié, tu reçois le **rôle de ton meilleur rank** sur les trois modes. Il est mis à jour **chaque jour** et dès la liaison ; **/rl delier** le retire"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "fix",
+        "blocks": [
+          {
+            "title": "🛍️ Rocket League — la boutique du jour",
+            "items": [
+              "Sur téléphone, « Objets du jour : expiration » se lisait comme un objet nommé « expiration ». Les heures de fin s'intitulent maintenant **« Expiration des objets à la une »**, **« Expiration des objets du jour »** et **« Expiration de la vitrine »**"
+            ]
+          },
+          {
+            "title": "🏁 #challenges",
+            "items": [
+              "Une preuve en retard (postée avant minuit, examinée après la remise à zéro) n'annule plus la remise à zéro si elle ne peut pas compter elle-même, par exemple quand son auteur était encore dans son délai avant de recontribuer"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.14.1",
+    "timestamp": 1797537600,
+    "sections": [
+      {
+        "type": "update",
+        "blocks": [
+          {
+            "title": "🚗 Rocket League — les annonces de tournoi",
+            "items": [
+              "L'annonce passe à **une ligne par session** : ✅ le **tournoi**, puis 🔁 la **seconde chance** s'il y en a une, chacune avec son heure et son nombre d'inscrits",
+              "Les **inscrits sont nommés** sur la ligne de leur session, dans l'ordre d'inscription, et un **—** indique une session encore vide. Personne n'est notifié",
+              "Quand une session a beaucoup d'inscrits, la ligne affiche les premiers puis se termine par **… +N**",
+              "Les annonces déjà publiées prennent ce format au prochain clic sur un bouton"
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]

@@ -1,13 +1,20 @@
 import { DiscordSDK } from '@discord/embedded-app-sdk';
 import type { ActivityConfig } from '../../../src/features/activity/activity.types';
+import { DEFAULT_ACTIVITY_BRANDING, DEFAULT_ACTIVITY_FEATURES } from './branding';
 import { getJson, postJson } from './http';
 
 export type Session =
-  | { mode: 'discord'; accessToken: string; instanceId: string; config: ActivityConfig }
+  | { mode: 'discord'; accessToken: string; instanceId: string; guildId: string | null; channelId: string | null; config: ActivityConfig }
   | { mode: 'preview'; config: ActivityConfig };
 
 /** Discord ajoute `frame_id` à l'URL de l'Activity ; ouverte ailleurs, on passe en aperçu. */
 const isInsideDiscord = () => new URLSearchParams(window.location.search).has('frame_id');
+
+/** Sur mobile, la barre flottante de Discord recouvre le haut de l'Activity, tablette comprise : `index.css` s'en écarte. */
+export function markDiscordPlatform(): void {
+  const platform = new URLSearchParams(window.location.search).get('platform');
+  if (platform) document.documentElement.dataset.discordPlatform = platform;
+}
 
 /**
  * Une seule poignée de main par fenêtre : un second `DiscordSDK` (double montage de React
@@ -15,9 +22,26 @@ const isInsideDiscord = () => new URLSearchParams(window.location.search).has('f
  */
 let handshake: Promise<{ sdk: DiscordSDK; config: ActivityConfig }> | null = null;
 
+const OFFLINE_CONFIG: ActivityConfig = {
+  clientId: '',
+  mapboxToken: null,
+  branding: DEFAULT_ACTIVITY_BRANDING,
+  features: DEFAULT_ACTIVITY_FEATURES,
+};
+
+function normalizeConfig(raw: Partial<ActivityConfig> | null | undefined): ActivityConfig {
+  return {
+    clientId: raw?.clientId ?? '',
+    mapboxToken: raw?.mapboxToken ?? null,
+    branding: { ...DEFAULT_ACTIVITY_BRANDING, ...(raw?.branding ?? {}) },
+    features: { ...DEFAULT_ACTIVITY_FEATURES, ...(raw?.features ?? {}) },
+  };
+}
+
 function discord() {
   handshake ??= (async () => {
-    const config = await getJson<ActivityConfig>('/api/activity/config');
+    const config = normalizeConfig(await getJson<ActivityConfig>('/api/activity/config'));
+    document.title = config.branding.brandName;
     const sdk = new DiscordSDK(config.clientId);
     await sdk.ready();
     return { sdk, config };
@@ -41,13 +65,14 @@ async function authenticate(): Promise<Session> {
   });
   const { access_token } = await postJson<{ access_token: string }>('/api/activity/token', { code });
   await sdk.commands.authenticate({ access_token });
-  return { mode: 'discord', accessToken: access_token, instanceId: sdk.instanceId, config };
+  return { mode: 'discord', accessToken: access_token, instanceId: sdk.instanceId, guildId: sdk.guildId, channelId: sdk.channelId, config };
 }
 
-const OFFLINE_CONFIG: ActivityConfig = { clientId: '', mapboxToken: null };
-
 async function previewSession(): Promise<Session> {
-  const config = await getJson<ActivityConfig>('/api/activity/config').catch(() => OFFLINE_CONFIG);
+  const config = await getJson<ActivityConfig>('/api/activity/config')
+    .then(normalizeConfig)
+    .catch(() => OFFLINE_CONFIG);
+  document.title = config.branding.brandName;
   return { mode: 'preview', config };
 }
 

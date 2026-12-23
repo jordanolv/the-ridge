@@ -2,11 +2,21 @@ import { prop, getModelForClass, DocumentType } from '@typegoose/typegoose';
 
 export type EnigmeType = 'suite' | 'anagramme' | 'calcul' | 'devinette' | 'charade' | 'emoji';
 
+export interface RiddleSource {
+  book: string;
+  author: string;
+  year: number;
+  item: string;
+  url: string;
+  attributedTo?: string;
+}
+
 export interface Riddle {
   type: EnigmeType;
   question: string;
   answers: string[];
   hint: string;
+  source?: RiddleSource;
 }
 
 export interface Solver {
@@ -14,6 +24,11 @@ export interface Solver {
   at: Date;
   durationMs: number;
   usedHint: boolean;
+}
+
+export interface LastChronos {
+  key: string;
+  file: string;
 }
 
 export class EnigmeState {
@@ -53,6 +68,10 @@ export class EnigmeState {
 
   @prop()
   announceMessageId?: string;
+
+  /** Classement complet de la dernière énigme, servi en éphémère par le bouton ⏱️ du message final */
+  @prop({ type: Object })
+  lastChronos?: LastChronos;
 
   /** Clés des dernières énigmes posées, de la plus ancienne à la plus récente (anti-répétition) */
   @prop({ type: () => [String], default: [] })

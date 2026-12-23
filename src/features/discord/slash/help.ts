@@ -1,6 +1,8 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction, EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuInteraction, MessageFlags } from 'discord.js';
 import { BotClient } from '../../../bot/client';
 import commandsConfig from '../../../config/commands.json';
+import { getBranding } from '../../../shared/config/branding';
+import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
 interface CommandInfo {
   name: string;
@@ -23,17 +25,26 @@ export default {
     .setDescription('Affiche la liste des commandes disponibles'),
 
   async execute(interaction: ChatInputCommandInteraction, client: BotClient) {
-    // Vérifier si l'utilisateur est admin
+    const branding = getBranding();
+    const rlEnabled = isRocketLeagueEnabled();
+    const visibleCategories = categories.map(cat => ({
+      ...cat,
+      commands: cat.commands
+        .filter(cmd => rlEnabled || cmd.name !== 'rl')
+        .map(cmd => ({
+          ...cmd,
+          description: cmd.description.replace(/RidgeCoins/g, branding.currencyName),
+        })),
+    }));
+
     const isAdmin = interaction.memberPermissions?.has('Administrator') || false;
 
-    // Filtrer les catégories publiques (sans Administration)
-    const publicCategories = categories.filter(cat => cat.name !== 'Administration');
+    const publicCategories = visibleCategories.filter(cat => cat.name !== 'Administration');
 
-    // Créer l'embed principal
     const mainEmbed = new EmbedBuilder()
       .setTitle('📖 Guide des commandes')
       .setDescription(
-        'Bienvenue sur **The Ridge** ! Voici toutes les commandes disponibles.\n\n' +
+        `Bienvenue sur **${branding.brandName}** ! Voici toutes les commandes disponibles.\n\n` +
         '**Sélectionnez une catégorie ci-dessous pour en savoir plus.**'
       )
       .setColor(0xdac1ff)
@@ -73,9 +84,8 @@ export default {
       components: [row]
     });
 
-    // Si l'utilisateur est admin, envoyer les commandes admin en éphémère
     if (isAdmin) {
-      const adminCategory = categories.find(cat => cat.name === 'Administration');
+      const adminCategory = visibleCategories.find(cat => cat.name === 'Administration');
 
       if (adminCategory) {
         const adminEmbed = new EmbedBuilder()

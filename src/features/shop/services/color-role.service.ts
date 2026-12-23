@@ -1,4 +1,4 @@
-import { Guild, GuildFeature, GuildMember, Role, type RoleColorsResolvable } from 'discord.js';
+import { Guild, GuildFeature, GuildMember, PermissionFlagsBits, Role, type RoleColorsResolvable } from 'discord.js';
 import type { ShopVariant } from '../catalog';
 import { ColorRoleRepository } from '../repositories/color-role.repository';
 
@@ -50,6 +50,13 @@ async function upsertPersonalRole(member: GuildMember, variant: ShopVariant): Pr
 }
 
 export class ColorRoleService {
+  static async canManage(guild: Guild, userId: string): Promise<boolean> {
+    const me = guild.members.me;
+    if (!me?.permissions.has(PermissionFlagsBits.ManageRoles)) return false;
+    const existing = await findPersonalRole(guild, userId);
+    return existing ? existing.editable : true;
+  }
+
   /** Un rôle perso par joueur, recoloré à chaque achat plutôt que recréé. */
   static async apply(member: GuildMember, variant: ShopVariant): Promise<void> {
     const role = await upsertPersonalRole(member, variant);

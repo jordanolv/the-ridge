@@ -21,7 +21,17 @@ import { awardExpeditions } from '../../peak-hunters/services/expedition.service
 import { IQuizConfigDoc } from '../models/quiz-config.model';
 import { AppConfigService } from '../../discord/services/app-config.service';
 import { GamesForumService } from '../../discord/services/games-forum.service';
+import { resolveHubChannel } from '../../../shared/games/game-channel';
+import { activeQuizChannel } from './quiz-channel';
 import UserModel from '../../user/models/user.model';
+import { toParisDayYMD } from '../../../shared/time/day-split';
+import { quizReportButton } from '../../../shared/games/quiz-report-ids';
+import { QuizSessionRepository } from '../repositories/quiz-session.repository';
+import { loadQuizOverrides, quizOverrideStore, quizParticipationStore } from '../repositories/quiz-reports.repository';
+import { withCorrectedAnswer } from './quiz-question-overrides';
+import { QUIZ_WIN_LOG } from '../repositories/quiz-history.repository';
+import { adoptLegacyQuizSessions, reconcileActiveParticipations } from './quiz-legacy-session';
+import { recordQuizAnswer, resetWeeklyQuizCounters } from '../../../shared/games/quiz-player-stats';
 
 export interface QuizQuestion {
   id: string;
@@ -47,8 +57,9 @@ function getTodayRevealDate(): Date {
 }
 
 export class QuizService {
-  /** Post forum dédié (config.channels.quiz) prioritaire, sinon channel de spawn Peak Hunters. */
   private static async getChannel(client: BotClient): Promise<GuildTextBasedChannel | null> {
+    const hub = await resolveHubChannel(client);
+    if (hub) return hub.channel;
     const appConfig = await AppConfigService.getOrCreateConfig();
     const mountainConfig = await PeakHuntersConfigRepository.get();
     const channelId = appConfig.config.channels?.quiz || mountainConfig?.spawnChannelId;
@@ -56,6 +67,17 @@ export class QuizService {
     const guild = client.guilds.cache.get(process.env.GUILD_ID!);
     const channel = await guild?.channels.fetch(channelId).catch(() => null) ?? null;
     return channel?.isTextBased() ? (channel as GuildTextBasedChannel) : null;
+  }
+
+  private static getActiveChannel(client: BotClient, config: IQuizConfigDoc): Promise<GuildTextBasedChannel | null> {
+    return activeQuizChannel(config.activeChannelId, {
+      fetch: async channelId => {
+        const guild = client.guilds.cache.get(process.env.GUILD_ID!);
+        const channel = await guild?.channels.fetch(channelId).catch(() => null) ?? null;
+        return channel?.isTextBased() ? (channel as GuildTextBasedChannel) : null;
+      },
+      route: () => this.getChannel(client),
+    });
   }
 
   /** Message principal : le choix de thème du jour. */
@@ -205,11 +227,13 @@ export class QuizService {
     const existing = await QuizConfigRepository.getOrCreate();
     if (existing.enabled === false || existing.activeMessageId) return;
 
-    const special = QuizQuestionBankService.todaySpecial();
-    const questions = special ? [special] : QuizQuestionBankService.generateSet(existing.recentQuestionTexts ?? [], 4);
+    const overrides = await loadQuizOverrides();
+    const special = QuizQuestionBankService.todaySpecial(overrides);
+    const questions = special ? [special] : QuizQuestionBankService.generateSet(existing.recentQuestionTexts ?? [], 4, overrides);
     if (questions.length === 0) return;
 
-    await QuizConfigRepository.setActiveQuestions('pending', questions, getTodayRevealDate());
+    const sessionId = await QuizSessionRepository.create(toParisDayYMD(new Date()), questions);
+    await QuizConfigRepository.setActiveQuestions('pending', questions, getTodayRevealDate(), sessionId);
     const config = await QuizConfigRepository.getOrCreate();
     const { container, row } = this.buildChooser(config);
 
@@ -219,10 +243,11 @@ export class QuizService {
     });
 
     config.activeMessageId = message.id;
+    config.activeChannelId = channel.id;
     await config.save();
 
-    if (channel.isThread()) {
-      await GamesForumService.pingInThread(channel, 'quiz', 'La question du jour est là — choisis ton thème !');
+    if (channel.isThread() || (await resolveHubChannel(client))?.channel.id === channel.id) {
+      await GamesForumService.pingGameRole(channel, 'quiz', 'La question du jour est là — choisis ton thème !');
     }
     const announceId = await GamesForumService.announce(
       client,
@@ -233,12 +258,12 @@ export class QuizService {
 
   /** Supprime la question active (message compris) et en poste une nouvelle immédiatement. */
   static async repost(client: BotClient): Promise<boolean> {
-    const channel = await this.getChannel(client);
-    if (!channel) return false;
+    if (!(await this.getChannel(client))) return false;
 
     const config = await QuizConfigRepository.getOrCreate();
-    if (config.activeMessageId && config.activeMessageId !== 'pending') {
-      const message = await channel.messages.fetch(config.activeMessageId).catch(() => null);
+    const activeChannel = await this.getActiveChannel(client, config);
+    if (activeChannel && config.activeMessageId && config.activeMessageId !== 'pending') {
+      const message = await activeChannel.messages.fetch(config.activeMessageId).catch(() => null);
       await message?.delete().catch(() => {});
     }
     await GamesForumService.deleteAnnounce(client, config.announceMessageId);
@@ -248,7 +273,32 @@ export class QuizService {
     return true;
   }
 
+  private static async adoptLegacySessions(): Promise<void> {
+    await adoptLegacyQuizSessions().catch((error) =>
+      LogService.warning(`Adoption du quiz en cours impossible : ${(error as Error).message}`, { feature: 'Quiz' }),
+    );
+  }
+
+  /**
+   * Les réponses actives sont effacées à la révélation : sans session ni archive, signalements et rattrapages
+   * les perdraient. Tant que l'une manque, le récap est reporté.
+   */
+  private static async archiveAnswers(): Promise<boolean> {
+    try {
+      await adoptLegacyQuizSessions();
+      const config = await QuizConfigRepository.getOrCreate();
+      if (!config.activeSessionId) throw new Error('quiz actif sans session');
+      const activeUntil = config.activeUntil ? new Date(config.activeUntil) : new Date();
+      await reconcileActiveParticipations(config.activeSessionId, config.activeSessionId.slice(0, 10), new Date(Math.min(Date.now(), activeUntil.getTime())));
+      return true;
+    } catch (error) {
+      await LogService.error(`Récap du quiz reporté : réponses non archivées (${(error as Error).message}). Relance « Révéler maintenant » depuis l’Admin.`, { feature: 'Quiz' });
+      return false;
+    }
+  }
+
   static async rehydrate(client: BotClient): Promise<void> {
+    await this.adoptLegacySessions();
     const config = await QuizConfigRepository.getOrCreate();
     if (!config.activeMessageId || !config.activeQuestions?.length || !config.activeUntil) return;
 
@@ -265,33 +315,40 @@ export class QuizService {
   }
 
   static async reveal(client: BotClient): Promise<void> {
-    const channel = await this.getChannel(client);
-    if (!channel) return;
-
+    if (!(await QuizConfigRepository.getOrCreate()).activeMessageId) return;
+    if (!(await this.archiveAnswers())) return;
     const config = await QuizConfigRepository.getOrCreate();
     if (!config.activeMessageId) return;
 
-    const message = await channel.messages.fetch(config.activeMessageId).catch(() => null);
+    const overrides = await loadQuizOverrides();
+    config.activeQuestions = (config.activeQuestions ?? []).map((q) => withCorrectedAnswer(q, overrides));
+
+    const channel = await this.getActiveChannel(client, config);
+    const message = channel ? await channel.messages.fetch(config.activeMessageId).catch(() => null) : null;
+    const extras = await this.buildRecapExtras();
     if (message) {
-      const extras = await this.buildRecapExtras();
       await message.edit({
         components: [this.buildReveal(config, extras)],
         flags: MessageFlags.IsComponentsV2,
       });
-      if (extras.isSunday) {
-        await UserModel.updateMany({}, { $set: { 'stats.quiz.weeklyCorrect': 0 } });
-      }
+    }
+    if (extras.isSunday) {
+      await resetWeeklyQuizCounters(await QuizConfigRepository.markWeeklyReset());
     }
 
+    if (config.activeQuestions?.length) {
+      await QuizConfigRepository.archiveReveal(config.activeQuestions, config.firstCorrectByQuestion ?? {}, config.activeSessionId);
+    }
     await GamesForumService.deleteAnnounce(client, config.announceMessageId);
     await QuizConfigRepository.setAnnounceMessage(null);
     await QuizConfigRepository.clearActiveQuestion();
   }
 
   private static async refreshChooser(client: BotClient): Promise<void> {
-    const channel = await this.getChannel(client);
     const config = await QuizConfigRepository.getOrCreate();
-    if (!channel || !config.activeMessageId) return;
+    if (!config.activeMessageId) return;
+    const channel = await this.getActiveChannel(client, config);
+    if (!channel) return;
 
     const message = await channel.messages.fetch(config.activeMessageId).catch(() => null);
     if (!message) return;
@@ -347,12 +404,15 @@ export class QuizService {
     const userId = interaction.user.id;
 
     const config = await QuizConfigRepository.getOrCreate();
-    const question = config.activeQuestions?.find((q) => q.id === questionId);
+    const questionIndex = config.activeQuestions?.findIndex((q) => q.id === questionId) ?? -1;
+    const activeQuestion = config.activeQuestions?.[questionIndex];
 
-    if (!question) {
+    if (!activeQuestion) {
       await interaction.editReply({ content: 'Cette question est déjà terminée.' });
       return;
     }
+    const override = await quizOverrideStore.find(questionId);
+    const question = override ? withCorrectedAnswer(activeQuestion, new Map([[questionId, override]])) : activeQuestion;
 
     if (config.activeAnswers?.[userId] !== undefined) {
       await interaction.editReply({ content: 'Tu as déjà répondu à ta question du jour.' });
@@ -367,14 +427,32 @@ export class QuizService {
     const isCorrect = choiceIndex === question.answer;
     const isFirst = isCorrect && !config.firstCorrectByQuestion?.[questionId];
 
-    await QuizConfigRepository.saveAnswer(userId, choiceIndex, questionId, isFirst);
-    const streak = await this.updateQuizStats(userId, isCorrect);
+    await QuizConfigRepository.saveAnswer(userId, choiceIndex, questionId, isCorrect, isFirst);
+    const { streak, previousStreak } = await recordQuizAnswer(userId, isCorrect);
+    const sessionId = config.activeSessionId;
+    if (sessionId) {
+      await quizParticipationStore.record({
+        sessionId,
+        dateKey: sessionId.slice(0, 10),
+        userId,
+        questionId,
+        choiceIndex,
+        choiceText: question.choices[choiceIndex] ?? '',
+        isCorrect,
+        isFirst,
+        previousStreak,
+        answeredAt: new Date(),
+      }).catch((error) => LogService.warning(`Réponse au quiz de <@${userId}> non archivée : ${(error as Error).message}`, { feature: 'Quiz' }));
+    }
+    const reportRow = sessionId
+      ? [new ActionRowBuilder<ButtonBuilder>().addComponents(quizReportButton({ sessionId, questionIndex }))]
+      : [];
 
     if (isCorrect) {
       const streakBonus = streak > 0 && streak % 5 === 0 ? 1 : 0;
       const packs = (isFirst ? 3 : 2) + streakBonus;
       const { summary } = await awardExpeditions(userId, packs);
-      await LogService.info(`<@${userId}> a remporté **${packs} expédition${packs > 1 ? 's' : ''}** ${summary}${isFirst ? ` (premier sur ${question.theme})` : ''}${streakBonus ? ` (série de ${streak})` : ''}`, { feature: 'Quiz', title: '🗺️ Expéditions gagnées' });
+      await LogService.info(`<@${userId}> a remporté **${packs} expédition${packs > 1 ? 's' : ''}** ${summary}${isFirst ? ` (premier sur ${question.theme})` : ''}${streakBonus ? ` (série de ${streak})` : ''}`, QUIZ_WIN_LOG);
 
       const parts = [
         isFirst
@@ -386,46 +464,15 @@ export class QuizService {
         const next = Math.ceil(streak / 5) * 5;
         parts.push(`-# Encore ${next - streak} bonne${next - streak > 1 ? 's' : ''} réponse${next - streak > 1 ? 's' : ''} pour l'expédition bonus.`);
       }
-      await interaction.editReply({ content: parts.join('\n') });
+      await interaction.editReply({ content: parts.join('\n'), components: reportRow });
     } else {
       await interaction.editReply({
         content: '❌ Mauvaise réponse. La bonne réponse au récap !' +
           (streak > 1 ? `\n💔 Ta série de **${streak}** s'arrête là.` : ''),
+        components: reportRow,
       });
     }
 
     await this.refreshChooser(client);
-  }
-
-  /**
-   * Met à jour streak/compteurs quiz du joueur.
-   * Retourne la série en cours (bonne réponse) ou la série qui vient d'être perdue (mauvaise).
-   */
-  private static async updateQuizStats(userId: string, isCorrect: boolean): Promise<number> {
-    const user = await UserModel.findOne({ discordId: userId });
-    if (!user) return 0;
-
-    const quiz = user.stats.quiz ?? (user.stats.quiz = {} as any);
-    quiz.totalAnswered = (quiz.totalAnswered ?? 0) + 1;
-    let result: number;
-
-    if (isCorrect) {
-      const dayKey = (d: Date) => toZonedTime(d, TZ).toDateString();
-      const yesterday = new Date(Date.now() - 24 * 3600 * 1000);
-      const continues = quiz.lastCorrectAt && dayKey(new Date(quiz.lastCorrectAt)) === dayKey(yesterday);
-      quiz.streak = continues ? (quiz.streak ?? 0) + 1 : 1;
-      quiz.bestStreak = Math.max(quiz.bestStreak ?? 0, quiz.streak);
-      quiz.totalCorrect = (quiz.totalCorrect ?? 0) + 1;
-      quiz.weeklyCorrect = (quiz.weeklyCorrect ?? 0) + 1;
-      quiz.lastCorrectAt = new Date();
-      result = quiz.streak;
-    } else {
-      result = quiz.streak ?? 0;
-      quiz.streak = 0;
-    }
-
-    user.markModified('stats.quiz');
-    await user.save();
-    return result;
   }
 }

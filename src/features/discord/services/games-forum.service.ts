@@ -1,10 +1,11 @@
 import {
   ChannelType,
   ForumChannel,
+  Guild,
+  GuildTextBasedChannel,
   MessageCreateOptions,
   MessageReaction,
   PermissionFlagsBits,
-  ThreadChannel,
   User,
 } from 'discord.js';
 import { BotClient } from '../../../bot/client';
@@ -73,6 +74,31 @@ const NOTIF_GAMES: { key: NotifGameKey; roleName: string }[] = [
   { key: 'enigme', roleName: '🔔 Énigme' },
 ];
 
+export interface AnnounceChannelOptions {
+  announceChannelId?: string | null;
+  scheduleChannelId?: string | null;
+}
+
+async function ensurePingRoles(guild: Guild, pingRoles: Record<string, string>): Promise<void> {
+  for (const { key, roleName } of NOTIF_GAMES) {
+    if (!pingRoles[key] || !guild.roles.cache.has(pingRoles[key]!)) {
+      const role = await guild.roles.create({ name: roleName, mentionable: true, reason: `Rôle notifications ${roleName}` });
+      pingRoles[key] = role.id;
+    }
+  }
+}
+
+function applyAnnounceChannels(channels: Record<string, string>, options: AnnounceChannelOptions): void {
+  if (options.announceChannelId !== undefined) {
+    if (options.announceChannelId) channels.gamesAnnounce = options.announceChannelId;
+    else delete channels.gamesAnnounce;
+  }
+  if (options.scheduleChannelId !== undefined) {
+    if (options.scheduleChannelId) channels.arcadeSchedule = options.scheduleChannelId;
+    else delete channels.arcadeSchedule;
+  }
+}
+
 export class GamesForumService {
   static async getConfig(): Promise<GamesForumConfig> {
     const app = await AppConfigService.getOrCreateConfig();
@@ -103,7 +129,7 @@ export class GamesForumService {
    * posts par jeu avec la cloche 🔔 en réaction. Idempotent : applique permissions et
    * verrous sur l'existant, ne crée que ce qui manque.
    */
-  static async setup(client: BotClient, options: { announceChannelId?: string | null; scheduleChannelId?: string | null; forumChannelId?: string | null }): Promise<void> {
+  static async setup(client: BotClient, options: AnnounceChannelOptions & { forumChannelId?: string | null }): Promise<void> {
     const guild = client.guilds.cache.get(process.env.GUILD_ID!);
     if (!guild) throw new Error('Guild introuvable');
 
@@ -149,13 +175,7 @@ export class GamesForumService {
       },
     ]).catch(() => {});
 
-    // Un rôle de notification par jeu
-    for (const { key, roleName } of NOTIF_GAMES) {
-      if (!pingRoles[key] || !guild.roles.cache.has(pingRoles[key]!)) {
-        const role = await guild.roles.create({ name: roleName, mentionable: true, reason: `Rôle notifications ${roleName}` });
-        pingRoles[key] = role.id;
-      }
-    }
+    await ensurePingRoles(guild, pingRoles);
 
     // Migration : suppression de l'ancien système (rôle unique + post 🔔 Notifications)
     if (app.config.gamesPingRoleId) {
@@ -184,14 +204,7 @@ export class GamesForumService {
       await starter?.react(GAMES_BELL_EMOJI).catch(() => {});
     }
 
-    if (options.announceChannelId !== undefined) {
-      if (options.announceChannelId) channels.gamesAnnounce = options.announceChannelId;
-      else delete channels.gamesAnnounce;
-    }
-    if (options.scheduleChannelId !== undefined) {
-      if (options.scheduleChannelId) channels.arcadeSchedule = options.scheduleChannelId;
-      else delete channels.arcadeSchedule;
-    }
+    applyAnnounceChannels(channels, options);
 
     app.markModified('config.channels');
     app.markModified('config.gamesPingRoles');
@@ -215,6 +228,22 @@ export class GamesForumService {
       const threadId = channels[key];
       if (threadId && !activeThreads.has(threadId)) await this.setThreadLocked(client, threadId, true);
     }
+  }
+
+  static async updateAnnounceChannels(client: BotClient, options: AnnounceChannelOptions): Promise<void> {
+    const guild = client.guilds.cache.get(process.env.GUILD_ID!);
+    if (!guild) throw new Error('Guild introuvable');
+
+    const app = await AppConfigService.getOrCreateConfig();
+    if (!app.config.channels) app.config.channels = {};
+    if (!app.config.gamesPingRoles) app.config.gamesPingRoles = {};
+
+    await ensurePingRoles(guild, app.config.gamesPingRoles as Record<string, string>);
+    applyAnnounceChannels(app.config.channels as Record<string, string>, options);
+
+    app.markModified('config.channels');
+    app.markModified('config.gamesPingRoles');
+    await app.save();
   }
 
   /** (Dé)verrouille un post de jeu — utilisé au spawn et en fin de partie. */
@@ -248,12 +277,11 @@ export class GamesForumService {
     await message?.delete().catch(() => {});
   }
 
-  /** Ping le rôle de notification du jeu dans son post. */
-  static async pingInThread(thread: ThreadChannel, game: NotifGameKey, text: string): Promise<void> {
+  static async pingGameRole(channel: GuildTextBasedChannel, game: NotifGameKey, text: string): Promise<void> {
     const config = await this.getConfig();
     const roleId = config.pingRoles[game];
     if (!roleId) return;
-    await thread.send({
+    await channel.send({
       content: `<@&${roleId}> ${text}`,
       allowedMentions: { roles: [roleId] },
     }).catch(() => {});

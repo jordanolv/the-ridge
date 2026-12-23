@@ -124,11 +124,53 @@
   .amount.neg { color: var(--red); }
   #login { max-width: 360px; margin: 15vh auto 0; }
   .hidden { display: none; }
+  .ch-ms-row { display: flex; gap: 8px; margin-top: 6px; align-items: center; }
+  .ch-ms-row input { margin-top: 0; }
+  .ch-ms-row .ch-ms-target { width: 140px; }
+  .ch-ms-row .ch-ms-money { width: 140px; }
+  .ch-ms-row.hidden { display: none; }
+  .ch-ms-head span { font-size: 12px; }
+  .ch-ms-head span:first-child { width: 140px; }
+  input.invalid { border-color: var(--red); }
+  #chFormCard input:disabled, #chFormCard select:disabled { opacity: .45; cursor: not-allowed; }
+  .ch-frozen::after { content: attr(data-frozen); display: block; font-size: 11px; margin-top: 3px; }
+  .dpreview { background: #2b2d31; border-radius: 8px; padding: 12px 14px; margin-top: 8px; border-left: 4px solid var(--amber); font-size: 14px; line-height: 1.45; }
+  .dpreview hr { border: 0; border-top: 1px solid #3f4147; margin: 10px 0; }
+  .dpreview .h { font-size: 17px; font-weight: 700; }
+  .dpreview .sm { color: var(--muted); font-size: 12px; }
+  .dpreview .btns { display: flex; gap: 8px; margin-top: 10px; }
+  .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+  .check input { width: auto; }
+  .rf-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .rf-section { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; }
+  .rf-section.off .rf-buttons { opacity: .45; }
+  .rf-section .row { gap: 8px; }
+  .rf-buttons { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+  .rf-order { display: flex; gap: 4px; }
+  .rf-tag { font-size: 11px; color: var(--muted); }
+  #rfEchoTable select, #rfEchoTable input { margin-top: 0; }
+  #rfEchoTable input { width: 110px; }
+  .activity-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    background: rgba(88,101,242,.12); border: 1px solid rgba(88,101,242,.32);
+    border-radius: 10px; padding: 10px 14px; margin-top: 14px; font-size: 13px; color: var(--text);
+  }
+  .activity-banner span { color: var(--muted); }
+  @media (max-width: 640px) {
+    .wrap { padding: 20px 10px; }
+    .rf-actions button { flex: 1 1 100%; }
+    #rfEchoTable tr:first-child { display: none; }
+    #rfEchoTable tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    #rfEchoTable td { border: 0; padding: 0; }
+    #rfEchoTable td:first-child { grid-column: 1 / -1; font-weight: 600; }
+    #rfEchoTable td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    #rfEchoTable input, #rfEchoTable select { width: 100%; }
+  }
 </style>
 </head>
 <body>
 <div id="login" class="card">
-  <h1>🏔️ The Ridge — Admin</h1>
+  <h1 id="loginBrandTitle">🏔️ The Ridge — Admin</h1>
   <p class="muted" style="margin:12px 0">Entre le mot de passe admin pour continuer.</p>
   <form id="loginForm">
     <input id="password" type="password" placeholder="Mot de passe" autofocus>
@@ -139,12 +181,16 @@
 
 <div id="app" class="wrap hidden">
   <div class="row">
-    <h1><span class="dot"></span> The Ridge — Admin</h1>
+    <h1 id="appBrandTitle"><span class="dot"></span> The Ridge — Admin</h1>
     <div style="display:flex;gap:8px">
       <button class="ghost" id="navUsers" onclick="switchTab('users')">👥 Joueurs</button>
       <button class="ghost" id="navLogs" onclick="switchTab('logs')">📋 Logs</button>
       <button class="ghost" onclick="logout()">Déconnexion</button>
     </div>
+  </div>
+  <div class="activity-banner" role="status">
+    <div>⚙️ Toutes les fonctionnalités du dashboard sont désormais disponibles dans l'onglet <strong>⚙️ Admin</strong> de l'Activity Discord.</div>
+    <span>Interface web conservée en secours</span>
   </div>
 
   <!-- ═══════════ Accueil ═══════════ -->
@@ -245,7 +291,7 @@
         Règles et invariants : <code>economy.md</code>.
       </p>
       <div class="row" style="margin-top:14px;justify-content:flex-start;gap:18px;flex-wrap:wrap">
-        <label class="muted">Budget par actif (RC/sem) <input id="pBudget" class="small" type="number" min="1" max="100000"></label>
+        <label class="muted">Budget par actif (<span class="js-currency-symbol">RC</span>/sem) <input id="pBudget" class="small" type="number" min="1" max="100000"></label>
         <label class="muted">Part SMIC (%) <input id="pSmic" class="small" type="number" min="0" max="100"></label>
         <label class="muted">Seuil de qualification (pts) <input id="pSeuil" class="small" type="number" min="0"></label>
       </div>
@@ -292,8 +338,26 @@
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
     <div class="card">
       <strong>🎮 Jeux du jour</strong>
-      <p class="muted" style="margin-top:4px">Un jeu par jour selon le planning hebdo, chacun dans son post du forum. Le quiz a son propre onglet.</p>
+      <p class="muted" style="margin-top:4px">Un jeu par jour selon le planning hebdo, dans le salon unique des jeux s’il est choisi, sinon dans son post du forum. Le quiz a son propre onglet.</p>
       <table id="dailyGamesTable"></table>
+    </div>
+    <div class="card">
+      <strong>🕹️ Salon unique des jeux</strong>
+      <p class="muted" style="margin-top:6px">
+        Quand un salon est choisi, les jeux du midi et le Quiz du jour y sont publiés au lieu des posts du forum,
+        sous un panneau permanent (programme de la semaine, boutons 🏆 Gagnants, ❓ Réponses du quiz, 📖 FAQ).
+        Sans salon, le forum reste utilisé comme avant.
+      </p>
+      <div id="hubStatus" class="muted" style="margin-top:12px"></div>
+      <div class="grid2" style="margin-top:14px">
+        <label class="muted">Salon des jeux (vide = forum)<select id="hubChannel" class="cfg"></select></label>
+        <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hubCleanup" style="width:auto"> Nettoyage automatique à minuit (le panneau est toujours conservé)</label>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+        <button class="success" onclick="saveHub()">💾 Enregistrer</button>
+        <button id="hubPublishBtn" onclick="publishHubPanel()">📌 Publier le panneau</button>
+        <button id="hubCleanBtn" class="ghost" onclick="cleanHub()">🧹 Nettoyer maintenant</button>
+      </div>
     </div>
     <div class="card">
       <div class="row">
@@ -347,15 +411,20 @@
       </div>
     </div>
     <div class="card">
-      <strong>🗂️ Forum, annonces et notifications</strong>
-      <p class="muted" style="margin-top:6px">
+      <strong id="forumTitle">🗂️ Forum, annonces et notifications</strong>
+      <p id="hubIntro" class="muted" style="margin-top:6px;display:none">
+        Tous les jeux se jouent dans le salon unique. Les annonces, le planning hebdo et les rôles de notification
+        se règlent ici ; aucun forum n'est créé. Les membres choisissent leurs pings avec le bouton « 🔔 Notifications »
+        du panneau du salon.
+      </p>
+      <p id="forumIntro" class="muted" style="margin-top:6px">
         Un post permanent par jeu (❓ Quiz, 🎯 Bingo, 💰 Juste Prix, 🏔️ Avalanche, 🧩 Énigme, 🕹️ Arcade). Chaque post notifiable
         porte une réaction 🔔 : réagir = recevoir le rôle de notification du jeu, la retirer = ne plus être
         pingé. Choisis un forum existant ou laisse le bot créer le sien.
       </p>
       <div id="forumStatus" class="muted" style="margin-top:12px"></div>
       <div class="grid2" style="margin-top:14px">
-        <label class="muted">Channel forum (vide = le bot le crée)<select id="forumSelect" class="cfg" data-create="forum"></select></label>
+        <label id="forumSelectField" class="muted">Channel forum (vide = le bot le crée)<select id="forumSelect" class="cfg" data-create="forum"></select></label>
         <label class="muted">Channel d'annonces (général)<select id="announceSelect" class="cfg" data-create="text"></select></label>
         <label class="muted">Channel du planning hebdo (vide = annonces)<select id="scheduleSelect" class="cfg" data-create="text"></select></label>
       </div>
@@ -487,6 +556,59 @@
     </div>
   </section>
 
+  <section id="tab-challenges" class="hidden">
+    <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
+    <div class="card">
+      <strong>🏁 Challenges</strong>
+      <p class="muted" style="margin-top:4px">Relais quotidien : un fil par défi dans #challenges (réutilisé, ou créé s'il n'existe pas). Les preuves se valident dans le fil, par les admins, dans l'ordre de dépôt.</p>
+      <div id="chList" style="margin-top:8px"></div>
+    </div>
+    <div class="card" id="chFormCard">
+      <div class="row">
+        <strong id="chFormTitle">➕ Nouveau relais quotidien</strong>
+        <button class="ghost mini hidden" id="chCancelEdit" onclick="resetChallengeForm()">Annuler la modification</button>
+      </div>
+      <div class="grid2">
+        <label class="muted">Intitulé *<input id="chTitle" maxlength="80" placeholder="Relais vitesse"></label>
+        <label class="muted">Unité<input id="chUnit" maxlength="16"></label>
+        <label class="muted">Première cible<input id="chFirst" type="number" min="0"></label>
+        <label class="muted" title="Le dernier pas est plafonné pour tomber pile sur cette cible ; le relais se termine une fois ce palier validé">Cible finale (vide = illimité)<input id="chFinal" type="number" min="0" placeholder="illimité"></label>
+        <label class="muted">Incrément par palier<input id="chIncrement" type="number" min="1"></label>
+        <label class="muted">Remise à zéro après (jours sans palier)<input id="chReset" type="number" min="1" max="30"></label>
+        <label class="muted">Délai par joueur (validé à J → éligible à J+N)<input id="chCooldown" type="number" min="1" max="30"></label>
+        <label class="muted">Heure du récap (Paris)<input id="chRecap" type="time"></label>
+        <label class="muted" title="Prime hors salaire : 25 conseillé, 50 au maximum (economy.md §6)">💰 Récompense par palier (0–50)<input id="chReward" type="number" min="0" max="50"></label>
+        <label class="muted" title="En plus des membres qui ont Gérer le serveur ; modifiable après publication">🛡️ Rôle validateur Challenges<select id="chValidatorRole"></select></label>
+      </div>
+      <label class="muted" style="display:inline-flex;gap:6px;margin-top:10px" title="Utile quand un seul admin peut valider. Modifiable après publication, lu à chaque clic.">
+        <input type="checkbox" id="chSelfValidate" style="width:auto"> Autoriser l'autovalidation (l'auteur d'une preuve peut la valider lui-même)
+      </label>
+      <label class="muted" style="display:flex;gap:6px;margin-top:8px" title="Modifiable après publication. Il faut au bot la permission Gérer les messages sur #challenges.">
+        <input type="checkbox" id="chProofOnly" style="width:auto"> Fil réservé aux preuves : le bot supprime les messages sans pièce jointe acceptée ni lien (admins et rôle validateur exceptés)
+      </label>
+      <div class="muted" style="margin-top:10px">Preuves acceptées
+        <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindVideo" style="width:auto"> vidéo</label>
+        <label style="display:inline-flex;gap:6px;margin-left:12px"><input type="checkbox" id="chKindImage" style="width:auto"> capture</label>
+      </div>
+      <div class="muted" style="margin-top:10px" title="La première fois qu'une cible est atteinte, chaque membre qui a déjà un palier validé reçoit la récompense, au récap suivant. Après publication, un palier déjà atteint ne bouge plus ; les autres se modifient, au-dessus du record.">🎁 Paliers de récompense collectifs : jusqu'à 5 paliers, 100 💰 max chacun, 250 💰 au total
+        <div id="chMilestoneHead" class="ch-ms-row ch-ms-head"><span>Cible</span><span>Récompense 💰</span></div>
+        <div id="chMilestones"></div>
+        <div id="chMilestoneTotal" style="margin-top:6px"></div>
+        <div id="chMilestoneErrors" style="color:var(--red);margin-top:4px"></div>
+        <button class="ghost mini" id="chAddMilestone" style="margin-top:6px" onclick="addChallengeMilestone()">+ Ajouter un palier de récompense</button>
+      </div>
+      <label class="muted" style="margin-top:10px">Règles<textarea id="chRules" rows="4" maxlength="1500" placeholder="Ce qui compte comme preuve valide…"></textarea></label>
+      <p id="chLockedNote" class="muted hidden" style="margin-top:8px">🔒 Défi publié : <strong>unité, première cible et incrément</strong> sont figés, car ils donnent leur sens aux paliers déjà validés, à la série et au record. Le reste se modifie : la cible finale au-dessus de la cible en cours, les paliers de récompense pas encore atteints au-dessus du record, la prime pour les paliers validés ensuite. Une remise à zéro raccourcie ne compte pas les jours déjà manqués.</p>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button class="ghost" onclick="previewChallenge()">👁️ Prévisualiser</button>
+        <button class="success" id="chSaveBtn" onclick="saveChallenge()">Enregistrer le brouillon</button>
+      </div>
+      <div id="chChanges" class="hidden" style="margin-top:12px"></div>
+      <div id="chPreview" class="hidden" style="margin-top:14px"></div>
+    </div>
+    <div id="chDetail" class="hidden"></div>
+  </section>
+
   <!-- ═══════════ Logs ═══════════ -->
   <section id="tab-logs" class="hidden">
     <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
@@ -526,6 +648,136 @@
       </div>
       <div id="logList" style="margin-top:12px"></div>
       <button class="ghost" id="logMore" style="margin-top:12px" onclick="loadLogs(true)">Charger plus</button>
+    </div>
+  </section>
+
+  <section id="tab-rl" class="hidden">
+    <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
+    <div class="card" id="rlTokenWarning" style="display:none">
+      <span class="badge off">PRIME_API_TOKEN absent</span>
+      <p class="muted" style="margin-top:8px">Sans jeton Prime dans l'environnement du bot, le planning n'est pas récupéré et aucune annonce ni boutique n'est publiée.</p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>🚀 Tournois Rocket League (Europe · PC)</strong>
+        <button onclick="saveRl()">Enregistrer</button>
+      </div>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlEnabled" style="width:auto"> Annonces activées (une seule, 30 min avant le tournoi principal, avec le rôle et la seconde chance)</label>
+      <div class="grid2" style="margin-top:12px">
+        <label class="muted">Salon des annonces (salon ou forum)<select id="rlChannel" class="cfg" data-create="text" onchange="rlShowPosts('rlChannel')"></select></label>
+        <label class="muted">Rôle à mentionner<select id="rlRole" class="cfg"></select></label>
+        <label class="muted" id="rlChannelPostWrap" style="display:none">Post du forum<select id="rlChannelPost" class="cfg" onchange="rlPostChanged('rlChannel')"></select></label>
+      </div>
+      <div id="rlChannelWarn"></div>
+      <div class="muted" style="margin-top:12px">Modes suivis (aucun coché = tous)</div>
+      <div id="rlModes" style="margin-top:6px"></div>
+      <div class="muted" style="margin-top:12px">Tailles d'équipe (aucune cochée = toutes)</div>
+      <div id="rlTeamSizes" style="margin-top:6px"></div>
+      <p class="muted" id="rlSync" style="margin-top:12px"></p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>🧪 Tester les tournois</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="ghost" onclick="testRlAnnounce()">Tester l'annonce</button>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:8px">Poste dans le salon des annonces une copie « [TEST] » de l'annonce du prochain tournoi (ou d'un tournoi factice), avec le rôle et ses boutons. Inscriptions à part, rôle affiché mais non notifié, aucun effet sur le vrai tournoi.</p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>🛒 Boutique du jour</strong>
+        <button class="ghost" onclick="publishRlShop()">Publier maintenant</button>
+      </div>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlShopEnabled" style="width:auto"> Publier la boutique chaque jour</label>
+      <div class="grid2" style="margin-top:12px">
+        <label class="muted">Salon de la boutique (salon ou forum)<select id="rlShopChannel" class="cfg" data-create="text" onchange="rlShowPosts('rlShopChannel')"></select></label>
+        <label class="muted">Heure de publication (Paris)<input id="rlShopTime" type="time" step="60"></label>
+        <label class="muted" id="rlShopChannelPostWrap" style="display:none">Post du forum<select id="rlShopChannelPost" class="cfg" onchange="rlPostChanged('rlShopChannel')"></select></label>
+      </div>
+      <div id="rlShopChannelWarn"></div>
+      <p class="muted" style="margin-top:8px">La boutique du jeu tourne à 20 h UTC : 21 h à Paris l'hiver, 22 h l'été.</p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>🏆 Ranks, podium du lundi et rôles</strong>
+        <button onclick="saveRl()">Enregistrer</button>
+      </div>
+      <p class="muted" id="rlRanksSummary" style="margin-top:8px"></p>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:12px"><input type="checkbox" id="rlPodiumEnabled" style="width:auto"> Publier le podium chaque lundi à 10 h (plus actifs, plus grosse montée de MMR, meilleur taux de MVP)</label>
+      <div class="grid2" style="margin-top:12px">
+        <label class="muted">Salon du podium (salon ou forum)<select id="rlPodiumChannel" class="cfg" data-create="text" onchange="rlShowPosts('rlPodiumChannel')"></select></label>
+        <label class="muted">Victoires minimum pour le taux de MVP<input id="rlPodiumMinWins" class="small" type="number" min="1" max="50"></label>
+        <label class="muted" id="rlPodiumChannelPostWrap" style="display:none">Post du forum<select id="rlPodiumChannelPost" class="cfg" onchange="rlPostChanged('rlPodiumChannel')"></select></label>
+      </div>
+      <div id="rlPodiumChannelWarn"></div>
+      <div class="muted" style="margin-top:12px">Récompenses en <span class="js-currency-symbol">RC</span> (1ᵉʳ / 2ᵉ / 3ᵉ, de 0 à 50) : une seule par membre et par semaine, la plus haute, 150 <span class="js-currency-symbol">RC</span> au plus par semaine pour tout le serveur.</div>
+      <table id="rlPodiumRewards" style="margin-top:6px"></table>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="ghost" onclick="testRlPodium()">Tester le podium</button>
+      </div>
+      <p class="muted" id="rlPodiumStatus" style="margin-top:8px"></p>
+      <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:16px"><input type="checkbox" id="rlRankRolesEnabled" style="width:auto"> Rôles de rank (meilleur rank des trois modes, mis à jour chaque jour à 10 h et à la liaison)</label>
+      <div class="grid2" id="rlRankRoles" style="margin-top:12px"></div>
+      <div id="rlRankRolesWarn"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="ghost" onclick="syncRlRankRoles()">Synchroniser les rôles</button>
+      </div>
+      <p class="muted" id="rlRankRolesStatus" style="margin-top:8px"></p>
+    </div>
+    <div class="card">
+      <strong>📅 Prochains tournois</strong>
+      <table id="rlUpcoming" style="margin-top:12px"></table>
+    </div>
+  </section>
+
+  <section id="tab-refuge" class="hidden">
+    <button class="ghost back" onclick="switchTab('overview')">← Accueil</button>
+    <div class="card">
+      <div class="row">
+        <strong id="refugeCardHeading">🧭 Panneau Le Refuge</strong>
+        <span id="rfStatus" class="badge pending">…</span>
+      </div>
+      <p class="muted" id="rfStatusText" style="margin-top:8px"></p>
+      <div class="grid2">
+        <label class="muted">Salon du panneau (salon ou fil)<select id="rfPanelChannel" class="cfg"></select></label>
+        <label class="muted">Titre<input id="rfTitle" maxlength="80"></label>
+      </div>
+      <label class="muted" style="margin-top:12px">Description<textarea id="rfDescription" rows="3" maxlength="1000"></textarea></label>
+      <div class="muted" style="margin-top:14px">Sections et boutons affichés (5 lignes de 5 boutons au plus, imposé par Discord)</div>
+      <div id="rfSections"></div>
+      <p class="muted" style="margin-top:10px">Les boutons <span class="rf-tag">Activity</span> ouvrent directement la page correspondante du camp de base. Les autres répondent en privé au membre.</p>
+      <div class="rf-actions" style="margin-top:14px">
+        <button onclick="saveRefuge()">Enregistrer</button>
+        <button class="success" id="rfPublishBtn" onclick="publishRefuge()">Publier le panneau</button>
+        <button class="danger" id="rfRemoveBtn" onclick="removeRefuge()">Retirer le panneau</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>📣 Salons publics & écho par action</strong>
+        <button onclick="saveRefuge()">Enregistrer</button>
+      </div>
+      <p class="muted" style="margin-top:8px">La réponse au membre reste toujours privée et immédiate. L'écho publie en plus le résultat dans le salon cible, au plus une fois par membre et par action pendant le délai anti-spam.</p>
+      <div class="grid2" id="rfTargets"></div>
+      <div style="overflow-x:auto"><table id="rfEchoTable" style="margin-top:14px"></table></div>
+      <label class="muted check" style="margin-top:14px"><input type="checkbox" id="rfContextual"> Boutons « faire pareil en 1 clic » sous les publications publiques</label>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong>🎉 Vie du serveur (annonces automatiques)</strong>
+        <button onclick="saveRefuge()">Enregistrer</button>
+      </div>
+      <label class="muted check" style="margin-top:12px"><input type="checkbox" id="rfHlEnabled"> Annonces automatiques activées</label>
+      <div class="rf-buttons" style="margin-top:10px">
+        <label class="muted check" id="rfHlRlRankUpWrap"><input type="checkbox" id="rfHlRlRankUp"> Montée de rank Rocket League</label>
+        <label class="muted check"><input type="checkbox" id="rfHlLeader"> Nouveau n°1 du classement</label>
+        <label class="muted check"><input type="checkbox" id="rfHlDaily"> Paliers de série Daily</label>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <label class="muted">Paliers de série Daily (jours, séparés par des virgules)<input id="rfHlMilestones" placeholder="7, 14, 30, 60, 100"></label>
+        <label class="muted">Délai minimum entre deux annonces (secondes)<input id="rfHlCooldown" type="number" min="0" step="60"></label>
+      </div>
     </div>
   </section>
 
@@ -631,7 +883,24 @@ function switchTab(id) {
   (TAB_LOADERS[id] ?? (() => Promise.resolve()))().catch((err) => toast(err.message));
 }
 
-// ── Accueil : grille de features ──
+let INSTANCE_BRANDING = { brandName: 'The Ridge', displayName: 'Ridgy', refugeDefaultName: 'Le Refuge', currencyName: 'RidgeCoins', currencySymbol: 'RC' };
+let INSTANCE_FEATURES = { rocketLeague: true };
+
+function applyInstanceConfig(cfg) {
+  if (cfg && cfg.branding) INSTANCE_BRANDING = { ...INSTANCE_BRANDING, ...cfg.branding };
+  if (cfg && cfg.features) INSTANCE_FEATURES = { ...INSTANCE_FEATURES, ...cfg.features };
+  document.title = `${INSTANCE_BRANDING.brandName} — Admin`;
+  if ($('loginBrandTitle')) $('loginBrandTitle').textContent = `🏔️ ${INSTANCE_BRANDING.brandName} — Admin`;
+  if ($('appBrandTitle')) $('appBrandTitle').innerHTML = `<span class="dot"></span> ${esc(INSTANCE_BRANDING.brandName)} — Admin`;
+  if ($('refugeCardHeading')) $('refugeCardHeading').textContent = `🧭 Panneau ${INSTANCE_BRANDING.refugeDefaultName}`;
+  document.querySelectorAll('.js-currency-symbol').forEach((el) => { el.textContent = INSTANCE_BRANDING.currencySymbol; });
+}
+
+const instanceConfigReady = fetch('/api/activity/config')
+  .then((res) => (res.ok ? res.json() : null))
+  .then((cfg) => { if (cfg) applyInstanceConfig(cfg); })
+  .catch(() => {});
+
 const FEATURES = [
   { key: 'quiz', name: 'Quiz', ico: '❓', tab: 'quiz', kind: 'config' },
   { key: 'arcade', name: 'Arcade', ico: '🕹️', tab: 'arcade', kind: 'arcade' },
@@ -646,10 +915,14 @@ const FEATURES = [
   { key: 'payroll', name: 'Paie hebdo', ico: '💰', tab: 'payroll', kind: 'payroll' },
   { key: 'personality-test', name: 'Test perso', ico: '🧬', tab: 'ptest', kind: null },
   { key: 'daily-games', name: 'Jeux du jour', ico: '🎮', tab: 'games', kind: null },
+  { key: 'challenges', name: 'Challenges', ico: '🏁', tab: 'challenges', kind: null },
+  { key: 'rocket-league', name: 'Rocket League', ico: '🚀', tab: 'rl', kind: 'config' },
+  { key: 'refuge', name: 'Le Refuge', ico: '🧭', tab: 'refuge', kind: null },
   { key: 'general', name: 'Général', ico: '⚙️', tab: 'general', kind: null },
 ];
 
 async function loadHome() {
+  await instanceConfigReady;
   const [cfg, arcade, roles, voice, payroll, o] = await Promise.all([
     api('/api/admin/config'), api('/api/admin/arcade'), api('/api/admin/activity-roles'),
     api('/api/admin/voice'), api('/api/admin/payroll'), api('/api/admin/overview'),
@@ -662,7 +935,10 @@ async function loadHome() {
     if (f.kind === 'config') return cfg[f.key]?.enabled ?? false;
     return null;
   };
-  $('featGrid').innerHTML = FEATURES.map((f) => {
+  const visibleFeatures = FEATURES
+    .filter((f) => f.key !== 'rocket-league' || INSTANCE_FEATURES.rocketLeague)
+    .map((f) => (f.key === 'refuge' ? { ...f, name: INSTANCE_BRANDING.refugeDefaultName } : f));
+  $('featGrid').innerHTML = visibleFeatures.map((f) => {
     const state = stateOf(f);
     const cls = state === null ? 'neutral' : state ? 'on' : '';
     const st = state === null ? '' : `<div class="st">${state ? 'Activé' : 'Désactivé'}</div>`;
@@ -927,7 +1203,7 @@ async function previewPayroll() {
     });
     const r = await api('/api/admin/payroll/preview?' + q);
     $('pvSummary').textContent =
-      `${r.qualified} qualifiés sur ${r.scored} · masse ${fmt(r.totalPaid)} RC · médiane ${fmt(r.median)} · min ${fmt(r.min)} · max ${fmt(r.max)}`;
+      `${r.qualified} qualifiés sur ${r.scored} · masse ${fmt(r.totalPaid)} ${INSTANCE_BRANDING.currencySymbol} · médiane ${fmt(r.median)} · min ${fmt(r.min)} · max ${fmt(r.max)}`;
     $('pvTable').innerHTML =
       '<tr><th>#</th><th>Joueur</th><th>Points</th><th>Part</th><th>Base</th><th>Variable</th><th>Paie</th></tr>' +
       (r.slips.length
@@ -945,11 +1221,25 @@ async function runRolesNow() {
 // ── Forum des jeux ──
 async function loadForum() {
   const [f, meta] = await Promise.all([api('/api/admin/game-forum'), getMeta()]);
+  const hubMode = Boolean(f.hubChannelId);
   fillSelect($('forumSelect'), meta.forums, f.forumChannelId, '🗂️ ');
   fillSelect($('announceSelect'), meta.channels, f.announceChannelId, '#');
   fillSelect($('scheduleSelect'), meta.channels, f.scheduleChannelId, '#');
-  $('forumSetupBtn').textContent = f.forumChannelId ? '🪄 Mettre à jour' : '🪄 Tout créer';
-  $('forumStatus').innerHTML = f.forumChannelId
+  $('forumTitle').textContent = hubMode ? '🕹️ Salon des jeux, annonces et notifications' : '🗂️ Forum, annonces et notifications';
+  $('hubIntro').style.display = hubMode ? '' : 'none';
+  $('forumIntro').style.display = hubMode ? 'none' : '';
+  $('forumSelectField').style.display = hubMode ? 'none' : '';
+  $('forumSetupBtn').textContent = hubMode || f.forumChannelId ? '🪄 Mettre à jour' : '🪄 Tout créer';
+  const announceStatus = [
+    ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'].every((k) => f.pingRoleNames?.[k])
+      ? '🔔 Rôles notif : <b>' + ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'].map((k) => '@' + esc(f.pingRoleNames[k])).join(', ') + '</b>'
+      : '⚠️ rôles notif manquants',
+    f.announceChannelName ? '📣 Annonces : <b>#' + esc(f.announceChannelName) + '</b>' : '📣 Annonces : désactivées',
+    f.scheduleChannelName ? '📅 Planning : <b>#' + esc(f.scheduleChannelName) + '</b>' : '📅 Planning : désactivé',
+  ];
+  $('forumStatus').innerHTML = hubMode
+    ? ['Salon des jeux : <b>#' + esc(f.hubChannelName ?? '?') + '</b>', ...announceStatus].join(' · ')
+    : f.forumChannelId
     ? [
         'Forum : <b>' + esc(f.forumName ?? '?') + '</b>',
         f.quizThreadName ? '❓ <b>' + esc(f.quizThreadName) + '</b>' : '⚠️ post quiz manquant',
@@ -958,11 +1248,7 @@ async function loadForum() {
         f.justePrixThreadName ? '💰 <b>' + esc(f.justePrixThreadName) + '</b>' : '⚠️ post Juste Prix manquant',
         f.avalancheThreadName ? '🏔️ <b>' + esc(f.avalancheThreadName) + '</b>' : '⚠️ post Avalanche manquant',
         f.enigmeThreadName ? '🧩 <b>' + esc(f.enigmeThreadName) + '</b>' : '⚠️ post Énigme manquant',
-        ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'].every((k) => f.pingRoleNames?.[k])
-          ? '🔔 Rôles notif : <b>' + ['quiz', 'bingo', 'justePrix', 'avalanche', 'enigme'].map((k) => '@' + esc(f.pingRoleNames[k])).join(', ') + '</b>'
-          : '⚠️ rôles notif manquants',
-        f.announceChannelName ? '📣 Annonces : <b>#' + esc(f.announceChannelName) + '</b>' : '📣 Annonces : désactivées',
-        f.scheduleChannelName ? '📅 Planning : <b>#' + esc(f.scheduleChannelName) + '</b>' : '📅 Planning : désactivé',
+        ...announceStatus,
       ].join(' · ')
     : 'Rien n\'est configuré — clique sur « Tout créer » et le bot fabrique le forum, le rôle et les posts.';
 }
@@ -973,11 +1259,56 @@ async function setupForum() {
       method: 'POST',
       body: JSON.stringify({ announceChannelId: $('announceSelect').value, scheduleChannelId: $('scheduleSelect').value, forumChannelId: $('forumSelect').value }),
     });
-    toast('Forum des jeux prêt ✅');
+    toast($('forumSelectField').style.display === 'none' ? 'Annonces et planning mis à jour ✅' : 'Forum des jeux prêt ✅');
     guildMeta = null;
     await loadForum();
   } catch (err) { toast(err.message); }
   finally { $('forumSetupBtn').disabled = false; }
+}
+
+function hubApply(data) {
+  fillSelect($('hubChannel'), data.channels, data.config.channelId, '#');
+  $('hubCleanup').checked = data.config.midnightCleanupEnabled;
+  const p = data.panel;
+  $('hubPublishBtn').textContent = p.published ? '📌 Mettre à jour le panneau' : '📌 Publier le panneau';
+  $('hubCleanBtn').disabled = !data.config.channelId;
+  const channel = (id) => '#' + esc(data.channels.find((c) => c.id === id)?.name ?? id);
+  $('hubStatus').innerHTML = !data.config.channelId
+    ? 'Aucun salon choisi : les jeux restent dans les posts du forum.'
+    : [
+        'Salon : <b>' + channel(data.config.channelId) + '</b>',
+        p.published ? 'Panneau publié dans <b>' + channel(p.channelId) + '</b>' : '⚠️ panneau pas encore publié',
+        data.config.midnightCleanupEnabled ? '🧹 nettoyage à minuit' : 'nettoyage à minuit désactivé',
+      ].join(' · ');
+}
+async function loadHub() { hubApply(await api('/api/games-hub/config')); }
+async function saveHub() {
+  try {
+    const data = await api('/api/games-hub/config', {
+      method: 'PUT',
+      body: JSON.stringify({ channelId: $('hubChannel').value || null, midnightCleanupEnabled: $('hubCleanup').checked }),
+    });
+    hubApply(data);
+    toast(data.panelSync?.outcome === 'failed' ? 'Enregistré, mais panneau non déplacé : ' + data.panelSync.error : 'Salon des jeux enregistré ✅');
+  } catch (err) { toast(err.message); }
+}
+async function publishHubPanel() {
+  $('hubPublishBtn').disabled = true;
+  try {
+    const data = await api('/api/games-hub/panel/publish', { method: 'POST' });
+    hubApply(data);
+    toast({ created: 'Panneau publié ✅', updated: 'Panneau mis à jour ✅', moved: 'Panneau déplacé ✅' }[data.outcome] ?? 'Panneau publié ✅');
+  } catch (err) { toast(err.message); }
+  finally { $('hubPublishBtn').disabled = false; }
+}
+async function cleanHub() {
+  if (!confirm('Supprimer tous les messages du salon des jeux, y compris ceux d’un jeu en cours ? Le panneau et les messages épinglés sont conservés.')) return;
+  $('hubCleanBtn').disabled = true;
+  try {
+    const data = await api('/api/games-hub/clean', { method: 'POST' });
+    hubApply(data);
+    toast('🧹 ' + data.summary);
+  } catch (err) { toast(err.message); $('hubCleanBtn').disabled = false; }
 }
 
 // ── Soirées ──
@@ -1214,12 +1545,399 @@ async function saveGeneral() {
   } catch (err) { toast(err.message); }
 }
 
+const RF_ECHO_MODES = [['off', 'Désactivé'], ['always', 'Toujours'], ['milestone_only', 'Paliers uniquement']];
+const RF_TARGETS = [
+  ['activityChannelId', 'Salon activité / commandes'],
+  ['rocketLeagueChannelId', 'Salon ou fil Rocket League'],
+  ['collectionChannelId', 'Salon collection'],
+  ['challengesChannelId', 'Salon challenges'],
+];
+const rfChannelInput = (key) => (key === 'panelChannelId' ? $('rfPanelChannel') : $('rfTarget-' + key));
+let rf = null;
+let rfDraft = null;
+
+function rfChannelLabel(id) {
+  const c = rf.channels.find((x) => x.id === id);
+  if (!c) return id ? 'salon introuvable (' + id + ')' : '';
+  return c.kind === 'thread' ? '🧵 ' + (c.parentName ? c.parentName + ' › ' : '') + c.name : '#' + c.name;
+}
+function rfChannelOptions(current, emptyLabel) {
+  const missing = current && !rf.channels.some((c) => c.id === current);
+  return `<option value="">${esc(emptyLabel)}</option>` +
+    (missing ? `<option value="${esc(current)}" selected>⚠️ ${esc(rfChannelLabel(current))}</option>` : '') +
+    rf.channels.map((c) => `<option value="${c.id}" ${c.id === current ? 'selected' : ''}>${esc(rfChannelLabel(c.id))}</option>`).join('');
+}
+function rfButtonEnabled(b) {
+  return b.kind === 'action' ? rfDraft.actions[b.key].enabled : rfDraft.activityButtons[b.key];
+}
+function rfVisibleSectionIndices() {
+  return rfDraft.sections.flatMap((s, i) => (rf.catalog.sections.some((x) => x.id === s.id) ? [i] : []));
+}
+function rfRenderSections() {
+  const visible = rfVisibleSectionIndices();
+  const lastPos = visible.length - 1;
+  $('rfSections').innerHTML = visible.map((sectionIndex, visiblePos) => {
+    const s = rfDraft.sections[sectionIndex];
+    const section = rf.catalog.sections.find((x) => x.id === s.id);
+    if (!section) return '';
+    const buttons = section.buttons.map((b) => `
+      <label class="muted check"><input type="checkbox" data-rf-kind="${b.kind}" data-rf-key="${b.key}" ${rfButtonEnabled(b) ? 'checked' : ''}>
+        ${esc(b.emoji)} ${esc(b.label)} ${b.kind === 'activity' ? '<span class="rf-tag">Activity</span>' : ''}</label>`).join('');
+    return `
+      <div class="rf-section ${s.enabled ? '' : 'off'}">
+        <div class="row">
+          <label class="check"><input type="checkbox" data-rf-section="${s.id}" ${s.enabled ? 'checked' : ''} onchange="rfReadPanelInputs(); rfRenderSections()"> <strong>${esc(section.label)}</strong></label>
+          <div class="rf-order">
+            <button class="ghost mini" title="Monter" onclick="rfMoveSection(${visiblePos}, -1)" ${visiblePos === 0 ? 'disabled' : ''}>↑</button>
+            <button class="ghost mini" title="Descendre" onclick="rfMoveSection(${visiblePos}, 1)" ${visiblePos === lastPos ? 'disabled' : ''}>↓</button>
+          </div>
+        </div>
+        <div class="rf-buttons">${buttons}</div>
+      </div>`;
+  }).join('');
+}
+function rfReadPanelInputs() {
+  rfDraft.sections = rfDraft.sections.map((s) => {
+    const el = document.querySelector(`[data-rf-section="${s.id}"]`);
+    return { id: s.id, enabled: el ? el.checked : s.enabled };
+  });
+  document.querySelectorAll('[data-rf-key]').forEach((el) => {
+    if (el.dataset.rfKind === 'action') rfDraft.actions[el.dataset.rfKey].enabled = el.checked;
+    else rfDraft.activityButtons[el.dataset.rfKey] = el.checked;
+  });
+}
+function rfMoveSection(visiblePos, delta) {
+  rfReadPanelInputs();
+  const visible = rfVisibleSectionIndices();
+  const fromIndex = visible[visiblePos];
+  const toIndex = visible[visiblePos + delta];
+  if (fromIndex === undefined || toIndex === undefined) return;
+  const sections = rfDraft.sections;
+  [sections[fromIndex], sections[toIndex]] = [sections[toIndex], sections[fromIndex]];
+  rfRenderSections();
+}
+function rfActionLabel(key) {
+  const b = rf.catalog.sections.flatMap((s) => s.buttons).find((x) => x.kind === 'action' && x.key === key);
+  return b ? b.emoji + ' ' + b.label : key;
+}
+function rfRenderStatus(p) {
+  const badge = $('rfStatus');
+  let text;
+  if (!p.published) {
+    badge.className = 'badge off';
+    badge.textContent = 'Non publié';
+    text = p.configuredChannelId ? 'Prêt à être publié dans ' + rfChannelLabel(p.configuredChannelId) + '.' : 'Choisis un salon, enregistre, puis publie le panneau.';
+  } else if (p.upToDate) {
+    badge.className = 'badge on';
+    badge.textContent = 'Publié · à jour';
+    text = 'Publié dans ' + rfChannelLabel(p.channelId) + ' (message ' + p.messageId + ').';
+  } else {
+    badge.className = 'badge pending';
+    badge.textContent = 'Publié · à mettre à jour';
+    text = p.configuredChannelId && p.configuredChannelId !== p.channelId
+      ? 'Publié dans ' + rfChannelLabel(p.channelId) + ' : la mise à jour le déplacera dans ' + rfChannelLabel(p.configuredChannelId) + '.'
+      : 'Publié dans ' + rfChannelLabel(p.channelId) + ' : le message ne reflète pas encore les derniers réglages.';
+  }
+  $('rfStatusText').textContent = text;
+  $('rfPublishBtn').textContent = p.published ? 'Mettre à jour le panneau' : 'Publier le panneau';
+  $('rfRemoveBtn').disabled = !p.published;
+}
+function rfApply(data) {
+  rf = data;
+  rfDraft = structuredClone(data.config);
+  const c = data.config;
+  $('rfPanelChannel').innerHTML = rfChannelOptions(c.panelChannelId, '— aucun —');
+  $('rfTitle').value = c.title;
+  $('rfDescription').value = c.description;
+  rfRenderSections();
+  const visibleTargets = RF_TARGETS.filter(([key]) => INSTANCE_FEATURES.rocketLeague || key !== 'rocketLeagueChannelId');
+  $('rfTargets').innerHTML = visibleTargets.map(([key, label]) => {
+    const target = data.targets[key];
+    const empty = target.source === 'fallback' ? 'Par défaut : ' + rfChannelLabel(target.channelId) : target.source === 'refuge' ? 'Par défaut (réglage existant)' : '— aucun —';
+    return `<label class="muted">${esc(label)}<select id="rfTarget-${key}" class="cfg">${rfChannelOptions(c[key], empty)}</select></label>`;
+  }).join('');
+  $('rfEchoTable').innerHTML = '<tr><th>Action</th><th>Écho public</th><th>Anti-spam (s)</th></tr>' + data.catalog.actions.map((key) => {
+    const rule = c.actions[key];
+    const modes = RF_ECHO_MODES.map(([v, l]) => `<option value="${v}" ${rule.publicEcho === v ? 'selected' : ''}>${l}</option>`).join('');
+    return `<tr>
+      <td>${esc(rfActionLabel(key))}${rule.enabled ? '' : ' <span class="rf-tag">masqué du panneau</span>'}</td>
+      <td data-label="Écho public"><select class="cfg" data-rf-echo="${key}">${modes}</select></td>
+      <td data-label="Anti-spam (s)"><input type="number" min="0" max="${data.catalog.limits.maxCooldownSeconds}" step="30" data-rf-cooldown="${key}" value="${rule.cooldownSeconds}"></td>
+    </tr>`;
+  }).join('');
+  $('rfContextual').checked = c.contextualButtonsEnabled;
+  $('rfHlEnabled').checked = c.highlights.enabled;
+  $('rfHlRlRankUp').checked = c.highlights.rlRankUpEnabled;
+  if ($('rfHlRlRankUpWrap')) $('rfHlRlRankUpWrap').classList.toggle('hidden', !INSTANCE_FEATURES.rocketLeague);
+  $('rfHlLeader').checked = c.highlights.leaderboardLeaderEnabled;
+  $('rfHlDaily').checked = c.highlights.dailyStreakEnabled;
+  $('rfHlMilestones').value = c.highlights.dailyStreakMilestones.join(', ');
+  $('rfHlCooldown').value = c.highlights.highlightCooldownSeconds;
+  rfRenderStatus(data.panel);
+}
+async function loadRefuge() {
+  rfApply(await api('/api/refuge/config'));
+}
+async function refreshRefugeStatus() {
+  if (!rf) return;
+  const data = await api('/api/refuge/config');
+  rf.panel = data.panel;
+  rfRenderStatus(data.panel);
+}
+function rfCollect() {
+  rfReadPanelInputs();
+  const milestones = $('rfHlMilestones').value.split(/[\s,;]+/).filter(Boolean).map(Number);
+  if (milestones.some((n) => !Number.isInteger(n) || n < 1)) throw new Error('Paliers Daily : uniquement des nombres entiers positifs');
+  const actions = {};
+  for (const key of rf.catalog.actions) {
+    actions[key] = {
+      enabled: rfDraft.actions[key].enabled,
+      publicEcho: document.querySelector(`[data-rf-echo="${key}"]`).value,
+      cooldownSeconds: parseInt(document.querySelector(`[data-rf-cooldown="${key}"]`).value, 10),
+    };
+  }
+  const patch = {
+    title: $('rfTitle').value,
+    description: $('rfDescription').value,
+    sections: rfDraft.sections,
+    activityButtons: rfDraft.activityButtons,
+    actions,
+    contextualButtonsEnabled: $('rfContextual').checked,
+    highlights: {
+      enabled: $('rfHlEnabled').checked,
+      rlRankUpEnabled: $('rfHlRlRankUp').checked,
+      leaderboardLeaderEnabled: $('rfHlLeader').checked,
+      dailyStreakEnabled: $('rfHlDaily').checked,
+      dailyStreakMilestones: milestones,
+      highlightCooldownSeconds: parseInt($('rfHlCooldown').value, 10),
+    },
+  };
+  for (const key of ['panelChannelId', ...RF_TARGETS.map(([k]) => k)]) {
+    const input = rfChannelInput(key);
+    if (!input) continue;
+    const value = input.value || null;
+    if (value !== (rf.config[key] ?? null)) patch[key] = value;
+  }
+  return patch;
+}
+const RF_SYNC_TOASTS = {
+  created: 'Refuge enregistré, panneau publié ✅',
+  updated: 'Refuge enregistré, panneau mis à jour ✅',
+  moved: 'Refuge enregistré, panneau déplacé ✅',
+  removed: 'Refuge enregistré, panneau retiré',
+  none: 'Refuge enregistré ✅',
+};
+async function rfSave() {
+  const data = await api('/api/refuge/config', { method: 'PUT', body: JSON.stringify(rfCollect()) });
+  rfApply(data);
+  return data.panelSync;
+}
+async function saveRefuge() {
+  try {
+    const sync = await rfSave();
+    toast(sync.outcome === 'failed' ? 'Enregistré, mais panneau non mis à jour : ' + sync.error : RF_SYNC_TOASTS[sync.outcome]);
+  } catch (err) { toast(err.message); }
+}
+async function publishRefuge() {
+  try {
+    const sync = await rfSave();
+    if (sync.outcome === 'failed') throw new Error(sync.error);
+    const data = await api('/api/refuge/panel/publish', { method: 'POST' });
+    rfApply(data);
+    toast({ created: 'Panneau publié ✅', updated: 'Panneau mis à jour ✅', moved: 'Panneau déplacé ✅' }[data.outcome]);
+  } catch (err) { toast(err.message); }
+}
+async function removeRefuge() {
+  if (!confirm('Retirer le panneau du Refuge de Discord ? Les réglages sont conservés.')) return;
+  try {
+    const data = await api('/api/refuge/panel', { method: 'DELETE' });
+    rfApply(data);
+    toast(data.removed ? 'Panneau retiré' : 'Aucun panneau publié');
+  } catch (err) { toast(err.message); }
+}
+
+const rlCheckbox = (cls, value, label, checked) =>
+  `<label class="muted" style="display:inline-flex;gap:6px;margin-right:14px;cursor:pointer"><input type="checkbox" class="${cls}" value="${esc(String(value))}" style="width:auto" ${checked ? 'checked' : ''}> ${esc(label)}</label>`;
+async function loadRl() {
+  const [cfg, rl, meta] = await Promise.all([api('/api/admin/config'), api('/api/admin/rocket-league'), getMeta()]);
+  const c = cfg['rocket-league'];
+  $('rlTokenWarning').style.display = rl.tokenConfigured ? 'none' : '';
+  $('rlEnabled').checked = c.enabled;
+  $('rlShopEnabled').checked = c.shopEnabled;
+  fillSelect($('rlRole'), meta.roles, c.roleId, '@');
+  await Promise.all([
+    fillRlTarget('rlChannel', meta, c.channelId, rl.channels.reminders),
+    fillRlTarget('rlShopChannel', meta, c.shopChannelId, rl.channels.shop),
+  ]);
+  $('rlShopTime').value = c.shopPostTime;
+  await fillRlTarget('rlPodiumChannel', meta, c.podiumChannelId, rl.channels.podium);
+  fillRlRanks(c, rl, meta);
+  const modes = [...new Set([...rl.knownModes, ...c.modes])];
+  $('rlModes').innerHTML = modes.map((m) => rlCheckbox('rl-mode', m, m, c.modes.includes(m))).join('');
+  $('rlTeamSizes').innerHTML = rl.teamSizes.map((n) => rlCheckbox('rl-size', n, `${n}v${n}`, c.teamSizes.includes(n))).join('');
+  const s = rl.lastSync;
+  const lastSync = !s ? 'Planning jamais récupéré.'
+    : s.outcome === 'synced' ? `Dernière synchro Prime : ${new Date(s.at).toLocaleString('fr-FR')} ✅`
+    : `Dernière synchro Prime : ${new Date(s.at).toLocaleString('fr-FR')} ⚠️ échec (${s.error ?? 'inconnu'}), ${s.estimatedAdded} créneau(x) estimé(s) d'après la semaine dernière.`;
+  const nextSync = new Date(rl.nextSync).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  $('rlSync').textContent = `${lastSync} Synchros à ${rl.syncTimes.join(', ')} (heure de Paris), une tentative chacune ; prochaine : ${nextSync}.`;
+  $('rlUpcoming').innerHTML = rl.upcoming.length === 0
+    ? '<tr><td class="muted">Aucun tournoi à venir en base.</td></tr>'
+    : '<tr><th>Heure</th><th>Tournoi</th><th>Inscrits</th><th>État</th></tr>' + rl.upcoming.map((t) => `<tr>
+        <td>${new Date(t.startsAt).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+        <td>${esc(t.title)} ${t.estimated ? '<span class="badge pending">estimé</span>' : ''}</td>
+        <td>${t.participants}${t.secondChanceParticipants === null ? '' : ` · 2nde chance : ${t.secondChanceParticipants}`}</td>
+        <td>${t.announced ? 'annoncé' : '—'}</td>
+      </tr>`).join('');
+}
+const RL_PODIUM_CATEGORIES = [['wins', 'Les plus actifs (victoires)'], ['mmr', 'Plus grosse montée de MMR'], ['mvp', 'Meilleur taux de MVP']];
+function fillRlRanks(c, rl, meta) {
+  const r = rl.ranks;
+  $('rlRanksSummary').textContent = `${r.linked} membre(s) lié(s) avec /rl lier. Les commandes /rl rank et /rl classement marchent sans réglage.`;
+  $('rlPodiumEnabled').checked = c.podiumEnabled;
+  $('rlPodiumMinWins').value = c.podiumMinWins;
+  $('rlPodiumRewards').innerHTML = '<tr><th>Catégorie</th><th>1ᵉʳ</th><th>2ᵉ</th><th>3ᵉ</th></tr>' + RL_PODIUM_CATEGORIES.map(([id, label]) => `<tr><td>${label}</td>`
+    + [0, 1, 2].map((i) => `<td><input class="small rl-reward" data-cat="${id}" data-place="${i}" type="number" min="0" max="50" value="${c.podiumRewards[id][i]}"></td>`).join('') + '</tr>').join('');
+  const p = r.lastPodium;
+  $('rlPodiumStatus').textContent = !p ? 'Aucun podium publié pour l\'instant.'
+    : p.postedAt ? `Dernier podium : ${p.week}, ${p.participants} joueur(s), publié le ${new Date(p.postedAt).toLocaleString('fr-FR')}.`
+    : `Podium ${p.week} calculé mais pas encore publié (${p.postAttempts} essai(s)) : voir le journal.`;
+  $('rlRankRolesEnabled').checked = c.rankRolesEnabled;
+  $('rlRankRoles').innerHTML = r.groups.map((g) => `<label class="muted"><span style="color:${g.color}">●</span> ${esc(g.label)}<select id="rlRankRole-${g.id}" class="cfg"></select></label>`).join('');
+  for (const g of r.groups) fillSelect($('rlRankRole-' + g.id), meta.roles, c.rankRoles.find((b) => b.group === g.id)?.roleId ?? null, '@');
+  $('rlRankRolesWarn').innerHTML = r.roles.problem ? `<div class="muted" style="color:var(--red);margin-top:8px">⚠️ ${esc(r.roles.problem)}</div>` : '';
+  $('rlRankRolesStatus').textContent = r.roles.syncedAt
+    ? `Dernière synchro : ${new Date(r.roles.syncedAt).toLocaleString('fr-FR')}, ${r.roles.changed} membre(s) modifié(s). Rien n'est créé : seuls les rôles choisis ici sont attribués.`
+    : 'Jamais synchronisés. Rien n\'est créé : seuls les rôles choisis ici sont attribués.';
+}
+function rlRankPayload() {
+  const rewards = { wins: [0, 0, 0], mmr: [0, 0, 0], mvp: [0, 0, 0] };
+  document.querySelectorAll('.rl-reward').forEach((el) => { rewards[el.dataset.cat][Number(el.dataset.place)] = Number(el.value || 0); });
+  const groups = [...document.querySelectorAll('[id^="rlRankRole-"]')];
+  return {
+    podiumEnabled: $('rlPodiumEnabled').checked,
+    podiumChannelId: rlTargetValue('rlPodiumChannel'),
+    podiumMinWins: Number($('rlPodiumMinWins').value || 1),
+    podiumRewards: rewards,
+    rankRolesEnabled: $('rlRankRolesEnabled').checked,
+    rankRoles: groups.filter((el) => el.value && el.value !== '__create__').map((el) => ({ group: el.id.replace('rlRankRole-', ''), roleId: el.value })),
+  };
+}
+async function testRlPodium() {
+  if (!confirm('Poster un podium de test dans le salon du podium ? Calculé sur les données actuelles, sans récompense ni relevé enregistré. Interroge Prime pour chaque membre lié.')) return;
+  try { const r = await api('/api/admin/rocket-league/podium/test', { method: 'POST' }); toast(`Podium de test posté (${r.participants} joueur(s) suivis) 🧪`); }
+  catch (err) { toast(err.message); }
+}
+async function syncRlRankRoles() {
+  try {
+    const r = await api('/api/admin/rocket-league/ranks/sync-roles', { method: 'POST' });
+    toast(r.problem ? `⚠️ ${r.problem}` : `Rôles synchronisés : ${r.changed} membre(s) modifié(s) ✅`);
+    await loadRl();
+  } catch (err) { toast(err.message); }
+}
+const RL_NEW_POST = '__new_post__';
+const rlIsForum = (meta, id) => (meta.forums ?? []).some((f) => f.id === id);
+const rlOptions = (list, current, prefix) => (list ?? []).map((x) => `<option value="${x.id}" ${x.id === current ? 'selected' : ''}>${prefix}${esc(x.name)}</option>`).join('');
+async function fillRlTarget(key, meta, currentId, report) {
+  const inForum = report?.kind === 'thread' && rlIsForum(meta, report.parentId);
+  const looseThread = report?.kind === 'thread' && !inForum ? [{ id: report.id, name: report.name }] : [];
+  const selected = inForum ? report.parentId : currentId;
+  const el = $(key);
+  el.innerHTML = '<option value="">— aucun —</option>'
+    + `<optgroup label="Salons">${rlOptions(meta.channels, selected, '#')}${rlOptions(looseThread, selected, '🧵 ')}</optgroup>`
+    + `<optgroup label="Forums (puis choisir un post)">${rlOptions(meta.forums, selected, '🗂️ ')}</optgroup>`
+    + '<option value="__create__">➕ Créer un channel…</option>';
+  el.dataset.prev = selected ?? '';
+  $(key + 'Warn').innerHTML = report?.problem
+    ? `<div class="muted" style="color:var(--red);margin-top:8px">⚠️ ${esc(report.problem)}</div>`
+    : report?.archived ? '<div class="muted" style="margin-top:8px">Post archivé : le bot le rouvrira au prochain message.</div>' : '';
+  await rlShowPosts(key, inForum ? { id: report.id, name: report.name, archived: report.archived } : null);
+}
+async function rlShowPosts(key, selectedPost = null) {
+  const forumId = $(key).value;
+  const wrap = $(key + 'PostWrap'), post = $(key + 'Post');
+  post.innerHTML = '';
+  const isForum = rlIsForum(await getMeta(), forumId);
+  if ($(key).value !== forumId) return;
+  wrap.style.display = isForum ? '' : 'none';
+  if (!isForum) return;
+  post.innerHTML = '<option value="">Chargement…</option>';
+  let posts = [];
+  try {
+    posts = await api(`/api/admin/rocket-league/forums/${forumId}/posts`);
+  } catch (err) {
+    toast(err.message);
+  }
+  if ($(key).value !== forumId) return;
+  if (selectedPost && !posts.some((p) => p.id === selectedPost.id)) posts.push(selectedPost);
+  post.innerHTML = '<option value="">— choisir un post —</option>'
+    + posts.map((p) => `<option value="${p.id}" ${p.id === selectedPost?.id ? 'selected' : ''}>${esc(p.name)}${p.archived ? ' (archivé)' : ''}</option>`).join('')
+    + `<option value="${RL_NEW_POST}">➕ Créer un post…</option>`;
+  post.dataset.prev = post.value;
+}
+async function rlPostChanged(key) {
+  const post = $(key + 'Post');
+  if (post.value !== RL_NEW_POST) { post.dataset.prev = post.value; return; }
+  const title = prompt('Titre du nouveau post :', '🚀 Rocket League');
+  if (!title) { post.value = post.dataset.prev ?? ''; return; }
+  const forumId = $(key).value;
+  try {
+    const created = await api(`/api/admin/rocket-league/forums/${forumId}/posts`, { method: 'POST', body: JSON.stringify({ title }) });
+    if ($(key).value !== forumId) { toast('Post « ' + created.name + ' » créé dans un autre forum que celui sélectionné : non retenu'); return; }
+    const opt = document.createElement('option');
+    opt.value = created.id;
+    opt.textContent = created.name;
+    post.insertBefore(opt, post.lastElementChild);
+    post.value = created.id;
+    post.dataset.prev = created.id;
+    toast('Post « ' + created.name + ' » créé ✅ — pense à enregistrer');
+  } catch (err) { toast(err.message); post.value = post.dataset.prev ?? ''; }
+}
+function rlTargetValue(key) {
+  const post = $(key + 'Post').value;
+  const forumShown = $(key + 'PostWrap').style.display !== 'none';
+  return (forumShown && post && post !== RL_NEW_POST ? post : $(key).value) || null;
+}
+async function saveRl() {
+  const checked = (cls) => [...document.querySelectorAll('.' + cls)].filter((el) => el.checked).map((el) => el.value);
+  try {
+    await api('/api/admin/config/rocket-league', {
+      method: 'POST',
+      body: JSON.stringify({
+        enabled: $('rlEnabled').checked,
+        channelId: rlTargetValue('rlChannel'),
+        roleId: $('rlRole').value || null,
+        modes: checked('rl-mode'),
+        teamSizes: checked('rl-size').map(Number),
+        shopEnabled: $('rlShopEnabled').checked,
+        shopChannelId: rlTargetValue('rlShopChannel'),
+        shopPostTime: $('rlShopTime').value,
+        ...rlRankPayload(),
+      }),
+    });
+    toast('Rocket League enregistré ✅');
+    await loadRl();
+  } catch (err) { toast(err.message); }
+}
+async function testRlAnnounce() {
+  try {
+    const r = await api('/api/admin/rocket-league/test/announce', { method: 'POST' });
+    toast(`${r.title} posté${r.basedOn ? '' : ' (tournoi factice)'}${r.fictiveSecondChance ? ', seconde chance fictive' : ''} 🧪`);
+  } catch (err) { toast(err.message); }
+}
+async function publishRlShop() {
+  if (!confirm('Publier la boutique maintenant dans le salon configuré ? La publication quotidienne aura lieu quand même.')) return;
+  try { await api('/api/admin/rocket-league/shop/publish', { method: 'POST' }); toast('Boutique publiée 🛒'); }
+  catch (err) { toast(err.message); }
+}
+
 // ── Pages simples (channel + options) via moteur générique ──
 const CONFIG_FEATURES = [
   { id: 'peak-hunters', title: '⚙️ Channels', fields: [
     { key: 'spawnChannelId', type: 'channel', label: 'Channel spawn (montagnes + fallback quiz)' },
     { key: 'notificationChannelId', type: 'channel', label: 'Channel notifications' },
     { key: 'raidChannelId', type: 'channel', label: 'Channel raid' },
+    { key: 'activityPacksChannelId', type: 'channel', label: 'Channel des packs ouverts dans l’Activity' },
   ]},
   { id: 'birthday', title: '🎂 Anniversaires', fields: [
     { key: 'channelId', type: 'channel', label: 'Channel des anniversaires' },
@@ -1348,6 +2066,384 @@ async function loadEconomy() {
     eco.byDay.map((d) => `<tr><td>${d.date}</td><td class="amount pos">+${fmt(d.mint)}</td><td class="amount neg">${fmt(d.burn)}</td><td>${fmt(d.mint + d.burn)}</td><td class="muted">${fmt(d.transfer)}</td></tr>`).join('');
 }
 
+let chDefaults = null;
+let chEditId = null;
+let chFormReady = false;
+let chDetailId = null;
+const CH_STATUS = { draft: ['pending', 'Brouillon'], publishing: ['pending', 'Publication…'], published: ['on', 'Publié'], closed: ['off', 'Terminé'] };
+const CH_PROOF = {
+  pending: '⏳ En attente', validating: '🔒 En validation', validated: '✅ Validée',
+  refused: '❌ Refusée', superseded: '⏭️ Close', ineligible: '⏳ Pas encore éligible',
+};
+const CH_LOCKED = ['chUnit', 'chFirst', 'chIncrement'];
+const CH_LOCKED_REASON = '🔒 Figé depuis la publication : donne leur sens aux paliers déjà validés';
+let chRoles = [];
+let chEditContext = null;
+
+function chBadge(status) {
+  const [cls, label] = CH_STATUS[status] ?? ['pending', status];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+function chMeasure(value, unit) { return value === null || value === undefined ? '—' : fmt(value) + (unit ? ' ' + unit : ''); }
+function chTargetSummary(c) {
+  if (c.state.completedDay) return `🏁 cible finale ${chMeasure(c.finalTarget, c.unit)} atteinte le ${chDay(c.state.completedDay)}`;
+  const final = c.finalTarget === null || c.finalTarget === undefined ? '♾️' : chMeasure(c.finalTarget, c.unit);
+  return `🎯 ${chMeasure(c.state.currentTarget, c.unit)} → 🏁 ${final}`;
+}
+function chDay(day) { return day ? new Date(day + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'; }
+function chDate(d) { return d ? new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'; }
+
+const CH_MILESTONES = { count: 5, money: 100, total: 250 };
+
+function chMilestoneRow(m, reached) {
+  const disabled = reached ? ' disabled title="Déjà atteint : ni retiré ni modifié"' : '';
+  return `<div class="ch-milestone ch-ms-row">
+    <input class="ch-ms-target" type="number" step="1" placeholder="ex. 100" aria-label="Cible" value="${esc(String(m?.target ?? ''))}"${disabled}>
+    <input class="ch-ms-money" type="number" step="1" min="1" max="${CH_MILESTONES.money}" placeholder="1 à ${CH_MILESTONES.money}" aria-label="Récompense 💰" value="${esc(String(m?.reward?.money ?? ''))}"${disabled}>
+    ${reached ? '<span class="muted" title="Déjà atteint : ni retiré ni modifié">✅ atteint</span>' : '<button class="ghost mini" onclick="this.parentElement.remove();chCheckMilestones()">✕</button>'}
+  </div>`;
+}
+function chFreeze(id, frozen, reason) {
+  const label = $(id).closest('label');
+  $(id).disabled = frozen;
+  label.classList.toggle('ch-frozen', frozen);
+  if (frozen) label.dataset.frozen = reason; else delete label.dataset.frozen;
+}
+function chIsPromisedMilestone(target, money) {
+  return (chEditContext?.milestones ?? []).some((m) => String(m.target) === target && String(m.reward.money) === money);
+}
+function addChallengeMilestone() {
+  if (document.querySelectorAll('#chMilestones .ch-milestone').length >= CH_MILESTONES.count) { toast(`${CH_MILESTONES.count} paliers de récompense au maximum`); return; }
+  $('chMilestones').insertAdjacentHTML('beforeend', chMilestoneRow(null, false));
+  chCheckMilestones();
+}
+function chIsInteger(raw) { return raw.trim() !== '' && Number.isInteger(Number(raw)); }
+function chCheckMilestones() {
+  const first = Number($('chFirst').value);
+  const final = $('chFinal').value.trim() === '' ? null : Number($('chFinal').value);
+  const rows = [...document.querySelectorAll('#chMilestones .ch-milestone')];
+  const errors = [];
+  const seen = new Set();
+  let total = 0;
+  rows.forEach((row, i) => {
+    const targetInput = row.querySelector('.ch-ms-target');
+    const moneyInput = row.querySelector('.ch-ms-money');
+    targetInput.min = String(first + 1);
+    if (final !== null) targetInput.max = String(final); else targetInput.removeAttribute('max');
+    const blank = targetInput.value === '' && moneyInput.value === '';
+    const target = Number(targetInput.value);
+    const money = Number(moneyInput.value);
+    const record = chEditContext?.record ?? null;
+    const belowRecord = record !== null && !targetInput.disabled && target <= record && !chIsPromisedMilestone(targetInput.value, moneyInput.value);
+    const targetOk = blank || (chIsInteger(targetInput.value) && target > first && (final === null || target <= final) && !seen.has(target) && !belowRecord);
+    const moneyOk = blank || (chIsInteger(moneyInput.value) && money >= 1 && money <= CH_MILESTONES.money);
+    targetInput.classList.toggle('invalid', !targetOk);
+    moneyInput.classList.toggle('invalid', !moneyOk);
+    if (!targetOk) {
+      errors.push(seen.has(target)
+        ? `Palier ${i + 1} : cible déjà utilisée`
+        : belowRecord && chIsInteger(targetInput.value)
+        ? `Palier ${i + 1} : au-dessus du record (${fmt(record)}), sinon il serait attribué sans avoir été franchi`
+        : `Palier ${i + 1} : cible entière au-dessus de la première cible (${fmt(first)})${final === null ? '' : ` et au plus la cible finale (${fmt(final)})`}`);
+    }
+    if (!moneyOk) errors.push(`Palier ${i + 1} : récompense entière de 1 à ${CH_MILESTONES.money} 💰 (saisi : ${moneyInput.value || 'rien'})`);
+    if (!blank) seen.add(target);
+    if (Number.isFinite(money)) total += money;
+  });
+  if (total > CH_MILESTONES.total) errors.push(`Total ${fmt(total)} 💰 : ${CH_MILESTONES.total} 💰 au maximum`);
+  $('chMilestoneHead').classList.toggle('hidden', rows.length === 0);
+  $('chMilestoneTotal').classList.toggle('hidden', rows.length === 0);
+  $('chMilestoneTotal').innerHTML = `Total : <strong style="color:${total > CH_MILESTONES.total ? 'var(--red)' : 'inherit'}">${fmt(total)} / ${CH_MILESTONES.total} 💰</strong>`;
+  $('chMilestoneErrors').innerHTML = errors.map((e) => `<div>⚠️ ${esc(e)}</div>`).join('');
+  return errors;
+}
+function chFormBlocked() {
+  const errors = chCheckMilestones();
+  if (errors.length) toast('Paliers de récompense à corriger : ' + errors.join(' · '));
+  return errors.length > 0;
+}
+['chMilestones', 'chFirst', 'chFinal'].forEach((id) => $(id).addEventListener('input', chCheckMilestones));
+['input', 'change'].forEach((type) => $('chFormCard').addEventListener(type, () => $('chChanges').classList.add('hidden')));
+function chMilestoneValues() {
+  return [...document.querySelectorAll('#chMilestones .ch-milestone')]
+    .map((row) => ({ target: row.querySelector('.ch-ms-target').value, reward: { money: row.querySelector('.ch-ms-money').value } }))
+    .filter((m) => m.target !== '' || m.reward.money !== '');
+}
+
+function fillChallengeForm(c) {
+  $('chTitle').value = c.title ?? '';
+  $('chUnit').value = c.unit ?? '';
+  $('chFirst').value = c.firstTarget;
+  $('chFinal').value = c.finalTarget ?? '';
+  $('chIncrement').value = c.increment;
+  $('chReset').value = c.resetAfterMissedDays;
+  $('chCooldown').value = c.playerCooldownDays;
+  $('chRecap').value = c.recapTime;
+  $('chReward').value = c.rewardAmount;
+  $('chRules').value = c.rules ?? '';
+  $('chKindVideo').checked = (c.proofKinds ?? []).includes('video');
+  $('chKindImage').checked = (c.proofKinds ?? []).includes('image');
+  $('chSelfValidate').checked = !!c.allowSelfValidation;
+  $('chProofOnly').checked = !!c.proofOnlyThread;
+  fillSelect($('chValidatorRole'), chRoles, c.validatorRoleId ?? '', '@');
+  const published = !!c.status && c.status !== 'draft';
+  const reached = new Set(published ? (c.milestoneAwards ?? []).map((a) => a.target) : []);
+  chEditContext = published
+    ? { milestones: c.milestones ?? [], record: c.state?.recordTarget ?? null, completed: !!c.state?.completedDay }
+    : null;
+  CH_LOCKED.forEach((id) => chFreeze(id, published, CH_LOCKED_REASON));
+  chFreeze('chFinal', published && chEditContext.completed, '🔒 Relais terminé : la cible finale ne bouge plus.');
+  $('chMilestones').innerHTML = (c.milestones ?? []).map((m) => chMilestoneRow(m, reached.has(m.target))).join('');
+  $('chLockedNote').classList.toggle('hidden', !published);
+  $('chChanges').classList.add('hidden');
+  chCheckMilestones();
+}
+function chFormValues() {
+  return {
+    title: $('chTitle').value, unit: $('chUnit').value, rules: $('chRules').value,
+    firstTarget: $('chFirst').value, finalTarget: $('chFinal').value, increment: $('chIncrement').value,
+    resetAfterMissedDays: $('chReset').value, playerCooldownDays: $('chCooldown').value,
+    recapTime: $('chRecap').value, rewardAmount: $('chReward').value,
+    allowSelfValidation: $('chSelfValidate').checked, validatorRoleId: $('chValidatorRole').value,
+    proofOnlyThread: $('chProofOnly').checked,
+    proofKinds: [$('chKindVideo').checked && 'video', $('chKindImage').checked && 'image'].filter(Boolean),
+    milestones: chMilestoneValues(),
+  };
+}
+function resetChallengeForm() {
+  chEditId = null;
+  fillChallengeForm(chDefaults);
+  $('chFormTitle').textContent = '➕ Nouveau relais quotidien';
+  $('chSaveBtn').textContent = 'Enregistrer le brouillon';
+  $('chCancelEdit').classList.add('hidden');
+  $('chPreview').classList.add('hidden');
+}
+
+function chMarkdown(text) {
+  return esc(text).split('\n').map((line) => {
+    let html = line
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/&lt;@!?(\w+)&gt;/g, '<span style="color:#c9cdfb">@$1</span>')
+      .replace(/&lt;#(\w+)&gt;/g, '<span style="color:#c9cdfb">#$1</span>')
+      .replace(/&lt;@&amp;(\d+)&gt;/g, (_, id) => `<span style="color:#c9cdfb">@${esc(chRoles.find((r) => r.id === id)?.name ?? 'rôle')}</span>`);
+    if (html.startsWith('## ') || html.startsWith('### ')) return `<div class="h">${html.replace(/^#+ /, '')}</div>`;
+    if (html.startsWith('-# ')) return `<div class="sm">${html.slice(3)}</div>`;
+    return html === '' ? '<br>' : `<div>${html}</div>`;
+  }).join('');
+}
+function chView(view, label) {
+  const color = '#' + Number(view.accent).toString(16).padStart(6, '0');
+  const buttons = view.buttons.length
+    ? `<div class="btns">${view.buttons.map((b) => `<button class="mini ${b.style}" disabled>${esc(b.label)}</button>`).join('')}</div>`
+    : '';
+  return `<div class="muted" style="margin-top:12px">${label}</div>
+    <div class="dpreview" style="border-left-color:${color}">${view.blocks.map(chMarkdown).join('<hr>')}${buttons}</div>`;
+}
+
+async function loadChallenges() {
+  const [data, meta] = await Promise.all([api('/api/admin/challenges'), getMeta().catch(() => ({ roles: [] }))]);
+  chRoles = meta.roles ?? [];
+  chDefaults = data.defaults;
+  if (!chFormReady) { resetChallengeForm(); chFormReady = true; }
+  $('chList').innerHTML = data.challenges.length === 0
+    ? '<p class="muted" style="margin-top:8px">Aucun défi pour l\'instant.</p>'
+    : data.challenges.map((c) => `
+      <div class="item">
+        <div class="row">
+          <div>
+            <strong>${esc(c.title)}</strong> ${chBadge(c.status)}
+            <div class="muted" style="margin-top:3px">${chTargetSummary(c)} · 🔥 série ${c.state.streak} · 🏆 record ${chMeasure(c.state.recordTarget, c.unit)} · 🙌 ${c.contributions} palier(s)${c.channel ? ' · ' + esc(c.channel) : ''}</div>
+            ${c.lastError ? `<div class="muted" style="color:var(--red);margin-top:3px">⚠️ ${esc(c.lastError)}</div>` : ''}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="mini" onclick="openChallenge('${c.id}')">📊 Suivi</button>
+            ${c.status !== 'closed' ? `<button class="mini ghost" onclick="editChallenge('${c.id}')">✏️ Modifier</button>` : ''}
+            ${c.status === 'draft' || c.status === 'publishing' ? `<button class="mini success" onclick="publishChallenge('${c.id}')">🚀 Publier</button>` : ''}
+            ${c.status === 'published' ? `<button class="mini danger" onclick="closeChallenge('${c.id}')">🏁 Terminer</button>` : ''}
+            ${c.status === 'draft' ? `<button class="mini danger" onclick="deleteChallenge('${c.id}')">🗑️</button>` : ''}
+          </div>
+        </div>
+      </div>`).join('');
+  if (chDetailId) await loadChallengeDetail();
+}
+
+async function previewChallenge() {
+  if (chFormBlocked()) return;
+  try {
+    const p = await api('/api/admin/challenges/preview', { method: 'POST', body: JSON.stringify(chFormValues()) });
+    $('chPreview').innerHTML = '<strong>👁️ Aperçu Discord</strong>'
+      + `<div class="muted" style="margin-top:6px">${chMarkdown(p.plan)}</div>`
+      + chView(p.header, 'Entête du défi, dans #challenges')
+      + chView(p.proofCard, 'Réponse du bot sous une preuve déposée dans le fil')
+      + chView(p.recap, 'Récap quotidien (exemple après un premier palier)')
+      + (p.milestoneRecap ? chView(p.milestoneRecap, 'Récap qui annonce un palier de récompense atteint (exemple)') : '')
+      + (p.finalRecap ? chView(p.finalRecap, 'Récap final, une fois la cible finale validée — le défi se clôt ensuite') : '');
+    $('chPreview').classList.remove('hidden');
+  } catch (err) { toast(err.message); }
+}
+
+async function saveChallenge() {
+  if (chFormBlocked()) return;
+  if (chEditId && chEditContext) await showChallengeChanges();
+  else await submitChallenge();
+}
+
+async function showChallengeChanges() {
+  try {
+    const { changes } = await api(`/api/admin/challenges/${chEditId}/changes`, { method: 'POST', body: JSON.stringify(chFormValues()) });
+    if (changes.length === 0) { toast('Aucune modification à enregistrer'); return; }
+    $('chChanges').innerHTML = '<strong>Ce qui change</strong>'
+      + `<div class="dpreview" style="margin-top:6px">${chMarkdown(changes.join('\n'))}</div>`
+      + '<div style="display:flex;gap:8px;margin-top:8px"><button class="success" onclick="submitChallenge()">✅ Confirmer</button>'
+      + '<button class="ghost" onclick="$(\'chChanges\').classList.add(\'hidden\')">Annuler</button></div>';
+    $('chChanges').classList.remove('hidden');
+  } catch (err) { toast(err.message); }
+}
+
+async function submitChallenge() {
+  if (chFormBlocked()) return;
+  try {
+    const body = JSON.stringify(chFormValues());
+    if (chEditId) await api('/api/admin/challenges/' + chEditId, { method: 'PUT', body });
+    else await api('/api/admin/challenges', { method: 'POST', body });
+    toast(chEditId ? 'Défi mis à jour ✅' : 'Brouillon enregistré ✅');
+    resetChallengeForm();
+    await loadChallenges();
+  } catch (err) { toast(err.message); }
+}
+
+async function editChallenge(id) {
+  try {
+    const d = await api('/api/admin/challenges/' + id);
+    chEditId = id;
+    fillChallengeForm(d.challenge);
+    $('chFormTitle').textContent = '✏️ Modifier « ' + d.challenge.title + ' »';
+    $('chSaveBtn').textContent = chEditContext ? 'Enregistrer les modifications' : 'Enregistrer';
+    $('chCancelEdit').classList.remove('hidden');
+    $('chFormTitle').scrollIntoView({ behavior: 'smooth' });
+  } catch (err) { toast(err.message); }
+}
+
+async function chAction(path, okMsg, confirmMsg) {
+  if (confirmMsg && !confirm(confirmMsg)) return;
+  try {
+    await api(path, { method: 'POST' });
+    toast(okMsg);
+    await loadChallenges();
+  } catch (err) { toast(err.message); await loadChallenges().catch(() => {}); }
+}
+function publishChallenge(id) {
+  chDetailId = id;
+  return chAction(`/api/admin/challenges/${id}/publish`, 'Défi publié 🚀', 'Publier ce défi dans #challenges ? Un fil sera ouvert.');
+}
+function closeChallenge(id) {
+  return chAction(`/api/admin/challenges/${id}/close`, 'Défi terminé 🏁', 'Terminer ce défi ? Les preuves en attente seront closes et plus aucun dépôt ne sera compté.');
+}
+function resyncChallenge(id) { return chAction(`/api/admin/challenges/${id}/resync`, 'Discord resynchronisé 🔄'); }
+async function deleteChallenge(id) {
+  if (!confirm('Supprimer ce brouillon ?')) return;
+  try {
+    await api('/api/admin/challenges/' + id, { method: 'DELETE' });
+    if (chDetailId === id) chDetailId = null;
+    toast('Brouillon supprimé');
+    await loadChallenges();
+  } catch (err) { toast(err.message); }
+}
+async function resolveChallengeReward(id, payoutId, paid) {
+  const msg = paid
+    ? 'Confirmer que cette prime a bien été versée (vérifie le solde du joueur) ? Elle ne sera pas reversée.'
+    : 'Confirmer que cette prime n\'a PAS été versée ? Elle sera versée au prochain récap.';
+  if (!confirm(msg)) return;
+  try {
+    await api(`/api/admin/challenges/${id}/rewards/${encodeURIComponent(payoutId)}/resolve`, { method: 'POST', body: JSON.stringify({ paid }) });
+    toast('Prime tranchée ✅');
+    await loadChallengeDetail();
+  } catch (err) { toast(err.message); }
+}
+
+async function openChallenge(id) {
+  chDetailId = id;
+  try { await loadChallengeDetail(); $('chDetail').scrollIntoView({ behavior: 'smooth' }); }
+  catch (err) { toast(err.message); }
+}
+
+function chModerationLine(moderation) {
+  if (!moderation?.active) return '<div class="muted" style="margin-top:4px">💬 Fil libre : les messages hors preuve restent.</div>';
+  if (moderation.missingPermission === true) {
+    return '<div class="muted" style="color:var(--red);margin-top:6px">⚠️ Fil réservé aux preuves <strong>inactif</strong> : le bot n\'a pas la permission « Gérer les messages » sur #challenges. Donne-la-lui (ou désactive l\'option) ; en attendant, les messages hors preuve restent dans le fil.</div>';
+  }
+  if (moderation.missingPermission === null) {
+    return '<div class="muted" style="color:var(--amber);margin-top:6px">⚠️ Fil réservé aux preuves : permission « Gérer les messages » non vérifiable (Discord injoignable).</div>';
+  }
+  return '<div class="muted" style="margin-top:4px">🧹 Fil réservé aux preuves : les messages sans preuve ni lien sont supprimés.</div>';
+}
+
+async function loadChallengeDetail() {
+  let d;
+  try { d = await api('/api/admin/challenges/' + chDetailId); }
+  catch (err) { chDetailId = null; $('chDetail').classList.add('hidden'); throw err; }
+  const c = d.challenge;
+  const u = c.unit;
+  const proofRow = (p, i) => `<tr><td>${i + 1}</td><td>${esc(p.userName)}</td><td>${chDate(p.postedAt)}</td><td>${chDay(p.day)}</td><td><a href="${p.link}" target="_blank" style="color:var(--accent)">Voir ↗</a></td></tr>`;
+  const reward = (r) => `${fmt(r.reward.amount)} 💰 · ${r.source === 'milestone' ? 'palier de récompense' : 'palier'} ${chMeasure(r.target, u)} (${chDay(r.day)})`;
+  const milestoneRow = (m) => {
+    const award = (c.milestoneAwards ?? []).find((a) => a.target === m.target);
+    const status = award
+      ? `✅ atteint ${chDay(award.day)} · ${award.payouts.length} bénéficiaire(s) · ${award.payouts.filter((p) => p.reward.status === 'paid').length} versé(s)${award.recapDay ? '' : ' · annonce au prochain récap'}`
+      : '<span class="muted">à atteindre</span>';
+    return `<div class="item">${chMeasure(m.target, u)} → ${fmt(m.reward.money)} 💰 chacun · ${status}</div>`;
+  };
+  $('chDetail').innerHTML = `
+    <div class="card">
+      <div class="row">
+        <div><strong>📊 ${esc(c.title)}</strong> ${chBadge(c.status)}</div>
+        <div style="display:flex;gap:6px">
+          ${d.threadLink ? `<a href="${d.threadLink}" target="_blank"><button class="mini ghost">Ouvrir le fil ↗</button></a>` : ''}
+          ${c.status !== 'draft' ? `<button class="mini ghost" onclick="resyncChallenge('${c.id}')">🔄 Resynchroniser Discord</button>` : ''}
+          <button class="mini ghost" onclick="chDetailId=null;$('chDetail').classList.add('hidden')">Fermer</button>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="stat"><div class="v">${c.state.completedDay ? '🏁 ' + chMeasure(c.finalTarget, u) : chMeasure(c.state.currentTarget, u)}</div><div class="l">${c.state.completedDay ? 'Cible finale atteinte · ' + chDay(c.state.completedDay) : 'Prochaine cible'}</div></div>
+        <div class="stat"><div class="v">${c.finalTarget === null || c.finalTarget === undefined ? '♾️' : chMeasure(c.finalTarget, u)}</div><div class="l">Cible finale</div></div>
+        <div class="stat"><div class="v">${fmt(c.state.streak)}</div><div class="l">Série en cours</div></div>
+        <div class="stat"><div class="v">${chMeasure(c.state.recordTarget, u)}</div><div class="l">Record${c.state.recordDay ? ' · ' + chDay(c.state.recordDay) : ''}</div></div>
+        <div class="stat"><div class="v">${fmt(c.contributions.length)}</div><div class="l">Paliers validés</div></div>
+        <div class="stat"><div class="v">${esc(c.recapTime)}</div><div class="l">Récap ${c.recap.day ? '· dernier ' + chDay(c.recap.day) + (c.recap.status === 'failed' ? ' ⚠️' : '') : ''}</div></div>
+        <div class="stat"><div class="v">${fmt(d.queue.length)}</div><div class="l">Preuves en attente</div></div>
+      </div>
+      <div class="muted" style="margin-top:12px">Validation : admins${c.validatorRoleId ? ' + @' + esc(chRoles.find((r) => r.id === c.validatorRoleId)?.name ?? c.validatorRoleId) : ''}${c.allowSelfValidation ? ' · autovalidation permise' : ''}</div>
+      <div class="muted" style="margin-top:4px">Salon : ${esc(c.channel ?? '—')} · Dernier palier : ${chDay(c.state.lastValidatedDay)} · Cartes à resynchroniser : ${d.unsyncedCards}</div>
+      ${chModerationLine(d.moderation)}
+      ${c.discord.lastError ? `<div class="muted" style="color:var(--red);margin-top:6px">⚠️ Discord : ${esc(c.discord.lastError)}</div>` : ''}
+    </div>
+    ${(c.milestones ?? []).length ? `<div class="card"><strong>🎁 Paliers de récompense</strong>
+      <p class="muted" style="margin-top:4px">Versés au récap qui suit l'atteinte, à chaque membre qui avait déjà un palier validé à ce moment-là.</p>
+      ${c.milestones.map(milestoneRow).join('')}</div>` : ''}
+    ${d.rewardsToCheck.length ? `<div class="card" style="border-color:var(--amber)">
+      <strong>⚠️ Primes à vérifier</strong>
+      <p class="muted" style="margin-top:4px">Un versement a été interrompu (redémarrage pendant le paiement). Vérifie le solde ou les logs Économie, puis tranche : il n'est jamais retenté seul.</p>
+      ${d.rewardsToCheck.map((r) => `<div class="item row"><div>${esc(r.name)} — ${reward(r)}</div><div style="display:flex;gap:6px">
+        <button class="mini success" onclick="resolveChallengeReward('${c.id}','${r.id}',true)">Déjà versée</button>
+        <button class="mini" onclick="resolveChallengeReward('${c.id}','${r.id}',false)">À reverser</button></div></div>`).join('')}
+    </div>` : ''}
+    ${d.rewardsFailed.length ? `<div class="card"><strong>🔁 Primes en échec</strong><p class="muted" style="margin-top:4px">Retentées automatiquement au prochain récap.</p>
+      ${d.rewardsFailed.map((r) => `<div class="item">${esc(r.name)} — ${reward(r)} <span class="muted">${esc(r.reward.error ?? '')}</span></div>`).join('')}</div>` : ''}
+    <div class="card">
+      <strong>⏳ File d'attente</strong> <span class="muted">— à examiner dans cet ordre, dans le fil Discord</span>
+      ${d.queue.length ? `<table><tr><th>#</th><th>Joueur</th><th>Déposée</th><th>Compte pour</th><th></th></tr>${d.queue.map(proofRow).join('')}</table>` : '<p class="muted" style="margin-top:8px">Aucune preuve en attente.</p>'}
+    </div>
+    <div class="card">
+      <strong>🙌 Contributions par membre</strong>
+      ${d.members.length ? `<table><tr><th>#</th><th>Membre</th><th>Paliers</th><th>Primes versées</th></tr>${d.members.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.name)}</td><td>${fmt(m.tiers)}</td><td>${fmt(m.earned)} 💰</td></tr>`).join('')}</table>` : '<p class="muted" style="margin-top:8px">Aucun palier validé.</p>'}
+    </div>
+    <div class="card">
+      <strong>📎 Dernières preuves</strong>
+      ${d.recentProofs.length ? `<table><tr><th>Joueur</th><th>Déposée</th><th>Statut</th><th>Par</th><th></th></tr>${d.recentProofs.map((p) => `<tr><td>${esc(p.userName)}</td><td>${chDate(p.postedAt)}</td><td>${CH_PROOF[p.status] ?? p.status}${p.target !== null ? ' · ' + chMeasure(p.target, u) : ''}${p.eligibleFrom ? ' · dès ' + chDay(p.eligibleFrom) : ''}</td><td class="muted">${esc(p.reviewerName ?? '')}</td><td><a href="${p.link}" target="_blank" style="color:var(--accent)">↗</a></td></tr>`).join('')}</table>` : '<p class="muted" style="margin-top:8px">Aucune preuve déposée.</p>'}
+    </div>`;
+  $('chDetail').classList.remove('hidden');
+}
+
 const TAB_LOADERS = {
   overview: loadHome,
   quiz: loadQuiz,
@@ -1356,7 +2452,7 @@ const TAB_LOADERS = {
   users: loadUsers,
   roles: loadRolesTab,
   payroll: loadPayrollTab,
-  games: () => Promise.all([loadArcade(), loadForum()]),
+  games: () => Promise.all([loadArcade(), loadForum(), loadHub()]),
   party: loadParty,
   birthday: () => loadFeatureCard('birthday'),
   suggestion: () => loadFeatureCard('suggestion'),
@@ -1365,6 +2461,9 @@ const TAB_LOADERS = {
   ptest: loadPtest,
   voice: loadVoice,
   general: loadGeneral,
+  challenges: loadChallenges,
+  rl: loadRl,
+  refuge: loadRefuge,
   logs: () => Promise.all([loadEconomy(), loadLogs()]),
 };
 
@@ -1395,9 +2494,10 @@ async function show() {
 
 if (token) show();
 setInterval(() => {
-  if (token && !$('app').classList.contains('hidden') && ['overview', 'quiz', 'logs'].includes(currentTab)) {
+  if (token && !$('app').classList.contains('hidden') && ['overview', 'quiz', 'logs', 'challenges'].includes(currentTab)) {
     (TAB_LOADERS[currentTab] ?? (() => Promise.resolve()))().catch(() => {});
   }
+  if (token && !$('app').classList.contains('hidden') && currentTab === 'refuge') refreshRefugeStatus().catch(() => {});
 }, 30000);
 </script>
 </body>

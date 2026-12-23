@@ -1,9 +1,9 @@
-import { Eye, Package, X } from 'lucide-react';
+import { Package } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SHOW_SPEEDS, type ActivityUser, type PackShow } from '../../../../src/features/activity/activity.types';
 import { segmentAt, type ShowSegment } from '../../../../src/features/activity/pack-show.timeline';
 import { serverNow, setSpeed, skip, useLive } from '../../lib/live';
-import { openAndPlay, useOpening } from '../../lib/opening';
+import { openAndPlay, signalRevealed, useOpening } from '../../lib/opening';
 import type { Session } from '../../lib/session';
 import { Avatar } from '../Avatar';
 import type { LngLat } from '../../lib/mapbox';
@@ -108,7 +108,7 @@ function SpeedButtons({ show }: { show: PackShow }) {
   );
 }
 
-function Theater({ session, show, now, me, participants, mapboxToken, onHide }: { session: Session; show: PackShow; now: number; me: ActivityUser; participants: ActivityUser[]; mapboxToken: string | null; onHide: () => void }) {
+function Theater({ session, show, now, mapboxToken, onHide }: { session: Session; show: PackShow; now: number; mapboxToken: string | null; onHide: () => void }) {
   const { reactions } = useLive();
   const { segment, elapsed, speed } = segmentAt(show, now)!;
   const key = segmentKey(show, segment);
@@ -119,8 +119,12 @@ function Theater({ session, show, now, me, participants, mapboxToken, onHide }: 
 
   const card = 'card' in segment ? show.cards[segment.card] : null;
   const impact = segment.kind === 'reveal' && card !== null && elapsed < REVEAL_IMPACT_MS;
-  const isOpener = show.opener.id === me.id;
   const progress = Math.min(1, elapsed / segment.duration);
+  const onSummary = segment.kind === 'summary';
+
+  useEffect(() => {
+    if (onSummary) signalRevealed(session, show);
+  }, [onSummary, session, show]);
 
   return (
     <div className={`theater-enter fixed inset-0 z-50 overflow-hidden bg-night-950 ${impact && isPremium(card) ? 'screen-shake' : ''}`}>
@@ -129,11 +133,11 @@ function Theater({ session, show, now, me, participants, mapboxToken, onHide }: 
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(7,8,20,0.8))]" />
       {impact && <div key={key} className="reveal-flash pointer-events-none absolute inset-0" style={{ '--tint': card.color } as React.CSSProperties} />}
 
-      <header className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-night-950/90 to-transparent p-4 pb-10">
+      <header className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-night-950/90 to-transparent p-4 pb-10 pt-below-overlay-4">
         <Avatar userId={show.opener.id} name={show.opener.displayName} size={40} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm sm:text-base">
-            <span className="font-bold">{isOpener ? 'Tu ouvres' : `${show.opener.displayName} ouvre`}</span> un pack{' '}
+            <span className="font-bold">Tu ouvres</span> un pack{' '}
             <span className="font-bold" style={{ color: show.tierColor }}>
               {show.tierLabel}
             </span>
@@ -143,31 +147,26 @@ function Theater({ session, show, now, me, participants, mapboxToken, onHide }: 
             <ProgressDots show={show} segment={segment} />
           </div>
         </div>
-        <div className="hidden -space-x-2 sm:flex">
-          {participants.slice(0, 5).map(user => (
-            <Avatar key={user.id} userId={user.id} name={user.displayName} size={28} />
-          ))}
-        </div>
-        {isOpener && segment.kind !== 'summary' && <SpeedButtons show={show} />}
-        {isOpener && segment.kind !== 'summary' ? (
-          <button onClick={() => skip(show)} className="rounded-xl border border-white/15 bg-night-950/40 px-3 py-1.5 text-sm font-semibold text-white/80 transition hover:bg-white/10">
-            Passer
+        {!onSummary && <SpeedButtons show={show} />}
+        {onSummary ? (
+          <button onClick={onHide} className="rounded-xl border border-white/15 bg-night-950/40 px-3 py-1.5 text-sm font-semibold text-white/80 transition hover:bg-white/10">
+            Fermer
           </button>
         ) : (
-          <button onClick={onHide} className="rounded-xl border border-white/15 bg-night-950/40 px-3 py-1.5 text-sm font-semibold text-white/80 transition hover:bg-white/10">
-            {segment.kind === 'summary' ? 'Fermer' : 'Réduire'}
+          <button onClick={() => skip(show)} className="rounded-xl border border-white/15 bg-night-950/40 px-3 py-1.5 text-sm font-semibold text-white/80 transition hover:bg-white/10">
+            Passer
           </button>
         )}
       </header>
 
-      <div className={`absolute inset-x-0 bottom-24 top-24 flex justify-center px-4 ${segment.kind === 'intro' ? 'items-center' : 'items-end'}`}>
+      <div className={`absolute inset-x-0 bottom-24 top-below-overlay-24 flex justify-center px-4 ${segment.kind === 'intro' ? 'items-center' : 'items-end'}`}>
         {segment.kind === 'intro' && <PackStage show={show} progress={progress} />}
         {segment.kind === 'flight' && card && <CardBack key={key} card={card} index={segment.card} total={show.cards.length} progress={progress} />}
         {segment.kind === 'reveal' && card && <CardFront key={key} card={card} />}
         {segment.kind === 'summary' && (
           <div className="flex w-full flex-col items-center gap-3">
             <SummaryStage show={show} />
-            {isOpener && <NextPacks session={session} show={show} />}
+            <NextPacks session={session} show={show} />
           </div>
         )}
       </div>
@@ -180,103 +179,23 @@ function Theater({ session, show, now, me, participants, mapboxToken, onHide }: 
   );
 }
 
-/** Un autre joueur ouvre un pack : on le signale sans interrompre, libre à chacun de venir regarder. */
-function LiveBanner({ show, segment, onWatch, onDismiss }: { show: PackShow; segment: ShowSegment; onWatch?: () => void; onDismiss: () => void }) {
-  const revealed = revealedCount(show, segment);
-  const latest = revealed > 0 ? show.cards[revealed - 1] : null;
-  return (
-    <div className="glass animate-rise flex items-center gap-3 p-3">
-      <Avatar userId={show.opener.id} name={show.opener.displayName} size={40} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm">
-          <span className="font-bold">{show.opener.displayName}</span> ouvre un pack{' '}
-          <span className="font-bold" style={{ color: show.tierColor }}>
-            {show.tierLabel}
-          </span>
-        </p>
-        {latest ? (
-          <p className="truncate text-xs text-white/60">
-            vient d'avoir{' '}
-            <span className="font-bold" style={{ color: latest.color }}>
-              {latest.label}
-            </span>
-          </p>
-        ) : (
-          <div className="mt-1.5">
-            <ProgressDots show={show} segment={segment} />
-          </div>
-        )}
-      </div>
-      {onWatch && (
-        <button onClick={onWatch} className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-sm font-bold text-night-950 transition hover:brightness-90">
-          <Eye size={15} /> Regarder
-        </button>
-      )}
-      <button onClick={onDismiss} aria-label="Ignorer" className="grid h-8 w-8 place-items-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white">
-        <X size={16} />
-      </button>
-    </div>
-  );
-}
-
 const withId = (set: ReadonlySet<string>, id: string) => new Set(set).add(id);
-const withoutId = (set: ReadonlySet<string>, id: string) => new Set([...set].filter(other => other !== id));
 
-/**
- * Les ouvertures de pack de la salle, calées sur la même horloge chez tout le monde. Celui
- * qui ouvre la voit en plein écran ; les autres ont un bandeau et la rejoignent s'ils veulent.
- */
 export function PackTheater({ session, me, mapboxToken, onOwnShowEnd }: { session: Session; me: ActivityUser; mapboxToken: string | null; onOwnShowEnd: () => void }) {
-  const { shows, participants } = useLive();
-  const [watching, setWatching] = useState<ReadonlySet<string>>(new Set());
+  const { shows } = useLive();
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const now = useServerClock(shows.length > 0);
-  const started = shows.filter(show => !dismissed.has(show.id) && segmentAt(show, now) !== null);
-  const playing = started.filter(show => !started.some(other => other.opener.id === show.opener.id && other.startsAt > show.startsAt));
-  const current = playing.find(show => show.opener.id === me.id) ?? playing.find(show => watching.has(show.id)) ?? null;
+  const started = shows.filter(show => show.opener.id === me.id && !dismissed.has(show.id) && segmentAt(show, now) !== null);
+  const current = started.find(show => !started.some(other => other.startsAt > show.startsAt)) ?? null;
 
-  const ownShowId = current && current.opener.id === me.id ? current.id : null;
-  const previousOwnShow = useRef<string | null>(null);
+  const currentId = current?.id ?? null;
+  const previousShow = useRef<string | null>(null);
   useEffect(() => {
-    if (previousOwnShow.current && previousOwnShow.current !== ownShowId) onOwnShowEnd();
-    previousOwnShow.current = ownShowId;
-  }, [ownShowId, onOwnShowEnd]);
+    if (previousShow.current && previousShow.current !== currentId) onOwnShowEnd();
+    previousShow.current = currentId;
+  }, [currentId, onOwnShowEnd]);
 
-  const isOpener = current?.opener.id === me.id;
-  const others = playing.filter(show => show !== current);
-  const banners = others.length > 0 && (
-    <div className={`fixed right-3 flex w-[min(22rem,calc(100%-1.5rem))] flex-col gap-2 ${current ? 'top-20 z-[60]' : 'bottom-24 z-40 md:bottom-4'}`}>
-      {others.map(show => (
-        <LiveBanner
-          key={show.id}
-          show={show}
-          segment={segmentAt(show, now)!.segment}
-          onWatch={isOpener ? undefined : () => setWatching(new Set([show.id]))}
-          onDismiss={() => setDismissed(withId(dismissed, show.id))}
-        />
-      ))}
-    </div>
-  );
+  if (!current) return null;
 
-  if (!current) return banners || null;
-
-  return (
-    <>
-      <Theater
-        key={current.id}
-        session={session}
-        show={current}
-        now={now}
-        me={me}
-        participants={participants}
-        mapboxToken={mapboxToken}
-        onHide={() => {
-          const closing = isOpener || segmentAt(current, serverNow())?.segment.kind === 'summary';
-          if (closing) setDismissed(withId(dismissed, current.id));
-          else setWatching(withoutId(watching, current.id));
-        }}
-      />
-      {banners}
-    </>
-  );
+  return <Theater key={current.id} session={session} show={current} now={now} mapboxToken={mapboxToken} onHide={() => setDismissed(withId(dismissed, current.id))} />;
 }

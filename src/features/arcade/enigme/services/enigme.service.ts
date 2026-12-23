@@ -1,9 +1,11 @@
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonInteraction,
   ButtonStyle,
   ContainerBuilder,
+  Message,
   MessageFlags,
   ModalBuilder,
   ModalSubmitInteraction,
@@ -11,13 +13,15 @@ import {
   TextDisplayBuilder,
   TextInputBuilder,
   TextInputStyle,
-  ThreadChannel,
+  Guild,
+  type Client,
 } from 'discord.js';
 import { BotClient } from '../../../../bot/client';
 import { getGuildId } from '../../../../shared/guild';
 import { todayAtParis } from '../../../../shared/time/day-split';
 import { LogService } from '../../../../shared/logs/logs.service';
 import { GamesForumService } from '../../../discord/services/games-forum.service';
+import { resolveGameChannel } from '../../../../shared/games/game-channel';
 import { AppConfigService } from '../../../discord/services/app-config.service';
 import { UserService } from '../../../user/services/user.service';
 import { LevelingService } from '../../../leveling/services/leveling.service';
@@ -26,37 +30,29 @@ import { ArcadeStatsService } from '../../services/arcade-stats.service';
 import { ArcadeScheduleService } from '../../schedule/services/arcade-schedule.service';
 import { GameResultRepository } from '../../results/repositories/game-result.repository';
 import { EnigmeRepository } from '../repositories/enigme.repository';
-import type { IEnigmeStateDoc, Riddle, Solver } from '../models/enigme-state.model';
+import type { IEnigmeStateDoc, Solver } from '../models/enigme-state.model';
 import { EnigmeBankService, ENIGME_TYPE_LABELS, riddleKey } from './enigme-bank.service';
 import { podiumSolvers, rankSolvers } from './enigme-ranking';
+import { buildChronosFile, CHRONOS_FILE_NAME } from './enigme-recap';
+import { buildEnigmePanel, hiddenChronos, type EnigmeFinishedView } from './enigme-panel';
 import {
   ENIGME_ACCENT_COLOR,
   ENIGME_BUTTON_ID,
-  ENIGME_FINISHED_ACCENT_COLOR,
+  ENIGME_CHRONOS_BUTTON_PREFIX,
   ENIGME_HINT_BUTTON_ID,
   ENIGME_MAX_ATTEMPTS,
   ENIGME_MODAL_ID,
   ENIGME_PARTICIPATION_FRAGMENTS,
   ENIGME_PODIUM_REWARDS,
-  ENIGME_REVEAL_BUTTON_ID,
   ENIGME_REVEAL_HOUR,
   ENIGME_SOLVER_FRAGMENTS,
   ENIGME_SPAWN_HOUR,
 } from '../constants/enigme.constants';
-import { rc } from '../../../../shared/economy/currency';
+import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
+import { LivePanel } from '../../../../shared/discord/live-panel';
 
 const LOG_FEATURE = '🧩 Énigme';
-const MEDALS = ['🥇', '🥈', '🥉'];
-
-function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `${h} h ${String(m).padStart(2, '0')} min`;
-  if (m > 0) return `${m} min ${String(s).padStart(2, '0')} s`;
-  return `${s} s`;
-}
+const PANEL_MIN_EDIT_INTERVAL_MS = 1500;
 
 export class EnigmeService {
   private static async isEnabled(): Promise<boolean> {
@@ -64,45 +60,36 @@ export class EnigmeService {
     return (appConfig.features.arcade as any)?.enigme?.enabled ?? true;
   }
 
-  private static buildRewardLines(): string[] {
-    const podium = ENIGME_PODIUM_REWARDS.map((r, i) => `${MEDALS[i]} **${r.money}** ${rc()} · **${r.xp}** XP · **${r.expeditions}** pack${r.expeditions > 1 ? 's' : ''}`);
-    return [
-      ...podium,
-      `🧠 Bonne réponse hors podium ou avec indice : **${ENIGME_SOLVER_FRAGMENTS}** fragments · tentative : **${ENIGME_PARTICIPATION_FRAGMENTS}** fragments`,
-    ];
+  private static livePanel: LivePanel | null = null;
+
+  private static panelFor(client: Client, channelId: string, messageId: string | null): LivePanel {
+    if (this.livePanel?.channelId === channelId) return this.livePanel;
+    this.livePanel = new LivePanel({
+      messages: discordPanelMessages(client),
+      channelId,
+      messageId,
+      minIntervalMs: PANEL_MIN_EDIT_INTERVAL_MS,
+      onRecreated: (id) => EnigmeRepository.setMessageId(id),
+      onError: (err) => {
+        LogService.warning(`Panneau de l'énigme non mis à jour : ${err instanceof Error ? err.message : String(err)}`, {
+          feature: LOG_FEATURE,
+          title: '⚠️ Panneau',
+        }).catch(() => {});
+      },
+    });
+    return this.livePanel;
   }
 
-  private static buildSpawnContainer(riddle: Riddle, endsAt: Date): ContainerBuilder {
-    const unix = Math.floor(endsAt.getTime() / 1000);
-    const container = new ContainerBuilder()
-      .setAccentColor(ENIGME_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# 🧩 ÉNIGME DU JOUR\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        '🔒 **L\'énigme est scellée.** Ouvre-la quand tu es prêt : ton chrono démarre à cet instant, pas avant.',
-      ));
-
-    return container
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [
-          `Tout se joue en secret. **${ENIGME_MAX_ATTEMPTS}** essais par personne, et un indice si tu le demandes.`,
-          `Le podium récompense les **trois meilleurs chronos sans indice**, pas les plus matinaux · révélation <t:${unix}:t> (<t:${unix}:R>)`,
-          '',
-          ...this.buildRewardLines(),
-        ].join('\n'),
-      ));
+  private static refreshSolvers(client: Client, state: IEnigmeStateDoc): Promise<void> {
+    return this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).refresh(async () => {
+      const fresh = await EnigmeRepository.get();
+      if (fresh?.activeThreadId !== state.activeThreadId || !fresh?.riddle || !fresh.endsAt) return null;
+      return buildEnigmePanel({ phase: 'open', riddle: fresh.riddle, endsAt: fresh.endsAt, startedAt: fresh.startedAt, solvers: fresh.solvers ?? [] });
+    });
   }
 
-  private static buildRevealRow(disabled = false): ActionRowBuilder<ButtonBuilder> {
-    return new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(ENIGME_REVEAL_BUTTON_ID)
-        .setLabel("Découvrir l'énigme")
-        .setEmoji('🔍')
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disabled),
-    );
+  private static async showFinalPanel(client: BotClient, state: IEnigmeStateDoc, view: EnigmeFinishedView): Promise<void> {
+    await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => buildEnigmePanel(view));
   }
 
   private static buildPlayRow(usedHint: boolean): ActionRowBuilder<ButtonBuilder> {
@@ -121,9 +108,8 @@ export class EnigmeService {
     );
   }
 
-  private static buildRiddleView(state: IEnigmeStateDoc, revealedAt: Date, usedHint: boolean): ContainerBuilder {
+  private static buildRiddleView(state: IEnigmeStateDoc, usedHint: boolean): ContainerBuilder {
     const riddle = state.riddle!;
-    const unix = Math.floor(revealedAt.getTime() / 1000);
     const container = new ContainerBuilder()
       .setAccentColor(ENIGME_ACCENT_COLOR)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# 🧩 ÉNIGME\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`))
@@ -140,8 +126,8 @@ export class EnigmeService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         usedHint
-          ? `⏱️ Chrono lancé <t:${unix}:R> · 💡 indice pris, tu joues pour les fragments.`
-          : `⏱️ Chrono lancé <t:${unix}:R> · l'indice te sort du podium, à toi de voir.`,
+          ? `⏱️ Ton chrono tourne, dévoilé à la révélation · 💡 indice pris, tu joues pour les fragments.`
+          : `⏱️ Ton chrono tourne, dévoilé à la révélation · l'indice te sort du podium, à toi de voir.`,
       ));
   }
 
@@ -154,31 +140,36 @@ export class EnigmeService {
     return rankSolvers(state.solvers ?? [], state.startedAt);
   }
 
-  private static buildResultContainer(state: IEnigmeStateDoc): ContainerBuilder {
-    const riddle = state.riddle!;
+  private static async buildChronosText(guild: Guild | null, state: IEnigmeStateDoc): Promise<string> {
     const ranked = this.rankSolvers(state);
-    const winners = this.podiumSolvers(state);
-    const winnerIds = new Set(winners.map((s) => s.userId));
-    const podium = winners.map((s, i) => `${MEDALS[i]} <@${s.userId}> · ${formatDuration(s.durationMs)}`);
-    const others = ranked.filter((s) => !winnerIds.has(s.userId));
-    const triedCount = Object.keys(state.attempts ?? {}).length;
+    if (guild) await guild.members.fetch({ user: ranked.map((s) => s.userId) }).catch(() => null);
+    const nameOf = (userId: string) => guild?.members.cache.get(userId)?.displayName ?? guild?.client.users.cache.get(userId)?.username ?? userId;
+    const title = `Énigme du ${state.startedAt?.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) ?? ''} · réponse : ${state.riddle!.answers[0]}`;
+    return buildChronosFile(title, ranked, this.podiumSolvers(state).map((s) => s.userId), nameOf);
+  }
 
-    return new ContainerBuilder()
-      .setAccentColor(ENIGME_FINISHED_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# 🧩 ÉNIGME — TERMINÉE\n-# ${ENIGME_TYPE_LABELS[riddle.type]}`))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(riddle.question))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [
-          `✅ La réponse était : **${riddle.answers[0]}**`,
-          '',
-          ...(podium.length > 0 ? podium : ['💨 Personne n\'a trouvé sans indice cette fois !']),
-          ...(others.length > 0 ? [`🧠 et **${others.length}** autre${others.length > 1 ? 's' : ''} ont trouvé (dont ${others.filter((s) => s.usedHint).length} avec l'indice 💡)`] : []),
-          `👥 ${triedCount} participant${triedCount > 1 ? 's' : ''}`,
-          "-# L'indice fait sortir du podium, mais garde les fragments.",
-        ].join('\n'),
-      ));
+  static async handleChronos(interaction: ButtonInteraction): Promise<void> {
+    const key = interaction.customId.slice(ENIGME_CHRONOS_BUTTON_PREFIX.length);
+    const last = (await EnigmeRepository.get())?.lastChronos;
+    if (!last || last.key !== key) {
+      await interaction.reply({ content: 'Ces chronos ne sont plus disponibles.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    await interaction.reply({
+      content: '⏱️ Le classement complet des chronos :',
+      files: [new AttachmentBuilder(Buffer.from(last.file, 'utf8'), { name: CHRONOS_FILE_NAME })],
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+
+  /** Une énigme en cours se joue en secret : dans son salon, les messages des joueurs sont retirés pour ne rien divulguer. */
+  static async removeSpoilerMessage(message: Message): Promise<boolean> {
+    if (message.author.bot) return false;
+    const state = await EnigmeRepository.get();
+    if (!state?.activeThreadId || state.activeThreadId !== message.channelId) return false;
+    if (state.endsAt && state.endsAt.getTime() <= Date.now()) return false;
+    await message.delete().catch(() => {});
+    return true;
   }
 
   static async planDay(client: BotClient): Promise<void> {
@@ -235,19 +226,13 @@ export class EnigmeService {
     const state = await EnigmeRepository.getOrCreate();
     if (state.activeThreadId) return;
 
-    const forumConfig = await GamesForumService.getConfig();
-    if (!forumConfig.enigmeThreadId) {
-      LogService.warning('Post forum 🧩 Énigme non configuré, énigme annulée (configure le forum des jeux).', { feature: LOG_FEATURE, title: '⚠️ Spawn annulé' }).catch(() => {});
+    const destination = await resolveGameChannel(client, 'enigme');
+    if (!destination) {
+      LogService.warning('Ni salon des jeux ni post forum 🧩 Énigme utilisable, énigme annulée (configure le salon ou le forum des jeux).', { feature: LOG_FEATURE, title: '⚠️ Spawn annulé' }).catch(() => {});
       await EnigmeRepository.setNextSpawn(null);
       return;
     }
-
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const post = guild ? await guild.channels.fetch(forumConfig.enigmeThreadId).catch(() => null) : null;
-    if (!post?.isThread()) {
-      await EnigmeRepository.setNextSpawn(null);
-      return;
-    }
+    const post = destination.channel;
 
     const endsAt = todayAtParis(ENIGME_REVEAL_HOUR);
     if (endsAt.getTime() <= Date.now()) {
@@ -258,16 +243,19 @@ export class EnigmeService {
     const riddle = EnigmeBankService.pickRiddle((await EnigmeRepository.get())?.recentRiddleKeys ?? []);
     await GamesForumService.setThreadLocked(client, post.id, false);
     const message = await post.send({
-      components: [this.buildSpawnContainer(riddle, endsAt), this.buildRevealRow()],
+      components: [buildEnigmePanel({ phase: 'open', riddle, endsAt, solvers: [] })],
       flags: MessageFlags.IsComponentsV2,
+      allowedMentions: { parse: [] },
     });
-    await GamesForumService.pingInThread(post as ThreadChannel, 'enigme', `Une énigme vient de tomber (${ENIGME_TYPE_LABELS[riddle.type]}) — ton chrono part quand tu l'ouvres, révélation à ${ENIGME_REVEAL_HOUR}h !`);
+    await GamesForumService.pingGameRole(post, 'enigme', `Une énigme vient de tomber (${ENIGME_TYPE_LABELS[riddle.type]}) — ton chrono part quand tu l'ouvres, révélation à ${ENIGME_REVEAL_HOUR}h !`);
     const announceMessageId = await GamesForumService.announce(
       client,
       `🧩 **L'énigme du jour est là !** ${ENIGME_TYPE_LABELS[riddle.type]} · révélation à ${ENIGME_REVEAL_HOUR}h → <#${post.id}>`,
     );
 
     await EnigmeRepository.setActive({ threadId: post.id, messageId: message.id, riddle, riddleKey: riddleKey(riddle), endsAt, announceMessageId });
+    this.livePanel = null;
+    this.panelFor(client, post.id, message.id);
     this.scheduleTimer(endsAt, () => this.resolve(client));
 
     LogService.info(`Énigme lancée dans <#${post.id}> (${ENIGME_TYPE_LABELS[riddle.type]}, réponse **${riddle.answers[0]}**)`, { feature: LOG_FEATURE, title: '🧩 Spawn' }).catch(() => {});
@@ -281,11 +269,11 @@ export class EnigmeService {
     }
 
     const userId = interaction.user.id;
-    const revealedAt = await EnigmeRepository.revealFor(userId);
+    await EnigmeRepository.revealFor(userId);
     const usedHint = Boolean(state.hintedAt?.[userId]);
     const solved = (state.solvers ?? []).some((s) => s.userId === userId);
     const exhausted = (state.attempts?.[userId] ?? 0) >= ENIGME_MAX_ATTEMPTS;
-    const view = this.buildRiddleView(state, revealedAt, usedHint);
+    const view = this.buildRiddleView(state, usedHint);
 
     await interaction.reply({
       components: solved || exhausted ? [view] : [view, this.buildPlayRow(usedHint)],
@@ -302,9 +290,8 @@ export class EnigmeService {
 
     const userId = interaction.user.id;
     await EnigmeRepository.takeHint(userId);
-    const revealedAt = state.revealedAt?.[userId] ?? state.startedAt ?? new Date();
     await interaction.update({
-      components: [this.buildRiddleView(state, new Date(revealedAt), true), this.buildPlayRow(true)],
+      components: [this.buildRiddleView(state, true), this.buildPlayRow(true)],
       flags: MessageFlags.IsComponentsV2,
     });
   }
@@ -385,42 +372,33 @@ export class EnigmeService {
     const durationMs = now.getTime() - new Date(startedFrom).getTime();
     const usedHint = Boolean(state.hintedAt?.[userId]);
     await EnigmeRepository.addSolver(userId, now, durationMs, usedHint);
-    const elapsed = formatDuration(durationMs);
     await interaction.editReply({
       content: usedHint
-        ? `✅ **Trouvé en ${elapsed}**, mais avec l'indice 💡 — hors podium. Tu repars avec **${ENIGME_SOLVER_FRAGMENTS}** fragments à ${ENIGME_REVEAL_HOUR}h.`
-        : `✅ **Trouvé en ${elapsed} sans indice 🧠 !** Le podium se joue au chrono, verdict à la révélation de ${ENIGME_REVEAL_HOUR}h.`,
+        ? `✅ **Trouvé**, mais avec l'indice 💡 — hors podium. Ton chrono est enregistré et tu repars avec **${ENIGME_SOLVER_FRAGMENTS}** fragments à ${ENIGME_REVEAL_HOUR}h.`
+        : `✅ **Trouvé sans indice 🧠 !** Ton chrono est enregistré : tous les chronos et le podium sont dévoilés à la révélation de ${ENIGME_REVEAL_HOUR}h.`,
     });
 
-    const guild = await interaction.client.guilds.fetch(getGuildId()).catch(() => null);
-    const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
-    if (thread?.isThread()) {
-      await thread.send(usedHint
-        ? `💡 <@${userId}> a trouvé en **${elapsed}**, avec l'indice.`
-        : `🧠 <@${userId}> a trouvé en **${elapsed}**, sans indice !`,
-      ).catch(() => {});
-    }
+    void this.refreshSolvers(interaction.client, state);
   }
 
   static async resolve(client: BotClient): Promise<void> {
     const state = await EnigmeRepository.get();
     if (!state?.activeThreadId || !state.riddle) return;
 
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
     const solvers = this.rankSolvers(state);
     const solverIds = new Set(solvers.map((s) => s.userId));
     const winners = this.podiumSolvers(state);
     const winnerIds = new Set(winners.map((s) => s.userId));
+    const triedCount = Object.keys(state.attempts ?? {}).length;
 
-    const podiumLines: string[] = [];
+    const podiumRewardSummaries: string[] = [];
     for (const [i, solver] of winners.entries()) {
       const reward = ENIGME_PODIUM_REWARDS[i];
       await UserService.updateUserMoney(solver.userId, reward.money, 'Énigme — gain');
       await LevelingService.giveXpDirectly(client, solver.userId, reward.xp);
       const expeditions = await awardExpeditions(solver.userId, reward.expeditions);
-      await GameResultRepository.record('enigme', solver.userId, i + 1, { timeMs: solver.durationMs, type: state.riddle.type, players: Object.keys(state.attempts ?? {}).length });
-      podiumLines.push(`${MEDALS[i]} <@${solver.userId}> · ${formatDuration(solver.durationMs)} · +${reward.money} ${rc()} · +${reward.xp} XP · +${reward.expeditions} pack${reward.expeditions > 1 ? 's' : ''} ${expeditions.summary}`);
+      await GameResultRepository.record('enigme', solver.userId, i + 1, { timeMs: solver.durationMs, type: state.riddle.type, players: triedCount });
+      podiumRewardSummaries.push(expeditions.summary);
     }
     for (const solver of solvers.filter((s) => !winnerIds.has(s.userId))) {
       await addFragmentsAndAward(solver.userId, ENIGME_SOLVER_FRAGMENTS).catch(() => {});
@@ -431,27 +409,30 @@ export class EnigmeService {
     if (winners[0]) await UserService.recordArcadeWin(winners[0].userId, 'enigme');
     await ArcadeStatsService.incrementTotalGames('enigme');
 
-    if (thread?.isThread()) {
-      if (state.activeMessageId) {
-        const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
-        await mainMessage?.edit({ components: [this.buildResultContainer(state)], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
-      }
-      const others = solvers.length - winners.length;
-      await thread.send({
-        content: [
-          `🧩 **RÉVÉLATION !** La réponse était **${state.riddle.answers[0]}**.`,
-          ...(podiumLines.length > 0 ? podiumLines : ['💨 Personne n\'a trouvé cette fois… à la prochaine !']),
-          ...(others > 0 ? [`🧠 ${others} autre${others > 1 ? 's' : ''} ont trouvé et repartent avec **${ENIGME_SOLVER_FRAGMENTS}** fragments.`] : []),
-        ].join('\n'),
-      }).catch(() => {});
-      await thread.setLocked(true).catch(() => {});
+    const view: EnigmeFinishedView = {
+      phase: 'finished',
+      riddle: state.riddle,
+      startedAt: state.startedAt,
+      solvers: state.solvers ?? [],
+      triedCount,
+      podiumRewardSummaries,
+    };
+    if (hiddenChronos(view).length > 0) {
+      const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
+      const key = String(state.startedAt?.getTime() ?? Date.now());
+      const stored = await EnigmeRepository.setLastChronos({ key, file: await this.buildChronosText(guild, state) }).then(() => true, () => false);
+      if (stored) view.chronosKey = key;
     }
+
+    await this.showFinalPanel(client, state, view);
+    const channel = await client.channels.fetch(state.activeThreadId).catch(() => null);
+    if (channel?.isThread()) await channel.setLocked(true).catch(() => {});
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await EnigmeRepository.clearActive();
 
     LogService.success(
-      `Énigme terminée (réponse **${state.riddle.answers[0]}**) — ${solvers.length} bonne${solvers.length > 1 ? 's' : ''} réponse${solvers.length > 1 ? 's' : ''}, ${Object.keys(state.attempts ?? {}).length} participant(s).`,
+      `Énigme terminée (réponse **${state.riddle.answers[0]}**) — ${solvers.length} bonne${solvers.length > 1 ? 's' : ''} réponse${solvers.length > 1 ? 's' : ''}, ${triedCount} participant(s).`,
       { feature: LOG_FEATURE, title: '🏁 Révélation' },
     ).catch(() => {});
   }

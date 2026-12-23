@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { formatDay } from '../../lib/format';
+import type { StatsGranularity } from '../../../../src/features/activity/activity.types';
+import { formatBucket } from '../../lib/format';
 
 interface ColumnChartProps {
   days: string[];
+  granularity?: StatsGranularity;
   values: number[];
   color: string;
   formatTick: (value: number) => string;
@@ -24,9 +26,9 @@ function niceScale(max: number): { ceiling: number; ticks: number[] } {
 /** Au-delà, la bulle d'une barre haute déborderait au-dessus du graphique. */
 const TOOLTIP_CEILING = 0.7;
 
-const dayDate = (day: string) => new Date(`${day}T12:00:00`);
+const CURRENT_BUCKET: Record<StatsGranularity, string> = { day: "Aujourd'hui", week: 'Cette semaine', month: 'Ce mois-ci' };
 
-export function ColumnChart({ days, values, color, formatTick, describe }: ColumnChartProps) {
+export function ColumnChart({ days, granularity = 'day', values, color, formatTick, describe }: ColumnChartProps) {
   const [hovered, setHovered] = useState<number | null>(null);
   const { ceiling, ticks } = niceScale(Math.max(...values));
   const middle = Math.floor(days.length / 2);
@@ -64,7 +66,7 @@ export function ColumnChart({ days, values, color, formatTick, describe }: Colum
                     }`}
                     style={{ bottom: `${Math.min(TOOLTIP_CEILING, value / ceiling) * 100}%` }}
                   >
-                    <p className="text-white/55 first-letter:uppercase">{formatDay(dayDate(days[index]))}</p>
+                    <p className="text-white/55 first-letter:uppercase">{formatBucket(days[index], granularity)}</p>
                     <p className="font-semibold">{describe(index)}</p>
                   </div>
                 )}
@@ -73,9 +75,9 @@ export function ColumnChart({ days, values, color, formatTick, describe }: Colum
           </div>
         </div>
         <div className="relative mt-2 h-4 text-[11px] text-white/40">
-          <span className="absolute left-0">{formatDay(dayDate(days[0]))}</span>
-          <span className="absolute left-1/2 -translate-x-1/2">{formatDay(dayDate(days[middle]))}</span>
-          <span className="absolute right-0">Aujourd'hui</span>
+          <span className="absolute left-0">{formatBucket(days[0], granularity)}</span>
+          <span className="absolute left-1/2 hidden -translate-x-1/2 sm:inline">{formatBucket(days[middle], granularity)}</span>
+          <span className="absolute right-0">{CURRENT_BUCKET[granularity]}</span>
         </div>
       </div>
     </div>

@@ -34,11 +34,12 @@ concentrer sur ce qui n'aurait pas sa place en prod.
   clique a le droit d'agir (`interaction.message.interactionMetadata?.user.id`).
 - **Sécurité du serveur web.** Une route qui lit ou modifie des données de joueur ou de
   config sans authentification, un secret exposé au front. Les mécanismes en place :
-  `requireAdmin` (dashboard), `requireActivityUser` (Activity), et le JWT signé par
+  `requireAdmin` (dashboard), `requireActivityUser` (Activity) et le JWT signé par
   `WebService.generateMapUrl` (carte `/api/map/*`). Sont publiques par conception, ne pas les signaler :
   `POST /api/admin/login`, `POST /api/activity/token` (l'amorçage de l'auth),
-  `/api/activity/config`, et les images relayées (`brand`, `avatar`, `mountains/:id/image`,
-  `parties/:id/image`, `mapbox/*`), chargées par le navigateur ou Mapbox sans jeton.
+  `/api/activity/config`, les images relayées (`brand`, `avatar`, `mountains/:id/image`,
+  `parties/:id/image`, `mapbox/*`), chargées par le navigateur ou Mapbox sans jeton, et les
+  illustrations du TCG (`GET /api/tcg/assets/:id`, voir `docs/tcg.md`).
 - **Données.** Changement de modèle TypeGoose sans prise en compte des documents
   existants ; renommage d'un préfixe de `customId` (`mountain:` notamment) sans migration.
 

@@ -1,18 +1,26 @@
 import type {
+  ChangelogSummary,
   CollectionMountain,
   CollectionSummary,
+  ExpeditionResultCard,
+  ExpeditionsSummary,
   ExpeditionTierName,
   FeedEntry,
   HomeSummary,
+  LaunchExpeditionResult,
   PackShow,
   PackTierInfo,
   PartiesSummary,
   PartyCard,
+  ShopBuyResult,
+  ShopSummary,
   ShowCard,
+  StatScope,
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
 import type { AscensionFinishResult, AscensionLeaderboard, AscensionRunStart } from '../../../src/features/ascension/ascension.types';
 import { CURRENT_COURSE } from '../../../src/features/ascension/game/courses';
+import { batchHighlight, summarizeBatch } from '../../../src/features/activity/services/expedition-batch';
 
 /** Données d'aperçu, quand l'Activity est ouverte hors de Discord (navigateur, développement). */
 export const SAMPLE_PACKS: PackTierInfo[] = [
@@ -45,6 +53,7 @@ const card = (id: string, label: string, altitude: string, countries: string[], 
 });
 
 const SAMPLE_CARDS: ShowCard[] = [
+  card('Hvannadalshnj%C3%BAkur', 'Hvannadalshnjúkur', '2 110 m', ['Islande'], 'common', 64.01472, -16.67722, true),
   card('V%C3%A9suve', 'Vésuve', '1 281 m', ['Italie'], 'common', 40.82261, 14.42919),
   card('Mont_Fuji', 'Mont Fuji', '3 777 m', ['Japon'], 'rare', 35.360555555, 138.7275, true),
   card('Cervin', 'Cervin', '4 478 m', ['Suisse', 'Italie'], 'epic', 45.976388888, 7.658611111),
@@ -149,9 +158,8 @@ const SAMPLE_MOUNTAINS: SampleMountain[] = [
 
 const altitude = (elevation: number) => `${new Intl.NumberFormat('fr-FR').format(elevation)} m`;
 
-export const SAMPLE_COLLECTION: CollectionSummary = {
-  rarities: Object.entries(RARITY).reverse().map(([id, r]) => ({ id, label: r.rarityLabel, color: r.color })),
-  mountains: SAMPLE_MOUNTAINS.map(([id, label, elevation, countries, flags, rarity, lat, lng], index): CollectionMountain => {
+const sampleMountains = (discovered: (index: number) => boolean) =>
+  SAMPLE_MOUNTAINS.map(([id, label, elevation, countries, flags, rarity, lat, lng], index): CollectionMountain => {
     const path = `/api/activity/mountains/${encodeURIComponent(id)}/image`;
     return {
       id,
@@ -165,22 +173,38 @@ export const SAMPLE_COLLECTION: CollectionSummary = {
       lng,
       image: path,
       thumbnail: `${path}?size=thumb`,
-      unlockedAt: index % 3 === 2 ? null : Date.now() - index * 2.5 * DAY,
+      unlockedAt: discovered(index) ? Date.now() - index * 2.5 * DAY : null,
     };
-  }),
-};
+  });
 
-const series = (length: number, scale: number, seed: number) =>
+const SAMPLE_MEMBER = /^\d{17,20}$/;
+
+/** `?view=collection&user=<snowflake>` montre l'album d'un autre membre ; un autre `user` montre le repli. */
+export function sampleCollection(userId?: string): CollectionSummary {
+  const other = userId !== undefined && SAMPLE_MEMBER.test(userId);
+  const me = SAMPLE_HOME.user;
+  return {
+    collection: { id: 'peak-hunters', label: 'Peak Hunters' },
+    owner: other ? { id: userId, displayName: 'Emma', self: false } : { id: me.id, displayName: me.displayName, self: true },
+    notice: userId !== undefined && !other && userId !== me.id ? 'member-unavailable' : null,
+    rarities: Object.entries(RARITY).reverse().map(([id, r]) => ({ id, label: r.rarityLabel, color: r.color })),
+    mountains: sampleMountains(index => (other ? index % 2 === 0 : index % 3 !== 2)),
+  };
+}
+
+export const series = (length: number, scale: number, seed: number) =>
   Array.from({ length }, (_, i) => {
     const wave = Math.sin(i / 2.3 + seed) * 0.5 + 0.5;
     const weekend = [5, 6].includes((i + 4) % 7) ? 1.6 : 1;
     return i % 9 === 4 ? 0 : Math.round(wave * weekend * scale);
   });
 
-const sampleDays = () =>
-  Array.from({ length: 30 }, (_, i) => new Date(Date.now() - (29 - i) * DAY).toISOString().slice(0, 10));
+export const sampleDays = (length: number) =>
+  Array.from({ length }, (_, i) => new Date(Date.now() - (length - 1 - i) * DAY).toISOString().slice(0, 10));
 
-const PLAYERS = ['Lucas', 'Emma', 'Grimpeur', 'Nina', 'Hugo', 'Léa', 'Tom', 'Jade', 'Noah', 'Chloé', 'Sacha'];
+export const PLAYERS = ['Lucas', 'Emma', 'Grimpeur', 'Nina', 'Hugo', 'Léa', 'Tom', 'Jade', 'Noah', 'Chloé', 'Sacha'];
+
+const SCOPES: Record<StatsSummary['leaderboards'][number]['id'], StatScope> = { weekly: 'current', voice: 'period', messages: 'period', streak: 'current', mountains: 'lifetime' };
 
 const board = (id: StatsSummary['leaderboards'][number]['id'], label: string, unit: StatsSummary['leaderboards'][number]['unit'], top: number): StatsSummary['leaderboards'][number] => {
   const entries = PLAYERS.slice(0, 10).map((name, index) => ({
@@ -189,18 +213,21 @@ const board = (id: StatsSummary['leaderboards'][number]['id'], label: string, un
     name,
     value: Math.round(top * (1 - index * 0.085)),
   }));
-  return { id, label, unit, entries, me: entries.find(e => e.userId === '0') ?? null };
+  return { id, label, unit, scope: SCOPES[id], entries, me: entries.find(e => e.userId === '0') ?? null };
 };
 
 export const SAMPLE_STATS: StatsSummary = {
+  period: '30d',
+  member: { id: '0', displayName: 'Grimpeur', avatarUrl: '/api/activity/avatar/0', self: true },
   players: 64,
   totals: [
-    { id: 'messages', label: 'Messages', unit: 'messages', value: 18432, rank: 4 },
-    { id: 'voice', label: 'En vocal', unit: 'seconds', value: 1_026_000, rank: 2 },
-    { id: 'streak', label: 'Série', unit: 'days', value: 12, rank: 7 },
-    { id: 'parties', label: 'Soirées', unit: 'parties', value: 23, rank: 3 },
+    { id: 'messages', label: 'Messages', unit: 'messages', value: 2_684, rank: 4, scope: 'period' },
+    { id: 'voice', label: 'En vocal', unit: 'seconds', value: 196_000, rank: 2, scope: 'period' },
+    { id: 'streak', label: 'Série', unit: 'days', value: 12, rank: 7, scope: 'current' },
+    { id: 'parties', label: 'Soirées', unit: 'parties', value: 23, rank: 3, scope: 'lifetime' },
   ],
-  days: sampleDays(),
+  buckets: sampleDays(30),
+  granularity: 'day',
   voice: series(30, 9000, 0),
   messages: series(30, 120, 1.7),
   leaderboards: [
@@ -267,6 +294,7 @@ export const SAMPLE_PARTIES: PartiesSummary = {
 
 export const SAMPLE_HOME: HomeSummary = {
   user: { id: '0', username: 'apercu', displayName: 'Grimpeur' },
+  isAdmin: false,
   profile: {
     level: 42,
     xp: { current: 640, required: 1000 },
@@ -274,6 +302,7 @@ export const SAMPLE_HOME: HomeSummary = {
     streak: 12,
     weeklyPoints: 48300,
     lastWeekPoints: 41200,
+    packBudget: { spent: 60, cap: 200, remaining: 140 },
   },
   peakHunters: {
     owned: 142,
@@ -290,7 +319,496 @@ export const SAMPLE_HOME: HomeSummary = {
     fragmentsPerExpedition: 20,
   },
   nextParty: LIVE_PARTY,
+  actions: [
+    {
+      id: 'daily',
+      kind: 'daily',
+      category: 'reward',
+      priority: 10,
+      title: 'Récompense du jour disponible',
+      subtitle: 'Récupère tes RidgeCoins, ton XP et peut-être des expéditions.',
+      badge: 'Récompense',
+      targetView: null,
+      discordCommand: '/daily',
+    },
+    {
+      id: 'packs',
+      kind: 'packs',
+      category: 'reward',
+      priority: 20,
+      title: '4 packs prêts à ouvrir',
+      subtitle: '2 Sentier · 1 Falaise · 1 Sommet',
+      badge: 'Peak Hunters',
+      targetView: 'packs',
+      actionLabel: 'Ouvrir mes packs',
+    },
+    {
+      id: 'enigme',
+      kind: 'enigme',
+      category: 'event',
+      priority: 50,
+      title: 'Énigme du jour en cours',
+      subtitle: "Ouverte jusqu'à 19:00 · réponses et chronos secrets jusqu'à la révélation.",
+      badge: 'Énigme',
+      targetView: null,
+      discordCommand: 'Salon jeux',
+    },
+    {
+      id: 'party:p-live',
+      kind: 'party',
+      category: 'party',
+      priority: 70,
+      title: LIVE_PARTY.name,
+      subtitle: 'En cours · Mario Kart 8 Deluxe · Inscrit',
+      badge: 'En cours',
+      targetView: 'parties',
+      actionLabel: 'Voir les soirées',
+    },
+  ],
+  emptyState: null,
+  latestVersion: '1.14.1',
+  availableViews: ['home', 'packs', 'parties', 'stats', 'collection', 'discover'],
 };
+
+export const SAMPLE_CHANGELOG: ChangelogSummary = {
+  latestVersion: '1.14.1',
+  latest: {
+    version: '1.14.1',
+    timestamp: 1797537600,
+    sections: [
+      {
+        type: 'update',
+        blocks: [
+          {
+            title: '🚗 Rocket League — les annonces de tournoi',
+            items: [
+              "L'annonce passe à **une ligne par session** : ✅ le **tournoi**, puis 🔁 la **seconde chance** s'il y en a une, chacune avec son heure et son nombre d'inscrits",
+              "Les **inscrits sont nommés** sur la ligne de leur session, dans l'ordre d'inscription, et un **—** indique une session encore vide. Personne n'est notifié",
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  history: [
+    {
+      version: '1.14.0',
+      timestamp: 1797534000,
+      sections: [
+        {
+          type: 'new',
+          blocks: [
+            {
+              title: '🏆 Rocket League — tes ranks sur le serveur',
+              items: [
+                "**/rl lier** avec ton **pseudo Epic** exact relie ton compte Rocket League à ton profil, **/rl delier** retire le lien.",
+                "**/rl rank** affiche ta carte en **Duel**, **Doubles** et **Standard**.",
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  guide: [
+    {
+      id: 'peak-hunters',
+      title: 'Peak Hunters',
+      summary: 'Collectionne 289 sommets du monde entier en passant en vocal et en ouvrant des packs.',
+      status: 'active',
+      statusDetail: '142 / 289 sommets débloqués',
+      discordCommand: '/peak-hunters',
+      targetView: 'collection',
+      actionLabel: 'Ouvrir la collection',
+    },
+    {
+      id: 'shop-expeditions',
+      title: 'Boutique & Expéditions',
+      summary: "Dépense tes RidgeCoins en packs ou cosmétiques et lance tes tickets d'expédition.",
+      status: 'active',
+      statusDetail: '4 expéditions en stock · 140 / 200 RC packs',
+      discordCommand: '/shop',
+      targetView: null,
+      actionLabel: null,
+    },
+    {
+      id: 'parties',
+      title: 'Soirées',
+      summary: 'Rejoins les soirées jeux du serveur pour jouer ensemble et décrocher des récompenses.',
+      status: 'active',
+      statusDetail: '23 soirées jouées',
+      discordCommand: null,
+      targetView: 'parties',
+      actionLabel: 'Voir les soirées',
+    },
+    {
+      id: 'rocket-league',
+      title: 'Rocket League',
+      summary: 'Relie ton compte Epic pour suivre tes ranks, les tournois Europe et le podium du lundi.',
+      status: 'discover',
+      statusDetail: 'Compte Epic non lié',
+      discordCommand: '/rl lier',
+      targetView: null,
+      actionLabel: null,
+    },
+    {
+      id: 'challenges',
+      title: 'Challenges Relais',
+      summary: 'Relève le défi collectif du jour en postant ta preuve dans le fil pour faire grimper la série.',
+      status: 'discover',
+      statusDetail: '1 défi en cours sur le serveur',
+      discordCommand: '#challenges',
+      targetView: null,
+      actionLabel: null,
+    },
+    {
+      id: 'mini-games',
+      title: 'Mini-jeux',
+      summary: "Tente ta chance chaque jour à l'énigme, au quiz, au bingo, au juste prix ou en duel.",
+      status: 'active',
+      statusDetail: '140 parties ou quiz joués',
+      discordCommand: '/shifumi',
+      targetView: null,
+      actionLabel: null,
+    },
+    {
+      id: 'profile-payroll',
+      title: 'Profil & Paie hebdo',
+      summary: 'Suis ton niveau, ton activité de la semaine et ta paie hebdomadaire versée chaque lundi.',
+      status: 'active',
+      statusDetail: 'Niveau 42 · 48 300 pts cette semaine',
+      discordCommand: '/me',
+      targetView: 'stats',
+      actionLabel: 'Voir mes stats',
+    },
+  ],
+};
+
+const SAMPLE_SHOP_PRESETS = [
+  { id: 'e74c3c', label: 'Écarlate', color: '#e74c3c' },
+  { id: 'f39c12', label: 'Ambre', color: '#f39c12' },
+  { id: 'f1c40f', label: 'Soleil', color: '#f1c40f' },
+  { id: '2ecc71', label: 'Émeraude', color: '#2ecc71' },
+  { id: '3498db', label: 'Océan', color: '#3498db' },
+  { id: '9b59b6', label: 'Améthyste', color: '#9b59b6' },
+  { id: 'ff6fb5', label: 'Rose', color: '#ff6fb5' },
+  { id: 'f5f6fa', label: 'Neige', color: '#f5f6fa' },
+];
+
+const nextMondayTimestamp = () => {
+  const now = new Date();
+  const days = (8 - now.getDay()) % 7 || 7;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 0, 0, 0).getTime();
+};
+
+const sampleShopState: ShopSummary = {
+  open: true,
+  wallet: {
+    balance: 185,
+    packBudget: {
+      spent: 70,
+      remaining: 130,
+      limit: 200,
+      resetAt: nextMondayTimestamp(),
+    },
+  },
+  maxQuantity: 6,
+  supportsGradient: true,
+  categories: [
+    { id: 'packs', label: 'Packs' },
+    { id: 'cosmetics', label: 'Cosmétiques' },
+  ],
+  items: [
+    {
+      id: 'pack-sentier',
+      category: 'packs',
+      label: 'Pack Sentier',
+      description: '3 cartes au tirage normal.',
+      price: 15,
+      durationDays: null,
+      soon: false,
+      packTier: 'sentier',
+      packCards: 3,
+      ownedPacks: 2,
+      colorPicker: false,
+      variants: [],
+      activeRental: null,
+    },
+    {
+      id: 'pack-falaise',
+      category: 'packs',
+      label: 'Pack Falaise',
+      description: '5 cartes, la dernière avec de meilleures chances de Rare et d’Épique.',
+      price: 25,
+      durationDays: null,
+      soon: false,
+      packTier: 'falaise',
+      packCards: 5,
+      ownedPacks: 1,
+      colorPicker: false,
+      variants: [],
+      activeRental: null,
+    },
+    {
+      id: 'pack-sommet',
+      category: 'packs',
+      label: 'Pack Sommet',
+      description: '5 cartes, la dernière Épique ou Légendaire garantie.',
+      price: 45,
+      durationDays: null,
+      soon: false,
+      packTier: 'sommet',
+      packCards: 5,
+      ownedPacks: 1,
+      colorPicker: false,
+      variants: [],
+      activeRental: null,
+    },
+    {
+      id: 'role-color',
+      category: 'cosmetics',
+      label: 'Rôle coloré',
+      description: 'Ton rôle perso, à la couleur de ton choix.',
+      price: 40,
+      durationDays: 30,
+      soon: false,
+      packTier: null,
+      packCards: null,
+      ownedPacks: null,
+      colorPicker: true,
+      variants: [],
+      activeRental: {
+        variantId: '3498db',
+        variantLabel: 'Océan',
+        expiresAt: Date.now() + 18 * DAY,
+      },
+    },
+    {
+      id: 'profile-theme',
+      category: 'cosmetics',
+      label: 'Design de carte',
+      description: 'Un autre design pour ta carte /me, visible par tout le salon.',
+      price: 50,
+      durationDays: 30,
+      soon: false,
+      packTier: null,
+      packCards: null,
+      ownedPacks: null,
+      colorPicker: false,
+      variants: [
+        { id: 'crepuscule', label: 'Crépuscule', color: '#e67e22' },
+        { id: 'aurore', label: 'Aurore boréale', color: '#1abc9c' },
+      ],
+      activeRental: null,
+    },
+  ],
+  colorPresets: SAMPLE_SHOP_PRESETS,
+  packStock: { sentier: 2, falaise: 1, sommet: 1 },
+  activeCardTheme: null,
+};
+
+export function sampleShop(): ShopSummary {
+  return structuredClone(sampleShopState);
+}
+
+export function sampleBuyShopItem(input: { itemId: string; variantId?: string; quantity?: number }): ShopBuyResult {
+  const item = sampleShopState.items.find(candidate => candidate.id === input.itemId);
+  if (!item) return { ok: false, reason: 'item' };
+  if (item.soon) return { ok: false, reason: 'soon' };
+  const qty = Math.min(sampleShopState.maxQuantity, Math.max(1, Math.trunc(input.quantity ?? 1)));
+  const total = item.price * qty;
+
+  if ((item.colorPicker || item.variants.length > 0) && !input.variantId) {
+    return { ok: false, reason: 'variant', wallet: structuredClone(sampleShopState.wallet) };
+  }
+  if (item.packTier && sampleShopState.wallet.packBudget.remaining < total) {
+    return { ok: false, reason: 'limit', wallet: structuredClone(sampleShopState.wallet) };
+  }
+  if (sampleShopState.wallet.balance < total) {
+    return { ok: false, reason: 'funds', wallet: structuredClone(sampleShopState.wallet) };
+  }
+
+  sampleShopState.wallet.balance -= total;
+  if (item.packTier) {
+    sampleShopState.wallet.packBudget.spent += total;
+    sampleShopState.wallet.packBudget.remaining -= total;
+    sampleShopState.packStock[item.packTier] += qty;
+    item.ownedPacks = sampleShopState.packStock[item.packTier];
+  }
+
+  let expiresAt: number | null = null;
+  const variantLabel =
+    item.variants.find(v => v.id === input.variantId)?.label ??
+    SAMPLE_SHOP_PRESETS.find(p => p.id === input.variantId)?.label ??
+    (input.variantId ? `#${input.variantId.toUpperCase()}` : null);
+
+  if (item.durationDays) {
+    const base = item.activeRental && item.activeRental.expiresAt > Date.now() ? item.activeRental.expiresAt : Date.now();
+    expiresAt = base + item.durationDays * qty * DAY;
+    item.activeRental = { variantId: input.variantId ?? null, variantLabel, expiresAt };
+    if (item.id === 'profile-theme' && input.variantId) {
+      sampleShopState.activeCardTheme = input.variantId;
+    }
+  }
+
+  return {
+    ok: true,
+    replayed: false,
+    itemId: item.id,
+    itemLabel: item.label,
+    category: item.category,
+    variantId: input.variantId ?? null,
+    variantLabel,
+    quantity: qty,
+    total,
+    expiresAt,
+    packTier: item.packTier,
+    wallet: structuredClone(sampleShopState.wallet),
+    packStock: { ...sampleShopState.packStock },
+  };
+}
+
+const sampleExpeditionsState: ExpeditionsSummary = {
+  tiers: [
+    {
+      id: 'sentier',
+      label: 'Sentier',
+      description: 'Probabilités normales',
+      color: '#e67e22',
+      tickets: 24,
+      opened: 24,
+      odds: [
+        { rarity: 'legendary', label: 'Légendaire', color: '#f1c40f', chance: 3 },
+        { rarity: 'epic', label: 'Épique', color: '#9b59b6', chance: 12 },
+        { rarity: 'rare', label: 'Rare', color: '#3498db', chance: 25 },
+        { rarity: 'common', label: 'Commune', color: '#95a5a6', chance: 60 },
+      ],
+    },
+    {
+      id: 'falaise',
+      label: 'Falaise',
+      description: 'Meilleures chances de rare et épique',
+      color: '#3498db',
+      tickets: 2,
+      opened: 9,
+      odds: [
+        { rarity: 'legendary', label: 'Légendaire', color: '#f1c40f', chance: 5 },
+        { rarity: 'epic', label: 'Épique', color: '#9b59b6', chance: 20 },
+        { rarity: 'rare', label: 'Rare', color: '#3498db', chance: 35 },
+        { rarity: 'common', label: 'Commune', color: '#95a5a6', chance: 40 },
+      ],
+    },
+    {
+      id: 'sommet',
+      label: 'Sommet',
+      description: 'Garantit une montagne Épique ou Légendaire',
+      color: '#9b59b6',
+      tickets: 1,
+      opened: 3,
+      odds: [
+        { rarity: 'legendary', label: 'Légendaire', color: '#f1c40f', chance: 25 },
+        { rarity: 'epic', label: 'Épique', color: '#9b59b6', chance: 65 },
+        { rarity: 'rare', label: 'Rare', color: '#3498db', chance: 10 },
+      ],
+    },
+  ],
+  fragments: 14,
+  fragmentsPerExpedition: 20,
+  totalUnlocked: 142,
+  totalMountains: 289,
+  dailyMountain: {
+    date: new Date().toISOString().slice(0, 10),
+    id: 'Cervin',
+    label: 'Cervin',
+    altitude: '4 478 m',
+    countries: ['Suisse', 'Italie'],
+    flags: ['🇨🇭', '🇮🇹'],
+    rarity: 'epic',
+    rarityLabel: 'Épique',
+    color: '#9b59b6',
+    image: '/api/activity/mountains/Cervin/image',
+    owned: false,
+    rewardClaimed: false,
+    duplicateFragments: 8,
+    voiceSecondsToday: 2460,
+    unlockSecondsRequired: 3600,
+  },
+  activeRaid: {
+    mountainId: 'K2',
+    mountainLabel: 'K2',
+    altitude: '8 611 m',
+    rarity: 'legendary',
+    rarityLabel: 'Légendaire',
+    color: '#f1c40f',
+    image: '/api/activity/mountains/K2/image',
+    currentHp: 14_200,
+    maxHp: 32_000,
+    endsAt: Date.now() + 2 * DAY + 6 * HOUR,
+    participants: 11,
+    userContribution: 2_850,
+  },
+};
+
+let sampleExpeditionDrawIndex = 0;
+
+export function sampleExpeditions(): ExpeditionsSummary {
+  return structuredClone(sampleExpeditionsState);
+}
+
+export function sampleLaunchExpedition(tier: ExpeditionTierName, count = 1): LaunchExpeditionResult {
+  const target = sampleExpeditionsState.tiers.find(t => t.id === tier);
+  if (!target || target.tickets < count) return { ok: false, reason: 'no-ticket' };
+
+  target.tickets -= count;
+  target.opened += count;
+
+  const cards = Array.from({ length: count }, (): ExpeditionResultCard => {
+    const picked = SAMPLE_CARDS[SAMPLE_CARDS.length - 1 - (sampleExpeditionDrawIndex++ % SAMPLE_CARDS.length)];
+    let expeditionsAwarded = 0;
+    if (picked.isDuplicate) {
+      sampleExpeditionsState.fragments += picked.fragmentsGained;
+      expeditionsAwarded = Math.floor(sampleExpeditionsState.fragments / sampleExpeditionsState.fragmentsPerExpedition);
+      sampleExpeditionsState.fragments %= sampleExpeditionsState.fragmentsPerExpedition;
+      sampleExpeditionsState.tiers[0].tickets += expeditionsAwarded;
+    } else {
+      sampleExpeditionsState.totalUnlocked += 1;
+    }
+    return {
+      id: picked.id,
+      label: picked.label,
+      altitude: picked.altitude,
+      countries: picked.countries,
+      flags: ['🏔️'],
+      rarity: picked.rarity,
+      rarityLabel: picked.rarityLabel,
+      color: picked.color,
+      image: picked.image,
+      isDuplicate: picked.isDuplicate,
+      fragmentsGained: picked.isDuplicate ? picked.fragmentsGained : 0,
+      expeditionsAwarded,
+    };
+  });
+
+  return {
+    ok: true,
+    replayed: false,
+    tier,
+    tierLabel: target.label,
+    tierColor: target.color,
+    card: batchHighlight(cards)!,
+    cards,
+    batch: summarizeBatch(cards),
+    tickets: {
+      sentier: sampleExpeditionsState.tiers[0].tickets,
+      falaise: sampleExpeditionsState.tiers[1].tickets,
+      sommet: sampleExpeditionsState.tiers[2].tickets,
+    },
+    fragments: sampleExpeditionsState.fragments,
+    fragmentsPerExpedition: sampleExpeditionsState.fragmentsPerExpedition,
+    totalUnlocked: sampleExpeditionsState.totalUnlocked,
+    totalMountains: sampleExpeditionsState.totalMountains,
+  };
+}
 
 const SAMPLE_COURSE = { id: CURRENT_COURSE.id, name: CURRENT_COURSE.name };
 

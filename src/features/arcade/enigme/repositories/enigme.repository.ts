@@ -1,4 +1,4 @@
-import EnigmeStateModel, { IEnigmeStateDoc, Riddle } from '../models/enigme-state.model';
+import EnigmeStateModel, { IEnigmeStateDoc, LastChronos, Riddle } from '../models/enigme-state.model';
 
 const RECENT_RIDDLES_KEPT = 300;
 
@@ -76,6 +76,14 @@ export class EnigmeRepository {
       { [`hintedAt.${userId}`]: { $exists: false } },
       { $set: { [`hintedAt.${userId}`]: new Date() } },
     );
+  }
+
+  static async setMessageId(messageId: string): Promise<void> {
+    await EnigmeStateModel.updateOne({}, { $set: { activeMessageId: messageId } });
+  }
+
+  static async setLastChronos(lastChronos: LastChronos): Promise<void> {
+    await EnigmeStateModel.updateOne({}, { $set: { lastChronos } });
   }
 
   static async clearActive(): Promise<void> {

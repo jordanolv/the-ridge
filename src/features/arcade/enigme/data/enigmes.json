@@ -1295,6 +1295,715 @@
     "hint": "On y glisse une lettre."
   },
   {
+    "type": "devinette",
+    "question": "> Cinq voyelles, une consonne,\n> En français composent mon nom,\n> Et je porte sur ma personne\n> De quoi l'écrire sans crayon.\n\n**Qui suis-je ?**",
+    "answers": [
+      "oiseau",
+      "un oiseau",
+      "l'oiseau"
+    ],
+    "hint": "Compte les lettres : o, i, e, a, u… et une seule consonne.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 5",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "Voltaire"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> De moi, quand je suis seul, on ne peut faire emploi ;\n> C'est pour cela qu'on m'associe\n> Avec certaine compagnie\n> Dont le plus petit nombre est encore plus que moi.\n> Je suis pourtant de bonne escorte ;\n> Par le puissant effet d'un talent singulier,\n> Avec mes compagnons quand je vais le dernier,\n> La troupe en est neuf fois plus forte.\n\n**Qui suis-je ?**",
+    "answers": [
+      "zéro",
+      "0",
+      "le zéro",
+      "un zéro"
+    ],
+    "hint": "Placé à la fin d'un nombre, je le multiplie par dix.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 8",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Si je n'ai pas le bonheur de vous plaire,\n> Lecteur, je n'en suis pas surpris ;\n> Vous aurez beau dire et beau faire,\n> Je ne serai jamais de votre avis ;\n> Même en me renversant, je vous en avertis,\n> Vous ne me feriez pas changer de caractère.\n\n**Qui suis-je ?**",
+    "answers": [
+      "non",
+      "le non"
+    ],
+    "hint": "Un mot de trois lettres qui se lit pareil à l'envers.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 13",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "M. C…"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Chacun à tout moment me montre au bout du doigt.\n\n**Qui suis-je ?**",
+    "answers": [
+      "ongle",
+      "un ongle",
+      "l'ongle",
+      "ongles",
+      "les ongles"
+    ],
+    "hint": "On le coupe, on le vernit.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 14",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "M. Juhel"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je suis, je ne suis plus, j'étais, et je vais être ;\n> Veut-on me retenir, je suis mort pour jamais,\n> Mais pour jamais aussi je suis prêt à renaître ;\n> Je meurs toujours, toujours je nais.\n\n**Qui suis-je ?**",
+    "answers": [
+      "temps",
+      "le temps"
+    ],
+    "hint": "Passé, présent, futur : je les traverse tous.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 54",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je ne suis ni feu ni phosphore,\n> Et cependant je procure le jour :\n> L'aurore du soleil annonce le retour ;\n> J'annonce celui de l'aurore.\n> Par mon secours j'ai plus de mille fois\n> D'un malheureux terminé l'esclavage ;\n> Et j'offre à tes yeux une croix,\n> Pour peu qu'en quatre on me partage.\n\n**Qui suis-je ?**",
+    "answers": [
+      "fenêtre",
+      "une fenêtre",
+      "la fenêtre"
+    ],
+    "hint": "On l'ouvre pour aérer ; ses croisillons dessinent une croix.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 24",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Enfant de l'art, enfant de la nature,\n> Sans prolonger les jours, j'empêche de mourir ;\n> Plus je suis vrai, plus je fais d'imposture,\n> Et je deviens trop jeune à force de vieillir.\n\n**Qui suis-je ?**",
+    "answers": [
+      "portrait",
+      "un portrait",
+      "le portrait"
+    ],
+    "hint": "Un peintre ou un photographe me fait, et je fige un visage.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 30",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "J-J. Rousseau"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je donne en dix à deviner\n> Au plus expert en ce manège\n> Un champ qu'on ne peut moissonner\n> Que lorsqu'il est couvert de neige.\n\n**Qui suis-je ?**",
+    "answers": [
+      "menton",
+      "le menton",
+      "un menton"
+    ],
+    "hint": "La « neige », c'est la mousse à raser.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 34",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "M. C…"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je sers et j'ai servi toujours\n> À l'être qui rugit, à l'être qui raisonne ;\n> J'annonce la nuit et le jour :\n> Car sans moi le soleil n'eût éclairé personne.\n> Ami lecteur, devine-moi…\n> Je marchais devant les apôtres.\n> Si tu peux me voir chez les autres,\n> C'est preuve que je suis chez toi.\n\n**Qui suis-je ?**",
+    "answers": [
+      "œil",
+      "l'œil",
+      "un œil",
+      "yeux",
+      "les yeux"
+    ],
+    "hint": "Si tu me vois chez quelqu'un, c'est que tu en as un toi aussi.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 46",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "A***"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> C'est sur la vanité que mon pouvoir se fonde :\n> La beauté me chérit, et me cherche en tous lieux.\n> Si je n'existais pas, il n'est personne au monde\n> Qui pût voir à son gré ce qu'il aime le mieux.\n\n**Qui suis-je ?**",
+    "answers": [
+      "miroir",
+      "un miroir",
+      "le miroir"
+    ],
+    "hint": "Je te montre ton propre visage.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 48",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "Panard"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Devine-moi, car j'en suis digne :\n> Je me cache lorsque je sers ;\n> C'est presque toujours dans les vers,\n> Et l'on me trouve à chaque ligne.\n\n**Qui suis-je ?**",
+    "answers": [
+      "hameçon",
+      "un hameçon",
+      "l'hameçon"
+    ],
+    "hint": "Les « vers » sont des asticots et la « ligne » est celle du pêcheur.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 52",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "M. Ch. Bourgeois"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Dans le champ du dieu Mars on connaît ma valeur ;\n> Je suis inanimée et j'anime à la gloire ;\n> Je fais dans les combats voler à la victoire ;\n> Et souvent d'un vaincu ma voix fit un vainqueur.\n\n**Qui suis-je ?**",
+    "answers": [
+      "trompette",
+      "une trompette",
+      "la trompette",
+      "clairon",
+      "un clairon"
+    ],
+    "hint": "Un instrument de cuivre qui sonne la charge.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 58",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "M. Bouvet"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> D'un père lumineux je reçois la naissance,\n> Et tends toujours à monter vers les cieux.\n> Souvent je manque à l'indigence,\n> Et fais pleurer les plus heureux.\n> Souvent aussi l'ambitieux\n> N'obtient que moi pour récompense.\n\n**Qui suis-je ?**",
+    "answers": [
+      "fumée",
+      "la fumée",
+      "de la fumée"
+    ],
+    "hint": "Mon père est le feu, et je pique les yeux.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 61",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je suis de bizarre figure,\n> Sans pieds, sans mains, courbé, bossu,\n> Et je dois beaucoup plus à l'art qu'à la nature\n> L'honneur d'être partout reçu.\n> Je rends le cœur sensible et tendre,\n> J'émeus les passions ; je charme les ennuis ;\n> Je parle tout mort que je suis ;\n> Mais on aurait peine à m'entendre,\n> Ou je m'expliquerais très mal\n> Sans le secours d'un animal.\n\n**Qui suis-je ?**",
+    "answers": [
+      "violon",
+      "un violon",
+      "le violon"
+    ],
+    "hint": "L'animal, c'est le cheval : son crin garnit l'archet.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 62",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Pétillant et plein de chaleur,\n> Rarement avec moi l'on dort ou l'on s'ennuie ;\n> Je guéris la mauvaise humeur,\n> J'affaiblis la mélancolie.\n> En Europe, en Asie, on vante ma vertu ;\n> Autant que moi jamais étranger n'a su plaire ;\n> On m'accueille en tous lieux, et je suis devenu\n> Un superflu fort nécessaire.\n\n**Qui suis-je ?**",
+    "answers": [
+      "café",
+      "le café",
+      "un café"
+    ],
+    "hint": "Une boisson noire qui empêche de dormir.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 71",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "Madame de Genlis"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Il est un monde en miniature,\n> Qui du grand monde est l'abrégé,\n> Monde magique, où la nature\n> N'a rien produit, rien arrangé.\n> Là, le mot est loin de la chose,\n> L'effet ne tient point à la cause,\n> Le milieu vient après la fin,\n> Et juillet arrive avant juin ;\n> Rien d'ailleurs ne lui manque à cet étrange monde,\n> Créé quelquefois par un sot.\n> On y trouve le feu, l'air, et la terre et l'onde,\n> Esprit et corps, ange et magot,\n> Plante, fossile, météore ;\n> On y trouve tout, en un mot,\n> Et mille autres choses encore.\n\n**Qui suis-je ?**",
+    "answers": [
+      "dictionnaire",
+      "un dictionnaire",
+      "le dictionnaire"
+    ],
+    "hint": "Juillet y vient avant juin, parce qu'on y range tout par ordre alphabétique.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 19",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> On voit en l'air une maison\n> Qui peut passer pour labyrinthe,\n> Où ceux qui cheminent sans crainte\n> Sont arrêtés en trahison.\n> C'est une fatale prison,\n> Un lieu de gêne et de contrainte,\n> Où leur pauvre vie est éteinte\n> Par un monstre plein de poison ;\n> Sa malice est ingénieuse,\n> Et de Vulcain la main fameuse\n> Dresse des pièges moins subtils ;\n> Son art de bâtir est extrême,\n> Et sa matière et ses outils\n> Se rencontrent tous en lui-même.\n\n**Qui suis-je ?**",
+    "answers": [
+      "araignée",
+      "une araignée",
+      "l'araignée"
+    ],
+    "hint": "Huit pattes, et une toile pour piéger les mouches.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Énigme 35",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2F%C3%89nigmes",
+      "attributedTo": "M. l'abbé Le Dru"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je viens sans qu'on y pense,\n> Je meurs en ma naissance,\n> Et celui qui me suit\n> Ne vient jamais sans bruit.\n\n**Qui suis-je ?**",
+    "answers": [
+      "éclair",
+      "un éclair",
+      "l'éclair"
+    ],
+    "hint": "Celui qui me suit, c'est le tonnerre.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 32",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Celui qui détruit tout est celui qui m'engendre.\n> Pourvu qu'on sache l'art de ménager le vent,\n> Et que par un souffle savant\n> On tire mon corps de la cendre.\n\n**Qui suis-je ?**",
+    "answers": [
+      "verre",
+      "le verre",
+      "du verre"
+    ],
+    "hint": "On me souffle au bout d'une canne, à partir de sable fondu.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 44",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> En un seul mot j'offre une fleur, une île,\n> Une arme, un fruit, un royaume, une ville.\n\n**Qui suis-je ?**",
+    "answers": [
+      "grenade",
+      "une grenade",
+      "la grenade"
+    ],
+    "hint": "Un fruit plein de grains rouges, et une ville d'Andalousie.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 104",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Blanche ou noire, grande ou petite,\n> On connaît partout mon mérite.\n> Le riche et l'indigent, tous ont besoin de moi ;\n> Le sexe en fait surtout un plus fréquent emploi,\n> Je suis parfois brillante,\n> Et toujours très piquante ;\n> Mais si je perds la tête, adieu tous mes amis,\n> Je suis en butte alors au plus parfait mépris.\n\n**Qui suis-je ?**",
+    "answers": [
+      "épingle",
+      "une épingle",
+      "l'épingle"
+    ],
+    "hint": "Elle pique, et sans sa tête on ne s'en sert plus.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 117",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Aux imprimeurs je fais la loi ;\n> Voltaire, avec tout son génie,\n> N'a pu faire un livre sans moi ;\n> Et toi, lecteur, je te défie\n> D'ouvrir un seul registre où je ne m'offre à toi.\n\n**Qui suis-je ?**",
+    "answers": [
+      "page",
+      "une page",
+      "la page"
+    ],
+    "hint": "Un livre en est fait, on les tourne.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 140",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Avec nous en tous lieux, en tout temps on se couche.\n> On nous charge parfois d'or et de diamants ;\n> Mais quelquefois, lecteur, un seul mot qui nous touche\n> A pour nous plus d'appas que tous ces ornements.\n\n**Qui sommes-nous ?**",
+    "answers": [
+      "oreilles",
+      "oreille",
+      "les oreilles",
+      "une oreille",
+      "l'oreille"
+    ],
+    "hint": "On y accroche des boucles, et un compliment les flatte.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 154",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Quoique je ne sois fait que de pierre ou de bois,\n> Par moi, par mon secours, rien n'est inaccessible :\n> Je sais l'art de donner des lois\n> À l'ennemi le plus terrible ;\n> Il veut en vain me résister,\n> Un nouveau chemin que je trace\n> Est suffisant pour le dompter,\n> Et fait que sur le corps tout le monde lui passe.\n> De son courroux, de son orgueil,\n> Je suis l'inévitable écueil ;\n> Réduit à me céder, il écume de rage ;\n> Mais ses plus grands efforts fussent-ils employés,\n> J'en triomphe et j'ai l'avantage\n> De voir qu'il se réduit à me laver les pieds.\n\n**Qui suis-je ?**",
+    "answers": [
+      "pont",
+      "un pont",
+      "le pont"
+    ],
+    "hint": "L'ennemi, c'est la rivière, et elle me lave les pieds.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 163",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je suis un joli corps, d'un très léger volume,\n> Qui va, revient dans l'air, et sans pied porte plume.\n\n**Qui suis-je ?**",
+    "answers": [
+      "volant",
+      "un volant",
+      "le volant"
+    ],
+    "hint": "On me renvoie d'une raquette à l'autre au badminton.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 230",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je suis droite et ronde en affaire,\n> J'ai les dehors polis : j'allie à la douceur\n> Une fermeté nécessaire.\n> Mais chaque pas qu'on me voit faire\n> Est marqué par une noirceur.\n\n**Qui suis-je ?**",
+    "answers": [
+      "plume",
+      "une plume",
+      "la plume"
+    ],
+    "hint": "On me trempe dans l'encre pour écrire.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 250",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Sous un air de douceur extrême,\n> Être fourbe, hypocrite et de mauvaise foi,\n> Détruire tes voleurs et te voler toi-même,\n> Voilà, lecteur, tout mon emploi.\n\n**Qui suis-je ?**",
+    "answers": [
+      "chat",
+      "un chat",
+      "le chat"
+    ],
+    "hint": "Il chasse les souris… et chipe le poisson sur la table.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 302",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Qui me fait seul souvent s'ennuie ;\n> Je suis l'emblème de la vie,\n> Comme elle j'ai des hauts, des bas,\n> Et l'on m'abrège à chaque pas.\n\n**Qui suis-je ?**",
+    "answers": [
+      "chemin",
+      "un chemin",
+      "le chemin"
+    ],
+    "hint": "On le suit à pied, il monte et il descend.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 314",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Je suis un monstre énorme, épouvantable et rare ;\n> La mer est mon séjour ;\n> Mais, par un caprice bizarre,\n> Ta femme, sur son sein, me presse chaque jour.\n\n**Qui suis-je ?**",
+    "answers": [
+      "baleine",
+      "une baleine",
+      "la baleine"
+    ],
+    "hint": "Ses fanons servaient à rigidifier les corsets.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 328",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Si je n'ai pas des plus brillants carrosses\n> Et la richesse et l'ornement,\n> Je n'ai pas le désagrément\n> De me voir conduit par des rosses.\n> D'un sort peu favorable éprouvant la secousse,\n> Mon maître cependant me soutient et me pousse ;\n> Avec moi l'on ne peut agir plus poliment,\n> Il me suit par derrière et je vais par devant.\n\n**Qui suis-je ?**",
+    "answers": [
+      "brouette",
+      "une brouette",
+      "la brouette"
+    ],
+    "hint": "Une roue devant, deux poignées derrière, et le jardinier qui pousse.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 343",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Nous sommes deux frères jumeaux,\n> Destinés à servir deux sœurs aussi jumelles ;\n> Les frères sont plus ou moins beaux,\n> Et les sœurs sont plus ou moins belles.\n> Quand certain chevalier d'honneur\n> Jette l'un de nous sur la place,\n> S'il s'y trouve un homme de cœur\n> Tout aussitôt il le ramasse,\n> Et contre l'ennemi qui l'ose défier\n> Signale sa valeur en combat singulier.\n\n**Qui sommes-nous ?**",
+    "answers": [
+      "gants",
+      "gant",
+      "des gants",
+      "les gants",
+      "une paire de gants"
+    ],
+    "hint": "Les deux sœurs sont les mains ; jeter l'un de nous, c'est lancer un défi.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 352",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Mon destin est des plus bizarres :\n> D'abord, sans l'avoir mérité,\n> Je tombe dans des mains barbares\n> Qui me jettent au feu qu'elles ont apprêté.\n> Lorsque cette épreuve est finie,\n> On me traîne en un lieu des mortels respecté,\n> Pour faire la cérémonie\n> De transmettre mon nom à la postérité.\n> Après ce vain honneur, garrottée et pendue,\n> Je me trouve exposée aux injures du temps ;\n> On m'agite à tous les instants,\n> Et j'ai peu de repos que je ne sois fendue.\n\n**Qui suis-je ?**",
+    "answers": [
+      "cloche",
+      "une cloche",
+      "la cloche"
+    ],
+    "hint": "Coulée dans le bronze, baptisée, puis pendue en haut d'une église pour sonner.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 368",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Quand je suis sous les pieds, je marche sur la tête.\n\n**Qui suis-je ?**",
+    "answers": [
+      "clou",
+      "un clou",
+      "le clou"
+    ],
+    "hint": "Planté sous une semelle, on lui tape sur la tête.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 370",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> L'histoire auprès de nous découvre peu de chose,\n> Nous en faisons voir beaucoup plus ;\n> Notre place, toujours, c'est d'avoir le dessus ;\n> Et le seul piédestal sur lequel on nous pose\n> Ne se donnerait pas pour cinq cent mille écus.\n> Incommodes toujours à ceux que nous servons,\n> On les voit nous ôter et bientôt nous remettre :\n> Notre solide corps, qu'aisément on pénètre,\n> Peut servir à tout sexe et dans toutes saisons.\n\n**Qui sommes-nous ?**",
+    "answers": [
+      "lunettes",
+      "des lunettes",
+      "les lunettes",
+      "une paire de lunettes"
+    ],
+    "hint": "Mon piédestal sans prix, c'est le nez.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 415",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Pour me loger je n'ai besoin d'autrui ;\n> Aussi, chez moi je ne souffre personne ;\n> Et sous mon toit si quelqu'un s'introduit,\n> C'est quand j'y meurs, ou quand je l'abandonne.\n> Dans ce solide et singulier abri,\n> Je brave tout, vent, frimas, pluie et grêle ;\n> À m'enfermer si le froid me réduit,\n> Jusqu'au retour de la saison nouvelle,\n> Sans art, sans peine, et sans aucun apprêt,\n> Tout simplement je clos ma solitude ;\n> Et là, je prends, exempt de tout regret,\n> Du jeûne et du repos l'économe habitude.\n\n**Qui suis-je ?**",
+    "answers": [
+      "escargot",
+      "un escargot",
+      "l'escargot"
+    ],
+    "hint": "Je porte ma maison sur le dos et je la ferme pour l'hiver.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 443",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Mon père est l'air et ma forme est sphérique,\n> Je suis légère, éclatante, élastique ;\n> J'offre aux regards les plus vives couleurs :\n> En me brisant, je m'exhale en vapeurs.\n> Deux éléments composent mon essence ;\n> D'un autre agent je tiens ma consistance,\n> Et mon volume est plus ou moins petit.\n> Le moindre choc m'anéantit ;\n> Et très souvent je cesse d'être\n> Au moment où je viens de naître.\n> Un souffle léger me produit,\n> Un souffle trop prompt me détruit.\n> Aux amusements de l'enfance\n> Je dois ma trop courte existence.\n> À tous ces traits, on voit combien\n> Il est aisé de me comprendre.\n> J'ajoute : si l'on veut me prendre,\n> Je disparais, on ne tient rien.\n\n**Qui suis-je ?**",
+    "answers": [
+      "bulle de savon",
+      "une bulle de savon",
+      "bulle",
+      "une bulle",
+      "bulles de savon"
+    ],
+    "hint": "Les enfants me soufflent avec un petit anneau.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 467",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Nous sommes deux qu'on met ensemble ;\n> Ce n'est pas un bonheur, ce semble ;\n> Car en tout temps notre union\n> N'opère que division.\n\n**Qui sommes-nous ?**",
+    "answers": [
+      "ciseaux",
+      "des ciseaux",
+      "les ciseaux",
+      "une paire de ciseaux"
+    ],
+    "hint": "Deux lames réunies pour couper.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 704",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Un bon vieux père a douze enfants.\n> Ces douze en ont plus de trois cents :\n> Ces trois cents en ont plus de mille.\n> Ceux-ci sont blancs, ceux-là sont noirs :\n> Et par de mutuels devoirs\n> Un repos éternel dure en cette famille.\n\n**Qui suis-je ?**",
+    "answers": [
+      "année",
+      "une année",
+      "l'année",
+      "an",
+      "un an"
+    ],
+    "hint": "Le père a douze enfants : les mois.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 16",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Des filles du Soleil je distingue le nombre.\n> Par moi leur temps est limité,\n> Et leur immortelle clarté\n> Se représente par une ombre.\n\n**Qui suis-je ?**",
+    "answers": [
+      "cadran solaire",
+      "un cadran solaire",
+      "le cadran solaire"
+    ],
+    "hint": "L'ombre d'une tige y donne l'heure.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 20",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "devinette",
+    "question": "> Pour se garantir des filous,\n> On me met souvent en usage ;\n> L'avare ainsi que le jaloux,\n> De son bonheur me croit le gage.\n> Si je fais quelque fâcheux tour,\n> Je suis aussi fort nécessaire,\n> Soit dans les mystères d'amour,\n> Soit dans la plus secrète affaire.\n> Je trouve partout de l'emploi,\n> À me connaître l'on s'applique :\n> Et jamais personne sans moi\n> Ne pourrait savoir la musique.\n\n**Qui suis-je ?**",
+    "answers": [
+      "clé",
+      "cles",
+      "une clé",
+      "la clé",
+      "clef",
+      "une clef"
+    ],
+    "hint": "Elle ferme la porte… et ouvre la portée en musique.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Énigme n° 19",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
     "type": "charade",
     "question": "Mon premier est le contraire de haut.\nMon second est le contraire de tard.\nMon tout flotte sur l'eau.",
     "answers": [
@@ -1805,6 +2514,446 @@
       "une epee"
     ],
     "hint": "Excalibur en est une."
+  },
+  {
+    "type": "charade",
+    "question": "> Mon premier dans les airs lève sa noble tige ;\n> Mon second s'y propage, et mon tout y voltige.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "pinson",
+      "un pinson",
+      "le pinson"
+    ],
+    "hint": "Mon premier est un conifère, mon second se propage dans l'air.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 2",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades",
+      "attributedTo": "M. de L'Homandie"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Si tu veux être heureux et bien reçu partout,\n> Ne sois ni mon premier, mon second, ni mon tout.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "fougueux",
+      "fougueuse"
+    ],
+    "hint": "Mon premier a perdu la raison, mon second est un mendiant.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 3",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Mon premier n'a jamais connu la résistance ;\n> Sur la peau mon second nous plaît par sa blancheur ;\n> Mon tout marche très vite et jamais il n'avance :\n> C'est un mauvais voisin, toujours bruyant, grondeur,\n> Mais toujours occupé de notre subsistance.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "moulin",
+      "un moulin",
+      "le moulin"
+    ],
+    "hint": "Mon premier est le contraire de dur ; il moud le grain.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 8",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> On passe mon premier, mon second est passé ;\n> Mais de trouver mon tout on est embarrassé.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "merveille",
+      "une merveille",
+      "la merveille"
+    ],
+    "hint": "Mon premier se traverse en bateau, mon second est le jour d'avant.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 10",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades",
+      "attributedTo": "M. de Meude-Montas"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Au bord d'un clair ruisseau si mon tout vous arrête,\n> Amusez-vous à cueillir mon dernier,\n> Sans aller contre mon premier\n> Follement vous casser la tête.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "murmure",
+      "un murmure",
+      "le murmure"
+    ],
+    "hint": "Mon premier est en briques, mon second est un fruit noir des ronces.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 12",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Mon premier, adjectif, convient également\n> À l'homme, à l'animal, au meuble, à l'instrument ;\n> Mon dernier est fatal, précieux, dommageable,\n> Hardi, désespéré, bon, mauvais, profitable,\n> Utile, dangereux, mais en voilà beaucoup !\n> Pourtant d'un seul adverbe est composé mon tout.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "beaucoup"
+    ],
+    "hint": "Mon premier est joli, mon second se donne ou se reçoit.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 17",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Si mon premier est cher, mon second l'est aussi ;\n> Mais pour trouver mon tout, il faut le faire ici.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "chercher"
+    ],
+    "hint": "Deux fois le même mot, qui veut dire « coûteux ».",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 22",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades",
+      "attributedTo": "H. L."
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Mon premier, au printemps, se couvre de verdure ;\n> Sur mon second sont peints les sentiments du cœur ;\n> Et mon tout, d'un ouvrage, ordinaire parure,\n> Ne fait assez souvent qu'endormir le lecteur.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "préface",
+      "une préface",
+      "la préface"
+    ],
+    "hint": "Mon premier est une prairie, mon second est un visage. Mon tout ouvre un livre.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 33",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Personne encore n'a vu mon premier raboteux ;\n> On tourne quelquefois mon second avec grâce ;\n> Mon tout, œuvre sublime, est l'ouvrage des dieux,\n> Et le tout fut toujours renfermé dans l'espace.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "univers",
+      "l'univers",
+      "un univers"
+    ],
+    "hint": "Mon premier est lisse, mon second se récite en poésie.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 34",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades",
+      "attributedTo": "M. le B. de P."
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Mon premier a sur six faces\n> Nombre d'yeux noirs et luisants ;\n> Mon dernier se voit céans\n> À trois différentes places ;\n> Mon entier, par ses grimaces,\n> Fait peur aux petits enfants.\n\n**Qui suis-je ?**",
+    "answers": [
+      "démon",
+      "un démon",
+      "le démon"
+    ],
+    "hint": "Le premier se lance au jeu de l'oie ; le dernier, tu le lis trois fois dans la charade.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 41",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Heureux qui loin de mon premier\n> Vit en paix dans son humble asile !\n> Heureux qui sait de mon dernier\n> Faire un emploi toujours utile !\n> Heureux, enfin, celui que mon entier\n> Soutient et fortifie\n> Contre les maux nombreux de cette triste vie.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "courage",
+      "le courage"
+    ],
+    "hint": "Mon premier entoure le roi, mon second se compte en années.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 43",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades",
+      "attributedTo": "H. L."
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Pour chercher mon premier tu cours jusqu'à la Chine ;\n> Au sein de tes foyers tu trouves mon second ;\n> Pour monter sur mon tout, souvent un lourd Pradon\n> De son maigre Pégase a fatigué l'échine,\n> Et n'a remporté qu'un affront.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "théâtre",
+      "un théâtre",
+      "le théâtre"
+    ],
+    "hint": "Mon premier se boit chaud, mon second est le foyer de la cheminée.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 44",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Certaine tige assez menue\n> Fléchit parfois sous mon premier ;\n> Unité longtemps méconnue\n> S'offre au lecteur dans mon dernier ;\n> Si la pointe de mon entier\n> Blesse, jamais elle ne tue.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "épigramme",
+      "une épigramme",
+      "l'épigramme"
+    ],
+    "hint": "Mon premier pousse au bout d'une tige de blé, mon second est une unité de masse.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 40",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Mon premier, dans les mains de la docte Uranie,\n> Mesure hardiment et la terre et les cieux ;\n> Et mon dernier dans les plaines d'Asie\n> Levait jadis un front audacieux.\n> Mais aujourd'hui dans la poussière\n> Il incline son front altier,\n> Et sa splendeur, si célèbre naguère,\n> N'excite plus que mon entier.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "compassion",
+      "la compassion"
+    ],
+    "hint": "Mon premier trace des cercles, mon second est la colline de Jérusalem.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 46",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Qui tourmente Médor ? il jette mon premier.\n> Sans doute mon second l'aura pris par l'oreille,\n> Deviner qui je suis n'est pas une merveille ;\n> Mais être qui je suis est un vilain métier.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "critique",
+      "un critique",
+      "la critique"
+    ],
+    "hint": "Mon premier sort de la gorge, mon second s'accroche au chien. Mon tout juge les œuvres des autres.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 14",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> À l'égard de mon dernier,\n> Mon entier fait mon premier.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "portefeuille",
+      "porte-feuille",
+      "un portefeuille",
+      "le portefeuille"
+    ],
+    "hint": "Mon premier s'ouvre et se ferme, mon second tombe en automne.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 9",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> En triomphe dans Rome un généreux guerrier\n> Entre d'abord sur mon premier.\n> Il parcourt mon second, et puis d'un air tranquille\n> Il va rejoindre mon entier,\n> Trouvant que ce dernier métier\n> Était tout aussi noble et beaucoup plus utile.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "charrue",
+      "une charrue",
+      "la charrue"
+    ],
+    "hint": "Mon premier défilait dans les triomphes romains, mon second se parcourt en ville.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 36",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades",
+      "attributedTo": "M. de Loubaissin, chevalier de Saint-Louis"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> De mon premier l'espèce infiniment varie ;\n> Une seule produit un travail précieux.\n> Ainsi qu'un chêne altier, l'herbe de la prairie\n> Dirige mon second vers la voûte des cieux.\n> Dès qu'un peuple est conduit par des séditieux,\n> Il offre de mon tout l'effroyable copie.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "vertige",
+      "le vertige",
+      "un vertige"
+    ],
+    "hint": "Mon premier donne la soie, mon second porte la fleur. Mon tout fait tourner la tête.",
+    "source": {
+      "book": "Le livre des jeux d'esprit, énigmes, charades, logogriphes",
+      "author": "Félix Mouttet",
+      "year": 1852,
+      "item": "Charade 11",
+      "url": "https://fr.wikisource.org/wiki/Le_livre_des_jeux_d%E2%80%99esprit,_%C3%A9nigmes,_charades,_logogriphes%2FCharades"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> La chose extraordinaire !\n> Je suis plante potagère,\n> Et mon premier, mon dernier\n> Le sont comme mon entier.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "betterave",
+      "une betterave",
+      "la betterave"
+    ],
+    "hint": "Trois légumes en un : deux petits pour en faire un rouge.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Charade n° 252",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Deux fois dans le Français on trouve mon premier ;\n> Il n'est buveur qui n'aime à dire mon dernier ;\n> Le voyageur évite avec soin mon entier.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "averse",
+      "une averse",
+      "l'averse"
+    ],
+    "hint": "Mon premier est une lettre, mon second est ce qu'on fait avec une carafe.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Charade n° 258",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Dans un cercle, à la comédie\n> Dès qu'on entend gentil couplet, bon mot,\n> Belle sentence ou douce mélodie,\n> Mon premier retentit bientôt.\n> J'entends ; mais mon second, qu'est-il ?\n> C'est ce que fait la poularde à la broche,\n> La côtelette sur le gril,\n> Au four le pâté, la brioche.\n> Fort bien. Et mon tout ? C'est un petit mets friand,\n> Qu'à la fin du repas on apporte sur table,\n> Et qui paraît lorsque l'on sable\n> Le Champagne, le Frontignan ;\n> Qu'on mange encor, quoiqu'on ait bien dîné ;\n> Oh ! pour le coup, j'ai deviné.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "biscuit",
+      "un biscuit",
+      "le biscuit"
+    ],
+    "hint": "Mon premier se crie au spectacle pour en redemander, mon second sort du four.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Charade n° 276",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Lorsqu'on a vu passer trois jeudis du carême,\n> On voit avec plaisir arriver mon premier :\n> Lorsqu'on doit sommeiller près de celle qu'on aime,\n> On voit avec bonheur arriver mon dernier.\n> Mais dans un vieux château de gothique structure,\n> Lorsqu'on va se coucher seul et loin du portier,\n> Qui d'un fantôme blanc a conté l'aventure,\n> On voit avec frayeur arriver mon entier.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "minuit"
+    ],
+    "hint": "Mon premier coupe le carême en deux, mon second suit le soir.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Charade n° 608",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> À mon premier chacun aime à se gouverner ;\n> Voulez-vous mon second ? tâchez de le gagner ;\n> Vous entendrez mon tout à chaque instant sonner.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "grelot",
+      "un grelot",
+      "le grelot"
+    ],
+    "hint": "Mon premier est le bon plaisir, mon second se gagne à la loterie.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Charade n° 682",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Mon premier, a-t-on dit, vaut mieux qu'une couronne ;\n> Le sentiment de forme, et la raison le donne.\n> Un homme bienfaisant fait souvent mon dernier.\n> Chez une blanchisseuse on trouve mon entier.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "amidon",
+      "l'amidon",
+      "de l'amidon"
+    ],
+    "hint": "Mon premier est un copain, mon second un cadeau. Mon tout empèse le linge.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Charade n° 694",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Un avocat dans mon entier\n> Fait souvent mon premier\n> Et mon dernier.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "parlement",
+      "le parlement",
+      "un parlement"
+    ],
+    "hint": "L'avocat discourt, puis ne dit pas toujours la vérité.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Charade n° 720",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
+  },
+  {
+    "type": "charade",
+    "question": "> Mon premier est muet, ouvert ou bien fermé,\n> Selon que le cas le demande :\n> La dévote est, dit-on gourmande ;\n> Par elle aussi toujours mon second fut aimé.\n> Lorsque Jésus naquit, tout Bethléem charmé\n> Accourut dans mon tout lui porter son offrande.\n\n**Quel est mon tout ?**",
+    "answers": [
+      "étable",
+      "une étable",
+      "l'étable"
+    ],
+    "hint": "Mon premier est une voyelle qui porte souvent un accent, mon second sert au repas.",
+    "source": {
+      "book": "Un million d'énigmes, charades et logogriphes",
+      "author": "Hilaire Le Gai (Pierre-Alexandre Gratet-Duplessis)",
+      "year": 1858,
+      "item": "Charade n° 442",
+      "url": "https://fr.wikisource.org/wiki/Un_million_d%E2%80%99%C3%A9nigmes,_charades_et_logogriphes%2FCharades_et_Logogriphes"
+    }
   },
   {
     "type": "emoji",

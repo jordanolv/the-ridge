@@ -212,7 +212,36 @@ Valeurs appliquées : bingo / avalanche / juste-prix **40**, énigme **40 / 25 /
 raids **20 / 50 / 100** selon la rareté (événement collectif sur plusieurs jours),
 daily **0–10**.
 
+Challenges (relais quotidien) : **25** par palier validé par défaut, réglable de 0 à
+**50** au maximum (plafond vérifié côté serveur). Un seul palier par jour et par relais :
+au plus 7 primes par semaine et par relais. Paliers de récompense collectifs : 5 au plus
+par défi, 1 à **100** chacun, **250** au total par membre et par défi. Voir [`challenges.md`](challenges.md).
+
+Podium Rocket League du lundi : **30 / 20 / 10** pour la montée de MMR et le taux de MVP,
+**15 / 10 / 5** pour les plus actifs (victoires), réglables de 0 à **50** au maximum (plafond
+vérifié côté serveur). **Une seule récompense par membre et par semaine**, la plus haute, et
+**150 RC au plus par semaine pour tout le serveur** (`PODIUM_WEEKLY_BUDGET`, appliqué au
+versement quelle que soit la grille réglée). Voir [`rocket-league.md`](rocket-league.md).
+
 Au-delà, elles recréent l'émission incontrôlée que le salaire vient d'éliminer.
+
+**Exception annuelle : le cadeau de Noël** (`src/features/christmas-gift/`), un par membre et par
+an, ouvrable le 25 décembre seulement. Comme l'anniversaire (200 RC + 5 expéditions), c'est un vrai
+cadeau, hors bande des primes. Tirage pondéré, valeurs uniformes dans chaque fourchette (monnaie
+par pas de 5) :
+
+| Palier | Poids | Monnaie | Packs Falaise | Packs Sommet | Exp. Falaise | Exp. Sommet |
+|---|---:|---:|---:|---:|---:|---:|
+| 🎁 Cadeau Généreux | 55 % | 120–180 | 2 | 1 | 2–3 | 1 |
+| 🥂 Grand Cru de Noël | 28 % | 200–280 | 2–3 | 2 | 3–4 | 2 |
+| 🏔️ Trésor du Sommet | 13 % | 350–480 | 2 | 3–4 | 4 | 3–4 |
+| 🎅 Jackpot du Père Noël | 4 % | 750–1 000 | 3 | 6 | 5 | 6 |
+
+Espérance : **~239 RC** par membre, soit une paie hebdomadaire médiane (§3) une fois par an, plus
+95 à 345 RC de packs au prix boutique selon le palier. Le jackpot (1 000 au plus) reste sous le
+plafond de 5 000 (§8). Les packs offerts ne comptent pas dans la limite hebdomadaire d'achat
+(`shop.md`). Les tests vérifient le plancher et l'écart entre paliers : ne pas descendre le
+premier palier sous « monnaie + 3 packs + expéditions Falaise et Sommet ».
 
 Les valeurs précédentes (750 par victoire) étaient hors échelle d'un facteur ~20.
 L'ancrage les rendait visiblement absurdes — gagner 750 € en devinant un nombre casse

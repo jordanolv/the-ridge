@@ -61,6 +61,14 @@ class QuizStats {
 
   @prop()
   lastCorrectAt?: Date;
+
+  /** Change à chaque réponse : un rattrapage calculé avant une réponse plus récente est refusé. */
+  @prop()
+  lastAnsweredAt?: Date;
+
+  /** Remise à zéro de `weeklyCorrect` appliquée à ce joueur : garde des rattrapages qui la croisent. */
+  @prop()
+  weeklyResetAt?: Date;
 }
 
 class ArcadeStats {
@@ -166,6 +174,14 @@ export class User {
 
   @prop({ type: () => UserInfos, default: () => ({}) })
   infos!: UserInfos;
+
+  /** Clés des versements idempotents, écrites dans la même mise à jour que le solde. */
+  @prop({ type: () => [String], default: undefined })
+  mintReceipts?: string[];
+
+  /** Rattrapages du quiz déjà appliqués à `stats.quiz`, écrits dans la même mise à jour que la série. */
+  @prop({ type: () => [String], default: undefined })
+  quizCatchUpReceipts?: string[];
 }
 
 const UserModel = getModelForClass(User, {

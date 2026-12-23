@@ -37,6 +37,10 @@ export class AvalancheRepository {
     await AvalancheStateModel.updateOne({}, { $set: { [`players.${userId}`]: num } });
   }
 
+  static async setMessageId(messageId: string): Promise<void> {
+    await AvalancheStateModel.updateOne({}, { $set: { activeMessageId: messageId } });
+  }
+
   static async setEliminationTimes(times: Date[]): Promise<void> {
     await AvalancheStateModel.updateOne({}, { $set: { eliminationTimes: times } });
   }

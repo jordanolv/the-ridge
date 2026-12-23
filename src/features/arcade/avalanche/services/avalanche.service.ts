@@ -1,18 +1,11 @@
-import {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  Message,
-  MessageFlags,
-  ThreadChannel,
-} from 'discord.js';
+import { Message, MessageFlags } from 'discord.js';
 import { toZonedTime } from 'date-fns-tz';
 import { BotClient } from '../../../../bot/client';
-import { getGuildId } from '../../../../shared/guild';
 import { ArcadeScheduleService } from '../../schedule/services/arcade-schedule.service';
 import { todayAtParis } from '../../../../shared/time/day-split';
 import { LogService } from '../../../../shared/logs/logs.service';
 import { GamesForumService } from '../../../discord/services/games-forum.service';
+import { resolveGameChannel } from '../../../../shared/games/game-channel';
 import { AppConfigService } from '../../../discord/services/app-config.service';
 import { UserService } from '../../../user/services/user.service';
 import { LevelingService } from '../../../leveling/services/leveling.service';
@@ -21,13 +14,10 @@ import { ArcadeStatsService } from '../../services/arcade-stats.service';
 import { GameResultRepository } from '../../results/repositories/game-result.repository';
 import { AvalancheRepository } from '../repositories/avalanche.repository';
 import type { IAvalancheStateDoc } from '../models/avalanche-state.model';
-import { createBag } from '../../../../shared/utils/bag';
+import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
 import {
-  AVALANCHE_ACCENT_COLOR,
-  AVALANCHE_DEATHS,
   AVALANCHE_ELIMINATION_END_HOUR,
   AVALANCHE_ELIMINATION_START_HOUR,
-  AVALANCHE_FINISHED_ACCENT_COLOR,
   AVALANCHE_MIN_PLAYERS,
   AVALANCHE_NUMBER_MAX,
   AVALANCHE_NUMBER_MIN,
@@ -35,7 +25,8 @@ import {
   AVALANCHE_REGISTRATION_END_HOUR,
   AVALANCHE_REWARD,
 } from '../constants/avalanche.constants';
-import { rc } from '../../../../shared/economy/currency';
+import { buildAvalanchePanel, panelViewFromState, survivorsOf, type AvalanchePanelView, type AvalanchePlayer } from './avalanche-panel';
+import { AvalancheLivePanel } from './avalanche-live-panel';
 
 const TZ = 'Europe/Paris';
 const LOG_FEATURE = '🏔️ Avalanche';
@@ -45,29 +36,7 @@ function todayKeyParis(): string {
   return `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, '0')}-${String(p.getDate()).padStart(2, '0')}`;
 }
 
-function survivorsOf(state: IAvalancheStateDoc): { userId: string; num: number }[] {
-  const eliminated = new Set(state.eliminatedNumbers ?? []);
-  return Object.entries(state.players ?? {})
-    .map(([userId, num]) => ({ userId, num }))
-    .filter((p) => !eliminated.has(p.num));
-}
-
-const deathBag = createBag(AVALANCHE_DEATHS);
-
-function eliminationLine(victim: { userId: string; num: number }): string {
-  const death = deathBag.draw();
-  return `🌨️ <@${victim.userId}> (position **${victim.num}**) ${death}… emporté par la coulée ! 💀`;
-}
-
-function survivorsLine(survivors: { userId: string; num: number }[]): string {
-  const list = survivors
-    .sort((a, b) => a.num - b.num)
-    .map((s) => `**${s.num}** <@${s.userId}>`)
-    .join(' · ');
-  // ponytail: au-delà de 12 on n'affiche que le compte, sinon le message explose
-  if (survivors.length > 12) return `🧗 Encore **${survivors.length}** grimpeurs en course.`;
-  return `🧗 Encore **${survivors.length}** en course : ${list}`;
-}
+const PANEL_MIN_EDIT_INTERVAL_MS = 1500;
 
 export class AvalancheService {
   private static async isEnabled(): Promise<boolean> {
@@ -75,41 +44,36 @@ export class AvalancheService {
     return (appConfig.features.arcade as any)?.avalanche?.enabled ?? true;
   }
 
-  private static buildSpawnContainer(registrationEndsAt: Date): ContainerBuilder {
-    const unix = Math.floor(registrationEndsAt.getTime() / 1000);
-    return new ContainerBuilder()
-      .setAccentColor(AVALANCHE_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('# 🏔️ L\'AVALANCHE'))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [
-          `Prends ta position sur la montagne : un nombre entre **${AVALANCHE_NUMBER_MIN}** et **${AVALANCHE_NUMBER_MAX}**.`,
-          '',
-          '**Règles :**',
-          '• Une position par grimpeur, premier arrivé premier servi — la renvoyer la change',
-          `• Inscriptions ouvertes jusqu'à <t:${unix}:t> (<t:${unix}:R>)`,
-          `• Ensuite l'avalanche gronde : elle emporte une position au hasard, régulièrement, jusqu'à ${AVALANCHE_ELIMINATION_END_HOUR}h`,
-          '• **Le dernier grimpeur debout remporte tout !**',
-          '',
-          `🏆 Le survivant : **${AVALANCHE_REWARD.money}** ${rc()} · **${AVALANCHE_REWARD.xp}** XP · **${AVALANCHE_REWARD.expeditions}** packs`,
-          `🤝 Les emportés repartent avec **${AVALANCHE_PARTICIPATION_FRAGMENTS}** fragments`,
-        ].join('\n'),
-      ));
+  private static livePanel: AvalancheLivePanel | null = null;
+
+  private static panelFor(client: BotClient, channelId: string, messageId: string | null): AvalancheLivePanel {
+    if (this.livePanel?.channelId === channelId) return this.livePanel;
+    this.livePanel = new AvalancheLivePanel({
+      messages: discordPanelMessages(client),
+      channelId,
+      messageId,
+      minIntervalMs: PANEL_MIN_EDIT_INTERVAL_MS,
+      onRecreated: (id) => AvalancheRepository.setMessageId(id),
+      onError: (err) => {
+        LogService.warning(`Panneau de l'avalanche non mis à jour : ${err instanceof Error ? err.message : String(err)}`, {
+          feature: LOG_FEATURE,
+          title: '⚠️ Panneau',
+        }).catch(() => {});
+      },
+    });
+    return this.livePanel;
   }
 
-  private static buildFinishedContainer(winnerId: string, winnerNum: number, playerCount: number): ContainerBuilder {
-    return new ContainerBuilder()
-      .setAccentColor(AVALANCHE_FINISHED_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('# 🏔️ AVALANCHE — TERMINÉE'))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [
-          `🏆 Dernier grimpeur debout : <@${winnerId}> (position **${winnerNum}**)`,
-          `👥 ${playerCount} grimpeur${playerCount > 1 ? 's' : ''} au départ`,
-          '',
-          `Récompense : **${AVALANCHE_REWARD.money}** ${rc()} · **${AVALANCHE_REWARD.xp}** XP · **${AVALANCHE_REWARD.expeditions}** packs`,
-        ].join('\n'),
-      ));
+  private static refreshFromState(client: BotClient, state: IAvalancheStateDoc): Promise<void> {
+    return this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).refresh(async () => {
+      const fresh = await AvalancheRepository.get();
+      return fresh?.activeThreadId === state.activeThreadId ? buildAvalanchePanel(panelViewFromState(fresh)) : null;
+    });
+  }
+
+  private static async showFinalPanel(client: BotClient, state: IAvalancheStateDoc, view: AvalanchePanelView): Promise<void> {
+    await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => buildAvalanchePanel(view));
+    this.livePanel = null;
   }
 
   static async planDay(client: BotClient): Promise<void> {
@@ -174,26 +138,24 @@ export class AvalancheService {
     const registrationEndsAt = todayAtParis(AVALANCHE_REGISTRATION_END_HOUR);
     if (registrationEndsAt.getTime() <= Date.now()) return;
 
-    const forumConfig = await GamesForumService.getConfig();
-    if (!forumConfig.avalancheThreadId) {
-      LogService.warning('Post forum 🏔️ Avalanche non configuré, partie annulée (configure le forum des jeux).', {
+    const destination = await resolveGameChannel(client, 'avalanche');
+    if (!destination) {
+      LogService.warning('Ni salon des jeux ni post forum 🏔️ Avalanche utilisable, partie annulée (configure le salon ou le forum des jeux).', {
         feature: LOG_FEATURE,
         title: '⚠️ Spawn annulé',
       }).catch(() => {});
       return;
     }
-
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const post = guild ? await guild.channels.fetch(forumConfig.avalancheThreadId).catch(() => null) : null;
-    if (!post?.isThread()) return;
+    const post = destination.channel;
 
     await GamesForumService.setThreadLocked(client, post.id, false);
     const message = await post.send({
-      components: [this.buildSpawnContainer(registrationEndsAt)],
+      components: [buildAvalanchePanel({ phase: 'registration', registrationEndsAt, players: [], eliminations: [] })],
       flags: MessageFlags.IsComponentsV2,
+      allowedMentions: { parse: [] },
     });
-    await GamesForumService.pingInThread(
-      post as ThreadChannel,
+    await GamesForumService.pingGameRole(
+      post,
       'avalanche',
       `Une avalanche se prépare — prends ta position (${AVALANCHE_NUMBER_MIN}-${AVALANCHE_NUMBER_MAX}) avant ${AVALANCHE_REGISTRATION_END_HOUR}h !`,
     );
@@ -208,6 +170,8 @@ export class AvalancheService {
       registrationEndsAt,
       announceMessageId,
     });
+    this.livePanel = null;
+    this.panelFor(client, post.id, message.id);
     this.scheduleTimer(registrationEndsAt, () => this.closeRegistration(client));
 
     LogService.info(`Avalanche lancée dans <#${post.id}> (clôture ${AVALANCHE_REGISTRATION_END_HOUR}h, fin ${AVALANCHE_ELIMINATION_END_HOUR}h)`, {
@@ -216,9 +180,9 @@ export class AvalancheService {
     }).catch(() => {});
   }
 
-  static async handleMessage(message: Message, _client: BotClient): Promise<void> {
+  static async handleMessage(message: Message, client: BotClient): Promise<void> {
     if (message.author.bot) return;
-    if (!message.channel.isThread()) return;
+    if (!message.inGuild()) return;
 
     const state = await AvalancheRepository.get();
     if (!state?.activeThreadId) return;
@@ -240,6 +204,7 @@ export class AvalancheService {
     await AvalancheRepository.setPlayer(message.author.id, num);
     if (!isUpdate) await UserService.recordArcadeAttempt(message.author.id, 'avalanche');
     await message.react(isUpdate ? '🔁' : '✅').catch(() => {});
+    void this.refreshFromState(client, state);
   }
 
   static async closeRegistration(client: BotClient): Promise<void> {
@@ -247,14 +212,10 @@ export class AvalancheService {
     if (!state?.activeThreadId || (state.eliminationTimes ?? []).length > 0) return;
 
     const players = Object.entries(state.players ?? {});
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
 
     if (players.length < AVALANCHE_MIN_PLAYERS) {
-      if (thread?.isThread()) {
-        await thread.send(`🌫️ Pas assez de grimpeurs sur la montagne (**${players.length}**)… l'avalanche est reportée. À la prochaine !`).catch(() => {});
-        await thread.setLocked(true).catch(() => {});
-      }
+      await this.showFinalPanel(client, state, { ...panelViewFromState(state), phase: 'cancelled' });
+      await this.lockThread(client, state.activeThreadId);
       await GamesForumService.deleteAnnounce(client, state.announceMessageId);
       await AvalancheRepository.clearActive();
       LogService.info(`Avalanche annulée : ${players.length} inscrit(s) seulement.`, {
@@ -271,23 +232,7 @@ export class AvalancheService {
       ? [new Date(start)]
       : Array.from({ length: n }, (_, i) => new Date(start + (i * (end - start)) / (n - 1)));
     await AvalancheRepository.setEliminationTimes(times);
-
-    if (thread?.isThread()) {
-      const firstUnix = Math.floor(times[0].getTime() / 1000);
-      const positions = players
-        .sort((a, b) => a[1] - b[1])
-        .map(([userId, num]) => `**${num}** — <@${userId}>`)
-        .join(' · ');
-      await thread.send({
-        content: [
-          `🔒 **Les inscriptions sont closes !** ${players.length} grimpeurs sur la montagne :`,
-          positions,
-          '',
-          `🌨️ Première coulée <t:${firstUnix}:R> — le dernier debout à ${AVALANCHE_ELIMINATION_END_HOUR}h remporte tout !`,
-        ].join('\n'),
-        allowedMentions: { users: [] },
-      }).catch(() => {});
-    }
+    void this.refreshFromState(client, state);
 
     const fresh = await AvalancheRepository.get();
     if (fresh) this.scheduleNextElimination(client, fresh);
@@ -298,11 +243,17 @@ export class AvalancheService {
     }).catch(() => {});
   }
 
+  private static async lockThread(client: BotClient, channelId: string | undefined): Promise<void> {
+    if (!channelId) return;
+    const channel = await client.channels.fetch(channelId).catch(() => null);
+    if (channel?.isThread()) await channel.setLocked(true).catch(() => {});
+  }
+
   private static async runElimination(client: BotClient): Promise<void> {
     const state = await AvalancheRepository.get();
     if (!state?.activeThreadId || (state.eliminationTimes ?? []).length === 0) return;
 
-    const survivors = survivorsOf(state);
+    const survivors = survivorsOf(panelViewFromState(state));
     if (survivors.length <= 1) {
       await this.crown(client, state);
       return;
@@ -310,88 +261,43 @@ export class AvalancheService {
 
     const victim = survivors[Math.floor(Math.random() * survivors.length)];
     await AvalancheRepository.addEliminated(victim.num);
-    const remaining = survivors.length - 1;
+    const fresh = await AvalancheRepository.get();
 
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const thread = guild ? await guild.channels.fetch(state.activeThreadId).catch(() => null) : null;
-
-    const stillIn = survivors.filter((s) => s.num !== victim.num);
-
-    if (remaining === 1) {
-      if (thread?.isThread()) {
-        await thread.send({
-          content: [eliminationLine(victim), `🧗 Il ne reste que <@${stillIn[0].userId}> (position **${stillIn[0].num}**)…`].join('\n'),
-          allowedMentions: { users: [victim.userId] },
-        }).catch(() => {});
-      }
-      const fresh = await AvalancheRepository.get();
-      await this.crown(client, fresh ?? state, stillIn[0]);
+    if (survivors.length - 1 === 1) {
+      await this.crown(client, fresh ?? state, survivors.find((s) => s.num !== victim.num));
       return;
     }
 
-    if (thread?.isThread()) {
-      await thread.send({
-        content: [eliminationLine(victim), survivorsLine(stillIn)].join('\n'),
-        allowedMentions: { users: [victim.userId] },
-      }).catch(() => {});
-    }
-
-    const fresh = await AvalancheRepository.get();
+    void this.refreshFromState(client, state);
     if (fresh) this.scheduleNextElimination(client, fresh);
   }
 
-  private static async crown(
-    client: BotClient,
-    state: IAvalancheStateDoc,
-    winnerOverride?: { userId: string; num: number },
-  ): Promise<void> {
-    const winner = winnerOverride ?? survivorsOf(state)[0];
-    const guild = await client.guilds.fetch(getGuildId()).catch(() => null);
-    const thread = state.activeThreadId
-      ? await guild?.channels.fetch(state.activeThreadId).catch(() => null)
-      : null;
+  private static async crown(client: BotClient, state: IAvalancheStateDoc, winnerOverride?: AvalanchePlayer): Promise<void> {
+    const view = panelViewFromState(state);
+    const winner = winnerOverride ?? survivorsOf(view)[0];
+    const playerCount = view.players.length;
 
     if (winner) {
       await UserService.updateUserMoney(winner.userId, AVALANCHE_REWARD.money, 'Avalanche — gain');
       await LevelingService.giveXpDirectly(client, winner.userId, AVALANCHE_REWARD.xp);
       const expeditions = await awardExpeditions(winner.userId, AVALANCHE_REWARD.expeditions);
       await UserService.recordArcadeWin(winner.userId, 'avalanche');
-      await GameResultRepository.record('avalanche', winner.userId, 1, { players: Object.keys(state.players ?? {}).length, position: winner.num });
+      await GameResultRepository.record('avalanche', winner.userId, 1, { players: playerCount, position: winner.num });
       await ArcadeStatsService.incrementTotalGames('avalanche');
 
-      const eliminated = Object.keys(state.players ?? {}).filter((id) => id !== winner.userId);
-      for (const userId of eliminated) {
+      for (const { userId } of view.players.filter((p) => p.userId !== winner.userId)) {
         await addFragmentsAndAward(userId, AVALANCHE_PARTICIPATION_FRAGMENTS).catch(() => {});
       }
 
-      if (thread?.isThread()) {
-        if (state.activeMessageId) {
-          const mainMessage = await thread.messages.fetch(state.activeMessageId).catch(() => null);
-          await mainMessage?.edit({
-            components: [this.buildFinishedContainer(winner.userId, winner.num, Object.keys(state.players ?? {}).length)],
-            flags: MessageFlags.IsComponentsV2,
-          }).catch(() => {});
-        }
-        await thread.send({
-          content: [
-            `🏆 **L'AVALANCHE S'ARRÊTE !** <@${winner.userId}> est le dernier grimpeur debout avec la position **${winner.num}** !`,
-            `🎉 +**${AVALANCHE_REWARD.money}** ${rc()} · +**${AVALANCHE_REWARD.xp}** XP · +**${AVALANCHE_REWARD.expeditions}** packs ${expeditions.summary}`,
-            ...(eliminated.length > 0
-              ? [`🤝 Les ${eliminated.length} emportés repartent avec **${AVALANCHE_PARTICIPATION_FRAGMENTS}** fragments chacun !`]
-              : []),
-          ].join('\n'),
-        }).catch(() => {});
-      }
+      await this.showFinalPanel(client, state, { ...view, phase: 'finished', winner, rewardSummary: expeditions.summary });
 
       LogService.success(
-        `<@${winner.userId}> survit à l'avalanche (position **${winner.num}**, ${Object.keys(state.players ?? {}).length} joueurs) — +${AVALANCHE_REWARD.money} 💰 · +${AVALANCHE_REWARD.xp} XP · ${expeditions.summary}`,
+        `<@${winner.userId}> survit à l'avalanche (position **${winner.num}**, ${playerCount} joueurs) — +${AVALANCHE_REWARD.money} 💰 · +${AVALANCHE_REWARD.xp} XP · ${expeditions.summary}`,
         { feature: LOG_FEATURE, title: '🏆 Survivant' },
       ).catch(() => {});
     }
 
-    if (thread?.isThread()) {
-      await thread.setLocked(true).catch(() => {});
-    }
+    await this.lockThread(client, state.activeThreadId);
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await AvalancheRepository.clearActive();
   }

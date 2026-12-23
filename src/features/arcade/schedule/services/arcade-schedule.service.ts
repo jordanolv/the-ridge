@@ -1,7 +1,8 @@
 import { ContainerBuilder, MessageFlags, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
 import { toZonedTime } from 'date-fns-tz';
 import { BotClient } from '../../../../bot/client';
-import { GamesForumConfig, GamesForumService } from '../../../discord/services/games-forum.service';
+import { GamesForumService } from '../../../discord/services/games-forum.service';
+import { resolveHubChannel } from '../../../../shared/games/game-channel';
 import { LogService } from '../../../../shared/logs/logs.service';
 import { PARIS_TZ, toParisDayYMD } from '../../../../shared/time/day-split';
 import { BINGO_SPAWN_HOUR } from '../../bingo/constants/bingo.constants';
@@ -18,13 +19,7 @@ const GAME_LABELS: Record<ScheduledGame, string> = {
   enigme: '🧩 Énigme',
 };
 const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
-const THREAD_KEYS: Record<ScheduledGame, 'bingoThreadId' | 'justePrixThreadId' | 'avalancheThreadId' | 'enigmeThreadId'> = {
-  bingo: 'bingoThreadId',
-  justePrix: 'justePrixThreadId',
-  avalanche: 'avalancheThreadId',
-  enigme: 'enigmeThreadId',
-};
-const GAME_HOURS: Record<ScheduledGame, string> = {
+export const GAME_HOURS: Record<ScheduledGame, string> = {
   bingo: `${BINGO_SPAWN_HOUR}h`,
   justePrix: `${JP_SPAWN_HOUR}h`,
   avalanche: `inscriptions jusqu'à ${AVALANCHE_REGISTRATION_END_HOUR}h`,
@@ -50,6 +45,18 @@ export function weekDays(date: Date): string[] {
     d.setDate(p.getDate() - offsetToMonday + i);
     return toParisDayYMD(d);
   });
+}
+
+export function weekScheduleLines(days: string[], games: Record<string, ScheduledGame>, today: string): string[] {
+  return days.map((d, i) => {
+    if (d < today) return `~~${DAY_LABELS[i]}~~`;
+    const game = games[d] ? `**${GAME_LABELS[games[d]]}**  ·  ${GAME_HOURS[games[d]]}` : '*repos*';
+    return `**${DAY_LABELS[i]}**  ·  ${game}`;
+  });
+}
+
+export function weekScheduleFooter(hubChannelId: string | null): string {
+  return hubChannelId ? `Un jeu par jour, rendez-vous dans <#${hubChannelId}>` : 'Un jeu par jour';
 }
 
 /** Chaque jeu passe au moins une fois (si assez de jours), le reste est tiré au hasard. */
@@ -82,11 +89,17 @@ export class ArcadeScheduleService {
     return this.createWeek(client, weekDays(new Date()), true);
   }
 
-  /** Lignes Lundi → Dimanche de la semaine courante, prêtes à afficher. */
-  static async buildCurrentWeekLines(client: BotClient): Promise<string[]> {
-    const week = await this.getOrCreateWeek(client);
-    const config = await GamesForumService.getConfig();
-    return this.buildLines(config, weekDays(new Date()), week.days, toParisDayYMD(new Date()));
+  /** Planning Lundi → Dimanche de la semaine courante, et le salon des jeux s'il existe encore. */
+  static async buildCurrentWeek(client: BotClient): Promise<{ lines: string[]; footer: string }> {
+    const [week, hubChannelId] = await Promise.all([this.getOrCreateWeek(client), this.hubChannelId(client)]);
+    return {
+      lines: weekScheduleLines(weekDays(new Date()), week.days, toParisDayYMD(new Date())),
+      footer: weekScheduleFooter(hubChannelId),
+    };
+  }
+
+  private static async hubChannelId(client: BotClient): Promise<string | null> {
+    return (await resolveHubChannel(client))?.channel.id ?? null;
   }
 
   static async getCurrentWeek(): Promise<{ days: string[]; games: Record<string, ScheduledGame> }> {
@@ -95,20 +108,8 @@ export class ArcadeScheduleService {
     return { days, games: doc?.days ?? {} };
   }
 
-  private static buildLines(config: GamesForumConfig, days: string[], games: Record<string, ScheduledGame>, today: string): string[] {
-    const link = (game: ScheduledGame) => {
-      const threadId = config[THREAD_KEYS[game]];
-      return threadId ? `<#${threadId}>` : `**${GAME_LABELS[game]}**`;
-    };
-    return days.map((d, i) => {
-      if (d < today) return `~~${DAY_LABELS[i]}~~`;
-      const game = games[d] ? `${link(games[d])}  ·  ${GAME_HOURS[games[d]]}` : '*repos*';
-      return `**${DAY_LABELS[i]}**  ·  ${game}`;
-    });
-  }
-
-  private static buildAnnounce(config: GamesForumConfig, days: string[], games: Record<string, ScheduledGame>, today: string): ContainerBuilder {
-    const lines = this.buildLines(config, days, games, today);
+  private static buildAnnounce(days: string[], games: Record<string, ScheduledGame>, today: string, footer: string): ContainerBuilder {
+    const lines = weekScheduleLines(days, games, today);
     const [first, last] = [days[0], days[6]].map((d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: PARIS_TZ }));
 
     return new ContainerBuilder()
@@ -117,7 +118,7 @@ export class ArcadeScheduleService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')))
       .addSeparatorComponents(new SeparatorBuilder().setDivider(false))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# Un jeu par jour, rendez-vous dans le forum 🗂️ · réagis 🔔 sur un post pour être notifié'));
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${footer}`));
   }
 
   /**
@@ -133,7 +134,7 @@ export class ArcadeScheduleService {
     const games = generateWeek(days.slice(days.indexOf(today)));
     const announceMessageId = announce
       ? await GamesForumService.announce(client, {
-        components: [this.buildAnnounce(config, days, games, today)],
+        components: [this.buildAnnounce(days, games, today, weekScheduleFooter(await this.hubChannelId(client)))],
         flags: MessageFlags.IsComponentsV2,
       }, config.scheduleChannelId)
       : null;

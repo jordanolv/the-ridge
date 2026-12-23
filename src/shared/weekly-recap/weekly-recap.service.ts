@@ -1,4 +1,4 @@
-import { ContainerBuilder, MessageFlags, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ContainerBuilder, MessageFlags, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
 import { BotClient } from '../../bot/client';
 import { GameResultRepository } from '../../features/arcade/results/repositories/game-result.repository';
 import { GamesForumService } from '../../features/discord/services/games-forum.service';
@@ -21,7 +21,7 @@ const fmtDate = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', mon
 
 /** Message unique du lundi : top activité, champions des jeux, planning de la semaine. */
 export class WeeklyRecapService {
-  static async post(client: BotClient, activity: ActivityScore[]): Promise<void> {
+  static async post(client: BotClient, activity: ActivityScore[], salaryButton?: ButtonBuilder | null): Promise<void> {
     const now = new Date();
     const thisWeek = weekDays(now).map(parisMidnightUTC);
     const lastMonday = new Date(thisWeek[0].getTime() - 7 * 86_400_000);
@@ -29,9 +29,9 @@ export class WeeklyRecapService {
     const thisMonday = thisWeek[0];
     const thisSunday = thisWeek[6];
 
-    const [champions, scheduleLines] = await Promise.all([
+    const [champions, schedule] = await Promise.all([
       GameResultRepository.championsBetween(lastMonday, thisMonday),
-      ArcadeScheduleService.buildCurrentWeekLines(client),
+      ArcadeScheduleService.buildCurrentWeek(client),
     ]);
 
     const activityLines = activity.slice(0, 3).map((s, i) => `${MEDALS[i]} <@${s.userId}> — **${s.points.toLocaleString('fr-FR')}** pts`);
@@ -50,24 +50,26 @@ export class WeeklyRecapService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         ['## 🏆 Activité de la semaine', ...(activityLines.length ? activityLines : ['*Personne n\'a été actif cette semaine…*']), '-# Voc et messages confondus · les rôles d\'activité viennent d\'être mis à jour'].join('\n'),
-      ))
+      ));
+    if (salaryButton) lastWeek.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(salaryButton));
+    lastWeek
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         ['## 🎮 Champions des jeux', ...(championLines.length ? championLines : ['*Aucune victoire cette semaine…*']), `-# ${champions.total} partie${champions.total > 1 ? 's' : ''} remportée${champions.total > 1 ? 's' : ''} cette semaine`].join('\n'),
       ));
 
-    const schedule = new ContainerBuilder()
+    const nextWeek = new ContainerBuilder()
       .setAccentColor(SCHEDULE_ACCENT_COLOR)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         `# 📅 La semaine qui arrive\n-# Du ${fmtDate(thisMonday)} au ${fmtDate(thisSunday)}`,
       ))
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(scheduleLines.join('\n')))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(schedule.lines.join('\n')))
       .addSeparatorComponents(new SeparatorBuilder().setDivider(false))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# Un jeu par jour, rendez-vous dans le forum 🗂️ · réagis 🔔 sur un post pour être notifié · bonne semaine ! 🎉'));
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${schedule.footer} · bonne semaine ! 🎉`));
 
     const config = await GamesForumService.getConfig();
-    await GamesForumService.announce(client, { components: [lastWeek, schedule], flags: MessageFlags.IsComponentsV2 }, config.scheduleChannelId);
+    await GamesForumService.announce(client, { components: [lastWeek, nextWeek], flags: MessageFlags.IsComponentsV2 }, config.scheduleChannelId);
 
     LogService.info(
       [`**Activité** : ${activityLines.join(' · ') || 'aucune'}`, `**Jeux** : ${championLines.join(' · ') || 'aucune victoire'}`].join('\n'),

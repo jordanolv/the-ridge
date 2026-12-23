@@ -1,6 +1,15 @@
-import UserMountainsModel, { IUserMountainsDoc } from '../models/user-mountains.model';
+import UserMountainsModel, { IUserMountainsDoc, type ExpeditionLaunchReceipt, type PackOpeningReceipt } from '../models/user-mountains.model';
 import type { MountainRarity, ExpeditionTier } from '../types/peak-hunters.types';
 import { FRAGMENTS_PER_EXPEDITION } from '../constants/peak-hunters.constants';
+import { commitPackOpeningWith, type CommitPackResult, type RolledPackCard } from '../services/pack-commit';
+import { commitExpeditionWith, type CommitExpeditionResult, type RolledExpeditionCard } from '../services/expedition-commit';
+import { convertStocksOnceWith, STOCK_FIELDS, type StockConversion, type StockCounts } from '../services/stock-conversion';
+
+export interface MemberStockRow extends StockCounts {
+  userId: string;
+  mountains: number;
+  converted: StockConversion | null;
+}
 
 export interface UnlockedMountainEntry {
   mountainId: string;
@@ -52,6 +61,47 @@ export class UserMountainsRepository {
     return res.modifiedCount === 1;
   }
 
+  /** Débit du pack, déblocage, fragments, bonus et reçu dans une seule écriture atomique sur `user_mountains`. */
+  static async commitPackOpening(
+    userId: string,
+    tier: ExpeditionTier,
+    rolled: RolledPackCard[],
+    idempotency: { openingId: string; requestId: string } | null = null,
+  ): Promise<CommitPackResult> {
+    return commitPackOpeningWith(
+      {
+        findUser: id => UserMountainsModel.findOne({ userId: id }).lean(),
+        updateUser: async (filter, update) => {
+          const res = await UserMountainsModel.updateOne(filter, update);
+          return res.modifiedCount === 1;
+        },
+      },
+      { userId, tier, rolled, idempotency },
+    );
+  }
+
+  static async findPackOpeningReceipt(userId: string, requestId: string): Promise<PackOpeningReceipt | null> {
+    const doc = await UserMountainsModel.findOne(
+      { userId, 'packOpenings.requestId': requestId },
+      { packOpenings: { $elemMatch: { requestId } } },
+    ).lean();
+    const entry = doc?.packOpenings?.[0];
+    if (!entry) return null;
+    return {
+      openingId: entry.openingId,
+      requestId: entry.requestId,
+      tier: entry.tier,
+      cards: entry.cards.map(({ mountainId, rarity, isDuplicate, fragmentsGained, expeditionsAwarded }) => ({
+        mountainId,
+        rarity,
+        isDuplicate,
+        fragmentsGained,
+        expeditionsAwarded,
+      })),
+      openedAt: new Date(entry.openedAt),
+    };
+  }
+
   static async isUnlocked(userId: string, mountainId: string): Promise<boolean> {
     const doc = await this.getByUserId(userId);
     return doc?.unlockedMountains.some(m => m.mountainId === mountainId) ?? false;
@@ -98,11 +148,17 @@ export class UserMountainsRepository {
 
   /** Ajoute des expéditions directement (Sentier par défaut). */
   static async addExpeditions(userId: string, amount: number, tier: ExpeditionTier = 'sentier'): Promise<void> {
-    const doc = await this.getOrCreate(userId);
-    if (tier === 'falaise') doc.falaiseTickets += amount;
-    else if (tier === 'sommet') doc.sommetTickets += amount;
-    else doc.sentierTickets += amount;
-    await doc.save();
+    await this.getOrCreate(userId);
+    await UserMountainsModel.updateOne({ userId }, { $inc: { [`${tier}Tickets`]: amount } });
+  }
+
+  /** Idempotent : le reçu et les crédits partent dans une seule écriture, un rejeu ne verse rien de plus. */
+  static async creditGift(userId: string, receipt: string, packs: Partial<Record<ExpeditionTier, number>>, tickets: Partial<Record<ExpeditionTier, number>>): Promise<void> {
+    await this.getOrCreate(userId);
+    const inc: Record<string, number> = {};
+    for (const [tier, amount] of Object.entries(packs)) if (amount) inc[`${tier}Packs`] = amount;
+    for (const [tier, amount] of Object.entries(tickets)) if (amount) inc[`${tier}Tickets`] = amount;
+    await UserMountainsModel.updateOne({ userId, giftReceipts: { $ne: receipt } }, { $inc: inc, $push: { giftReceipts: receipt } });
   }
 
   static async addExpeditionsToAll(amount: number, tier: ExpeditionTier = 'sentier'): Promise<number> {
@@ -111,50 +167,68 @@ export class UserMountainsRepository {
     return result.modifiedCount;
   }
 
-  /**
-   * Consomme 1 expédition.
-   * Retourne false si pas assez d'expéditions.
-   */
-  static async spendExpedition(userId: string, tier: ExpeditionTier = 'sentier'): Promise<boolean> {
-    const doc = await this.getOrCreate(userId);
-    if (tier === 'falaise') {
-      if (doc.falaiseTickets <= 0) return false;
-      doc.falaiseTickets -= 1;
-      doc.falaiseOpened = (doc.falaiseOpened ?? 0) + 1;
-    } else if (tier === 'sommet') {
-      if (doc.sommetTickets <= 0) return false;
-      doc.sommetTickets -= 1;
-      doc.sommetOpened = (doc.sommetOpened ?? 0) + 1;
-    } else {
-      if (doc.sentierTickets <= 0) return false;
-      doc.sentierTickets -= 1;
-      doc.sentierOpened = (doc.sentierOpened ?? 0) + 1;
-    }
-    await doc.save();
-    return true;
+  /** Débit du ticket, déblocage, fragments, bonus et reçu dans une seule écriture atomique sur `user_mountains`. */
+  static async commitExpedition(
+    userId: string,
+    tier: ExpeditionTier,
+    count: number,
+    rolled: RolledExpeditionCard[],
+    requestId: string | null = null,
+  ): Promise<CommitExpeditionResult> {
+    return commitExpeditionWith(
+      {
+        findUser: id => UserMountainsModel.findOne({ userId: id }).lean(),
+        updateUser: async (filter, update) => {
+          const res = await UserMountainsModel.updateOne(filter, update);
+          return res.modifiedCount === 1;
+        },
+      },
+      { userId, tier, count, rolled, requestId },
+    );
+  }
+
+  static async findExpeditionReceipt(userId: string, requestId: string): Promise<ExpeditionLaunchReceipt | null> {
+    const doc = await UserMountainsModel.findOne(
+      { userId, 'expeditionLaunches.requestId': requestId },
+      { expeditionLaunches: { $elemMatch: { requestId } } },
+    ).lean();
+    const entry = doc?.expeditionLaunches?.[0];
+    if (!entry) return null;
+    return {
+      requestId: entry.requestId,
+      tier: entry.tier,
+      cards: entry.cards.map(({ mountainId, rarity, isDuplicate, fragmentsGained, expeditionsAwarded }) => ({
+        mountainId,
+        rarity,
+        isDuplicate,
+        fragmentsGained,
+        expeditionsAwarded,
+      })),
+      launchedAt: new Date(entry.launchedAt),
+    };
   }
 
   /**
-   * Consomme N expéditions.
+   * Consomme 1 expédition atomiquement.
+   * Retourne false si pas assez d'expéditions.
+   */
+  static async spendExpedition(userId: string, tier: ExpeditionTier = 'sentier'): Promise<boolean> {
+    return this.spendExpeditions(userId, 1, tier);
+  }
+
+  /**
+   * Consomme N expéditions atomiquement via filtre conditionnel `updateOne`.
    * Retourne false si pas assez d'expéditions.
    */
   static async spendExpeditions(userId: string, amount: number, tier: ExpeditionTier = 'sentier'): Promise<boolean> {
-    const doc = await this.getOrCreate(userId);
-    if (tier === 'falaise') {
-      if (doc.falaiseTickets < amount) return false;
-      doc.falaiseTickets -= amount;
-      doc.falaiseOpened = (doc.falaiseOpened ?? 0) + amount;
-    } else if (tier === 'sommet') {
-      if (doc.sommetTickets < amount) return false;
-      doc.sommetTickets -= amount;
-      doc.sommetOpened = (doc.sommetOpened ?? 0) + amount;
-    } else {
-      if (doc.sentierTickets < amount) return false;
-      doc.sentierTickets -= amount;
-      doc.sentierOpened = (doc.sentierOpened ?? 0) + amount;
-    }
-    await doc.save();
-    return true;
+    if (!Number.isInteger(amount) || amount < 1) return false;
+    const ticketField = `${tier}Tickets`;
+    const openedField = `${tier}Opened`;
+    const res = await UserMountainsModel.updateOne(
+      { userId, [ticketField]: { $gte: amount } },
+      { $inc: { [ticketField]: -amount, [openedField]: amount } },
+    );
+    return res.modifiedCount === 1;
   }
 
   /** Transfère une montagne d'un user à un autre (pour les échanges). */
@@ -198,5 +272,56 @@ export class UserMountainsRepository {
       { $match: { total: { $gt: 0 } } },
       { $sort: { total: -1, userId: 1 } },
     ]);
+  }
+
+  /** Membres concernés par une conversion : un stock non nul, au moins une montagne, ou déjà convertis avec ce reçu. */
+  static async conversionCandidates(receipt: string): Promise<MemberStockRow[]> {
+    const counts = Object.fromEntries(STOCK_FIELDS.map(field => [field, { $max: [0, { $ifNull: [`$${field}`, 0] }] }]));
+    return UserMountainsModel.aggregate([
+      {
+        $match: {
+          $or: [
+            ...STOCK_FIELDS.map(field => ({ [field]: { $gt: 0 } })),
+            { 'unlockedMountains.0': { $exists: true } },
+            { 'stockConversions.receipt': receipt },
+          ],
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          userId: 1,
+          ...counts,
+          mountains: { $size: { $ifNull: ['$unlockedMountains', []] } },
+          converted: {
+            $ifNull: [
+              { $arrayElemAt: [{ $filter: { input: { $ifNull: ['$stockConversions', []] }, as: 'c', cond: { $eq: ['$$c.receipt', receipt] } } }, 0] },
+              null,
+            ],
+          },
+        },
+      },
+      { $sort: { userId: 1 } },
+    ]);
+  }
+
+  static async convertStocksOnce(userId: string, receipt: string, now = new Date()): Promise<StockConversion | null> {
+    return convertStocksOnceWith(
+      {
+        find: id => UserMountainsModel.findOne({ userId: id }, { unlockedMountains: 1, stockConversions: 1, ...Object.fromEntries(STOCK_FIELDS.map(f => [f, 1])) }).lean(),
+        compareAndDrain: async (id, stored, conversion) => {
+          const unchanged = Object.fromEntries(STOCK_FIELDS.map(field => [field, stored[field] ?? null]));
+          const zeroed = Object.fromEntries(STOCK_FIELDS.map(field => [field, 0]));
+          const result = await UserMountainsModel.updateOne(
+            { userId: id, 'stockConversions.receipt': { $ne: receipt }, ...unchanged },
+            { $set: zeroed, $push: { stockConversions: conversion } },
+          );
+          return result.modifiedCount === 1;
+        },
+      },
+      userId,
+      receipt,
+      now,
+    );
   }
 }
