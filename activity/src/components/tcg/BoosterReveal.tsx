@@ -1,5 +1,6 @@
 import { Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { TCG_RARITY_COLORS, TCG_RARITY_LABELS, TCG_RARITY_SYMBOLS, tcgRarityRank, type TcgOpeningView, type TcgRevealedCard } from '../../../../src/features/tcg/tcg.types';
 import { TcgDisplayCard } from './TcgDisplayCard';
 
@@ -54,7 +55,7 @@ export function BoosterReveal({ opening, onRevealed, onClose }: { opening: TcgOp
     if (next >= 0) flip(next);
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -101,6 +102,7 @@ export function BoosterReveal({ opening, onRevealed, onClose }: { opening: TcgOp
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
