@@ -161,6 +161,10 @@ export class UserMountainsRepository {
     await UserMountainsModel.updateOne({ userId, giftReceipts: { $ne: receipt } }, { $inc: inc, $push: { giftReceipts: receipt } });
   }
 
+  static async hasGiftReceipt(userId: string, receipt: string): Promise<boolean> {
+    return (await UserMountainsModel.exists({ userId, giftReceipts: receipt })) !== null;
+  }
+
   static async addExpeditionsToAll(amount: number, tier: ExpeditionTier = 'sentier'): Promise<number> {
     const field = tier === 'falaise' ? 'falaiseTickets' : tier === 'sommet' ? 'sommetTickets' : 'sentierTickets';
     const result = await UserMountainsModel.updateMany({}, { $inc: { [field]: amount } });

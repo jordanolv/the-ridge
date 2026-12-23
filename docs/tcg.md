@@ -1,23 +1,185 @@
 # tcg.md — Le TCG, successeur de Peak Hunters
 
 Suivi : issue #173. L'Étape 1 pose le socle : données, atelier dans ⚙️ Admin → TCG, composant
-`<TcgCard />` et bascule depuis Peak Hunters. Ouverture des boosters, boutique et vocal (Étape 2),
-échanges (Étape 3) viennent ensuite.
+`<TcgCard />` et bascule depuis Peak Hunters. L'Étape 2 est livrée en trois PR, sur les règles fixées
+le 2026-12-23 :
 
-**Tant que `tcg_config.enabled` est `false`, Peak Hunters tourne comme avant.** Rien dans l'Étape 1
-ne coupe les packs, expéditions ou spawns : ils sont retirés par l'Étape 2.
+1. raretés, types de boosters, boutique, ouverture dans l'Activity, annonce dans #📡・activité ;
+2. booster hebdomadaire, fragments vocaux, monnaie et boosters des jeux, recyclage des doubles,
+   coupure des sources Peak Hunters et ouverture de l'onglet à tous ;
+3. échanges asynchrones et album par série.
+
+**Tant que la bascule n'a pas commencé, Peak Hunters tourne comme avant.** L'onglet 🃏 Cartes est
+ouvert à tous ; avant l'activation il annonce seulement l'arrivée des cartes, et ses routes refusent
+achats et ouvertures (`disabled`).
 
 ## Données
 
 | Collection | Contenu |
 |---|---|
-| `tcg_config` | un document par `guildId` : `enabled`, `transitionDoneAt`, `boosterPrice` (15), `cardsPerBooster` (3), `weeklyTradeLimit` (2), `fragmentsPerBooster` (20), overlays globaux |
+| `tcg_config` | un document par `guildId` : `enabled`, `transitionStartedAt`, `transitionDoneAt`, `boosterPrice` (25, prix proposé à la création d'un booster), `cardsPerBooster` (5), `shopWeeklyLimit` (`null` = sans limite), `weeklyTradeLimit` (0 = sans plafond), gains (§ Gains), overlays globaux |
 | `tcg_sets` | séries (`code` unique par serveur, 2 à 5 caractères), statut `draft` → `active` → `archived`, overlays de la série |
 | `tcg_cards` | cartes, numéro unique par série, `fullArt`, `imageFocusY`, overlay propre à la carte |
 | `tcg_assets` | illustrations et overlays en binaire dans MongoDB (survivent aux redéploiements, pas de volume) |
-| `tcg_user_inventory` | cartes possédées, boosters par série, boosters de transition, fragments, reçus |
+| `tcg_user_inventory` | cartes possédées, boosters par type, boosters de transition, fragments, reçus, `revision`, reçus d'ouverture des 8 derniers jours |
+| `tcg_boosters` | types de boosters : séries tirées, statut `draft` → `active` → `retired`, prix (`null` = hors boutique), emplacements |
+| `tcg_booster_purchases` | un achat par membre et `requestId`, bail de 30 s, étapes rejouables |
+| `tcg_shop_weeks` | achats de la semaine par membre (`weekKey` du lundi, Paris) quand la limite est active |
+| `tcg_booster_openings` | une ouverture par membre et `requestId`, cartes tirées avant l'écriture, état de publication |
+| `tcg_trades` | une offre d'échange par membre et `requestId` : cartes offertes et demandées, statut, bail de règlement, `weekKey` une fois conclue ; les tentatives bloquées par les garde-fous y restent (`blocked`) |
 
-Le prix d'un booster (15) est celui d'un Pack Sentier : trois cartes à 5 (`shop.md` §4).
+Le prix par défaut d'un booster (25) est celui d'un Pack Falaise : cinq cartes à 5 (`shop.md` §4).
+
+## Raretés
+
+Les ids ne changent pas (pas de migration), seuls les libellés suivent l'échelle validée :
+
+| Id | Libellé | Symbole | Rendu | Chance dans le slot chance |
+|---|---|:---:|---|---:|
+| `common` | Commune | ● | classique | — |
+| `uncommon` | Peu commune | ◆ | classique | — |
+| `rare` | Rare | ★ | classique | ~54 % |
+| `holo` | Rare Holo | ★ | classique, illustration brillante | ~1/3 |
+| `epic` | Ultra Rare | ★★ | full art | ~1/15 |
+| `illustration` | Illustration Rare | ★★ | full art, scène sans cadre | ~1/25 |
+| `legendary` | Illustration Spéciale | ★★★ | full art premium (membre mis en scène) | ~1/80 |
+| `secret` | Secrète Or | 👑 | dorée, numéro hors série (`064/060`) | ~1/150 |
+
+`printedTotal` d'une série ne compte pas les Secrètes Or : leur numéro dépasse le total imprimé.
+Le mode par défaut d'une carte est full art à partir d'Ultra Rare ; l'atelier peut toujours le changer.
+
+## Boosters
+
+Un type de booster (⚙️ Admin → TCG → *Boosters et boutique*) tire dans les cartes des séries publiées
+qu'il liste. Chaque emplacement porte des poids relatifs par rareté (`TcgBoosterSlot`), affichés en
+chances dans l'atelier comme dans la boutique. Un booster contient toujours 5 cartes (`TCG_BOOSTER_CARDS`).
+Composition par défaut (`defaultTcgBoosterSlots`) : trois Commune / Peu commune (70 / 30), **une Rare
+garantie** (validé par Jordan pour tout booster), un slot chance (tableau ci-dessus). Aucun pity. Seule la
+garantie d'une Illustration Spéciale ou mieux (`TCG_GUARANTEE_CAP`) est réservée au booster *exceptionnel* :
+le serveur refuse, pour un autre type, un emplacement dont toutes les raretés pondérées sont à ce niveau ou
+au-dessus. Une rareté absente des séries tirées retombe sur la plus proche, d'abord vers le bas ; la boutique
+affiche les chances effectives (`effectiveTcgSlot`), pas les poids bruts.
+
+- `standard` : booster d'une extension, reste en vente après la suivante ; `exceptional` : garanties par
+  emplacement ; `archive` : anciennes saisonnières, taux plus faibles.
+- Un booster en vente ou retiré ne repasse jamais en brouillon ; seul un brouillon se supprime. Un booster
+  retiré n'est plus vendu mais ceux déjà possédés restent ouvrables.
+- Les taux d'un booster publié sont figés : ceux déjà achetés s'ouvrent avec les chances affichées. Pour
+  d'autres taux, créer un nouveau booster. Les séries tirées restent modifiables (le booster Archives
+  accueille les anciennes saisonnières au fil du temps).
+- Mise en vente refusée si aucune carte n'est tirable. Un booster possédé dont les cartes ont disparu reste
+  affiché chez le joueur, non ouvrable tant qu'aucune carte n'est tirable.
+
+### Achat (`POST /api/activity/tcg/boosters/buy`)
+
+Clé `requestId` par clic, unique par membre en base. Étapes, chacune avec son reçu
+`tcg-shop:<purchaseId>` : réservation hebdomadaire (si `shopWeeklyLimit`), débit `debitOnce`
+(`users.debitReceipts`), crédit des boosters, journal `burn`. Fonds insuffisants : la réservation est
+rendue. Un rejeu ou un double clic retrouve le même achat ; une erreur au milieu est reprise par
+`TcgBoostersCron` (toutes les 5 s) après 10 s, sans double débit ni double crédit. Le bail est renouvelé
+avant chaque étape : une exécution qui l'a perdu s'arrête avant d'écrire le journal. Après un `busy`,
+l'Activity renvoie la même clé et la même quantité pour ce booster tant que l'achat n'est pas réglé. La limite boutique
+est la seule limite : aucune autre source de boosters n'est plafonnée.
+
+### Ouverture (`POST /api/activity/tcg/boosters/open`)
+
+Clé `requestId` par clic. Les cartes sont tirées puis figées dans `tcg_booster_openings` avant toute
+écriture d'inventaire ; l'inventaire est écrit en une mise à jour gardée par `revision` (stock −1,
+cartes, reçu d'ouverture). Un rejeu rend la même ouverture, un crash est repris par le cron sans
+nouveau tirage. Les reçus d'ouverture vivent 8 jours dans l'inventaire ; une ouverture encore en reprise
+au-delà de 7 jours est refusée (`expired`) plutôt que réécrite à l'aveugle. Un clic renvoyé après une
+réponse `busy` ou une coupure réseau garde la même clé : c'est un rejeu, jamais un second achat ou une
+seconde ouverture. Un double reste un exemplaire de plus (`count`) jusqu'au recyclage (§ Gains). Un booster
+au choix (`transitionBoosters` : bascule, lundi, vocal, jeux) s'ouvre dans un booster `standard` en vente
+choisi par le membre, jamais dans un exceptionnel, un booster hors boutique ou retiré.
+
+## Gains
+
+Tout se règle dans ⚙️ Admin → TCG → *Boosters et boutique* → *Gains et boutique* (`PUT /tcg/config`,
+patch strict, un champ inconnu est refusé). Aucune source n'est plafonnée sauf la boutique, aucun pity.
+Les valeurs par défaut sont à valider en jeu.
+
+| Source | Réglage (défaut) | Ce qui est crédité |
+|---|---|---|
+| Booster du lundi | `weeklyFreeBoosters` (1, 0 = coupé) | boosters au choix, à récupérer dans l'onglet, une fois par semaine (lundi, Paris) |
+| Vocal | `voiceFragmentsPerHour` (4) | fragments à la fin de chaque session, au prorata des secondes actives |
+| Fragments | `fragmentsPerBooster` (20) | un booster au choix par palier atteint, le reste est gardé |
+| Jeux du midi | `gameBoosterChance` (10 %) | sur une victoire (la 1re place à l'Énigme), en plus de la monnaie : un booster au choix |
+| Doubles | `duplicateFragments` (1 / 1 / 2 / 3 / 8 / 12 / 30 / 50 de Commune à Secrète Or) | fragments par exemplaire recyclé |
+
+- **Booster du lundi** (`POST /api/activity/tcg/weekly/claim`) : reçu `tcg-weekly:<weekKey>` écrit dans
+  la même mise à jour que le crédit. Un second clic de la semaine répond `already`.
+- **Fragments → booster** : conversion dans la même écriture que l'ajout (pipeline `$mod` / `$floor`), donc
+  jamais de fragments perdus ni de booster en double sur deux sessions simultanées.
+- **Recyclage** (`POST /api/activity/tcg/duplicates/recycle`) : garde toujours un exemplaire de chaque
+  carte, plus ceux réservés par un échange en cours (§ Échanges). Une seule écriture gardée par `revision`
+  (cartes, fragments, boosters) ; relancer ne recycle rien de plus. L'aperçu de l'onglet et le recyclage
+  partagent le même calcul (`planRecycle`). Les fragments par rareté s'enregistrent rareté par rareté :
+  modifier l'une ne remet pas les autres à zéro.
+- **Jeux** : la part Peak Hunters des récompenses (expéditions, fragments) est versée en monnaie au barème
+  de la bascule (`mint`), en plus du gain d'argent habituel ; une victoire tire en plus la chance de booster.
+  La participation ne tire rien.
+- **Routes joueur** (`/api/activity/tcg/*`) : jeton Activity valide **et** membre de `GUILD_ID`
+  (`requireActivityMember`), sinon 403. Un membre parti ne récupère plus le booster du lundi.
+
+## Échanges
+
+Onglet 🃏 Cartes → *Échanges* (`section=trades`) et *Album* d'un membre (`section=album&user=<id>`) pour
+proposer. Routes `GET /api/activity/tcg/trades`, `POST /api/activity/tcg/trades`,
+`POST /api/activity/tcg/trades/:id/accept|refuse|cancel|counter`. Cartes seulement, jamais de fragments ni
+de monnaie.
+
+- **Équivalence** (`checkTradeCards`) : 1 à 3 cartes de chaque côté, autant des deux côtés ; triées par
+  rareté, chaque paire diffère au plus de `tradeRarityTolerance` (0 par défaut : même rareté). Une carte
+  d'une série non publiée est refusée, une **Secrète Or** n'est jamais échangeable.
+- **Réservation** : les cartes offertes d'une offre ouverte (`pending`, `accepting`, `failing`) sont
+  réservées pour son auteur ; recyclage, aperçu des doubles et nouvelles offres les comptent. Deux offres
+  simultanées sur la même copie : l'offre insérée en second se voit refuser (`overbooked`, ordre de
+  création). Les cartes demandées ne sont pas réservées ; à l'acceptation, celles que le destinataire a
+  déjà offertes ailleurs ne comptent pas.
+- **Garde-fous anti double compte** (`tradeGuard`), vérifiés à l'offre et à l'acceptation, pour les deux
+  membres : présents sur le serveur, arrivés depuis `tradeMinServerDays` (14 j), compte Discord de plus de
+  `tradeMinAccountDays` (30 j). Une offre bloquée est enregistrée (`blocked`) et journalisée en `warning`,
+  une fois par heure au plus pour un même auteur et un même destinataire ; le journal de l'atelier (⚙️ Admin → TCG → *Journal des échanges*) les liste avec les 100 derniers échanges.
+- **Limites** : 5 offres en attente par membre. Pas de plafond hebdomadaire : `weeklyTradeLimit` vaut 0
+  (illimité) ; s'il est réglé dans l'atelier, il compte les échanges conclus des deux côtés sur `weekKey`
+  (lundi, Paris).
+- **Expiration** : 72 h (`TCG_TRADE_TTL_MS`). Refusée à l'acceptation passé ce délai, puis passée en
+  `expired` par `TcgBoostersCron`, ce qui libère les cartes.
+- **Contre-offre** : le destinataire propose ses cartes contre d'autres ; l'offre d'origine passe en
+  `countered` dans la même requête (si elle n'est plus ouverte, la contre-offre est annulée). Les cartes de
+  l'offre d'origine restent réservées pour tout le monde sauf pour ce destinataire : sa contre-offre peut les
+  redemander (`reservedExcept`), et l'album de l'auteur ouvert avec `?counter=<id>` les compte échangeables.
+- **Règlement** : `pending → accepting` (bail de 30 s renouvelé après chaque étape ; chaque changement de
+  statut exige le bail en cours, un règlement qui l'a perdu s'arrête), puis trois écritures
+  idempotentes par reçu dans `tcg_user_inventory.receipts` : retrait des cartes demandées chez le
+  destinataire (`tcg-trade:<id>:out`), échange chez l'auteur (`:swap`), dépôt des cartes offertes chez le
+  destinataire (`:in`). Une carte demandée absente : `failed`, rien n'a bougé. Une carte offerte absente
+  (recyclée entre-temps, par exemple) : `failing` est écrit **avant** de rendre les cartes au destinataire
+  (`:back`), puis `failed`. Une reprise de `failing` vérifie d'abord le reçu `:swap` chez l'auteur : s'il est
+  passé, elle termine l'échange (`:in`, `completed`) au lieu de rendre les cartes. Une panne au milieu est reprise
+  par le cron à l'expiration du bail, les reçus empêchent tout double mouvement.
+- **Notifications** : offre et contre-offre au destinataire, acceptation et refus à l'auteur, échec aux
+  deux. En MP d'abord ; MP fermés : message dans le salon d'activité du Refuge (jamais le panneau) avec la
+  seule mention du membre et un bouton « Voir mes échanges » (`tcg?section=trades`, pas dans un fil). Les
+  deux impossibles : `warning` au journal, l'échange n'est pas touché.
+
+## Album
+
+`GET /api/activity/tcg/album[?userId=]` : séries publiées par `sortOrder`, chaque carte avec le nombre
+possédé, le nombre échangeable (possédé moins réservé, 0 pour une Secrète Or) et son rendu seulement si
+elle est possédée (les manquantes restent des emplacements numérotés). L'album d'un autre membre suit les
+règles de la collection Peak Hunters : les deux membres doivent être sur le serveur, sinon c'est l'album
+du joueur avec `notice: 'member-unavailable'`.
+
+### Annonce dans #📡・activité
+
+À la fin de la révélation, le front appelle `POST /api/activity/tcg/openings/:id/revealed` ; sinon
+le cron publie après l'échéance (2,5 s par carte + 15 s). Salon : salon activité du Refuge, sinon son
+repli, jamais le salon du panneau (`activityPublicationChannel`). Chaque tentative prend un bail et
+envoie avec `nonce` + `enforceNonce` ; passé la fenêtre de déduplication de Discord (2 min) sans
+confirmation, rien n'est renvoyé et l'échec est journalisé. Sans salon ou sans permission (*Voir*,
+*Envoyer*, *Joindre des fichiers*), l'ouverture réussit et l'annonce est abandonnée.
 
 ## Images
 
@@ -58,6 +220,21 @@ moins une carte. Pour chaque membre qui a un stock, une montagne ou déjà un re
 
 Relancer reprend sans rien verser deux fois : une étape déjà faite rend son résultat figé. Le TCG n'est
 activé (`enabled`, `transitionDoneAt`) qu'une fois tous les membres passés.
+
+**Coupure de Peak Hunters.** Avant la première conversion, la bascule écrit `transitionStartedAt` puis
+attend 11 s, le temps que le cache de l'interrupteur (`TCG_SWITCH_CACHE_MS`, 10 s) expire : aucun crédit
+ne peut plus tomber dans un stock déjà converti. Dès ce moment (`tcgGateway.peakHuntersRetired()`,
+`src/shared/tcg/`) :
+
+- spawns, raids, montagne du jour en vocal et fragments Peak Hunters s'arrêtent : un spawn publié avant ne
+  se revendique plus, un raid déjà lancé verse sa montagne en monnaie au lieu de la débloquer ; le vocal
+  donne des fragments TCG une fois le TCG activé, et entre les deux sa part est versée en monnaie ;
+- toute récompense en expéditions, packs ou fragments (jeux, daily, anniversaire, soirées, quiz) est versée
+  en monnaie au barème ci-dessous ; Noël et rattrapage du quiz convertissent leur part avec le reçu
+  `<reçu>:tcg`, sauf si le reçu Peak Hunters était déjà consommé (ce stock relève de la migration) ;
+- la boutique ne vend plus de packs, `/give-expedition` et les actions du dashboard (don d'expéditions,
+  spawn forcé) répondent que Peak Hunters est désactivé ;
+- l'onglet Peak Hunters de l'Activity n'affiche plus que la collection, avec un bandeau.
 
 ### Barème (calé sur la boutique, `shop.md` §4)
 

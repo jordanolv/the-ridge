@@ -204,6 +204,11 @@ n'appartient à personne).
 
 ## 6. Les primes (gains de jeux)
 
+Après la bascule vers le TCG ([`tcg.md`](tcg.md) § Bascule), la part Peak Hunters d'une prime
+(expéditions, packs, fragments) est versée en monnaie au barème de la bascule, flow `mint` : c'est une
+création nette en plus des montants ci-dessous, à surveiller sur la page Économie. Les boosters
+gagnés (lundi, vocal, chance aux jeux) ne passent pas par la monnaie.
+
 Les gains d'événements — bingo, avalanche, juste-prix, énigme, raids — sont des
 **primes hors salaire**, plafonnées à **10–20 % d'une paie hebdomadaire médiane**,
 soit **~25 à 50 RC**.

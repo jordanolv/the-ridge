@@ -5,7 +5,7 @@ import { previewAssetUrl } from './tcg-admin-preview';
 
 export const tcgImageUrl = (assetId: string): string => previewAssetUrl(assetId) ?? tcgAssetUrl(assetId);
 
-export const tcgCardSet = (set: TcgSetView): TcgCardSet => ({ code: set.code, name: set.name, icon: set.icon, total: set.cardCount });
+export const tcgCardSet = (set: TcgSetView): TcgCardSet => ({ code: set.code, name: set.name, icon: set.icon, total: set.printedTotal });
 
 export function tcgCardFace(card: TcgCardView): TcgCardFace {
   return { ...card, imageUrl: card.imageAssetId ? tcgImageUrl(card.imageAssetId) : card.imageUrl };

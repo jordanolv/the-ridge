@@ -5,6 +5,7 @@ import type { BotClient } from '../../../bot/client';
 import type { ActivityUser } from '../../../features/activity/activity.types';
 import { ActivityAuthService } from '../../../features/activity/services/activity-auth.service';
 import { isActivityAdmin } from '../../../features/activity/services/activity-admin-access.runtime';
+import type { ActivityMembers } from '../../../features/activity/services/activity-members';
 
 export interface ActivityEndpointContext {
   client: BotClient;
@@ -27,6 +28,21 @@ export async function requireActivityUser(req: Request, res: Response, next: Nex
   }
   res.locals.activityUser = user;
   next();
+}
+
+export function requireActivityMember(members: ActivityMembers) {
+  return async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const user: ActivityUser | undefined = res.locals.activityUser;
+    if (!user) {
+      res.status(401).json({ error: 'Session Discord invalide' });
+      return;
+    }
+    if (!(await members.find(user.id).catch(() => null))) {
+      res.status(403).json({ error: 'Réservé aux membres du serveur' });
+      return;
+    }
+    next();
+  };
 }
 
 export function requireActivityAdmin(client: BotClient) {

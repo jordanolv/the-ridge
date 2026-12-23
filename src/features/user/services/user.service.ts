@@ -92,6 +92,16 @@ export class UserService {
     return false;
   }
 
+  static async debitOnce(discordId: string, amount: number, receipt: string): Promise<'debited' | 'already' | 'funds'> {
+    const res = await UserModel.updateOne(
+      { discordId, 'profil.money': { $gte: amount }, debitReceipts: { $ne: receipt } },
+      { $inc: { 'profil.money': -amount }, $push: { debitReceipts: receipt } },
+    );
+    if (res.matchedCount === 1) return 'debited';
+    if (await UserModel.exists({ discordId, debitReceipts: receipt })) return 'already';
+    return 'funds';
+  }
+
   /** Débite seulement si le solde suffit, en une écriture : deux débits simultanés ne passent pas tous les deux. */
   static async tryDebit(discordId: string, amount: number): Promise<boolean> {
     const res = await UserModel.updateOne(

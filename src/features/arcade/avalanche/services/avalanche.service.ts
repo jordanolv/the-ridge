@@ -280,7 +280,7 @@ export class AvalancheService {
     if (winner) {
       await UserService.updateUserMoney(winner.userId, AVALANCHE_REWARD.money, 'Avalanche — gain');
       await LevelingService.giveXpDirectly(client, winner.userId, AVALANCHE_REWARD.xp);
-      const expeditions = await awardExpeditions(winner.userId, AVALANCHE_REWARD.expeditions);
+      const expeditions = await awardExpeditions(winner.userId, AVALANCHE_REWARD.expeditions, { gameWin: true, reason: 'Avalanche — victoire' });
       await UserService.recordArcadeWin(winner.userId, 'avalanche');
       await GameResultRepository.record('avalanche', winner.userId, 1, { players: playerCount, position: winner.num });
       await ArcadeStatsService.incrementTotalGames('avalanche');

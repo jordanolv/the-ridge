@@ -28,6 +28,8 @@ import type {
   PeakHuntersStock,
   PeakHuntersTierMeta,
 } from './peak-hunters.types';
+import { mintOnce } from '../economy/wallet';
+import { tcgGateway } from '../tcg';
 
 const RARITY_ORDER: MountainRarity[] = ['common', 'rare', 'epic', 'legendary'];
 const TIER_ORDER: ExpeditionTier[] = ['sentier', 'falaise', 'sommet'];
@@ -127,7 +129,12 @@ export const peakHuntersGateway: PeakHuntersGateway = {
   grantPacks: (userId, tier, quantity) => grantFeaturePacks(userId, tier, quantity),
 
   rollRewardTier: () => rollExpeditionTier(EXPEDITION_TIER_CHANCES),
-  creditGift: (userId, receipt, { packs, tickets }) => UserMountainsRepository.creditGift(userId, receipt, packs, tickets),
+  async creditGift(userId, receipt, { packs, tickets }) {
+    if (!(await tcgGateway.peakHuntersRetired())) return UserMountainsRepository.creditGift(userId, receipt, packs, tickets);
+    if (await UserMountainsRepository.hasGiftReceipt(userId, receipt)) return;
+    const money = tcgGateway.peakHuntersValue({ packs, tickets }, PACK_CARDS, FRAGMENTS_PER_EXPEDITION);
+    if (money > 0) await mintOnce(userId, money, 'Cadeau Peak Hunters converti en monnaie', `${receipt}:tcg`, 'tcg');
+  },
 
   async openPack(userId, tier, options) {
     const opened = await openFeaturePack(userId, tier, options);

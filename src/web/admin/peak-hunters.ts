@@ -3,6 +3,7 @@ import { PeakHuntersConfigRepository } from '../../features/peak-hunters/reposit
 import { UserMountainsRepository } from '../../features/peak-hunters/repositories/user-mountains.repository';
 import { MountainService } from '../../features/peak-hunters/services/mountain.service';
 import { SpawnService } from '../../features/peak-hunters/services/spawn.service';
+import { tcgGateway } from '../../shared/tcg';
 import type { AdminPeakHuntersView, AdminResult, ExpeditionTier } from './admin-parity.types';
 
 const TIERS: readonly ExpeditionTier[] = ['sentier', 'falaise', 'sommet'];
@@ -41,11 +42,13 @@ export async function togglePeakHunters(): Promise<{ ok: true; enabled: boolean 
 export async function forcePeakHuntersSpawn(client: BotClient): Promise<AdminResult> {
   const config = await PeakHuntersConfigRepository.get();
   if (!config?.spawnChannelId) return { ok: false, status: 409, error: 'Aucun channel de spawn configuré' };
+  if (await tcgGateway.peakHuntersRetired()) return { ok: false, status: 409, error: 'Peak Hunters est désactivé depuis la bascule vers le TCG' };
   await SpawnService.doSpawn(client);
   return { ok: true, data: { ok: true } };
 }
 
 export async function givePeakHuntersExpeditions(rawTier: unknown, rawAmount: unknown): Promise<AdminResult<{ ok: true; count: number }>> {
+  if (await tcgGateway.peakHuntersRetired()) return { ok: false, status: 409, error: 'Peak Hunters est désactivé depuis la bascule vers le TCG' };
   const tier = String(rawTier ?? '');
   if (!TIERS.includes(tier as ExpeditionTier)) return { ok: false, status: 400, error: 'Palier inconnu' };
   const amount = parseInt(String(rawAmount), 10);

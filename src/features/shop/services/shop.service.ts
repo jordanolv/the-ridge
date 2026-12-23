@@ -18,6 +18,7 @@ import {
   type ShopWallet,
 } from '../catalog';
 import { executeShopPurchase, type ShopPurchaseFailure, type ShopPurchaseResult } from './shop-purchase';
+import { tcgGateway } from '../../../shared/tcg';
 
 const LOG_FEATURE = '🛒 Boutique';
 const REDENOMINATION_MARKER = 'redenominate-v1';
@@ -122,6 +123,7 @@ export class ShopService {
           await UserModel.updateOne({ discordId: userId }, { $inc: { 'profil.money': amount } });
         },
         canGrant: async (_userId, targetItem) => {
+          if (packTierOf(targetItem)) return !(await tcgGateway.peakHuntersRetired());
           if (targetItem.id !== 'role-color') return true;
           return (await loadMember()) !== null;
         },

@@ -344,7 +344,7 @@ export class BingoService {
     }
 
     if (state.activeBonusNumbers?.includes(num) && (await BingoRepository.claimBonus(num))) {
-      const expeditions = await awardExpeditions(message.author.id, BINGO_BONUS_EXPEDITIONS);
+      const expeditions = await awardExpeditions(message.author.id, BINGO_BONUS_EXPEDITIONS, { reason: 'Bingo — numéro bonus' });
       await message.react('🎁').catch(() => {});
       await message.reply({
         content: `🎁 **NUMÉRO BONUS !** <@${message.author.id}> décroche **${BINGO_BONUS_EXPEDITIONS}** pack ${expeditions.summary} — le bingo continue !`,
@@ -426,7 +426,7 @@ export class BingoService {
 
     await UserService.updateUserMoney(user.id, BINGO_REWARD.money, 'Bingo — gain');
     await LevelingService.giveXpDirectly(client, user.id, BINGO_REWARD.xp);
-    const expeditions = await awardExpeditions(user.id, totalPacks);
+    const expeditions = await awardExpeditions(user.id, totalPacks, { gameWin: true, reason: 'Bingo — victoire' });
     await UserService.recordArcadeWin(user.id, 'bingo');
     await GameResultRepository.record('bingo', user.id, 1, { attempts: guessCount, players: new Set(state.activeGuessers ?? []).size });
 
