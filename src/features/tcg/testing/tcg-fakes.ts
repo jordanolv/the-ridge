@@ -1,3 +1,5 @@
+import { TcgBoosterCatalogService } from '../services/tcg-booster-catalog.service';
+import { MemoryTcgBoosters } from './tcg-booster-fakes';
 import { TcgCatalogService, TcgDuplicateError, type TcgAssetStore, type TcgCatalogStore, type TcgStoredAsset, type TcgStyleStore } from '../services/tcg-catalog.service';
 import type { TcgCardFields, TcgOverlayFields, TcgSetFields, TcgStyleFields } from '../services/tcg-catalog.rules';
 import type { TcgStyleView } from '../tcg-style';
@@ -24,7 +26,7 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
 
   async config(guildId: string): Promise<TcgConfigView> {
     return structuredClone(
-      this.configs.get(guildId) ?? { enabled: false, transitionDoneAt: null, boosterPrice: 15, cardsPerBooster: 3, weeklyTradeLimit: 2, fragmentsPerBooster: 20, overlays: [] },
+      this.configs.get(guildId) ?? { enabled: false, transitionDoneAt: null, boosterPrice: 25, cardsPerBooster: 5, weeklyTradeLimit: 0, fragmentsPerBooster: 20, shopWeeklyLimit: null, overlays: [] },
     );
   }
 
@@ -42,7 +44,8 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
 
   private withCount(set: TcgSetView & { guildId: string }): TcgSetView {
     const { guildId: _guildId, ...view } = set;
-    return { ...structuredClone(view), cardCount: this.cards.filter(card => card.setId === set.id).length };
+    const cards = this.cards.filter(card => card.setId === set.id);
+    return { ...structuredClone(view), cardCount: cards.length, printedTotal: cards.filter(card => card.rarity !== 'secret').length };
   }
 
   private cardView(card: TcgCardView & { guildId: string }): TcgCardView {
@@ -61,7 +64,7 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
 
   async createSet(guildId: string, fields: TcgSetFields): Promise<TcgSetView> {
     if (this.sets.some(set => set.guildId === guildId && set.code === fields.code)) throw new TcgDuplicateError();
-    const set = { guildId, id: nextId(), ...fields, overlays: [] as TcgOverlaySlot[], cardCount: 0, createdAt: stamp(), updatedAt: stamp() };
+    const set = { guildId, id: nextId(), ...fields, overlays: [] as TcgOverlaySlot[], cardCount: 0, printedTotal: 0, createdAt: stamp(), updatedAt: stamp() };
     this.sets.push(set);
     return this.withCount(set);
   }
@@ -313,6 +316,7 @@ export function fakeTcgAdminServices(guildId: string | null = TCG_GUILD) {
       guildId: () => guildId,
       catalog: new TcgCatalogService({ catalog: world.catalog, assets: new MemoryTcgAssets(), styles: world.styles }),
       transition: world.service(),
+      boosters: new TcgBoosterCatalogService(new MemoryTcgBoosters(world.catalog)),
     },
   };
 }

@@ -1,7 +1,8 @@
-import { ArrowRightLeft, FolderPlus, Layers, Paintbrush, Plus, Sparkles } from 'lucide-react';
+import { ArrowRightLeft, FolderPlus, Layers, Package, Paintbrush, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   TCG_SET_STATUS_LABELS,
+  tcgSetCounts,
   type TcgCardView,
   type TcgSetInput,
   type TcgSetView,
@@ -16,6 +17,7 @@ import { TcgCard } from '../../tcg/TcgCard';
 import { Card, CardTitle, LoadFailure, Skeleton } from '../../ui';
 import { ActionButton, NoticeBanner, StatusPill, useNotice } from '../shared/AdminControls';
 import { ConfirmDialog, type ConfirmState } from '../shared/AdminDialogs';
+import { TcgBoostersPanel } from './TcgBoostersPanel';
 import { TcgCardEditor } from './TcgCardEditor';
 import { TcgOverlaysPanel } from './TcgOverlaysPanel';
 import { TcgSetForm } from './TcgSetForm';
@@ -79,7 +81,7 @@ export function TcgWorkshop({ session, onOpenStyles }: { session: Session; onOpe
   if (status === 'error' || !workshop || !transition) return <LoadFailure onRetry={() => void load()} />;
 
   const set = workshop.sets.find(candidate => candidate.id === setId) ?? null;
-  const shownSet: TcgSetView | null = set ? { ...set, cardCount: cards.length } : null;
+  const shownSet: TcgSetView | null = set ? { ...set, ...tcgSetCounts(cards) } : null;
   const nextNumber = cards.reduce((max, card) => Math.max(max, card.number), 0) + 1;
 
   const refresh = async () => {
@@ -134,6 +136,22 @@ export function TcgWorkshop({ session, onOpenStyles }: { session: Session; onOpe
         try {
           await run();
           await refresh();
+        } catch (error) {
+          notify('error', errorText(error));
+        }
+      },
+    });
+  };
+
+  const requestDeleteBooster = (title: string, run: () => Promise<void>) => {
+    setConfirm({
+      title: `Supprimer « ${title} » ?`,
+      message: 'Le brouillon disparaît. Un booster déjà mis en vente se retire au lieu d’être supprimé.',
+      confirmLabel: 'Supprimer',
+      tone: 'danger',
+      onConfirm: async () => {
+        try {
+          await run();
         } catch (error) {
           notify('error', errorText(error));
         }
@@ -230,6 +248,18 @@ export function TcgWorkshop({ session, onOpenStyles }: { session: Session; onOpe
           )}
         </Card>
       )}
+
+      <Card delay={100}>
+        <CardTitle icon={<Package size={16} />}>Boosters et boutique</CardTitle>
+        <TcgBoostersPanel
+          api={api}
+          sets={workshop.sets}
+          config={workshop.config}
+          notify={notify}
+          onConfigSaved={config => setWorkshop(current => (current ? { ...current, config } : current))}
+          onRequestDelete={requestDeleteBooster}
+        />
+      </Card>
 
       <Card delay={110}>
         <CardTitle

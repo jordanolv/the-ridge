@@ -528,6 +528,9 @@ cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis p
 `GET /api/tcg/assets/:id`. Peak Hunters reste actif tant que `tcg_config.enabled` est `false` ; la
 bascule passe par `src/shared/peak-hunters/` (`memberStocks`, `convertStocksOnce`) et `mintOnce`.
 Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
+Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idempotents par `requestId`
+(`/api/activity/tcg/*`, onglet 🃏 Cartes réservé aux admins jusqu'à la coupure de Peak Hunters), reprises
+et annonces dans #📡・activité par `TcgBoostersCron` toutes les 5 s.
 
 ## Peak Hunters (montagnes)
 

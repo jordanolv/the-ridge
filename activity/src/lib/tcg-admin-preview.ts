@@ -1,13 +1,18 @@
 import {
   defaultFullArt,
   TCG_DEFAULT_FOCUS_Y,
+  defaultTcgBoosterSlots,
+  tcgPoolRarities,
   TCG_IMAGE_MAX_BYTES,
+  tcgSetCounts,
+  type TcgBoosterView,
   type TcgAssetUploadView,
   type TcgCardView,
   type TcgImageType,
   type TcgOverlayInput,
   type TcgOverlaySlot,
   type TcgSetView,
+  type TcgWorkshopView,
 } from '../../../src/features/tcg/tcg.types';
 import { tcgStyleFields } from '../../../src/features/tcg/services/tcg-catalog.rules';
 import type { TcgStyleView } from '../../../src/features/tcg/tcg-style';
@@ -51,7 +56,7 @@ function saveStyle(input: unknown): void {
 
 const nextId = () => (sequence++).toString(16).padStart(24, '0');
 const stamp = () => new Date().toISOString();
-const withCount = (set: TcgSetView): TcgSetView => ({ ...set, cardCount: cards.filter(card => card.setId === set.id).length });
+const withCount = (set: TcgSetView): TcgSetView => ({ ...set, ...tcgSetCounts(cards.filter(card => card.setId === set.id)) });
 
 function cardFrom(input: Record<string, unknown>, base: Partial<TcgCardView>): TcgCardView {
   const merged = { ...base, ...input } as TcgCardView;
@@ -97,7 +102,7 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
 
   if (method === 'GET' && path === '/tcg') {
     return {
-      config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 15, cardsPerBooster: 3, weeklyTradeLimit: 2, fragmentsPerBooster: 20, overlays: globalOverlays },
+      config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 25, cardsPerBooster: 5, shopWeeklyLimit, weeklyTradeLimit: 0, fragmentsPerBooster: 20, overlays: globalOverlays },
       sets: sets.map(withCount),
       styles,
     };
@@ -106,7 +111,7 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
     const code = String(payload.code ?? '').toUpperCase();
     if (!/^[A-Z][A-Z0-9]{1,4}$/.test(code)) throw new Error('Code : 2 à 5 caractères, lettres majuscules ou chiffres');
     if (sets.some(set => set.code === code)) throw new Error(`Le code ${code} est déjà pris`);
-    const set: TcgSetView = { ...SAMPLE_TCG_SET, ...(payload as Partial<TcgSetView>), id: nextId(), code, status: (payload.status as TcgSetView['status']) ?? 'draft', cardCount: 0, createdAt: stamp(), updatedAt: stamp() };
+    const set: TcgSetView = { ...SAMPLE_TCG_SET, ...(payload as Partial<TcgSetView>), id: nextId(), code, status: (payload.status as TcgSetView['status']) ?? 'draft', cardCount: 0, printedTotal: 0, createdAt: stamp(), updatedAt: stamp() };
     sets.push(set);
     return withCount(set);
   }
@@ -166,6 +171,59 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
     }
     enabled = true;
     return SAMPLE_TCG_TRANSITION_RESULT;
+  }
+  return previewBoosterCall(method, path, payload);
+}
+
+let shopWeeklyLimit: number | null = null;
+const boosters: TcgBoosterView[] = [];
+
+function boosterView(booster: TcgBoosterView): TcgBoosterView {
+  const published = new Set(sets.filter(set => set.status !== 'draft' && booster.setIds.includes(set.id)).map(set => set.id));
+  const pool = cards.filter(card => published.has(card.setId));
+  return { ...booster, poolSize: pool.length, poolRarities: tcgPoolRarities(pool) };
+}
+
+function previewBoosterCall(method: AdminMethod, path: string, payload: Record<string, unknown>): unknown {
+  const boosterMatch = path.match(/^\/tcg\/boosters\/([^/]+)$/);
+  if (method === 'GET' && path === '/tcg/boosters') return boosters.map(boosterView);
+  if (method === 'PUT' && path === '/tcg/config') {
+    shopWeeklyLimit = (payload.shopWeeklyLimit as number | null) ?? null;
+    return (previewTcgCall('GET', '/tcg') as TcgWorkshopView).config;
+  }
+  if (method === 'POST' && path === '/tcg/boosters') {
+    const booster: TcgBoosterView = {
+      id: nextId(),
+      name: String(payload.name ?? 'Booster'),
+      description: String(payload.description ?? ''),
+      icon: String(payload.icon ?? ''),
+      accentColor: String(payload.accentColor ?? '#F5C451'),
+      kind: (payload.kind as TcgBoosterView['kind']) ?? 'standard',
+      status: (payload.status as TcgBoosterView['status']) ?? 'draft',
+      featured: Boolean(payload.featured),
+      setIds: (payload.setIds as string[]) ?? [],
+      price: (payload.price as number | null) ?? null,
+      sortOrder: Number(payload.sortOrder ?? 0),
+      slots: (payload.slots as TcgBoosterView['slots']) ?? defaultTcgBoosterSlots(),
+      poolSize: 0,
+      poolRarities: [],
+      createdAt: stamp(),
+      updatedAt: stamp(),
+    };
+    boosters.push(booster);
+    return boosterView(booster);
+  }
+  if (boosterMatch && method === 'PUT') {
+    const booster = boosters.find(candidate => candidate.id === boosterMatch[1]);
+    if (!booster) throw new Error('Booster introuvable');
+    Object.assign(booster, payload, { updatedAt: stamp() });
+    return boosterView(booster);
+  }
+  if (boosterMatch && method === 'DELETE') {
+    const index = boosters.findIndex(candidate => candidate.id === boosterMatch[1] && candidate.status === 'draft');
+    if (index < 0) throw new Error('Seul un brouillon se supprime');
+    boosters.splice(index, 1);
+    return { removed: true };
   }
   return undefined;
 }

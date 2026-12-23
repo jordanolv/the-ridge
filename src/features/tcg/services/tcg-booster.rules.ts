@@ -1,0 +1,107 @@
+import {
+  defaultTcgBoosterSlots,
+  TCG_BOOSTER_KINDS,
+  TCG_BOOSTER_CARDS,
+  TCG_GUARANTEE_CAP,
+  TCG_RARITY_LABELS,
+  tcgRarityRank,
+  TCG_BOOSTER_STATUSES,
+  TCG_RARITIES,
+  TCG_SLOT_WEIGHT_MAX,
+  type TcgBoosterKind,
+  type TcgBoosterSlot,
+  type TcgBoosterStatus,
+  type TcgConfigInput,
+} from '../tcg.types';
+import { color, fail, has, integer, oneOf, only, run, text, type TcgRuleResult } from './tcg-catalog.rules';
+import { isObjectIdString } from '../../../shared/utils/mongo';
+
+export interface TcgBoosterFields {
+  name: string;
+  description: string;
+  icon: string;
+  accentColor: string;
+  kind: TcgBoosterKind;
+  status: TcgBoosterStatus;
+  featured: boolean;
+  setIds: string[];
+  price: number | null;
+  sortOrder: number;
+  slots: TcgBoosterSlot[];
+}
+
+const BOOSTER_KEYS = ['name', 'description', 'icon', 'accentColor', 'kind', 'status', 'featured', 'setIds', 'price', 'sortOrder', 'slots'] as const;
+export const TCG_SHOP_LIMIT_MAX = 100;
+export const TCG_BOOSTER_PRICE_MAX = 1000;
+
+function setIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) fail('Séries : liste attendue');
+  const ids = [...new Set(raw as unknown[])];
+  if (ids.some(id => !isObjectIdString(id))) fail('Séries : identifiant inconnu');
+  if (ids.length > 20) fail('Séries : 20 au plus');
+  return ids as string[];
+}
+
+function checkGuarantees(list: TcgBoosterSlot[], kind: TcgBoosterKind): void {
+  if (kind === 'exceptional') return;
+  const floor = tcgRarityRank(TCG_GUARANTEE_CAP);
+  const guaranteed = list.findIndex(slot => slot.weights.every(({ rarity }) => tcgRarityRank(rarity) >= floor));
+  if (guaranteed >= 0) fail(`Emplacement ${guaranteed + 1} : garantir une ${TCG_RARITY_LABELS[TCG_GUARANTEE_CAP]} ou mieux est réservé au booster exceptionnel`);
+}
+
+function slots(raw: unknown): TcgBoosterSlot[] {
+  if (!Array.isArray(raw)) fail('Emplacements : liste attendue');
+  const list = raw as unknown[];
+  if (list.length !== TCG_BOOSTER_CARDS) fail(`Emplacements : un booster contient ${TCG_BOOSTER_CARDS} cartes`);
+  return list.map((entry, index) => {
+    const label = `Emplacement ${index + 1}`;
+    const weights = (entry as { weights?: unknown } | null)?.weights;
+    if (!Array.isArray(weights)) fail(`${label} : taux attendus`);
+    const seen = new Set<string>();
+    const parsed = (weights as unknown[]).flatMap(item => {
+      const { rarity, weight } = (item ?? {}) as { rarity?: unknown; weight?: unknown };
+      const checked = oneOf(rarity, TCG_RARITIES, `${label} : rareté`);
+      if (seen.has(checked)) fail(`${label} : rareté en double`);
+      seen.add(checked);
+      const value = integer(weight, `${label} : poids`, 0, TCG_SLOT_WEIGHT_MAX);
+      return value > 0 ? [{ rarity: checked, weight: value }] : [];
+    });
+    if (parsed.length === 0) fail(`${label} : au moins une rareté avec un poids`);
+    return { weights: parsed };
+  });
+}
+
+export function tcgBoosterFields(input: unknown, current?: TcgBoosterFields): TcgRuleResult<TcgBoosterFields> {
+  return run(() => {
+    const raw = only(input, BOOSTER_KEYS);
+    const pick = (key: (typeof BOOSTER_KEYS)[number]) => (has(raw, key) ? raw[key] : current?.[key]);
+    const price = pick('price');
+    const featured = pick('featured') ?? false;
+    if (typeof featured !== 'boolean') fail('Mis en avant : vrai ou faux attendu');
+    const kind = oneOf(pick('kind') ?? 'standard', TCG_BOOSTER_KINDS, 'Type');
+    const checkedSlots = slots(pick('slots') ?? defaultTcgBoosterSlots());
+    checkGuarantees(checkedSlots, kind);
+    return {
+      name: text(pick('name'), 'Nom', 60, { required: true }),
+      description: text(pick('description'), 'Description', 280),
+      icon: text(pick('icon'), 'Icône', 16),
+      accentColor: color(pick('accentColor') ?? '#F5C451', 'Couleur'),
+      kind,
+      status: oneOf(pick('status') ?? 'draft', TCG_BOOSTER_STATUSES, 'Statut'),
+      featured: featured as boolean,
+      setIds: setIds(pick('setIds') ?? []),
+      price: price === null || price === undefined || price === '' ? null : integer(price, 'Prix', 1, TCG_BOOSTER_PRICE_MAX),
+      sortOrder: integer(pick('sortOrder') ?? 0, 'Ordre', 0, 999),
+      slots: checkedSlots,
+    };
+  });
+}
+
+export function tcgConfigFields(input: unknown): TcgRuleResult<Required<TcgConfigInput>> {
+  return run(() => {
+    const raw = only(input, ['shopWeeklyLimit']);
+    if (!has(raw, 'shopWeeklyLimit')) fail('Rien à modifier');
+    const limit = raw.shopWeeklyLimit;
+    return { shopWeeklyLimit: limit === null || limit === '' ? null : integer(limit, 'Limite hebdomadaire', 1, TCG_SHOP_LIMIT_MAX) };
+  });
+}

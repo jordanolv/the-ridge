@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties, type PointerEvent } from 'react';
 import { scopeTcgStyle, tcgStyleKey } from '../../../../src/features/tcg/tcg-style';
-import { TCG_RARITY_COLORS, TCG_RARITY_LABELS, type TcgRarity } from '../../../../src/features/tcg/tcg.types';
+import { isHoloRarity, isOutOfSet, TCG_RARITY_COLORS, TCG_RARITY_LABELS, TCG_RARITY_SYMBOLS, type TcgRarity } from '../../../../src/features/tcg/tcg.types';
 import { TcgFullArtFrame, TcgGem } from './TcgFrame';
 import './tcg-card.css';
 
@@ -62,7 +62,7 @@ function RarityLine({ card, color }: { card: TcgCardFace; color: string }) {
     <div className="tcg-card__badge" data-tcg="rarete">
       <TcgGem rarity={card.rarity} color={color} />
       <span>
-        {TCG_RARITY_LABELS[card.rarity]} · {card.categoryLabel}
+        {TCG_RARITY_SYMBOLS[card.rarity]} {TCG_RARITY_LABELS[card.rarity]} · {card.categoryLabel}
       </span>
     </div>
   );
@@ -125,6 +125,7 @@ function FramedLayout({ card, set, color, glyph, overlay }: LayoutProps) {
           <div className="tcg-card__cadre" data-tcg="cadre" />
           <div className="tcg-card__window" data-tcg="fenetre">
             <Artwork card={card} glyph={glyph} />
+            {card.rarity === 'holo' && <div className="tcg-card__foil" data-tcg="holo" />}
           </div>
         </>
       )}
@@ -207,7 +208,8 @@ export function TcgCard({
 }) {
   const custom = useScopedCss(customCss);
   const color = TCG_RARITY_COLORS[card.rarity];
-  const foil = card.rarity === 'epic' || card.rarity === 'legendary';
+  const shiny = isHoloRarity(card.rarity);
+  const foil = shiny && (card.fullArt || card.rarity !== 'holo');
   const glyph = set?.icon || card.categoryLabel.charAt(0) || '★';
   const style = { '--tcg-rarity': color, '--tcg-accent': card.accentColor || color } as CSSProperties;
   const Layout = card.fullArt ? FullArtLayout : FramedLayout;
@@ -217,9 +219,9 @@ export function TcgCard({
       className={`tcg-card tcg-card--${size} ${card.fullArt ? 'tcg-card--full' : 'tcg-card--framed'} ${overlay ? 'tcg-card--overlay' : ''} ${className}`}
       data-rarity={card.rarity}
       style={style}
-      onPointerMove={foil ? trackFoil : undefined}
+      onPointerMove={shiny ? trackFoil : undefined}
       role="img"
-      aria-label={`${card.title}, carte ${TCG_RARITY_LABELS[card.rarity].toLowerCase()}`}
+      aria-label={`${card.title}, carte ${TCG_RARITY_LABELS[card.rarity].toLowerCase()}${isOutOfSet(card.rarity) ? ', hors série' : ''}`}
     >
       {custom && <style>{custom.css}</style>}
       <div className="tcg-card__body" data-tcg-style={custom?.key}>

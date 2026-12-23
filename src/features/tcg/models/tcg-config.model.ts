@@ -3,10 +3,11 @@ import { TcgOverlaySlotDoc } from './tcg-overlay-slot.model';
 
 export const TCG_CONFIG_DEFAULTS = {
   enabled: false,
-  boosterPrice: 15,
-  cardsPerBooster: 3,
-  weeklyTradeLimit: 2,
+  boosterPrice: 25,
+  cardsPerBooster: 5,
+  weeklyTradeLimit: 0,
   fragmentsPerBooster: 20,
+  shopWeeklyLimit: null,
 } as const;
 
 export class TcgConfigDoc {
@@ -17,6 +18,7 @@ export class TcgConfigDoc {
   @prop({ default: TCG_CONFIG_DEFAULTS.cardsPerBooster }) cardsPerBooster!: number;
   @prop({ default: TCG_CONFIG_DEFAULTS.weeklyTradeLimit }) weeklyTradeLimit!: number;
   @prop({ default: TCG_CONFIG_DEFAULTS.fragmentsPerBooster }) fragmentsPerBooster!: number;
+  @prop({ type: Number, default: TCG_CONFIG_DEFAULTS.shopWeeklyLimit }) shopWeeklyLimit!: number | null;
   @prop({ type: () => [TcgOverlaySlotDoc], _id: false, default: [] }) overlays!: TcgOverlaySlotDoc[];
 }
 

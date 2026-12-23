@@ -26,3 +26,15 @@ export async function ensurePlayerAccount(member: { id: string; username: string
     if (!(await UserService.getUserByDiscordId(member.id))) throw error;
   });
 }
+
+export type BurnOnceResult = 'debited' | 'funds';
+
+export async function debitOnce(discordId: string, amount: number, receipt: string): Promise<BurnOnceResult> {
+  return (await UserService.debitOnce(discordId, amount, receipt)) === 'funds' ? 'funds' : 'debited';
+}
+
+export async function logBurnOnce(discordId: string, amount: number, reason: string, receipt: string, feature?: string): Promise<void> {
+  if (await LogService.hasEconomyRef(discordId, receipt, 'burn')) return;
+  await LogService.economy(discordId, -amount, reason, feature, 'burn', receipt);
+  if (!(await LogService.hasEconomyRef(discordId, receipt, 'burn'))) throw new Error('journal économie du débit non écrit');
+}

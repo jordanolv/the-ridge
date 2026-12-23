@@ -10,9 +10,13 @@ interface ArtPalette {
 
 const PALETTES: Record<TcgRarity, ArtPalette> = {
   common: { sky: ['#1e293b', '#475569', '#cbd5e1'], glow: '#f8fafc', ridges: ['#334155', '#1e293b', '#0f172a'], accent: '#94a3b8' },
+  uncommon: { sky: ['#052e16', '#166534', '#86efac'], glow: '#f0fdf4', ridges: ['#15803d', '#14532d', '#052e16'], accent: '#4ade80' },
   rare: { sky: ['#020617', '#0c4a6e', '#38bdf8'], glow: '#e0f2fe', ridges: ['#075985', '#0c2a4a', '#020617'], accent: '#7dd3fc' },
+  holo: { sky: ['#042f2e', '#0e7490', '#a5f3fc'], glow: '#ecfeff', ridges: ['#0e7490', '#164e63', '#042f2e'], accent: '#67e8f9' },
   epic: { sky: ['#12002b', '#581c87', '#f0abfc'], glow: '#f5d0fe', ridges: ['#6b21a8', '#3b0764', '#12002b'], accent: '#22d3ee' },
-  legendary: { sky: ['#1c0a00', '#9a3412', '#fcd34d'], glow: '#fff7d6', ridges: ['#7c2d12', '#431407', '#140600'], accent: '#f5c451' },
+  illustration: { sky: ['#2a0418', '#9d174d', '#fbcfe8'], glow: '#fdf2f8', ridges: ['#9d174d', '#500724', '#1f0210'], accent: '#f472b6' },
+  legendary: { sky: ['#1c0a00', '#9a3412', '#fdba74'], glow: '#fff7ed', ridges: ['#7c2d12', '#431407', '#140600'], accent: '#fb923c' },
+  secret: { sky: ['#1c0a00', '#a16207', '#fcd34d'], glow: '#fff7d6', ridges: ['#78350f', '#431407', '#140600'], accent: '#f5c451' },
 };
 
 function stars(seed: number, count: number): string {
@@ -52,13 +56,14 @@ export const SAMPLE_TCG_SET: TcgSetView = {
   status: 'draft',
   sortOrder: 0,
   overlays: [],
-  cardCount: 4,
+  cardCount: 8,
+  printedTotal: 7,
   createdAt: now,
   updatedAt: now,
 };
 
 const card = (id: number, rarity: TcgRarity, fields: Partial<TcgCardView>): TcgCardView => ({
-  id: `64c00000000000000000000${id}`,
+  id: `64c${String(id).padStart(21, '0')}`,
   setId: SET_ID,
   number: id,
   title: '',
@@ -108,6 +113,27 @@ export const SAMPLE_TCG_CARDS: TcgCardView[] = [
     categoryLabel: 'LÉGENDE',
     flavorText: 'Celui qui a planté le premier drapeau tout en haut de la crête.',
     quote: 'La vue en valait la peine.',
+    artistCredit: 'Atelier Ridge',
+  }),
+  card(5, 'uncommon', {
+    title: 'La Pause café',
+    subtitle: 'Rituel',
+    flavorText: 'Cinq minutes, qu’ils disaient.',
+  }),
+  card(6, 'holo', {
+    title: 'L’Écho du salon',
+    subtitle: 'Vocal',
+    flavorText: 'Une voix qui porte jusqu’au bout de la nuit.',
+  }),
+  card(7, 'illustration', {
+    title: 'Le Belvédère',
+    categoryLabel: 'SCÈNE',
+    flavorText: 'Tout le serveur, réuni le temps d’une photo.',
+  }),
+  card(61, 'secret', {
+    title: 'La Couronne',
+    categoryLabel: 'SECRÈTE',
+    flavorText: 'Personne ne sait vraiment qui l’a vue en premier.',
     artistCredit: 'Atelier Ridge',
   }),
 ];
