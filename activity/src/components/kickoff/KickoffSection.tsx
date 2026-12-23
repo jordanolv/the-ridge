@@ -1,0 +1,221 @@
+import { CalendarClock, Gauge, ListOrdered, Trophy, Users } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import type { KickoffEditionView, KickoffMatchView, KickoffProfileInput, KickoffRoundView, KickoffSummary } from '../../../../src/features/kickoff/kickoff.types';
+import { useBranding } from '../../lib/branding';
+import { fetchKickoff, registerKickoff, revealKickoff, saveKickoffProfile, setKickoffSpoiler, type RevealTarget } from '../../lib/kickoff-api';
+import type { Session } from '../../lib/session';
+import { useResource } from '../../lib/use-resource';
+import { Badge, Card, LoadFailure, Segmented, Skeleton } from '../ui';
+import { BracketView } from './BracketView';
+import { CarSprite } from './CarSprite';
+import { KickoffLeaderboards } from './KickoffLeaderboards';
+import { MatchViewer } from './MatchViewer';
+import { PilotBuilder, type BuilderAction } from './PilotBuilder';
+
+type Tab = 'pilote' | 'tableau' | 'classements';
+
+const dateLabel = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+const STATUS_LABEL: Record<KickoffEditionView['status'], string> = {
+  registration: 'Inscriptions ouvertes',
+  running: 'En cours',
+  awards: 'Finale jouée',
+  finished: 'Terminée',
+  cancelled: 'Annulée',
+};
+
+function nextStepLabel(edition: KickoffEditionView): string | null {
+  if (!edition.nextEventAt) return null;
+  if (edition.status === 'registration') return `Clôture des inscriptions ${dateLabel(edition.nextEventAt)}`;
+  if (edition.status === 'awards') return `Remise des prix ${dateLabel(edition.nextEventAt)}`;
+  return `Prochain tour ${dateLabel(edition.nextEventAt)}`;
+}
+
+function defaultTab(summary: KickoffSummary): Tab {
+  const status = summary.edition?.status;
+  if (status === 'running' || status === 'awards') return 'tableau';
+  if (status === 'finished') return 'classements';
+  return 'pilote';
+}
+
+function EditionBanner({ summary, busy, onRegistration }: { summary: KickoffSummary; busy: boolean; onRegistration: (action: 'join' | 'leave') => void }) {
+  const { currencySymbol } = useBranding();
+  const { edition, me } = summary;
+  const live = edition && edition.status !== 'cancelled';
+
+  if (!live) {
+    return (
+      <Card className="flex flex-col gap-2" delay={0}>
+        <p className="text-lg font-black">🏆 Kickoff 1v1</p>
+        <p className="text-sm text-white/60">Pas d’édition en cours. Prépare ton pilote : il sera prêt à s’inscrire dès l’annonce de la prochaine.</p>
+      </Card>
+    );
+  }
+
+  const next = nextStepLabel(edition);
+  const open = edition.status === 'registration';
+  return (
+    <Card className="relative overflow-hidden" delay={0}>
+      <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-orange-400/15 blur-3xl" />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xl font-black" data-testid="kickoff-title">
+            🏆 Kickoff 1v1 · Édition #{edition.number}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+            <Badge className={open ? 'text-emerald-300' : 'text-glow-cyan'}>{STATUS_LABEL[edition.status]}</Badge>
+            <Badge>
+              <Users size={12} /> {edition.status === 'registration' ? edition.entrants.length : edition.entrants.filter(entrant => !entrant.isBot).length} / {edition.bracketSize}
+            </Badge>
+            <Badge>
+              <Trophy size={12} /> {edition.rewards.champion} · {edition.rewards.finalist} · {edition.rewards.semifinalist} {currencySymbol}
+            </Badge>
+          </div>
+          {next && (
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-white/65">
+              <CalendarClock size={14} /> {next}
+            </p>
+          )}
+        </div>
+        {open && me.profile && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onRegistration(me.registered ? 'leave' : 'join')}
+            data-testid="kickoff-registration"
+            className={`rounded-xl px-4 py-2 text-sm font-bold transition disabled:opacity-40 ${
+              me.registered ? 'border border-white/15 text-white/75 hover:bg-white/5' : 'bg-gradient-to-r from-glow-cyan to-glow-violet text-slate-950'
+            }`}
+          >
+            {me.registered ? 'Me désinscrire' : 'M’inscrire'}
+          </button>
+        )}
+      </div>
+      {open && me.registered && <p className="mt-3 text-sm font-semibold text-emerald-300">✅ Tu es inscrit. Ton pilote jouera seul : reviens chaque jour voir ses matchs.</p>}
+    </Card>
+  );
+}
+
+function Registered({ edition }: { edition: KickoffEditionView }) {
+  return (
+    <Card>
+      <p className="mb-3 text-sm text-white/60">
+        Le tableau sera tiré {dateLabel(edition.startsAt)} et complété par des bots. Inscrits pour l’instant :
+      </p>
+      {edition.entrants.length === 0 ? (
+        <p className="text-sm text-white/45">Personne… pour l’instant.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {edition.entrants.map(entrant => (
+            <div key={entrant.id} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-2 py-1.5">
+              <CarSprite car={entrant.car} size={36} />
+              <span className={`truncate text-sm ${entrant.isMe ? 'font-bold text-glow-cyan' : 'font-medium'}`}>{entrant.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function KickoffSection({ session }: { session: Session }) {
+  const load = useCallback(() => fetchKickoff(session), [session]);
+  const { resource, reload } = useResource(load);
+  const [tab, setTab] = useState<Tab | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [viewing, setViewing] = useState<{ match: KickoffMatchView; round: KickoffRoundView } | null>(null);
+
+  const run = useCallback(
+    async (action: () => Promise<unknown>, success?: string) => {
+      setBusy(true);
+      setNotice(null);
+      try {
+        await action();
+        if (success) setNotice({ tone: 'ok', text: success });
+        reload();
+      } catch (error) {
+        setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Action impossible.' });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [reload],
+  );
+
+  if (resource.status === 'loading') return <Skeleton className="h-72" />;
+  if (resource.status === 'error') return <LoadFailure onRetry={reload} />;
+
+  const summary = resource.data;
+  const { edition, me } = summary;
+  const current = tab ?? defaultTab(summary);
+  const canJoin = edition?.status === 'registration' && !me.registered;
+
+  const submitProfile = (input: KickoffProfileInput, action: BuilderAction) =>
+    run(async () => {
+      await saveKickoffProfile(session, input);
+      if (action === 'save-and-join') await registerKickoff(session, 'join');
+    }, action === 'save-and-join' ? 'Pilote enregistré, tu es inscrit !' : 'Pilote enregistré.');
+
+  const reveal = (target: RevealTarget) => run(() => revealKickoff(session, target));
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="kickoff-section">
+      <EditionBanner
+        summary={summary}
+        busy={busy}
+        onRegistration={action => run(() => registerKickoff(session, action), action === 'join' ? 'Inscription confirmée.' : 'Désinscription faite.')}
+      />
+
+      {notice && (
+        <p role="status" className={`rounded-xl px-3 py-2 text-sm font-semibold ${notice.tone === 'ok' ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>
+          {notice.text}
+        </p>
+      )}
+
+      <div className="max-w-full overflow-x-auto pb-1">
+        <Segmented<Tab>
+          value={current}
+          onChange={setTab}
+          options={[
+            { id: 'pilote', label: <><Gauge size={14} /> Mon pilote</> },
+            { id: 'tableau', label: <><ListOrdered size={14} /> Tableau</> },
+            { id: 'classements', label: <><Trophy size={14} /> Classements</> },
+          ]}
+        />
+      </div>
+
+      <div key={current} className="animate-fade-in">
+        {current === 'pilote' && <PilotBuilder profile={me.profile} name={me.profile?.name ?? me.defaultName} canJoin={canJoin} busy={busy} onSubmit={submitProfile} />}
+        {current === 'tableau' &&
+          (edition && edition.rounds.length > 0 ? (
+            <BracketView
+              edition={edition}
+              antiSpoiler={me.antiSpoiler}
+              onToggleSpoiler={enabled => run(() => setKickoffSpoiler(session, enabled))}
+              onRevealAll={() => reveal({ all: true })}
+              onOpen={(match, round) => setViewing({ match, round })}
+            />
+          ) : edition && edition.status === 'registration' ? (
+            <Registered edition={edition} />
+          ) : (
+            <Card>
+              <p className="text-sm text-white/55">Aucun tableau à afficher.</p>
+            </Card>
+          ))}
+        {current === 'classements' && <KickoffLeaderboards boards={summary.leaderboards} hallOfFame={summary.hallOfFame} onRevealFinal={editionId => reveal({ finalOf: editionId })} />}
+      </div>
+
+      {viewing && (
+        <MatchViewer
+          session={session}
+          matchId={viewing.match.id}
+          roundName={viewing.round.name}
+          revealed={viewing.match.state === 'revealed'}
+          onClose={() => setViewing(null)}
+          onRevealed={reload}
+        />
+      )}
+    </div>
+  );
+}

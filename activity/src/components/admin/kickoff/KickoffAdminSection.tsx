@@ -1,0 +1,287 @@
+import { Ban, FastForward, Rocket, Save } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/kickoff/kickoff.rules';
+import { KICKOFF_BRACKET_SIZES, type KickoffAdminView, type KickoffBracketSize, type KickoffLaunchInput, type KickoffRewards } from '../../../../../src/features/kickoff/kickoff.types';
+import type { GuildMeta } from '../../../../../src/web/admin/admin-sections.types';
+import { adminApi, errorText } from '../../../lib/admin-sections-api';
+import { kickoffAdminApi, type KickoffForceStep } from '../../../lib/kickoff-admin-api';
+import type { Session } from '../../../lib/session';
+import { Card, CardTitle, LoadFailure, Skeleton } from '../../ui';
+import { ActionButton, CheckRow, Field, Input, NoticeBanner, Select, StatusPill, useNotice } from '../shared/AdminControls';
+import { ConfirmDialog, type ConfirmState } from '../shared/AdminDialogs';
+
+const DAY = 24 * 3600_000;
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+const REGISTRATION_DAYS = [1, 2, 3, 4, 5, 6, 7];
+
+const STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'off' | 'info' }> = {
+  registration: { label: 'Inscriptions ouvertes', tone: 'ok' },
+  running: { label: 'En cours', tone: 'info' },
+  awards: { label: 'Finale jouée, remise des prix à venir', tone: 'warn' },
+  finished: { label: 'Terminée', tone: 'off' },
+  cancelled: { label: 'Annulée', tone: 'off' },
+};
+
+const STEP_NOTICES: Record<KickoffForceStep, string> = {
+  draw: 'Tableau tiré, inscriptions closes.',
+  round: 'Tour joué.',
+  awards: 'Remise des prix faite, récompenses versées.',
+  cancelled: 'Édition annulée faute d’inscrits.',
+  idle: 'Rien à faire pour l’instant.',
+};
+
+const pad = (value: number) => String(value).padStart(2, '0');
+const toLocalInput = (iso: string) => {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+const dateLabel = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function launchDraft(view: KickoffAdminView): KickoffLaunchInput {
+  const defaults = view.settings.defaults;
+  const startsAt = new Date(defaults.startsAt).getTime() > Date.now() + 3600_000 ? defaults.startsAt : new Date(Date.now() + 3 * DAY).toISOString();
+  return { ...defaults, startsAt };
+}
+
+export function KickoffAdminSection({ session }: { session: Session }) {
+  const api = useMemo(() => kickoffAdminApi(session), [session]);
+  const sharedApi = useMemo(() => adminApi(session), [session]);
+  const { notice, notify, clear } = useNotice();
+  const [view, setView] = useState<KickoffAdminView | null>(null);
+  const [meta, setMeta] = useState<GuildMeta | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [draft, setDraft] = useState<KickoffLaunchInput | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const [fresh, guild] = await Promise.all([api.view(), sharedApi.guildMeta()]);
+      setView(fresh);
+      setMeta(guild);
+      setDraft(current => current ?? launchDraft(fresh));
+    } catch (error) {
+      setFailed(true);
+      notify('error', errorText(error));
+    }
+  }, [api, sharedApi, notify]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const act = async (key: string, action: () => Promise<string>) => {
+    setBusy(key);
+    try {
+      notify('success', await action());
+      await load();
+    } catch (error) {
+      notify('error', errorText(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (failed && !view) return <LoadFailure onRetry={() => void load()} />;
+  if (!view || !draft || !meta) return <Skeleton className="h-96" />;
+
+  const { current, settings } = view;
+  const total = rewardsTotal(draft.rewards);
+  const setReward = (key: keyof KickoffRewards, value: number) =>
+    setDraft({ ...draft, rewards: { ...draft.rewards, [key]: Math.max(0, Math.min(REWARD_CAP_PER_PLACE, Math.round(value) || 0)) } });
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="kickoff-admin">
+      <NoticeBanner notice={notice} onClose={clear} />
+
+      {current ? (
+        <Card>
+          <CardTitle aside={<StatusPill tone={STATUS[current.status].tone}>{STATUS[current.status].label}</StatusPill>}>🏆 Édition #{current.number}</CardTitle>
+          <div className="grid gap-2 text-sm text-white/75 sm:grid-cols-2">
+            <p>
+              Tableau de <b>{current.bracketSize}</b>, tours à <b>{current.roundHour} h</b>
+            </p>
+            <p>
+              Récompenses : <b>{current.rewards.champion}</b> / <b>{current.rewards.finalist}</b> / <b>{current.rewards.semifinalist}</b>
+            </p>
+            <p>Clôture des inscriptions : {dateLabel(current.startsAt)}</p>
+            {current.nextEventAt && <p>Prochaine étape : {dateLabel(current.nextEventAt)}</p>}
+          </div>
+          <p className="mt-3 text-sm text-white/60">
+            {current.humans.length} inscrit{current.humans.length > 1 ? 's' : ''} : {current.humans.map(human => human.name).join(', ') || 'personne pour l’instant'}
+          </p>
+          {current.rounds.length > 0 && (
+            <ol className="mt-3 flex flex-wrap gap-1.5">
+              {current.rounds.map(round => (
+                <li key={round.index} className={`rounded-lg px-2 py-1 text-xs ${round.resolved ? 'bg-emerald-400/15 text-emerald-200' : 'bg-white/5 text-white/60'}`}>
+                  {round.name} · {round.resolved ? 'joué' : dateLabel(round.resolvesAt)}
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <ActionButton
+              icon={<FastForward size={15} />}
+              busy={busy === 'force'}
+              onClick={() =>
+                setConfirm({
+                  title: 'Forcer l’étape suivante ?',
+                  message: 'Clôture les inscriptions, joue le tour suivant ou remet les prix tout de suite, sans attendre l’horaire prévu.',
+                  confirmLabel: 'Forcer',
+                  onConfirm: () => act('force', async () => STEP_NOTICES[(await api.force()).step]),
+                })
+              }
+            >
+              Forcer l’étape suivante
+            </ActionButton>
+            <ActionButton
+              variant="danger"
+              icon={<Ban size={15} />}
+              busy={busy === 'cancel'}
+              onClick={() =>
+                setConfirm({
+                  title: 'Annuler cette édition ?',
+                  message: 'L’édition est fermée sans récompense. Une annonce part sur Discord si un salon est réglé.',
+                  confirmLabel: 'Annuler l’édition',
+                  tone: 'danger',
+                  onConfirm: () => act('cancel', async () => ((await api.cancel()).cancelled ? 'Édition annulée.' : 'Aucune édition à annuler.')),
+                })
+              }
+            >
+              Annuler l’édition
+            </ActionButton>
+          </div>
+        </Card>
+      ) : (
+        <Card>
+          <CardTitle>🚀 Lancer une édition</CardTitle>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Clôture des inscriptions" hint="Le premier tour se joue le lendemain.">
+              <Input type="datetime-local" value={toLocalInput(draft.startsAt)} onChange={event => event.target.value && setDraft({ ...draft, startsAt: new Date(event.target.value).toISOString() })} data-testid="kickoff-admin-starts" />
+            </Field>
+            <Field label="Taille du tableau" hint="Complété par des bots.">
+              <Select value={draft.bracketSize} onChange={event => setDraft({ ...draft, bracketSize: Number(event.target.value) as KickoffBracketSize })}>
+                {KICKOFF_BRACKET_SIZES.map(size => (
+                  <option key={size} value={size}>
+                    {size} pilotes · {Math.log2(size)} tours
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Heure des tours" hint="Heure de Paris, un tour par jour.">
+              <Select value={draft.roundHour} onChange={event => setDraft({ ...draft, roundHour: Number(event.target.value) })}>
+                {HOURS.map(hour => (
+                  <option key={hour} value={hour}>
+                    {hour} h
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {(
+              [
+                ['champion', '🏆 Champion'],
+                ['finalist', '🥈 Finaliste'],
+                ['semifinalist', '🥉 Chaque demi-finaliste'],
+              ] as const
+            ).map(([key, label]) => (
+              <Field key={key} label={label}>
+                <Input type="number" min={0} max={REWARD_CAP_PER_PLACE} value={draft.rewards[key]} onChange={event => setReward(key, Number(event.target.value))} />
+              </Field>
+            ))}
+          </div>
+          <p className={`mt-2 text-xs ${total > REWARD_BUDGET_PER_EDITION ? 'text-rose-300' : 'text-white/45'}`}>
+            Total versé : {total} / {REWARD_BUDGET_PER_EDITION} au plus par édition ({REWARD_CAP_PER_PLACE} par place). Les bots ne touchent rien.
+          </p>
+          <div className="mt-4">
+            <ActionButton
+              variant="success"
+              icon={<Rocket size={15} />}
+              busy={busy === 'launch'}
+              disabled={total > REWARD_BUDGET_PER_EDITION}
+              data-testid="kickoff-admin-launch"
+              onClick={() =>
+                setConfirm({
+                  title: 'Lancer l’édition ?',
+                  message: settings.announceChannelId ? 'Les inscriptions s’ouvrent et l’annonce part sur Discord.' : 'Les inscriptions s’ouvrent. Aucun salon d’annonce n’est réglé : rien ne sera publié sur Discord.',
+                  confirmLabel: 'Lancer',
+                  tone: 'success',
+                  onConfirm: () => act('launch', async () => `Édition #${(await api.launch(draft)).number} lancée.`),
+                })
+              }
+            >
+              Lancer l’édition
+            </ActionButton>
+          </div>
+        </Card>
+      )}
+
+      <Card>
+        <CardTitle>⚙️ Réglages</CardTitle>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Salon des annonces" hint="Ouverture, tirage, tours joués (sans score) et champion.">
+            <Select value={settings.announceChannelId ?? ''} onChange={event => setView({ ...view, settings: { ...settings, announceChannelId: event.target.value || null } })}>
+              <option value="">Aucune annonce</option>
+              {meta.channels.map(channel => (
+                <option key={channel.id} value={channel.id}>
+                  #{channel.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Récurrence automatique" hint="Relance une édition après chaque remise des prix, avec les derniers réglages.">
+            <div className="flex flex-wrap items-center gap-3">
+              <CheckRow checked={settings.recurrence.enabled} onChange={enabled => setView({ ...view, settings: { ...settings, recurrence: { ...settings.recurrence, enabled } } })}>
+                Activée
+              </CheckRow>
+              <Select
+                value={settings.recurrence.registrationDays}
+                disabled={!settings.recurrence.enabled}
+                onChange={event => setView({ ...view, settings: { ...settings, recurrence: { ...settings.recurrence, registrationDays: Number(event.target.value) } } })}
+              >
+                {REGISTRATION_DAYS.map(days => (
+                  <option key={days} value={days}>
+                    {days} jour{days > 1 ? 's' : ''} d’inscription
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </Field>
+        </div>
+        <div className="mt-4">
+          <ActionButton
+            icon={<Save size={15} />}
+            busy={busy === 'settings'}
+            onClick={() =>
+              act('settings', async () => {
+                await api.saveSettings({ announceChannelId: settings.announceChannelId, recurrence: settings.recurrence });
+                return 'Réglages enregistrés.';
+              })
+            }
+          >
+            Enregistrer les réglages
+          </ActionButton>
+        </div>
+      </Card>
+
+      {view.history.length > 0 && (
+        <Card>
+          <CardTitle>📜 Éditions passées</CardTitle>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {view.history.map(edition => (
+              <li key={edition.id} className="flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-1.5">
+                <span className="text-xs font-bold text-white/45">#{edition.number}</span>
+                <span className="flex-1 truncate">🏆 {edition.champion ?? '—'}</span>
+                {edition.finishedAt && <span className="text-xs text-white/40">{dateLabel(edition.finishedAt)}</span>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+    </div>
+  );
+}

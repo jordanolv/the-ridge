@@ -15,7 +15,7 @@ import type {
   KickoffSpotlight,
   KickoffSummary,
 } from '../kickoff.types';
-import { editionView, entrantView, hallEntry, isRevealed, leaderboards, matchView, type Viewer } from './kickoff-view';
+import { editionView, entrantView, hallEntry, leaderboards, matchView, type Viewer } from './kickoff-view';
 
 export interface KickoffMember {
   id: string;
@@ -160,12 +160,6 @@ export class KickoffPlayerService {
         games: await this.deps.editions.games(edition.id, match.id),
       },
     };
-  }
-
-  async isMatchRevealed(userId: string, matchId: string): Promise<boolean> {
-    const edition = await this.currentEdition();
-    const match = edition?.matches.find(candidate => candidate.id === matchId);
-    return Boolean(edition && match && isRevealed(edition, match, await this.viewer(userId)));
   }
 
   private async currentEdition(): Promise<KickoffEditionRecord | null> {
