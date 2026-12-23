@@ -7,7 +7,7 @@ import { tcgPublications } from '../../../features/tcg/services/tcg-boosters.run
 import { isTcgRequestId } from '../../../features/tcg/services/tcg-opening.service';
 import { TCG_MAX_PURCHASE_QUANTITY } from '../../../features/tcg/services/tcg-purchase.service';
 import { getGuildId } from '../../../shared/guild';
-import { activityUser, defineActivityEndpoints, requireActivityUser } from './activity-endpoints';
+import { activityUser, defineActivityEndpoints, requireActivityMember, requireActivityUser } from './activity-endpoints';
 import { isObjectIdString } from '../../../shared/utils/mongo';
 
 const OPENING_ID = /^[0-9a-f]{24}$/;
@@ -38,13 +38,16 @@ const isQuantity = (value: unknown): value is number => typeof value === 'number
 const isSource = (value: unknown): value is (typeof SOURCES)[number] => SOURCES.includes(value as (typeof SOURCES)[number]);
 
 export default defineActivityEndpoints((router, { client }) => {
-  router.get('/api/activity/tcg', requireActivityUser, async (_req, res) => {
+  const members = guildMembers(client);
+  const player = [requireActivityUser, requireActivityMember(members)];
+
+  router.get('/api/activity/tcg', ...player, async (_req, res) => {
     res.json(await TcgActivityService.summary(getGuildId(), activityUser(res).id));
   });
 
   const names = memberNames(client);
 
-  router.get('/api/activity/tcg/album', requireActivityUser, async (req, res) => {
+  router.get('/api/activity/tcg/album', ...player, async (req, res) => {
     const viewer = activityUser(res);
     const requested = req.query.userId;
     const self = { id: viewer.id, displayName: viewer.displayName, self: true };
@@ -52,16 +55,16 @@ export default defineActivityEndpoints((router, { client }) => {
       res.set('Cache-Control', 'no-store').json(await TcgActivityService.album(getGuildId(), self, null));
       return;
     }
-    const member = await findVisibleMember(guildMembers(client), viewer, requested);
+    const member = await findVisibleMember(members, viewer, requested);
     const owner = member ? { id: member.id, displayName: member.displayName, self: false } : self;
     res.set('Cache-Control', 'no-store').json(await TcgActivityService.album(getGuildId(), owner, member ? null : 'member-unavailable'));
   });
 
-  router.get('/api/activity/tcg/trades', requireActivityUser, async (_req, res) => {
+  router.get('/api/activity/tcg/trades', ...player, async (_req, res) => {
     res.set('Cache-Control', 'no-store').json(await TcgActivityService.trades(getGuildId(), activityUser(res).id, names));
   });
 
-  router.post('/api/activity/tcg/trades', requireActivityUser, async (req, res) => {
+  router.post('/api/activity/tcg/trades', ...player, async (req, res) => {
     const { requestId, toUserId, offered, requested } = req.body ?? {};
     if (!isTcgRequestId(requestId) || typeof toUserId !== 'string' || !SNOWFLAKE.test(toUserId) || !isCardList(offered) || !isCardList(requested)) {
       res.status(400).json({ error: 'Proposition d’échange invalide' });
@@ -71,7 +74,7 @@ export default defineActivityEndpoints((router, { client }) => {
     res.json(await TcgActivityService.propose(client, proposal, names));
   });
 
-  router.post('/api/activity/tcg/trades/:tradeId/:action', requireActivityUser, async (req, res) => {
+  router.post('/api/activity/tcg/trades/:tradeId/:action', ...player, async (req, res) => {
     const tradeId = String(req.params.tradeId);
     const action = String(req.params.action);
     if (!TRADE_ID.test(tradeId)) {
@@ -95,15 +98,15 @@ export default defineActivityEndpoints((router, { client }) => {
     res.json(await TcgActivityService.respond(client, getGuildId(), userId, tradeId, action, names));
   });
 
-  router.post('/api/activity/tcg/weekly/claim', requireActivityUser, async (_req, res) => {
+  router.post('/api/activity/tcg/weekly/claim', ...player, async (_req, res) => {
     res.json(await TcgActivityService.claimWeekly(getGuildId(), activityUser(res).id));
   });
 
-  router.post('/api/activity/tcg/duplicates/recycle', requireActivityUser, async (_req, res) => {
+  router.post('/api/activity/tcg/duplicates/recycle', ...player, async (_req, res) => {
     res.json(await TcgActivityService.recycle(getGuildId(), activityUser(res).id));
   });
 
-  router.post('/api/activity/tcg/boosters/buy', requireActivityUser, async (req, res) => {
+  router.post('/api/activity/tcg/boosters/buy', ...player, async (req, res) => {
     const { boosterId, quantity, requestId } = req.body ?? {};
     if (!isObjectIdString(boosterId) || !isQuantity(quantity) || !isTcgRequestId(requestId)) {
       res.status(400).json({ error: 'Demande d’achat invalide' });
@@ -112,7 +115,7 @@ export default defineActivityEndpoints((router, { client }) => {
     res.json(await TcgActivityService.buy(getGuildId(), activityUser(res).id, { boosterId, quantity, requestId }));
   });
 
-  router.post('/api/activity/tcg/boosters/open', requireActivityUser, async (req, res) => {
+  router.post('/api/activity/tcg/boosters/open', ...player, async (req, res) => {
     const { boosterId, source, requestId } = req.body ?? {};
     if (!isObjectIdString(boosterId) || !isSource(source) || !isTcgRequestId(requestId)) {
       res.status(400).json({ error: 'Demande d’ouverture invalide' });
@@ -121,7 +124,7 @@ export default defineActivityEndpoints((router, { client }) => {
     res.json(await TcgActivityService.open(getGuildId(), activityUser(res).id, { boosterId, source, requestId }));
   });
 
-  router.post('/api/activity/tcg/openings/:openingId/revealed', requireActivityUser, async (req, res) => {
+  router.post('/api/activity/tcg/openings/:openingId/revealed', ...player, async (req, res) => {
     const openingId = String(req.params.openingId);
     if (!OPENING_ID.test(openingId) || !(await TcgActivityService.ownOpening(openingId, activityUser(res).id))) {
       res.status(404).json({ error: 'Ouverture inconnue' });

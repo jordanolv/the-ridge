@@ -104,7 +104,7 @@ Les valeurs par défaut sont à valider en jeu.
 | Booster du lundi | `weeklyFreeBoosters` (1, 0 = coupé) | boosters au choix, à récupérer dans l'onglet, une fois par semaine (lundi, Paris) |
 | Vocal | `voiceFragmentsPerHour` (4) | fragments à la fin de chaque session, au prorata des secondes actives |
 | Fragments | `fragmentsPerBooster` (20) | un booster au choix par palier atteint, le reste est gardé |
-| Jeux du midi | `gameBoosterChance` (10 %) | sur une victoire, en plus de la monnaie : un booster au choix |
+| Jeux du midi | `gameBoosterChance` (10 %) | sur une victoire (la 1re place à l'Énigme), en plus de la monnaie : un booster au choix |
 | Doubles | `duplicateFragments` (1 / 1 / 2 / 3 / 8 / 12 / 30 / 50 de Commune à Secrète Or) | fragments par exemplaire recyclé |
 
 - **Booster du lundi** (`POST /api/activity/tcg/weekly/claim`) : reçu `tcg-weekly:<weekKey>` écrit dans
@@ -119,6 +119,8 @@ Les valeurs par défaut sont à valider en jeu.
 - **Jeux** : la part Peak Hunters des récompenses (expéditions, fragments) est versée en monnaie au barème
   de la bascule (`mint`), en plus du gain d'argent habituel ; une victoire tire en plus la chance de booster.
   La participation ne tire rien.
+- **Routes joueur** (`/api/activity/tcg/*`) : jeton Activity valide **et** membre de `GUILD_ID`
+  (`requireActivityMember`), sinon 403. Un membre parti ne récupère plus le booster du lundi.
 
 ## Échanges
 
@@ -219,8 +221,9 @@ attend 11 s, le temps que le cache de l'interrupteur (`TCG_SWITCH_CACHE_MS`, 10 
 ne peut plus tomber dans un stock déjà converti. Dès ce moment (`tcgGateway.peakHuntersRetired()`,
 `src/shared/tcg/`) :
 
-- spawns, raids, montagne du jour en vocal et fragments Peak Hunters s'arrêtent ; le vocal donne des
-  fragments TCG une fois le TCG activé ;
+- spawns, raids, montagne du jour en vocal et fragments Peak Hunters s'arrêtent : un spawn publié avant ne
+  se revendique plus, un raid déjà lancé verse sa montagne en monnaie au lieu de la débloquer ; le vocal
+  donne des fragments TCG une fois le TCG activé, et entre les deux sa part est versée en monnaie ;
 - toute récompense en expéditions, packs ou fragments (jeux, daily, anniversaire, soirées, quiz) est versée
   en monnaie au barème ci-dessous ; Noël et rattrapage du quiz convertissent leur part avec le reçu
   `<reçu>:tcg`, sauf si le reçu Peak Hunters était déjà consommé (ce stock relève de la migration) ;

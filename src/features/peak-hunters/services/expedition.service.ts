@@ -51,19 +51,21 @@ export async function awardExpeditions(userId: string, count: number, options: A
 export interface FragmentGainResult {
   newFragments: number;
   expeditionsAwarded: number;
+  tiers: ExpeditionTier[];
   summary: string;
+  converted: boolean;
 }
 
 export async function addFragmentsAndAward(userId: string, amount: number): Promise<FragmentGainResult> {
   if (await tcgGateway.peakHuntersRetired()) {
     const money = tcgValue({ fragments: amount });
     await mintConverted(userId, money, 'TCG — participation convertie en monnaie');
-    return { newFragments: 0, expeditionsAwarded: 0, summary: money > 0 ? `+${money} ${rc()}` : '' };
+    return { newFragments: 0, expeditionsAwarded: 0, tiers: [], summary: money > 0 ? `+${money} ${rc()}` : '', converted: true };
   }
   const { newFragments, expeditionsToAward } = await UserMountainsRepository.addFragments(userId, amount);
-  if (expeditionsToAward <= 0) return { newFragments, expeditionsAwarded: 0, summary: '' };
-  const { summary } = await awardExpeditions(userId, expeditionsToAward);
-  return { newFragments, expeditionsAwarded: expeditionsToAward, summary };
+  if (expeditionsToAward <= 0) return { newFragments, expeditionsAwarded: 0, tiers: [], summary: '', converted: false };
+  const { tiers, summary } = await awardExpeditions(userId, expeditionsToAward);
+  return { newFragments, expeditionsAwarded: expeditionsToAward, tiers, summary, converted: false };
 }
 
 export interface ExpeditionStockSnapshot {

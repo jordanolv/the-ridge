@@ -146,7 +146,11 @@ export class PeakHuntersPlugin implements VoicePlugin {
     const fragments = Math.floor((event.activeSeconds / 3600) * FRAGMENTS_PER_HOUR);
     if (fragments <= 0) return;
 
-    const { newFragments, expeditionsAwarded, summary } = await addFragmentsAndAward(event.userId, fragments);
+    const { newFragments, expeditionsAwarded, summary, converted } = await addFragmentsAndAward(event.userId, fragments);
+    if (converted) {
+      if (summary) LogService.info(`<@${event.userId}> : **${fragments}** fragment${fragments > 1 ? 's' : ''} de voc convertis pendant la bascule TCG (${summary})`, { feature: LOG_FEATURE, title: '🧩 Fragments de voc' });
+      return;
+    }
 
     let msg = `<@${event.userId}> a gagné **${fragments}** fragment${fragments > 1 ? 's' : ''} 🧩 (\`${newFragments}/20\`)`;
     if (expeditionsAwarded > 0) {

@@ -9,7 +9,7 @@ import { UserMountainsRepository } from '../repositories/user-mountains.reposito
 import { PeakHuntersConfigRepository } from '../repositories/peak-hunters-config.repository';
 import { MountainService } from './mountain.service';
 import { RARITY_CONFIG, RAID_RARITY_CONFIG, RAID_COOLDOWN_MS, RAID_AVG_POINTS_FLOOR, RAID_MIN_CONTRIBUTION_RATIO, RAID_HP_BAR_LENGTH, RAID_SPAWN_CHANCE_PER_HOUR, EXPEDITION_TIER_CONFIG } from '../constants/peak-hunters.constants';
-import { awardExpeditions } from './expedition.service';
+import { addFragmentsAndAward, awardExpeditions } from './expedition.service';
 import type { MountainRarity, ExpeditionTier } from '../types/peak-hunters.types';
 import type { IRaidDoc } from '../models/raid.model';
 import { tcgGateway } from '../../../shared/tcg';
@@ -189,6 +189,7 @@ export class RaidService {
     }
 
     const lines: RewardLine[] = [];
+    const retired = await tcgGateway.peakHuntersRetired();
 
     for (let i = 0; i < sorted.length; i++) {
       const p = sorted[i];
@@ -222,15 +223,12 @@ export class RaidService {
       }
 
       if (mountainDropped) {
-        const unlocked = await UserMountainsRepository.unlock(p.userId, raidDoc.mountainId, raidDoc.rarity as MountainRarity);
+        const unlocked = retired ? null : await UserMountainsRepository.unlock(p.userId, raidDoc.mountainId, raidDoc.rarity as MountainRarity);
         if (!unlocked) {
           const { fragmentsOnDuplicate } = RARITY_CONFIG[raidDoc.rarity as MountainRarity];
-          const { expeditionsToAward } = await UserMountainsRepository.addFragments(p.userId, fragmentsOnDuplicate);
-          if (expeditionsToAward > 0) {
-            const { tiers: fragTiers } = await awardExpeditions(p.userId, expeditionsToAward);
-            expeditionTiers = [...expeditionTiers, ...fragTiers];
-            expeditionsGained += expeditionsToAward;
-          }
+          const { expeditionsAwarded, tiers: fragTiers } = await addFragmentsAndAward(p.userId, fragmentsOnDuplicate);
+          expeditionTiers = [...expeditionTiers, ...fragTiers];
+          expeditionsGained += expeditionsAwarded;
         } else {
           isNew = true;
         }
