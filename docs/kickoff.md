@@ -120,10 +120,38 @@ donc pas entre v1 et v2 tant que les traits de gabarit ne s'en mêlent pas : une
 en v1 (`edition.engineVersion`) se joue jusqu'au bout sans eux (`simulateSeries(…, engineVersion)`),
 même avec les carrosseries converties.
 
-`engine/motion.ts`, pur lui aussi, transforme les images clés en poses 3D (splines, hauteur
-des sauts et des aériennes, flips, boost), en effets (but, démo, arrêt, touche) et
-en ralenti autour des buts. Front 2D et 3D lisent les mêmes poses : tout le monde voit le même
-match. Un replay de la première version, sans gestes, en reçoit des déduits.
+### Moteur physique (v3)
+
+Depuis `ENGINE_VERSION = 3` (`PHYSICS_ENGINE_VERSION`), les nouvelles éditions sont jouées par
+`engine/physics/`. Les éditions v1 et v2 restent sur le moteur scripté (`ScriptedMatch`) et se
+relisent à l'identique. Le v2 posait balle et voitures image par image, indépendamment, et le
+client lissait la balle (accélération, freinage, arc) : elle partait seule, loin de toute voiture.
+
+- Les résultats viennent toujours de `engine/odds.ts` (mêmes probabilités qu'en v2, tirages dans
+  un autre ordre). `physics/director.ts` met chaque action en scène par de vrais contacts.
+- Balle (`physics/ball.ts`) : trajectoire analytique, gravité 9, rebond 0,6 et adhérence 0,88 sur
+  sol, murs, pans coupés, plafond (20) et filets, frottement de roulement 2,6.
+- Voitures (`physics/route.ts`, `physics/car.ts`) : chemins de Dubins à rayon de braquage croissant
+  avec la vitesse, accélération et freinage bornés, sauts, flips et aériennes balistiques.
+- `physics/reach.ts` cherche l'instant de contact, `physics/timeline.ts` détecte chaque contact,
+  prévu ou non (déviation, pincement entre deux voitures), par dichotomie. **La balle ne change de
+  vitesse qu'au contact d'une voiture (centres à 3,7, hitbox comprise) ou d'une surface.**
+- Une action introuvable (40 essais) devient une perte de balle, jamais une erreur ; le but forcé
+  de fin de prolongation réessaie.
+- Images clés : une toutes les 0,5 s plus une à chaque contact, rebond, décollage et atterrissage,
+  avec `bv` (vitesse de la balle) et `kin` (`[vx, vy, z, vz]` par voiture). Le replay porte `engine: 3`.
+- Coût : ~0,1 s par manche contre ~3 ms en v2, et `resolveStep` est synchrone (2 à 3 s pour un tour
+  à 16).
+- `engine/physics/physics-engine.test.ts` rejoue 240 manches : la balle suit la gravité ou le
+  roulement entre deux images, ne change de vitesse qu'au contact d'une voiture à portée de hitbox
+  ou d'une surface, et le replay affiché colle à sa trajectoire. Il doit rester vert.
+
+`engine/motion.ts`, pur lui aussi, transforme les images clés en poses 3D, en effets (but, démo,
+arrêt, touche) et en ralenti autour des buts. Replay v3 (`motion-physics.ts`) : balle exacte entre
+deux images (accélération constante), voitures en Hermite sur leurs vitesses, cap tiré de la
+vitesse, flips et aériennes d'après le décollage. Replay v1/v2 (`motion-legacy.ts`) : splines,
+gestes déduits si absents, hauteurs ×0,8 comme avant. Front 2D et 3D lisent les mêmes poses :
+tout le monde voit le même match.
 
 ### Replay 3D
 
@@ -135,7 +163,9 @@ runner GitHub (`e2e/kickoff.mjs`, SwiftShader), jamais sur le VPS.
 
 Équilibrage : le rendement des stats est concave (racine), donc se spécialiser coûte. Le test
 `aucun archétype ne domine` garde chaque duel d'archétypes entre 35 et 65 % de victoires ;
-toute retouche des coefficients doit le laisser vert.
+toute retouche des coefficients doit le laisser vert. Il tourne sur le moteur scripté, rapide,
+qui partage `odds.ts` ; le moteur physique a son propre contrôle, plus grossier (30 à 70 % par
+archétype).
 
 ## Anti-spoiler
 

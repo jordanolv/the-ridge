@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
+const PREVIEW_TIMEOUT = 60_000;
 const KICKOFF = `${BASE}/?view=rocket-league&section=kickoff`;
 
 const step = (...args) => console.log('✔', ...args);
@@ -30,7 +31,7 @@ async function settle(page) {
 
 async function open(browser, problems, url, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
-  context.setDefaultTimeout(15_000);
+  context.setDefaultTimeout(PREVIEW_TIMEOUT);
   const page = await context.newPage();
   watch(page, problems);
   await page.goto(url);
@@ -90,6 +91,21 @@ async function replay3d(page) {
   await stage(page).screenshot({ path: `${OUT}/2e-replay-2d.png` });
   await button(page, '3D').click();
   await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
+}
+
+async function filmedReplay(browser, problems) {
+  const viewport = { width: 1280, height: 720 };
+  const { context, page } = await open(browser, problems, KICKOFF, { viewport, recordVideo: { dir: `${OUT}/video`, size: viewport } });
+  await page.getByTestId('kickoff-match-s0m3').click();
+  await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
+  for (let frame = 0; frame < 8; frame++) {
+    await page.waitForTimeout(1000);
+    await stage(page).screenshot({ path: `${OUT}/2f-replay-3d-sequence-${frame}.png` });
+  }
+  await button(page, 'Ballcam').click();
+  await page.waitForTimeout(8000);
+  await context.close();
+  step('2bis. replay 3D filmé (e2e-shots/video) et séquence d’images en vue large');
 }
 
 async function bracketAndReplay(browser, problems) {
@@ -241,7 +257,7 @@ async function mobile(browser, problems) {
 
 async function withoutWebGL(browser, problems) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  context.setDefaultTimeout(15_000);
+  context.setDefaultTimeout(PREVIEW_TIMEOUT);
   await context.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
@@ -268,6 +284,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const problems = [];
 try {
   await bracketAndReplay(browser, problems);
+  await filmedReplay(browser, problems);
   await registration(browser, problems);
   await admin(browser, problems);
   await mobile(browser, problems);

@@ -8,7 +8,6 @@ import type { CameraMode, ReplayRenderer, StageInput } from './renderer';
 
 const CAR_SCALE = 1.9;
 const BALL_RADIUS = 1.5;
-const HEIGHT_SCALE = 0.8;
 const TRAIL_SAMPLES = 18;
 const TRAIL_STEP = 0.03;
 const SIDES: KickoffSide[] = ['a', 'b'];
@@ -35,7 +34,7 @@ function ballMesh(): THREE.Mesh {
   return new THREE.Mesh(geometry, material);
 }
 
-const toWorld = (target: THREE.Vector3, x: number, y: number, z: number) => target.set(x, z * HEIGHT_SCALE, y);
+const toWorld = (target: THREE.Vector3, x: number, y: number, z: number) => target.set(x, z, y);
 
 export function createStage({ container, prepared, players, view, onLost }: StageInput): ReplayRenderer {
   const renderer = new THREE.WebGLRenderer({ antialias: (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance' });
@@ -125,11 +124,10 @@ export function createStage({ container, prepared, players, view, onLost }: Stag
     mesh.flame.visible = pose.visible && pose.boosting;
     mesh.flame.scale.set(0.85 + 0.3 * Math.sin(t * 61 + (side === 'a' ? 0 : 2)), 1, 1);
     toWorld(carPositions[side], pose.x, pose.y, pose.z);
-    const lift = pose.z * HEIGHT_SCALE;
     carShadows[side].visible = pose.visible;
     carShadows[side].position.set(carPositions[side].x, 0.03, carPositions[side].z);
     carShadows[side].rotation.y = -pose.heading;
-    (carShadows[side].material as THREE.MeshBasicMaterial).opacity = Math.max(0.15, 1 - lift / 12);
+    (carShadows[side].material as THREE.MeshBasicMaterial).opacity = Math.max(0.15, 1 - pose.z / 12);
 
     const samples: (THREE.Vector3 | null)[] = [];
     for (let i = 1; i <= TRAIL_SAMPLES; i++) {
@@ -139,7 +137,7 @@ export function createStage({ container, prepared, players, view, onLost }: Stag
         continue;
       }
       const back = 1.5 * CAR_SCALE;
-      samples.push(toWorld(new THREE.Vector3(), past.x - Math.cos(past.heading) * back, past.y - Math.sin(past.heading) * back, past.z).setY(past.z * HEIGHT_SCALE + 0.6 * CAR_SCALE * 0.5));
+      samples.push(toWorld(new THREE.Vector3(), past.x - Math.cos(past.heading) * back, past.y - Math.sin(past.heading) * back, past.z).setY(past.z + 0.6 * CAR_SCALE * 0.5));
     }
     trails[side].set(samples);
   };

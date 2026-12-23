@@ -8,11 +8,12 @@ import { SWISS_ROUNDS, swissStandings, swissStatus } from './swiss';
 import { drawEdition, drawTournament, plannedSteps, resolveStep, stepCount, type KickoffTournament } from './tournament';
 
 const human = (id: string): KickoffEntrant => ({ id, name: `Joueur ${id}`, isBot: false, stats: ARCHETYPES[Number(id) % ARCHETYPES.length].stats, car: DEFAULT_CAR });
+const SCRIPTED_ENGINE = 2;
 const config = (overrides: Partial<KickoffFormatConfig> = {}): KickoffFormatConfig => ({ ...DEFAULT_FORMAT, ...overrides });
 
 function playAll(editionId: string, tournament: KickoffTournament): KickoffTournament {
   let current = tournament;
-  for (let step = 0; step < stepCount(tournament.matches); step++) current = resolveStep(editionId, current, step).tournament;
+  for (let step = 0; step < stepCount(tournament.matches); step++) current = resolveStep(editionId, current, step, SCRIPTED_ENGINE).tournament;
   return current;
 }
 
@@ -66,7 +67,7 @@ for (const size of [8, 16] as const) {
     for (let edition = 0; edition < 60; edition++) {
       const id = `swiss-${size}-${edition}`;
       let tournament = drawTournament(id, ['1', '2'].map(human), config({ bracketSize: size }));
-      for (let step = 0; step < SWISS_ROUNDS; step++) tournament = resolveStep(id, tournament, step).tournament;
+      for (let step = 0; step < SWISS_ROUNDS; step++) tournament = resolveStep(id, tournament, step, SCRIPTED_ENGINE).tournament;
       const swiss = tournament.matches.filter(match => match.stage === 'swiss');
       assert.ok(swiss.every(match => match.winner), `${id} : Swiss inachevé`);
       const standings = swissStandings(tournament.entrants, swiss);
@@ -154,10 +155,10 @@ test('reset à jouer : ni champion ni finaliste tant qu’il n’a pas de vainqu
     const id = `reset-${edition}`;
     let current = drawTournament(id, [], config({ bracketSize: 8 }));
     const resetStep = current.matches.find(isGrandFinalReset)!.step;
-    for (let step = 0; step < resetStep; step++) current = resolveStep(id, current, step).tournament;
+    for (let step = 0; step < resetStep; step++) current = resolveStep(id, current, step, SCRIPTED_ENGINE).tournament;
     if (current.matches.find(match => match.stage === 'final' && match.round === 0)!.winner !== 'b') continue;
     assert.deepEqual([placements(current.matches).champion, placements(current.matches).finalist], [null, null]);
-    const done = resolveStep(id, current, resetStep).tournament;
+    const done = resolveStep(id, current, resetStep, SCRIPTED_ENGINE).tournament;
     assert.ok(placements(done.matches).champion);
     return;
   }

@@ -73,7 +73,7 @@ test('le ralenti encadre chaque but et la lecture reprend à vitesse normale', (
 });
 
 test('un replay de la première version, sans gestes, en reçoit des déduits', () => {
-  const replay = game(11);
+  const replay = simulateGame(11, 0, player('voltigeur'), player('demolisseur'), 1);
   const legacy = { ...replay, keyframes: replay.keyframes.map(({ t, ball, a, b, cut, respawn }) => ({ t, ball, a, b, ...(cut ? { cut } : {}), ...(respawn ? { respawn } : {}) })) };
   const prepared = prepareMotion(legacy);
   assert.ok(prepared.keyframes.some(frame => frame.touch));
