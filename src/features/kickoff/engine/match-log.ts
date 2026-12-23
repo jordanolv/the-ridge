@@ -1,6 +1,6 @@
 import type { KickoffCarBody, KickoffEvent, KickoffGameReplay, KickoffGameStats, KickoffGoalStyle, KickoffKeyframe, KickoffSide, KickoffStats } from '../kickoff.types';
 import { commentary, endCommentary, goalCommentary } from './commentary';
-import { FORCED_FINISH_SECONDS, OPEN_PLAY, REGULATION_SECONDS, type PlayContext } from './odds';
+import { FORCED_FINISH_FACTOR, OPEN_PLAY, REGULATION_SECONDS, type PlayContext } from './odds';
 import type { Rng } from './rng';
 
 export interface EnginePlayer {
@@ -34,10 +34,11 @@ export abstract class MatchLog {
     readonly rng: Rng,
     readonly flair: Rng,
     readonly players: Record<KickoffSide, EnginePlayer>,
+    readonly regulation = REGULATION_SECONDS,
   ) {}
 
   get overtime(): boolean {
-    return this.t >= REGULATION_SECONDS;
+    return this.t >= this.regulation;
   }
 
   get decided(): boolean {
@@ -83,7 +84,7 @@ export function runMatch(game: MatchLog, index: number, seed: number, extra: Par
       overtimeAnnounced = true;
       game.events.push({ t: game.t, kind: 'overtime', text: commentary('overtime', game.rng, '', '') });
     }
-    if (game.t >= FORCED_FINISH_SECONDS) {
+    if (game.t >= game.regulation * FORCED_FINISH_FACTOR) {
       game.forcedGoal(attacker);
       break;
     }
@@ -107,7 +108,7 @@ export function runMatch(game: MatchLog, index: number, seed: number, extra: Par
     index,
     seed,
     duration: game.t,
-    regulation: REGULATION_SECONDS,
+    regulation: game.regulation,
     overtime: overtimeAnnounced,
     score,
     keyframes: game.keyframes,

@@ -1,6 +1,5 @@
 import type { KickoffGameReplay, KickoffGoalStyle, KickoffSide } from '../../kickoff.types';
 import { other } from '../match-log';
-import { REGULATION_SECONDS } from '../odds';
 
 export interface ScheduledGoal {
   t: number;
@@ -14,7 +13,10 @@ const GOAL_LEAD = 8;
 export class GoalSchedule {
   private readonly pending: ScheduledGoal[];
 
-  constructor(draw: Pick<KickoffGameReplay, 'events'>) {
+  readonly regulation: number;
+
+  constructor(draw: Pick<KickoffGameReplay, 'events' | 'regulation'>) {
+    this.regulation = draw.regulation;
     const overtime = draw.events.findIndex(event => event.kind === 'overtime');
     this.pending = draw.events.flatMap((event, index) =>
       event.kind === 'goal' && event.side ? [{ t: event.t, side: event.side, style: event.style ?? 'frappe', regulation: overtime < 0 || index < overtime }] : [],
@@ -27,7 +29,7 @@ export class GoalSchedule {
 
   due(t: number): ScheduledGoal | null {
     const goal = this.next;
-    return goal && (t >= goal.t - GOAL_LEAD || t >= REGULATION_SECONDS) ? goal : null;
+    return goal && (t >= goal.t - GOAL_LEAD || t >= this.regulation) ? goal : null;
   }
 
   regulationPending(): boolean {

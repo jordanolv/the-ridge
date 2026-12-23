@@ -102,6 +102,8 @@ export type KickoffBracketSize = 8 | 16 | 32;
 export const KICKOFF_BRACKET_SIZES: readonly KickoffBracketSize[] = [8, 16];
 export type KickoffBestOf = 3 | 5;
 export const KICKOFF_BEST_OFS: readonly KickoffBestOf[] = [3, 5];
+export type KickoffGameSeconds = 150 | 300;
+export const KICKOFF_GAME_SECONDS: readonly KickoffGameSeconds[] = [150, 300];
 
 export type KickoffFormat = 'swiss' | 'single';
 export type KickoffStage = 'swiss' | 'upper' | 'lower' | 'final';
@@ -112,6 +114,7 @@ export interface KickoffFormatConfig {
   swissBestOf: KickoffBestOf;
   bracketBestOf: KickoffBestOf;
   grandFinalReset: boolean;
+  gameSeconds: KickoffGameSeconds;
 }
 
 export interface KickoffRewards {

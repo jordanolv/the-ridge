@@ -8,9 +8,11 @@ import { KICKOFF_CAR_ACTIONS, KICKOFF_HITBOXES, type KickoffStats } from '../kic
 
 const player = (id: string, name = id): EnginePlayer => ({ name, stats: ARCHETYPES.find(archetype => archetype.id === id)!.stats });
 const SCRIPTED_ENGINE = 2;
+const SHORT_GAME = 150;
 const ENGINES = [
-  { version: SCRIPTED_ENGINE, games: 300 },
-  { version: ENGINE_VERSION, games: 60 },
+  { version: SCRIPTED_ENGINE, games: 300, gameSeconds: REGULATION_SECONDS },
+  { version: ENGINE_VERSION, games: 60, gameSeconds: REGULATION_SECONDS },
+  { version: ENGINE_VERSION, games: 60, gameSeconds: SHORT_GAME },
 ] as const;
 
 test('même graine, mêmes joueurs : la manche est rejouée à l’identique', () => {
@@ -27,7 +29,7 @@ test('une graine différente donne une autre manche', () => {
 
 test('une manche se termine toujours sur un vainqueur, avec un score cohérent avec les événements', () => {
   for (const engine of ENGINES) for (let seed = 0; seed < engine.games; seed++) {
-    const game = simulateGame(seed, 0, player('voltigeur'), player('demolisseur'), engine.version);
+    const game = simulateGame(seed, 0, player('voltigeur'), player('demolisseur'), engine.version, engine.gameSeconds);
     assert.notEqual(game.score[0], game.score[1]);
     const goals = game.events.filter(event => event.kind === 'goal');
     assert.equal(goals.filter(goal => goal.side === 'a').length, game.score[0]);
@@ -35,8 +37,9 @@ test('une manche se termine toujours sur un vainqueur, avec un score cohérent a
     assert.equal(game.stats.a.goals, game.score[0]);
     assert.equal(game.stats.b.goals, game.score[1]);
     assert.equal(game.events[game.events.length - 1].kind, 'end');
+    assert.equal(game.regulation, engine.gameSeconds);
     if (game.overtime) {
-      assert.ok(game.duration >= REGULATION_SECONDS);
+      assert.ok(game.duration >= engine.gameSeconds);
       assert.ok(game.events.some(event => event.kind === 'overtime'));
     }
   }
@@ -44,10 +47,10 @@ test('une manche se termine toujours sur un vainqueur, avec un score cohérent a
 
 test('la prolongation est un but en or : rien ne se passe après le but décisif', () => {
   for (const engine of ENGINES) for (let seed = 0; seed < engine.games * 1.5; seed++) {
-    const game = simulateGame(seed, 0, player('polyvalent'), player('polyvalent'), engine.version);
+    const game = simulateGame(seed, 0, player('polyvalent'), player('polyvalent'), engine.version, engine.gameSeconds);
     if (!game.overtime) continue;
     const decisive = game.events.filter(event => event.kind === 'goal').pop()!;
-    assert.ok(decisive.t >= REGULATION_SECONDS);
+    assert.ok(decisive.t >= engine.gameSeconds);
     assert.deepEqual(
       game.events.filter(event => event.t > decisive.t).map(event => event.kind),
       ['end'],
@@ -57,7 +60,7 @@ test('la prolongation est un but en or : rien ne se passe après le but décisif
 
 test('le temps avance et la balle reste sur le terrain', () => {
   for (const engine of ENGINES) {
-    const game = simulateGame(99, 0, player('buteur'), player('voltigeur'), engine.version);
+    const game = simulateGame(99, 0, player('buteur'), player('voltigeur'), engine.version, engine.gameSeconds);
     for (let i = 1; i < game.keyframes.length; i++) assert.ok(game.keyframes[i].t >= game.keyframes[i - 1].t);
     for (const frame of game.keyframes) {
       assert.ok(Math.abs(frame.ball[0]) <= FIELD.halfLength + ARENA.goalDepth);
@@ -67,22 +70,26 @@ test('le temps avance et la balle reste sur le terrain', () => {
   }
 });
 
-const BALANCED_ENGINES = [SCRIPTED_ENGINE, ENGINE_VERSION] as const;
+const BALANCED_ENGINES = [
+  { version: SCRIPTED_ENGINE, gameSeconds: REGULATION_SECONDS },
+  { version: ENGINE_VERSION, gameSeconds: REGULATION_SECONDS },
+  { version: ENGINE_VERSION, gameSeconds: SHORT_GAME },
+] as const;
 
 test('aucun archétype ne domine : chaque duel reste entre 35 % et 65 % de victoires', () => {
   const runs = 300;
-  for (const version of BALANCED_ENGINES) for (const left of ARCHETYPES) {
+  for (const { version, gameSeconds } of BALANCED_ENGINES) for (const left of ARCHETYPES) {
     for (const right of ARCHETYPES) {
       if (left.id >= right.id) continue;
       let wins = 0;
       for (let i = 0; i < runs; i++) {
         const swap = i % 2 === 1;
-        const game = simulateOutcome(hashSeed(left.id, right.id, i), 0, player(swap ? right.id : left.id), player(swap ? left.id : right.id), version);
+        const game = simulateOutcome(hashSeed(left.id, right.id, i), 0, player(swap ? right.id : left.id), player(swap ? left.id : right.id), version, gameSeconds);
         const leftWon = swap ? game.score[1] > game.score[0] : game.score[0] > game.score[1];
         if (leftWon) wins++;
       }
       const rate = wins / runs;
-      assert.ok(rate > 0.35 && rate < 0.65, `v${version}, ${left.id} contre ${right.id} : ${(rate * 100).toFixed(0)} %`);
+      assert.ok(rate > 0.35 && rate < 0.65, `v${version} (${gameSeconds} s), ${left.id} contre ${right.id} : ${(rate * 100).toFixed(0)} %`);
     }
   }
 });
@@ -93,10 +100,10 @@ test('le joueur rapide gagne plus de kickoffs, le démolisseur fait plus de dém
   let demos = 0;
   let opponentDemos = 0;
   for (const engine of ENGINES) for (let seed = 0; seed < engine.games; seed++) {
-    const game = simulateGame(seed, 0, player('buteur'), player('muraille'), engine.version);
+    const game = simulateGame(seed, 0, player('buteur'), player('muraille'), engine.version, engine.gameSeconds);
     kickoffs += game.stats.a.kickoffsWon;
     opponentKickoffs += game.stats.b.kickoffsWon;
-    const brawl = simulateGame(seed, 0, player('demolisseur'), player('voltigeur'), engine.version);
+    const brawl = simulateGame(seed, 0, player('demolisseur'), player('voltigeur'), engine.version, engine.gameSeconds);
     demos += brawl.stats.a.demos;
     opponentDemos += brawl.stats.b.demos;
   }
@@ -127,7 +134,7 @@ const BALANCED: KickoffStats = { speed: 6, shooting: 6, aerial: 6, defense: 6, d
 
 test('aucun gabarit ne domine : à pilote égal, chaque duel reste entre 42 % et 58 %', () => {
   const runs = 400;
-  for (const version of BALANCED_ENGINES) for (const left of KICKOFF_HITBOXES) {
+  for (const { version, gameSeconds } of BALANCED_ENGINES) for (const left of KICKOFF_HITBOXES) {
     for (const right of KICKOFF_HITBOXES) {
       if (left >= right) continue;
       let wins = 0;
@@ -135,11 +142,11 @@ test('aucun gabarit ne domine : à pilote égal, chaque duel reste entre 42 % et
         const swap = i % 2 === 1;
         const first: EnginePlayer = { name: left, stats: BALANCED, car: { body: left } };
         const second: EnginePlayer = { name: right, stats: BALANCED, car: { body: right } };
-        const game = simulateOutcome(hashSeed('gabarit', left, right, i), 0, swap ? second : first, swap ? first : second, version);
+        const game = simulateOutcome(hashSeed('gabarit', left, right, i), 0, swap ? second : first, swap ? first : second, version, gameSeconds);
         if (swap ? game.score[1] > game.score[0] : game.score[0] > game.score[1]) wins++;
       }
       const rate = wins / runs;
-      assert.ok(rate > 0.42 && rate < 0.58, `v${version}, ${left} contre ${right} : ${(rate * 100).toFixed(0)} %`);
+      assert.ok(rate > 0.42 && rate < 0.58, `v${version} (${gameSeconds} s), ${left} contre ${right} : ${(rate * 100).toFixed(0)} %`);
     }
   }
 });

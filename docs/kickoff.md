@@ -30,6 +30,13 @@ Format RLCS, sur 8 ou 16 pilotes (complétés par des bots) :
 
 Séries réglables : Swiss en BO3 ou BO5, playoffs (et grande finale) en BO3 ou BO5.
 
+Durée des manches (`config.gameSeconds`) : 2 min 30 (défaut) ou 5 min de temps réglementaire, prolongation
+en plus. Le tirage se joue sur cette durée, avec les mêmes coefficients : à 2 min 30, environ 4 buts par
+manche au lieu de 7,7, un favori un peu moins sûr (64 % au lieu de 68 % pour 7 partout contre 6 partout) et
+une prolongation sur cinq au lieu d'une sur huit. On ne comprime pas un tirage de 5 min dans 2 min 30 : la
+physique ne place pas 7 buts dans ce temps, la manche déborderait d'une minute sur un chrono à 0:00. Une
+édition enregistrée sans ce champ garde 5 min (`editionFormatConfig`), même en cours.
+
 Les matchs sont regroupés en **passages** (`edition.rounds`, un par horaire) : chaque tour de Swiss,
 puis chaque groupe de matchs de playoffs jouables en même temps (ex. « Demies upper + Lower · tour 1 »).
 À 16 pilotes : 5 passages de Swiss et 7 de playoffs (reset compris), soit 6 jours à 2 passages par

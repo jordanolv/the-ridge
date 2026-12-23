@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR_BODIES, DEFAULT_CAR, effectiveStats, HITBOX_TRAITS, parseCar, withCarDefaults } from './kickoff.rules';
+import { CAR_BODIES, DEFAULT_CAR, DEFAULT_FORMAT, DEFAULT_REWARDS, editionFormatConfig, effectiveStats, gameLengthLabel, HITBOX_TRAITS, legacyFormatConfig, parseCar, parseLaunchInput, withCarDefaults, withFormatDefaults } from './kickoff.rules';
 import { KICKOFF_CAR_BODIES, KICKOFF_HITBOXES, KICKOFF_STATS } from './kickoff.types';
 
 test('chaque gabarit est à somme nulle : un bonus se paie d’un malus', () => {
@@ -37,4 +37,23 @@ test('le formulaire refuse une carrosserie ou un décor inconnus', () => {
 test('une carrosserie inconnue arrivée sans normalisation compte comme une Octane, sans planter', () => {
   const stats = { shooting: 5, aerial: 5, demo: 5, defense: 5, speed: 5 };
   assert.deepEqual(effectiveStats(stats, 'fleche' as never), stats);
+});
+
+test('les nouvelles éditions jouent des manches de 2 min 30, celles d’avant gardent leurs 5 min', () => {
+  assert.equal(DEFAULT_FORMAT.gameSeconds, 150);
+  const { gameSeconds: _, ...saved } = DEFAULT_FORMAT;
+  assert.equal(withFormatDefaults(saved).gameSeconds, 150);
+  assert.equal(editionFormatConfig(saved as typeof DEFAULT_FORMAT).gameSeconds, 300);
+  assert.equal(editionFormatConfig({ ...DEFAULT_FORMAT, gameSeconds: 150 }).gameSeconds, 150);
+  assert.equal(legacyFormatConfig({ bracketSize: 16, roundHour: 20 }).gameSeconds, 300);
+  assert.equal(gameLengthLabel(150), '2 min 30');
+  assert.equal(gameLengthLabel(300), '5 min');
+});
+
+test('le lancement refuse une durée de manche hors 2 min 30 et 5 min', () => {
+  const now = new Date('2026-12-20T12:00:00.000Z');
+  const launch = { startsAt: '2026-12-26T19:00:00.000Z', ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS };
+  const parsed = parseLaunchInput(launch, now);
+  assert.ok(parsed.ok && parsed.input.gameSeconds === 150);
+  assert.deepEqual(parseLaunchInput({ ...launch, gameSeconds: 200 }, now), { ok: false, field: 'gameSeconds' });
 });

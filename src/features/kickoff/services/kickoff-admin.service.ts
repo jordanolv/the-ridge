@@ -21,6 +21,7 @@ export const LAUNCH_ERRORS: Record<LaunchInputError, string> = {
   matchHours: 'Heures des passages invalides : 1 à 4 heures différentes, de 0 à 23.',
   bestOf: 'Format des séries invalide (BO3 ou BO5).',
   grandFinalReset: 'Choisis si la grande finale peut être rejouée (reset).',
+  gameSeconds: 'Durée des manches invalide (2 min 30 ou 5 min).',
   rewards: 'Récompenses invalides : 50 au plus par place, 150 au total par édition.',
 };
 
