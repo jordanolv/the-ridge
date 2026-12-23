@@ -95,11 +95,10 @@ export type HubLiveGame =
   | { game: 'avalanche'; phase: 'registration'; players: number }
   | { game: 'avalanche'; phase: 'elimination'; survivors: number; players: number }
   | { game: 'justePrix'; players: number }
-  | { game: 'enigme'; solvers: number }
-  | { game: 'quiz'; players: number };
+  | { game: 'enigme'; solvers: number };
 
 export interface HubUpcomingGame {
-  game: NotifGame;
+  game: HubGame;
   at: Date;
 }
 

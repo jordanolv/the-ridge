@@ -70,11 +70,11 @@ test('un changement de jeu passe immédiatement, même pendant la fenêtre de 5 
   await h.drain();
   await h.advance(MIN);
   h.queue.request(CHANNEL, 'bingo-2-sur-100');
-  h.queue.request(CHANNEL, 'quiz-à-13h', { urgent: true });
+  h.queue.request(CHANNEL, 'énigme-à-12h', { urgent: true });
   await h.drain();
   assert.deepEqual(h.renames.map(r => [r.at, r.name]), [
     [0, 'bingo-1-sur-100'],
-    [MIN, 'quiz-à-13h'],
+    [MIN, 'énigme-à-12h'],
   ]);
   await h.advance(10 * MIN);
   assert.equal(h.renames.length, 2);
@@ -84,11 +84,11 @@ test('l’urgence est conservée si l’état change encore avant l’envoi', as
   let release!: () => void;
   const h = harness({ rename: name => (name === 'a' ? new Promise<void>(resolve => (release = resolve)) : Promise.resolve()) });
   h.queue.request(CHANNEL, 'a', { urgent: true });
-  h.queue.request(CHANNEL, 'quiz-0-joueur', { urgent: true });
-  h.queue.request(CHANNEL, 'quiz-1-joueur');
+  h.queue.request(CHANNEL, 'juste-prix-0-joueur', { urgent: true });
+  h.queue.request(CHANNEL, 'juste-prix-1-joueur');
   release();
   await h.drain();
-  assert.deepEqual(h.renames.map(r => r.name), ['a', 'quiz-1-joueur']);
+  assert.deepEqual(h.renames.map(r => r.name), ['a', 'juste-prix-1-joueur']);
 });
 
 test('aucun renommage si le nom voulu est déjà celui du salon, et l’attente est annulée', async () => {

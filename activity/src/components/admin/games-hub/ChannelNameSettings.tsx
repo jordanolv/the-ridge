@@ -7,7 +7,7 @@ type NameFields = Pick<GamesHubSettings, 'dynamicNameEnabled' | 'idleName' | 'na
 const EXAMPLES = [
   { game: 'bingo', progress: '12-sur-100' },
   { game: 'avalanche', progress: '3-sur-10' },
-  { game: 'quiz', progress: 'à-13h' },
+  { game: 'enigme', progress: 'à-12h' },
 ] as const;
 
 export function ChannelNameSettings({ value, onChange }: { value: NameFields; onChange: (patch: Partial<NameFields>) => void }) {

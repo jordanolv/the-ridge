@@ -8,10 +8,7 @@ import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enig
 import type { JustePrixState } from '../../features/arcade/juste-prix/models/juste-prix-state.model';
 import { JustePrixRepository } from '../../features/arcade/juste-prix/repositories/juste-prix.repository';
 import type { HubActivity, HubLiveGame, HubUpcomingGame } from '../../features/games-hub/games-hub.types';
-import { QUIZ_POST_HOUR } from '../../features/quiz/cron/quiz.cron';
-import type { IQuizConfig } from '../../features/quiz/models/quiz-config.model';
-import { QuizConfigRepository } from '../../features/quiz/repositories/quiz-config.repository';
-import { toParisDayYMD, todayAtParis } from '../time/day-split';
+import { toParisDayYMD } from '../time/day-split';
 
 type Maybe<T> = Partial<T> | null | undefined;
 
@@ -20,8 +17,6 @@ export interface HubGameStates {
   justePrix: Maybe<JustePrixState>;
   avalanche: Maybe<AvalancheState>;
   enigme: Maybe<EnigmeState>;
-  quiz: Maybe<IQuizConfig>;
-  quizPostAt: Date;
 }
 
 function avalancheLive(state: Partial<AvalancheState>): HubLiveGame {
@@ -32,7 +27,7 @@ function avalancheLive(state: Partial<AvalancheState>): HubLiveGame {
 }
 
 function liveGames(states: HubGameStates): HubLiveGame[] {
-  const { bingo, justePrix, avalanche, enigme, quiz } = states;
+  const { bingo, justePrix, avalanche, enigme } = states;
   const live: HubLiveGame[] = [];
   if (bingo?.activeThreadId) {
     live.push({ game: 'bingo', played: new Set(bingo.activeGuesses ?? []).size, total: BINGO_NUMBER_MAX - BINGO_NUMBER_MIN + 1 });
@@ -40,7 +35,6 @@ function liveGames(states: HubGameStates): HubLiveGame[] {
   if (justePrix?.activeThreadId) live.push({ game: 'justePrix', players: Object.keys(justePrix.guesses ?? {}).length });
   if (avalanche?.activeThreadId) live.push(avalancheLive(avalanche));
   if (enigme?.activeThreadId) live.push({ game: 'enigme', solvers: enigme.solvers?.length ?? 0 });
-  if (quiz?.activeMessageId && quiz.activeQuestions?.length) live.push({ game: 'quiz', players: Object.keys(quiz.activeAnswers ?? {}).length });
   return live;
 }
 
@@ -53,8 +47,6 @@ function upcomingGames(states: HubGameStates, now: Date): HubUpcomingGame[] {
     const at = state?.nextSpawnAt ? new Date(state.nextSpawnAt) : null;
     if (!state?.activeThreadId && later(at)) upcoming.push({ game, at });
   }
-  const quiz = states.quiz;
-  if ((quiz?.enabled ?? true) && !quiz?.activeMessageId && later(states.quizPostAt)) upcoming.push({ game: 'quiz', at: states.quizPostAt });
   return upcoming;
 }
 
@@ -63,12 +55,11 @@ export function hubActivityFrom(states: HubGameStates, now: Date): HubActivity {
 }
 
 export async function readHubActivity(now = new Date()): Promise<HubActivity> {
-  const [bingo, justePrix, avalanche, enigme, quiz] = await Promise.all([
+  const [bingo, justePrix, avalanche, enigme] = await Promise.all([
     BingoRepository.get(),
     JustePrixRepository.get(),
     AvalancheRepository.get(),
     EnigmeRepository.get(),
-    QuizConfigRepository.get(),
   ]);
-  return hubActivityFrom({ bingo, justePrix, avalanche, enigme, quiz, quizPostAt: todayAtParis(QUIZ_POST_HOUR) }, now);
+  return hubActivityFrom({ bingo, justePrix, avalanche, enigme }, now);
 }

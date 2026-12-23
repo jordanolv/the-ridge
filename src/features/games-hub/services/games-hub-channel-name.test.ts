@@ -12,7 +12,7 @@ test('nom de salon textuel : minuscules, pas d’espace ni de « / », emoji et 
   assert.equal(sanitizeChannelName('🕹️・Bingo 12/100'), '🕹️・bingo-12-100');
   assert.equal(sanitizeChannelName('  Juste   Prix !! '), 'juste-prix');
   assert.equal(sanitizeChannelName("L'Énigme — « du jour »"), 'l-énigme-du-jour');
-  assert.equal(sanitizeChannelName('🕹️・-quiz-'), '🕹️・quiz');
+  assert.equal(sanitizeChannelName('🕹️・-bingo-'), '🕹️・bingo');
   assert.equal(sanitizeChannelName('a--b__c'), 'a-b__c');
   assert.equal(sanitizeChannelName('x'.repeat(150)).length, 100);
   assert.equal(sanitizeChannelName('a'.repeat(99) + ' b'), 'a'.repeat(99));
@@ -32,23 +32,16 @@ test('progression par jeu', () => {
   assert.equal(name({ live: [{ game: 'avalanche', phase: 'elimination', survivors: 3, players: 10 }] }).name, '🕹️・avalanche-3-sur-10');
   assert.equal(name({ live: [{ game: 'justePrix', players: 0 }] }).name, '🕹️・juste-prix-0-joueur');
   assert.equal(name({ live: [{ game: 'enigme', solvers: 4 }] }).name, '🕹️・énigme-4-gagnants');
-  assert.equal(name({ live: [{ game: 'quiz', players: 17 }] }).name, '🕹️・quiz-17-joueurs');
-});
-
-test('un jeu du midi en cours passe devant le quiz, qui reprend la main ensuite', () => {
-  const quiz = { game: 'quiz', players: 5 } as const;
-  assert.equal(name({ live: [quiz, { game: 'enigme', solvers: 1 }] }).name, '🕹️・énigme-1-gagnant');
-  assert.equal(name({ live: [quiz] }).name, '🕹️・quiz-5-joueurs');
 });
 
 test('sans jeu en cours : le prochain du jour avec son heure, sinon le nom au repos', () => {
   const morning = new Date('2026-12-23T08:00:00Z');
   const upcoming = [
-    { game: 'quiz' as const, at: new Date('2026-12-23T12:00:00Z') },
+    { game: 'enigme' as const, at: new Date('2026-12-23T12:00:00Z') },
     { game: 'bingo' as const, at: new Date('2026-12-23T11:00:00Z') },
   ];
   assert.deepEqual(name({ upcoming }, morning), { key: 'upcoming:bingo', name: '🕹️・bingo-à-12h' });
-  assert.equal(name({ upcoming }, new Date('2026-12-23T11:30:00Z')).name, '🕹️・quiz-à-13h');
+  assert.equal(name({ upcoming }, new Date('2026-12-23T11:30:00Z')).name, '🕹️・énigme-à-13h');
   assert.equal(name({ upcoming: [{ game: 'justePrix', at: new Date('2026-12-23T11:30:00Z') }] }, morning).name, '🕹️・juste-prix-à-12h30');
   assert.deepEqual(name({ upcoming }, new Date('2026-12-23T13:00:00Z')), { key: 'idle', name: '🕹️・jeux' });
 });

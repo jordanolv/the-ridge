@@ -32,7 +32,6 @@ import { withCorrectedAnswer } from './quiz-question-overrides';
 import { QUIZ_WIN_LOG } from '../repositories/quiz-history.repository';
 import { adoptLegacyQuizSessions, reconcileActiveParticipations } from './quiz-legacy-session';
 import { recordQuizAnswer, resetWeeklyQuizCounters } from '../../../shared/games/quiz-player-stats';
-import { signalHubActivityChanged } from '../../../shared/games/games-hub-signal';
 
 export interface QuizQuestion {
   id: string;
@@ -235,7 +234,6 @@ export class QuizService {
 
     const sessionId = await QuizSessionRepository.create(toParisDayYMD(new Date()), questions);
     await QuizConfigRepository.setActiveQuestions('pending', questions, getTodayRevealDate(), sessionId);
-    signalHubActivityChanged();
     const config = await QuizConfigRepository.getOrCreate();
     const { container, row } = this.buildChooser(config);
 
@@ -344,7 +342,6 @@ export class QuizService {
     await GamesForumService.deleteAnnounce(client, config.announceMessageId);
     await QuizConfigRepository.setAnnounceMessage(null);
     await QuizConfigRepository.clearActiveQuestion();
-    signalHubActivityChanged();
   }
 
   private static async refreshChooser(client: BotClient): Promise<void> {

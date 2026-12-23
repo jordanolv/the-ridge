@@ -1,15 +1,14 @@
-import type { NotifGame } from '../games-hub.types';
+import type { HubGame } from '../games-hub.types';
 
 export const CHANNEL_NAME_MAX_LENGTH = 100;
 export const GAME_PLACEHOLDER = '{jeu}';
 export const PROGRESS_PLACEHOLDER = '{progression}';
 
-const GAME_SLUGS: Record<NotifGame, string> = {
+const GAME_SLUGS: Record<HubGame, string> = {
   bingo: 'bingo',
   justePrix: 'juste-prix',
   avalanche: 'avalanche',
   enigme: 'énigme',
-  quiz: 'quiz',
 };
 
 const SEPARATORS = /[\s!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~’‘“”«»…–—]+/gu;
@@ -35,6 +34,6 @@ function truncate(name: string): string {
   return out;
 }
 
-export function renderTemplate(template: string, game: NotifGame, progress: string): string {
+export function renderTemplate(template: string, game: HubGame, progress: string): string {
   return template.split(GAME_PLACEHOLDER).join(GAME_SLUGS[game]).split(PROGRESS_PLACEHOLDER).join(progress);
 }

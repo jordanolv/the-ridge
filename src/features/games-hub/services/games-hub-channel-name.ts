@@ -12,7 +12,6 @@ function liveProgress(live: HubLiveGame): string {
     case 'avalanche':
       return live.phase === 'registration' ? plural(live.players, 'inscrit') : `${live.survivors}-sur-${live.players}`;
     case 'justePrix':
-    case 'quiz':
       return plural(live.players, 'joueur');
     case 'enigme':
       return plural(live.solvers, 'gagnant');
@@ -28,7 +27,7 @@ function parisHour(date: Date): string {
 export type HubHeadline = { kind: 'live'; live: HubLiveGame } | { kind: 'upcoming'; upcoming: HubUpcomingGame } | { kind: 'idle' };
 
 export function pickHeadline(activity: HubActivity, now: Date): HubHeadline {
-  const live = activity.live.find(game => game.game !== 'quiz') ?? activity.live[0];
+  const live = activity.live[0];
   if (live) return { kind: 'live', live };
   const upcoming = activity.upcoming
     .filter(game => game.at.getTime() > now.getTime())
