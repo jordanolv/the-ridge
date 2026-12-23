@@ -194,6 +194,9 @@ try {
   await mobile(browser, problems);
   assert.deepEqual(problems, [], 'ni erreur, ni chargement externe');
   step('aucune erreur console, aucun chargement hors de l’origine');
+} catch (error) {
+  if (problems.length > 0) console.error('Erreurs relevées dans le navigateur :', problems);
+  throw error;
 } finally {
   await browser.close();
 }
