@@ -1,3 +1,4 @@
+import { DEFAULT_GAMES_HUB_SETTINGS } from '../games-hub.types';
 import GamesHubConfigModel from '../models/games-hub-config.model';
 import type { GamesHubConfigStore } from '../services/games-hub-config.service';
 
@@ -7,7 +8,13 @@ export const GamesHubConfigRepository: GamesHubConfigStore = {
     if (!doc) return null;
     return {
       guildId,
-      settings: { channelId: doc.channelId ?? null, midnightCleanupEnabled: doc.midnightCleanupEnabled ?? true },
+      settings: {
+        channelId: doc.channelId ?? null,
+        midnightCleanupEnabled: doc.midnightCleanupEnabled ?? true,
+        dynamicNameEnabled: doc.dynamicNameEnabled ?? true,
+        idleName: doc.idleName ?? DEFAULT_GAMES_HUB_SETTINGS.idleName,
+        nameTemplate: doc.nameTemplate ?? DEFAULT_GAMES_HUB_SETTINGS.nameTemplate,
+      },
       panel: { channelId: doc.panelMessageChannelId ?? null, messageId: doc.panelMessageId ?? null, signature: doc.panelSignature ?? null },
     };
   },
@@ -15,7 +22,15 @@ export const GamesHubConfigRepository: GamesHubConfigStore = {
   async saveSettings(guildId, settings) {
     await GamesHubConfigModel.updateOne(
       { guildId },
-      { $set: { channelId: settings.channelId, midnightCleanupEnabled: settings.midnightCleanupEnabled } },
+      {
+        $set: {
+          channelId: settings.channelId,
+          midnightCleanupEnabled: settings.midnightCleanupEnabled,
+          dynamicNameEnabled: settings.dynamicNameEnabled,
+          idleName: settings.idleName,
+          nameTemplate: settings.nameTemplate,
+        },
+      },
       { upsert: true },
     );
   },

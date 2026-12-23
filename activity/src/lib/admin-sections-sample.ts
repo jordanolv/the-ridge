@@ -1,6 +1,7 @@
 import type { ChallengeConfig, ChallengeRecord, ProofRecord } from '../../../src/features/challenges/challenge.types';
 import { REFUGE_SECTIONS } from '../../../src/features/refuge/refuge-panel.catalog';
 import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeSettings } from '../../../src/features/refuge/refuge.types';
+import { DEFAULT_GAMES_HUB_SETTINGS, type GamesHubSettings } from '../../../src/features/games-hub/games-hub.types';
 import type {
   ChallengeDetailsView,
   ChallengeListView,
@@ -122,7 +123,7 @@ function refugeSnapshot(): RefugeAdminSnapshot {
   };
 }
 
-let hubConfig = { channelId: CH_GAMES as string | null, midnightCleanupEnabled: true };
+let hubConfig: GamesHubSettings = { ...DEFAULT_GAMES_HUB_SETTINGS, channelId: CH_GAMES };
 let hubPanel = { published: true, channelId: CH_GAMES as string | null, messageId: '920000000000000001' as string | null };
 
 function gamesHubSnapshot(): GamesHubAdminSnapshot {
@@ -502,10 +503,7 @@ export async function previewAdminCall(method: AdminMethod, path: string, body?:
 
   if (method === 'GET' && path === '/games-hub/config') return gamesHubSnapshot();
   if (method === 'PUT' && path === '/games-hub/config') {
-    hubConfig = {
-      channelId: (payload.channelId as string | null) ?? null,
-      midnightCleanupEnabled: Boolean(payload.midnightCleanupEnabled),
-    };
+    hubConfig = { ...hubConfig, ...(payload as Partial<GamesHubSettings>), channelId: (payload.channelId as string | null) ?? null };
     return { ...gamesHubSnapshot(), panelSync: { outcome: hubConfig.channelId && hubPanel.published ? 'updated' : 'none' } };
   }
   if (method === 'POST' && path === '/games-hub/panel/publish') {

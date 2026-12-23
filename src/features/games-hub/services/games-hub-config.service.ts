@@ -1,4 +1,5 @@
 import { KeyedQueue } from '../../../shared/utils/keyed-queue';
+import { CHANNEL_NAME_MAX_LENGTH, GAME_PLACEHOLDER, sanitizeChannelName } from './games-hub-channel-name.format';
 import {
   DEFAULT_GAMES_HUB_SETTINGS,
   EMPTY_GAMES_HUB_PANEL,
@@ -22,7 +23,14 @@ export class GamesHubConfigValidationError extends Error {
   }
 }
 
-const PATCHABLE: (keyof GamesHubSettings)[] = ['channelId', 'midnightCleanupEnabled'];
+const PATCHABLE: (keyof GamesHubSettings)[] = ['channelId', 'midnightCleanupEnabled', 'dynamicNameEnabled', 'idleName', 'nameTemplate'];
+
+function channelNameError(key: 'idleName' | 'nameTemplate', value: unknown): string | null {
+  if (typeof value !== 'string' || !sanitizeChannelName(value)) return `${key} : nom de salon vide`;
+  if (value.trim().length > CHANNEL_NAME_MAX_LENGTH) return `${key} : ${CHANNEL_NAME_MAX_LENGTH} caractères maximum`;
+  if (key === 'nameTemplate' && !value.includes(GAME_PLACEHOLDER)) return `nameTemplate : doit contenir ${GAME_PLACEHOLDER}`;
+  return null;
+}
 
 export function applyGamesHubPatch(current: GamesHubSettings, patch: unknown): GamesHubSettings {
   if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
@@ -39,10 +47,14 @@ export function applyGamesHubPatch(current: GamesHubSettings, patch: unknown): G
       if (value === null || value === '') next.channelId = null;
       else if (typeof value === 'string' && SNOWFLAKE.test(value)) next.channelId = value;
       else errors.push('channelId : identifiant de salon Discord invalide');
+    } else if (key === 'idleName' || key === 'nameTemplate') {
+      const error = channelNameError(key, value);
+      if (error) errors.push(error);
+      else next[key] = (value as string).trim();
     } else if (typeof value === 'boolean') {
-      next.midnightCleanupEnabled = value;
+      next[key as 'midnightCleanupEnabled' | 'dynamicNameEnabled'] = value;
     } else {
-      errors.push('midnightCleanupEnabled : booléen attendu');
+      errors.push(`${key} : booléen attendu`);
     }
   }
   if (errors.length) throw new GamesHubConfigValidationError(errors);

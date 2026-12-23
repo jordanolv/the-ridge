@@ -50,6 +50,7 @@ import {
 } from '../constants/enigme.constants';
 import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
 import { LivePanel } from '../../../../shared/discord/live-panel';
+import { signalHubActivityChanged } from '../../../../shared/games/games-hub-signal';
 
 const LOG_FEATURE = '🧩 Énigme';
 const PANEL_MIN_EDIT_INTERVAL_MS = 1500;
@@ -254,6 +255,7 @@ export class EnigmeService {
     );
 
     await EnigmeRepository.setActive({ threadId: post.id, messageId: message.id, riddle, riddleKey: riddleKey(riddle), endsAt, announceMessageId });
+    signalHubActivityChanged();
     this.livePanel = null;
     this.panelFor(client, post.id, message.id);
     this.scheduleTimer(endsAt, () => this.resolve(client));
@@ -430,6 +432,7 @@ export class EnigmeService {
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await EnigmeRepository.clearActive();
+    signalHubActivityChanged();
 
     LogService.success(
       `Énigme terminée (réponse **${state.riddle.answers[0]}**) — ${solvers.length} bonne${solvers.length > 1 ? 's' : ''} réponse${solvers.length > 1 ? 's' : ''}, ${triedCount} participant(s).`,

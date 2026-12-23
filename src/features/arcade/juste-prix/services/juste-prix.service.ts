@@ -25,6 +25,7 @@ import {
 import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
 import { LivePanel } from '../../../../shared/discord/live-panel';
 import { buildJustePrixPanel, participantsInOrder, rankGuesses, type JustePrixPanelView } from './juste-prix-panel';
+import { signalHubActivityChanged } from '../../../../shared/games/games-hub-signal';
 
 const LOG_FEATURE = '💰 Juste Prix';
 const PANEL_MIN_EDIT_INTERVAL_MS = 1500;
@@ -171,6 +172,7 @@ export class JustePrixService {
       endsAt,
       announceMessageId,
     });
+    signalHubActivityChanged();
     this.livePanel = null;
     this.panelFor(client, post.id, message.id);
     this.scheduleTimer(client, endsAt, () => this.resolve(client));
@@ -241,6 +243,7 @@ export class JustePrixService {
     await this.lockThread(client, state.activeThreadId);
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await JustePrixRepository.clearActive();
+    signalHubActivityChanged();
   }
 
   private static async lockThread(client: BotClient, channelId: string): Promise<void> {

@@ -454,7 +454,16 @@ place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/ap
   Supprime tout sauf le panneau (protégé par id) et les épinglés : `bulkDelete` par 100 sous 14 jours,
   unitaire au-delà ; 404 ignoré, permission ou salon manquant = arrêt journalisé, jamais d'exception.
   Puis le panneau est réédité (ou reposté en haut du salon vide). Interrupteur coupé : simple rafraîchissement.
-- Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon.
+- **Nom dynamique** (`dynamicNameEnabled`, `nameTemplate`, `idleName`) : le salon prend le jeu en cours ou le
+  prochain du jour (`🕹️・bingo-12-sur-100`, `🕹️・quiz-à-13h`), sinon `🕹️・jeux`. État lu par
+  `src/shared/games/games-hub-activity.ts` chaque minute et sur `signalHubActivityChanged()` (début/fin de
+  partie, à appeler depuis tout nouveau jeu). Discord limite à ~2 renommages / 10 min par salon :
+  `ChannelRenameQueue` (`src/shared/discord/`) ne garde que le dernier nom, renomme au plus toutes les
+  5 min, tout de suite quand le jeu ou la phase change, et attend le `retry_after` d'un 429 sans rien
+  bloquer (REST dédié en `rejectOnRateLimit`). Noms normalisés comme Discord (minuscules, espaces et « / »
+  → `-`) pour ne jamais renommer en boucle.
+- Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon, plus
+  *Gérer le salon* pour le nom dynamique.
 
 ## Signalements du Quiz (`src/features/quiz/`)
 

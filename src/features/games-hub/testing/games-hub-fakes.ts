@@ -1,6 +1,6 @@
 import { DiscordAPIError, RESTJSONErrorCodes, type ContainerBuilder } from 'discord.js';
 import type { PanelMessages } from '../../../shared/discord/panel-messages';
-import { EMPTY_GAMES_HUB_PANEL, type GamesHubConfig, type GamesHubPanelState, type GamesHubSettings } from '../games-hub.types';
+import { DEFAULT_GAMES_HUB_SETTINGS, EMPTY_GAMES_HUB_PANEL, type GamesHubConfig, type GamesHubPanelState, type GamesHubSettings } from '../games-hub.types';
 import type { HubChannelMessages, HubMessage } from '../services/games-hub-cleanup.service';
 import type { GamesHubConfigStore } from '../services/games-hub-config.service';
 import type { GamesHubPanelData } from '../services/games-hub-panel.view';
@@ -29,7 +29,7 @@ export class MemoryGamesHubStore implements GamesHubConfigStore {
   }
 
   async savePanel(guildId: string, panel: GamesHubPanelState) {
-    const doc = this.docs.get(guildId) ?? { guildId, settings: { channelId: null, midnightCleanupEnabled: true }, panel };
+    const doc = this.docs.get(guildId) ?? { guildId, settings: { ...DEFAULT_GAMES_HUB_SETTINGS }, panel };
     this.docs.set(guildId, { ...doc, panel: { ...panel } });
   }
 

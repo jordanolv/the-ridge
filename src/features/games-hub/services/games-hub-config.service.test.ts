@@ -1,11 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { DEFAULT_GAMES_HUB_SETTINGS } from '../games-hub.types';
 import { HUB_CHANNEL, MemoryGamesHubStore } from '../testing/games-hub-fakes';
 import { GamesHubConfigService, GamesHubConfigValidationError } from './games-hub-config.service';
 
-test('par défaut : aucun salon, nettoyage de minuit activé', async () => {
+test('par défaut : aucun salon, nettoyage de minuit et nom dynamique activés', async () => {
   const config = await new GamesHubConfigService(new MemoryGamesHubStore()).load('guild1');
-  assert.deepEqual(config.settings, { channelId: null, midnightCleanupEnabled: true });
+  assert.deepEqual(config.settings, {
+    channelId: null,
+    midnightCleanupEnabled: true,
+    dynamicNameEnabled: true,
+    idleName: '🕹️・jeux',
+    nameTemplate: '🕹️・{jeu}-{progression}',
+  });
   assert.equal(config.panel.messageId, null);
 });
 
@@ -15,15 +22,35 @@ test('le salon et l’interrupteur se règlent, le panneau publié n’est pas t
   await service.savePanel('guild1', { channelId: HUB_CHANNEL, messageId: 'm1', signature: 's' });
   await service.update('guild1', { channelId: HUB_CHANNEL });
   const after = await service.update('guild1', { midnightCleanupEnabled: false });
-  assert.deepEqual(after.settings, { channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
+  assert.deepEqual(after.settings, { ...DEFAULT_GAMES_HUB_SETTINGS, channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
   assert.equal((await service.load('guild1')).panel.messageId, 'm1');
   assert.equal((await service.update('guild1', { channelId: '' })).settings.channelId, null);
 });
 
 test('patch strict : champ inconnu, salon invalide ou type faux refusés', async () => {
   const service = new GamesHubConfigService(new MemoryGamesHubStore());
-  for (const patch of [{ panelMessageId: '1' }, { channelId: 'abc' }, { midnightCleanupEnabled: 'oui' }, null, []]) {
+  const invalid = [
+    { panelMessageId: '1' },
+    { channelId: 'abc' },
+    { midnightCleanupEnabled: 'oui' },
+    { dynamicNameEnabled: 1 },
+    { idleName: ' / ' },
+    { idleName: 'x'.repeat(101) },
+    { nameTemplate: '🕹️・{progression}' },
+    { nameTemplate: 42 },
+    null,
+    [],
+  ];
+  for (const patch of invalid) {
     await assert.rejects(service.update('guild1', patch), GamesHubConfigValidationError);
   }
-  assert.deepEqual((await service.load('guild1')).settings, { channelId: null, midnightCleanupEnabled: true });
+  assert.deepEqual((await service.load('guild1')).settings, DEFAULT_GAMES_HUB_SETTINGS);
+});
+
+test('nom dynamique : interrupteur, nom au repos et format réglables', async () => {
+  const service = new GamesHubConfigService(new MemoryGamesHubStore());
+  const after = await service.update('guild1', { dynamicNameEnabled: false, idleName: '  🎮・salle-de-jeux ', nameTemplate: '🎮・{jeu}・{progression}' });
+  assert.equal(after.settings.dynamicNameEnabled, false);
+  assert.equal(after.settings.idleName, '🎮・salle-de-jeux');
+  assert.equal(after.settings.nameTemplate, '🎮・{jeu}・{progression}');
 });

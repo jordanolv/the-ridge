@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
 import gamesHubRoute, { type GamesHubChannelOption, type GamesHubRouteDeps } from './games-hub.route';
+import { DEFAULT_GAMES_HUB_SETTINGS, type GamesHubSettings } from '../../features/games-hub/games-hub.types';
 import { GamesHubConfigService } from '../../features/games-hub/services/games-hub-config.service';
 import { GamesHubCleanupService } from '../../features/games-hub/services/games-hub-cleanup.service';
 import { GamesHubPanelService } from '../../features/games-hub/services/games-hub-panel.service';
@@ -42,7 +43,9 @@ const deps: GamesHubRouteDeps = {
     status: (id, current) => panelService.status(id, current),
   },
   channels: async () => CHANNELS,
+  channelNames: { settingsChanged: async (before, after) => void settingsChanges.push([before, after]) },
 };
+let settingsChanges: [GamesHubSettings, GamesHubSettings][] = [];
 
 let server: Server;
 let base: string;
@@ -103,7 +106,7 @@ test('sans GUILD_ID : 503', async () => {
 test('GET renvoie la config par défaut, l’état du panneau et les salons textuels', async () => {
   const { status, body } = await call('GET', '/api/games-hub/config');
   assert.equal(status, 200);
-  assert.deepEqual(body.config, { channelId: null, midnightCleanupEnabled: true });
+  assert.deepEqual(body.config, DEFAULT_GAMES_HUB_SETTINGS);
   assert.equal(body.panel.published, false);
   assert.deepEqual(body.channels, CHANNELS);
 });
@@ -111,8 +114,19 @@ test('GET renvoie la config par défaut, l’état du panneau et les salons text
 test('PUT règle le salon et l’interrupteur de minuit', async () => {
   const { status, body } = await call('PUT', '/api/games-hub/config', { channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
   assert.equal(status, 200);
-  assert.deepEqual(body.config, { channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
+  assert.deepEqual(body.config, { ...DEFAULT_GAMES_HUB_SETTINGS, channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
   assert.deepEqual(body.panelSync, { outcome: 'none' });
+});
+
+test('PUT du nom dynamique : enregistré et transmis au renommage avec l’état d’avant', async () => {
+  settingsChanges = [];
+  const { status, body } = await call('PUT', '/api/games-hub/config', { channelId: HUB_CHANNEL, dynamicNameEnabled: false, nameTemplate: '🎲・{jeu}' });
+  assert.equal(status, 200);
+  assert.equal(body.config.dynamicNameEnabled, false);
+  assert.equal(settingsChanges.length, 1);
+  const [before, after] = settingsChanges[0];
+  assert.equal(before.dynamicNameEnabled, true);
+  assert.deepEqual([after.dynamicNameEnabled, after.nameTemplate], [false, '🎲・{jeu}']);
 });
 
 test('PUT refuse un salon absent du serveur et un champ inconnu', async () => {
