@@ -49,9 +49,13 @@ export interface HubChannelName {
 
 type NameSettings = Pick<GamesHubSettings, 'idleName' | 'nameTemplate'>;
 
-export function hubChannelName(activity: HubActivity, settings: NameSettings, now: Date): HubChannelName {
+export function idleChannelName(settings: Pick<GamesHubSettings, 'idleName'>, originalName: string): string {
+  return sanitizeChannelName(settings.idleName) || originalName;
+}
+
+export function hubChannelName(activity: HubActivity, settings: NameSettings, originalName: string, now: Date): HubChannelName {
   const headline = pickHeadline(activity, now);
-  const idle = sanitizeChannelName(settings.idleName);
+  const idle = idleChannelName(settings, originalName);
   if (headline.kind === 'idle') return { key: 'idle', name: idle };
   const [game, progress] =
     headline.kind === 'live'

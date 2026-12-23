@@ -9,7 +9,9 @@ export type CancelTimer = () => void;
 export interface ChannelRenameQueueDeps {
   rename(channelId: string, name: string): Promise<void>;
   onError?(channelId: string, error: unknown): void;
-  minIntervalMs?: number;
+  windowMs?: number;
+  maxPerWindow?: number;
+  errorBackoffMs?: number;
   now?: () => number;
   schedule?: (run: () => void, delayMs: number) => CancelTimer;
 }
@@ -28,14 +30,19 @@ interface ChannelSlot {
   applied: string | null;
   pending: PendingRename | null;
   inFlight: PendingRename | null;
-  lastRenameAt: number;
-  blockedUntil: number;
+  recentRenames: number[];
+  rateLimitedUntil: number;
+  failedUntil: number;
+  failing: boolean;
   timerAt: number | null;
   cancelTimer: CancelTimer | null;
   settled: Promise<void>;
 }
 
-export const DEFAULT_RENAME_INTERVAL_MS = 5 * 60_000;
+export const DISCORD_RENAME_WINDOW_MS = 10 * 60_000;
+export const DISCORD_RENAMES_PER_WINDOW = 2;
+export const RENAME_ERROR_BACKOFF_MS = 60 * 60_000;
+const SLOTS_KEPT_FOR_URGENT = 1;
 
 const defaultSchedule = (run: () => void, delayMs: number): CancelTimer => {
   const timer = setTimeout(run, delayMs);
@@ -45,12 +52,16 @@ const defaultSchedule = (run: () => void, delayMs: number): CancelTimer => {
 
 export class ChannelRenameQueue {
   private readonly slots = new Map<string, ChannelSlot>();
-  private readonly minIntervalMs: number;
+  private readonly windowMs: number;
+  private readonly maxPerWindow: number;
+  private readonly errorBackoffMs: number;
   private readonly now: () => number;
   private readonly schedule: (run: () => void, delayMs: number) => CancelTimer;
 
   constructor(private readonly deps: ChannelRenameQueueDeps) {
-    this.minIntervalMs = deps.minIntervalMs ?? DEFAULT_RENAME_INTERVAL_MS;
+    this.windowMs = deps.windowMs ?? DISCORD_RENAME_WINDOW_MS;
+    this.maxPerWindow = deps.maxPerWindow ?? DISCORD_RENAMES_PER_WINDOW;
+    this.errorBackoffMs = deps.errorBackoffMs ?? RENAME_ERROR_BACKOFF_MS;
     this.now = deps.now ?? Date.now;
     this.schedule = deps.schedule ?? defaultSchedule;
   }
@@ -65,6 +76,18 @@ export class ChannelRenameQueue {
     }
     slot.pending = { name, urgent: urgent || (slot.pending?.urgent ?? false) };
     this.pump(channelId, slot);
+  }
+
+  retryFailed(channelId: string): void {
+    const slot = this.slots.get(channelId);
+    if (!slot || !slot.failedUntil) return;
+    slot.failedUntil = 0;
+    this.pump(channelId, slot);
+  }
+
+  upcomingName(channelId: string): string | null {
+    const slot = this.slots.get(channelId);
+    return slot?.pending?.name ?? slot?.inFlight?.name ?? null;
   }
 
   pendingName(channelId: string): string | null {
@@ -82,8 +105,10 @@ export class ChannelRenameQueue {
         applied: null,
         pending: null,
         inFlight: null,
-        lastRenameAt: Number.NEGATIVE_INFINITY,
-        blockedUntil: 0,
+        recentRenames: [],
+        rateLimitedUntil: 0,
+        failedUntil: 0,
+        failing: false,
         timerAt: null,
         cancelTimer: null,
         settled: Promise.resolve(),
@@ -93,8 +118,15 @@ export class ChannelRenameQueue {
     return slot;
   }
 
-  private dueAt(slot: ChannelSlot, pending: PendingRename): number {
-    return Math.max(slot.blockedUntil, pending.urgent ? 0 : slot.lastRenameAt + this.minIntervalMs);
+  private windowFreesAt(slot: ChannelSlot, urgent: boolean, now: number): number {
+    slot.recentRenames = slot.recentRenames.filter(at => at + this.windowMs > now);
+    const allowed = this.maxPerWindow - (urgent ? 1 : 1 + SLOTS_KEPT_FOR_URGENT);
+    const excess = slot.recentRenames.length - Math.max(allowed, 0);
+    return excess > 0 ? slot.recentRenames[excess - 1] + this.windowMs : now;
+  }
+
+  private dueAt(slot: ChannelSlot, pending: PendingRename, now: number): number {
+    return Math.max(slot.rateLimitedUntil, slot.failedUntil, this.windowFreesAt(slot, pending.urgent, now));
   }
 
   private pump(channelId: string, slot: ChannelSlot): void {
@@ -104,7 +136,7 @@ export class ChannelRenameQueue {
       return;
     }
     const now = this.now();
-    const at = this.dueAt(slot, slot.pending);
+    const at = this.dueAt(slot, slot.pending, now);
     if (at <= now) {
       this.clearTimer(slot);
       this.flush(channelId, slot, slot.pending);
@@ -128,18 +160,19 @@ export class ChannelRenameQueue {
       .then(
         () => {
           slot.applied = rename.name;
-          slot.lastRenameAt = this.now();
+          slot.recentRenames.push(this.now());
+          slot.failing = false;
         },
         error => {
           if (error instanceof ChannelRenameRateLimited) {
-            slot.blockedUntil = this.now() + error.retryAfterMs;
-            slot.pending = slot.pending
-              ? { ...slot.pending, urgent: slot.pending.urgent || rename.urgent }
-              : rename;
+            slot.rateLimitedUntil = this.now() + error.retryAfterMs;
+            slot.pending = slot.pending ? { ...slot.pending, urgent: slot.pending.urgent || rename.urgent } : rename;
             return;
           }
-          slot.lastRenameAt = this.now();
-          this.deps.onError?.(channelId, error);
+          slot.failedUntil = this.now() + this.errorBackoffMs;
+          slot.pending ??= rename;
+          if (!slot.failing) this.deps.onError?.(channelId, error);
+          slot.failing = true;
         },
       )
       .finally(() => {

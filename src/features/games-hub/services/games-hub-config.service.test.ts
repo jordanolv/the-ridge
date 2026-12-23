@@ -10,7 +10,7 @@ test('par défaut : aucun salon, nettoyage de minuit et nom dynamique activés',
     channelId: null,
     midnightCleanupEnabled: true,
     dynamicNameEnabled: true,
-    idleName: '🕹️・jeux',
+    idleName: '',
     nameTemplate: '🕹️・{jeu}-{progression}',
   });
   assert.equal(config.panel.messageId, null);
@@ -35,6 +35,9 @@ test('patch strict : champ inconnu, salon invalide ou type faux refusés', async
     { midnightCleanupEnabled: 'oui' },
     { dynamicNameEnabled: 1 },
     { idleName: ' / ' },
+    { idleName: 'jeux\u202E' },
+    { nameTemplate: '🕹️・{jeu}\u0000' },
+    { nameTemplate: '\u2066{jeu}' },
     { idleName: 'x'.repeat(101) },
     { nameTemplate: '🕹️・{progression}' },
     { nameTemplate: 42 },
@@ -53,4 +56,26 @@ test('nom dynamique : interrupteur, nom au repos et format réglables', async ()
   assert.equal(after.settings.dynamicNameEnabled, false);
   assert.equal(after.settings.idleName, '🎮・salle-de-jeux');
   assert.equal(after.settings.nameTemplate, '🎮・{jeu}・{progression}');
+  assert.equal((await service.update('guild1', { idleName: '   ' })).settings.idleName, '');
+});
+
+test('chaque changement de réglages est signalé avec l’état d’avant, quel que soit l’appelant', async () => {
+  const service = new GamesHubConfigService(new MemoryGamesHubStore());
+  const seen: [string, string | null, string | null][] = [];
+  service.onSettingsChanged((guildId, before, after) => seen.push([guildId, before.channelId, after.channelId]));
+  await service.update('guild1', { channelId: HUB_CHANNEL });
+  await service.update('guild1', { channelId: null });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(seen, [
+    ['guild1', null, HUB_CHANNEL],
+    ['guild1', HUB_CHANNEL, null],
+  ]);
+});
+
+test('nom d’origine du salon mémorisé à part des réglages', async () => {
+  const service = new GamesHubConfigService(new MemoryGamesHubStore());
+  assert.deepEqual((await service.load('guild1')).names, { channelId: null, originalName: null });
+  await service.saveNames('guild1', { channelId: HUB_CHANNEL, originalName: '🕹️・jeux' });
+  await service.update('guild1', { idleName: 'x' });
+  assert.deepEqual((await service.load('guild1')).names, { channelId: HUB_CHANNEL, originalName: '🕹️・jeux' });
 });

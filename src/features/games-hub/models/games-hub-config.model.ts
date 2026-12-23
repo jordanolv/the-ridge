@@ -11,6 +11,8 @@ export class GamesHubConfigDoc {
   @prop({ type: String, default: null }) panelMessageId!: string | null;
   @prop({ type: String, default: null }) panelMessageChannelId!: string | null;
   @prop({ type: String, default: null }) panelSignature!: string | null;
+  @prop({ type: String, default: null }) originalNameChannelId!: string | null;
+  @prop({ type: String, default: null }) originalChannelName!: string | null;
 }
 
 const GamesHubConfigModel = getModelForClass(GamesHubConfigDoc, {

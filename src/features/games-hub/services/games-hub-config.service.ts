@@ -1,9 +1,11 @@
 import { KeyedQueue } from '../../../shared/utils/keyed-queue';
-import { CHANNEL_NAME_MAX_LENGTH, GAME_PLACEHOLDER, sanitizeChannelName } from './games-hub-channel-name.format';
+import { CHANNEL_NAME_MAX_LENGTH, GAME_PLACEHOLDER, hasInvisibleCharacters, sanitizeChannelName } from './games-hub-channel-name.format';
 import {
   DEFAULT_GAMES_HUB_SETTINGS,
+  EMPTY_GAMES_HUB_NAMES,
   EMPTY_GAMES_HUB_PANEL,
   type GamesHubConfig,
+  type GamesHubNameState,
   type GamesHubPanelState,
   type GamesHubSettings,
 } from '../games-hub.types';
@@ -12,6 +14,7 @@ export interface GamesHubConfigStore {
   find(guildId: string): Promise<GamesHubConfig | null>;
   saveSettings(guildId: string, settings: GamesHubSettings): Promise<void>;
   savePanel(guildId: string, panel: GamesHubPanelState): Promise<void>;
+  saveNames(guildId: string, names: GamesHubNameState): Promise<void>;
   guildsWithChannel(): Promise<string[]>;
 }
 
@@ -25,8 +28,13 @@ export class GamesHubConfigValidationError extends Error {
 
 const PATCHABLE: (keyof GamesHubSettings)[] = ['channelId', 'midnightCleanupEnabled', 'dynamicNameEnabled', 'idleName', 'nameTemplate'];
 
+export type SettingsChangedListener = (guildId: string, before: GamesHubSettings, after: GamesHubSettings) => unknown;
+
 function channelNameError(key: 'idleName' | 'nameTemplate', value: unknown): string | null {
-  if (typeof value !== 'string' || !sanitizeChannelName(value)) return `${key} : nom de salon vide`;
+  if (typeof value !== 'string') return `${key} : texte attendu`;
+  if (hasInvisibleCharacters(value)) return `${key} : caractères de contrôle ou de direction du texte interdits`;
+  if (key === 'idleName' && value.trim() === '') return null;
+  if (!sanitizeChannelName(value)) return `${key} : nom de salon vide`;
   if (value.trim().length > CHANNEL_NAME_MAX_LENGTH) return `${key} : ${CHANNEL_NAME_MAX_LENGTH} caractères maximum`;
   if (key === 'nameTemplate' && !value.includes(GAME_PLACEHOLDER)) return `nameTemplate : doit contenir ${GAME_PLACEHOLDER}`;
   return null;
@@ -63,6 +71,7 @@ export function applyGamesHubPatch(current: GamesHubSettings, patch: unknown): G
 
 export class GamesHubConfigService {
   private readonly writes = new KeyedQueue();
+  private readonly listeners: SettingsChangedListener[] = [];
 
   constructor(private readonly store: GamesHubConfigStore) {}
 
@@ -72,16 +81,31 @@ export class GamesHubConfigService {
       guildId,
       settings: { ...DEFAULT_GAMES_HUB_SETTINGS, ...stored?.settings },
       panel: { ...EMPTY_GAMES_HUB_PANEL, ...stored?.panel },
+      names: { ...EMPTY_GAMES_HUB_NAMES, ...stored?.names },
     };
   }
 
-  update(guildId: string, patch: unknown): Promise<GamesHubConfig> {
-    return this.writes.run(guildId, async () => {
+  onSettingsChanged(listener: SettingsChangedListener): void {
+    this.listeners.push(listener);
+  }
+
+  async update(guildId: string, patch: unknown): Promise<GamesHubConfig> {
+    const { before, after } = await this.writes.run(guildId, async () => {
       const current = await this.load(guildId);
       const settings = applyGamesHubPatch(current.settings, patch);
       await this.store.saveSettings(guildId, settings);
-      return { ...current, settings };
+      return { before: current.settings, after: { ...current, settings } };
     });
+    for (const listener of this.listeners) {
+      void Promise.resolve()
+        .then(() => listener(guildId, before, after.settings))
+        .catch(() => {});
+    }
+    return after;
+  }
+
+  saveNames(guildId: string, names: GamesHubNameState): Promise<void> {
+    return this.store.saveNames(guildId, names);
   }
 
   savePanel(guildId: string, panel: GamesHubPanelState): Promise<void> {

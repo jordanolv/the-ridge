@@ -3,10 +3,9 @@ import { Router, Request, RequestHandler, Response } from 'express';
 import { requireAdmin } from '../auth';
 import type { BotClient } from '../../bot/client';
 import type { GamesHubConfig } from '../../features/games-hub/games-hub.types';
-import type { GamesHubChannelNameService } from '../../features/games-hub/services/games-hub-channel-name.service';
 import { GamesHubConfigValidationError, type GamesHubConfigService } from '../../features/games-hub/services/games-hub-config.service';
 import type { GamesHubPanelService } from '../../features/games-hub/services/games-hub-panel.service';
-import { describeCleanup, describeGamesHubError, gamesHubChannelNames, gamesHubConfig, gamesHubPanels } from '../../features/games-hub/services/games-hub.runtime';
+import { describeCleanup, describeGamesHubError, gamesHubConfig, gamesHubPanels } from '../../features/games-hub/services/games-hub.runtime';
 
 import type { GamesHubAdminSnapshot, GamesHubChannelOption, PanelSync } from '../admin/admin-sections.types';
 
@@ -17,7 +16,6 @@ export interface GamesHubRouteDeps {
   config: Pick<GamesHubConfigService, 'load' | 'update'>;
   panels: Pick<GamesHubPanelService, 'publishOrUpdatePanel' | 'removePanel' | 'cleanNow' | 'status'>;
   channels: (guildId: string) => Promise<GamesHubChannelOption[]>;
-  channelNames?: Pick<GamesHubChannelNameService, 'settingsChanged'>;
 }
 
 const HUB_CHANNEL_TYPES = new Set<ChannelType>([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
@@ -34,7 +32,6 @@ export function gamesHubRouteDeps(client: BotClient): GamesHubRouteDeps {
     guildId: () => process.env.GUILD_ID ?? null,
     config: gamesHubConfig,
     panels: gamesHubPanels(client),
-    channelNames: gamesHubChannelNames(client),
     channels: async guildId => {
       const guild = client.guilds.cache.get(guildId);
       return guild ? hubChannels(guild) : [];
@@ -99,7 +96,6 @@ export function registerGamesHubRoutes(router: Router, base: string, deps: Games
       return;
     }
     const panelSync = await syncPanel(guildId, before, after);
-    void deps.channelNames?.settingsChanged(before.settings, after.settings).catch(() => {});
     res.json({ ...(await snapshot(guildId)), panelSync });
   });
 

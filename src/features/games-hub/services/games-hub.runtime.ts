@@ -32,29 +32,25 @@ export function gamesHubPanels(client: Client): GamesHubPanelService {
 
 let channelNames: GamesHubChannelNameService | null = null;
 
-function renameFailureLogger(): (channelId: string, error: unknown) => void {
-  const lastMessages = new Map<string, string>();
-  return (channelId, error) => {
-    const message = isMissingPermission(error)
-      ? `il me manque *Gérer le salon* dans <#${channelId}>`
-      : (error as Error).message;
-    if (lastMessages.get(channelId) === message) return;
-    lastMessages.set(channelId, message);
-    void LogService.warning(`Nom dynamique du salon des jeux non appliqué : ${message}`, LOG).catch(() => {});
-  };
+function warnRenameFailure(channelId: string, error: unknown): void {
+  const reason = isMissingPermission(error) ? `il me manque *Gérer le salon* dans <#${channelId}>` : (error as Error).message;
+  void LogService.warning(`Nom dynamique du salon des jeux non appliqué, nouvel essai dans 1 h : ${reason}`, LOG).catch(() => {});
 }
 
 export function gamesHubChannelNames(client: Client): GamesHubChannelNameService {
-  channelNames ??= new GamesHubChannelNameService({
+  if (channelNames) return channelNames;
+  const service = new GamesHubChannelNameService({
     config: gamesHubConfig,
     activity: () => readHubActivity(),
     currentName: channelId => {
       const channel = client.channels.cache.get(channelId);
       return channel && 'name' in channel ? channel.name : null;
     },
-    queue: new ChannelRenameQueue({ rename: discordChannelRenamer(client), onError: renameFailureLogger() }),
+    queue: new ChannelRenameQueue({ rename: discordChannelRenamer(client), onError: warnRenameFailure }),
   });
-  return channelNames;
+  gamesHubConfig.onSettingsChanged((guildId, before, after) => service.settingsChanged(guildId, before, after));
+  channelNames = service;
+  return service;
 }
 
 const STOP_REASONS: Record<NonNullable<CleanupReport['stoppedBy']>, string> = {

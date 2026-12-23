@@ -16,6 +16,7 @@ export const GamesHubConfigRepository: GamesHubConfigStore = {
         nameTemplate: doc.nameTemplate ?? DEFAULT_GAMES_HUB_SETTINGS.nameTemplate,
       },
       panel: { channelId: doc.panelMessageChannelId ?? null, messageId: doc.panelMessageId ?? null, signature: doc.panelSignature ?? null },
+      names: { channelId: doc.originalNameChannelId ?? null, originalName: doc.originalChannelName ?? null },
     };
   },
 
@@ -39,6 +40,14 @@ export const GamesHubConfigRepository: GamesHubConfigStore = {
     await GamesHubConfigModel.updateOne(
       { guildId },
       { $set: { panelMessageId: panel.messageId, panelMessageChannelId: panel.channelId, panelSignature: panel.signature } },
+      { upsert: true },
+    );
+  },
+
+  async saveNames(guildId, names) {
+    await GamesHubConfigModel.updateOne(
+      { guildId },
+      { $set: { originalNameChannelId: names.channelId, originalChannelName: names.originalName } },
       { upsert: true },
     );
   },

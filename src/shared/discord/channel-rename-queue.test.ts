@@ -46,38 +46,67 @@ function harness(options: { rename?: (name: string) => Promise<void> } = {}) {
   return { queue, renames, errors, drain, advance, pendingTimers: () => timers.filter(t => !t.cancelled).length };
 }
 
-test('le premier renommage part tout de suite, les suivants au plus toutes les 5 min avec le dernier état', async () => {
+const renamesWithin = (renames: { at: number }[], at: number) => renames.filter(r => r.at > at - 10 * MIN && r.at <= at).length;
+
+test('progression : au plus un renommage toutes les 10 min, toujours avec le dernier état', async () => {
   const h = harness();
   h.queue.request(CHANNEL, 'bingo-1-sur-100', { urgent: true });
   await h.drain();
   assert.deepEqual(h.renames, [{ at: 0, name: 'bingo-1-sur-100' }]);
 
-  for (const n of [2, 3, 4, 5]) {
+  for (let n = 2; n <= 20; n++) {
     await h.advance(30_000);
     h.queue.request(CHANNEL, `bingo-${n}-sur-100`);
   }
-  await h.drain();
-  assert.equal(h.renames.length, 1);
-  assert.equal(h.queue.pendingName(CHANNEL), 'bingo-5-sur-100');
-
-  await h.advance(5 * MIN);
-  assert.deepEqual(h.renames.slice(1), [{ at: 5 * MIN, name: 'bingo-5-sur-100' }]);
+  await h.advance(MIN);
+  assert.deepEqual(h.renames.map(r => [r.at, r.name]), [
+    [0, 'bingo-1-sur-100'],
+    [10 * MIN, 'bingo-20-sur-100'],
+  ]);
 });
 
-test('un changement de jeu passe immédiatement, même pendant la fenêtre de 5 min', async () => {
+test('une place reste toujours libre : le changement de jeu part tout de suite après une progression', async () => {
   const h = harness();
   h.queue.request(CHANNEL, 'bingo-1-sur-100', { urgent: true });
   await h.drain();
-  await h.advance(MIN);
-  h.queue.request(CHANNEL, 'bingo-2-sur-100');
+  for (let minute = 1; minute <= 17; minute++) {
+    await h.advance(MIN);
+    h.queue.request(CHANNEL, `bingo-${minute + 1}-sur-100`);
+  }
+  assert.deepEqual(h.renames.map(r => r.at), [0, 10 * MIN]);
   h.queue.request(CHANNEL, 'énigme-à-12h', { urgent: true });
   await h.drain();
-  assert.deepEqual(h.renames.map(r => [r.at, r.name]), [
-    [0, 'bingo-1-sur-100'],
-    [MIN, 'énigme-à-12h'],
-  ]);
-  await h.advance(10 * MIN);
-  assert.equal(h.renames.length, 2);
+  assert.deepEqual(h.renames.at(-1), { at: 17 * MIN, name: 'énigme-à-12h' });
+});
+
+test('jamais plus de 2 renommages sur 10 min glissantes, même avec des changements de jeu en rafale', async () => {
+  const h = harness();
+  for (let minute = 0; minute < 120; minute++) {
+    h.queue.request(CHANNEL, `jeu-${Math.floor(minute / 7)}-etat-${minute}`, { urgent: minute % 7 === 0 });
+    await h.drain();
+    await h.advance(MIN);
+  }
+  for (const { at } of h.renames) assert.ok(renamesWithin(h.renames, at) <= 2, `trop de renommages autour de ${at / MIN} min`);
+  assert.deepEqual(
+    h.renames.map(r => r.at / MIN),
+    Array.from({ length: 18 }, (_, i) => i * 7),
+    'chaque changement de jeu est appliqué à la minute même',
+  );
+});
+
+test('deux changements de jeu rapprochés : le second attend qu’une place se libère', async () => {
+  const h = harness();
+  h.queue.request(CHANNEL, 'a', { urgent: true });
+  await h.drain();
+  await h.advance(MIN);
+  h.queue.request(CHANNEL, 'b', { urgent: true });
+  await h.drain();
+  await h.advance(MIN);
+  h.queue.request(CHANNEL, 'c', { urgent: true });
+  await h.drain();
+  assert.deepEqual(h.renames.map(r => r.name), ['a', 'b']);
+  await h.advance(8 * MIN);
+  assert.deepEqual(h.renames.map(r => [r.at, r.name]).at(-1), [10 * MIN, 'c']);
 });
 
 test('l’urgence est conservée si l’état change encore avant l’envoi', async () => {
@@ -104,7 +133,7 @@ test('aucun renommage si le nom voulu est déjà celui du salon, et l’attente 
   assert.equal(h.pendingTimers(), 1);
   h.queue.request(CHANNEL, 'bingo-1-sur-100');
   assert.equal(h.pendingTimers(), 0);
-  await h.advance(10 * MIN);
+  await h.advance(20 * MIN);
   assert.deepEqual(h.renames.map(r => r.name), ['bingo-1-sur-100']);
 });
 
@@ -135,20 +164,35 @@ test('429 : repli silencieux, réessai après le délai de Discord avec l’éta
   ]);
 });
 
-test('autre erreur : signalée, pas de nouvel essai avant 5 min', async () => {
+test('403 : signalé une seule fois, plus d’essai pendant 1 h même aux changements de jeu, reprise sur demande', async () => {
+  let allowed = false;
   const h = harness({
-    rename: async name => {
-      if (name === 'refusé') throw new Error('Missing Permissions');
+    rename: async () => {
+      if (!allowed) throw new Error('Missing Permissions');
     },
   });
-  h.queue.request(CHANNEL, 'refusé', { urgent: true });
+  h.queue.request(CHANNEL, 'a', { urgent: true });
   await h.drain();
-  assert.equal(h.errors.length, 1);
-  h.queue.request(CHANNEL, 'refusé');
-  await h.advance(4 * MIN);
+  for (let minute = 1; minute < 60; minute++) {
+    await h.advance(MIN);
+    h.queue.request(CHANNEL, `jeu-${minute}`, { urgent: minute % 10 === 0 });
+    await h.drain();
+  }
   assert.equal(h.renames.length, 1);
   await h.advance(MIN);
-  assert.equal(h.renames.length, 2);
+  assert.equal(h.renames.length, 2, 'un essai par heure');
+  assert.equal(h.errors.length, 1, 'un seul avertissement tant que ça échoue');
+
+  allowed = true;
+  h.queue.retryFailed(CHANNEL);
+  await h.drain();
+  assert.deepEqual(h.renames.at(-1)?.name, 'jeu-59');
+
+  allowed = false;
+  await h.advance(10 * MIN);
+  h.queue.request(CHANNEL, 'b', { urgent: true });
+  await h.drain();
+  assert.equal(h.errors.length, 2, 'nouvel avertissement si la permission est retirée de nouveau');
 });
 
 test('les salons sont limités indépendamment', async () => {
@@ -170,6 +214,7 @@ test('un renommage en cours n’est jamais doublé, la demande suivante attend s
   h.queue.request(CHANNEL, 'lent', { urgent: true });
   h.queue.request(CHANNEL, 'suivant', { urgent: true });
   assert.equal(h.renames.length, 1);
+  assert.equal(h.queue.upcomingName(CHANNEL), 'suivant');
   release();
   await h.drain();
   assert.deepEqual(h.renames.map(r => r.name), ['lent', 'suivant']);

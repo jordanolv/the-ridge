@@ -11,11 +11,16 @@ const GAME_SLUGS: Record<HubGame, string> = {
   enigme: 'énigme',
 };
 
+const INVISIBLE = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+
+export const hasInvisibleCharacters = (value: string) => new RegExp(INVISIBLE.source, 'u').test(value);
+
 const SEPARATORS = /[\s!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~’‘“”«»…–—]+/gu;
 
 export function sanitizeChannelName(raw: string): string {
   const name = raw
     .normalize('NFC')
+    .replace(INVISIBLE, '')
     .toLocaleLowerCase('fr-FR')
     .replace(SEPARATORS, '-')
     .replace(/-{2,}/g, '-')

@@ -13,13 +13,13 @@ const EXAMPLES = [
 export function ChannelNameSettings({ value, onChange }: { value: NameFields; onChange: (patch: Partial<NameFields>) => void }) {
   const previews = [
     ...EXAMPLES.map(({ game, progress }) => sanitizeChannelName(renderTemplate(value.nameTemplate, game, progress))),
-    sanitizeChannelName(value.idleName),
+    sanitizeChannelName(value.idleName) || 'nom d’origine',
   ].filter(Boolean);
 
   return (
     <div className="mt-5 border-t border-white/10 pt-4">
       <CheckRow checked={value.dynamicNameEnabled} onChange={dynamicNameEnabled => onChange({ dynamicNameEnabled })}>
-        Nom du salon dynamique : le jeu en cours ou le prochain, avec sa progression (au plus un renommage toutes les 5 min, immédiat quand le jeu change)
+        Nom du salon dynamique : le jeu en cours ou le prochain, avec sa progression (progression au plus toutes les 10 min, changement de jeu immédiat ; le nom d’origine revient si on coupe l’option ou change de salon)
       </CheckRow>
 
       <div className="mt-3 grid gap-4 md:grid-cols-2">
@@ -31,8 +31,8 @@ export function ChannelNameSettings({ value, onChange }: { value: NameFields; on
             onChange={event => onChange({ nameTemplate: event.target.value })}
           />
         </Field>
-        <Field label="Nom sans jeu" hint="Repris quand aucun jeu n’est en cours ni prévu dans la journée.">
-          <Input value={value.idleName} maxLength={100} disabled={!value.dynamicNameEnabled} onChange={event => onChange({ idleName: event.target.value })} />
+        <Field label="Nom sans jeu" hint="Quand aucun jeu n’est en cours ni prévu dans la journée. Vide : le nom d’origine du salon.">
+          <Input value={value.idleName} placeholder="nom d’origine du salon" maxLength={100} disabled={!value.dynamicNameEnabled} onChange={event => onChange({ idleName: event.target.value })} />
         </Field>
       </div>
 

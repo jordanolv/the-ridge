@@ -5,8 +5,9 @@ import { hubChannelName } from './games-hub-channel-name';
 import { sanitizeChannelName } from './games-hub-channel-name.format';
 
 const NOON = new Date('2026-12-23T11:00:00Z');
+const ORIGINAL = '🕹️・jeux';
 const name = (activity: Partial<HubActivity>, now = NOON) =>
-  hubChannelName({ live: [], upcoming: [], ...activity }, DEFAULT_GAMES_HUB_SETTINGS, now);
+  hubChannelName({ live: [], upcoming: [], ...activity }, DEFAULT_GAMES_HUB_SETTINGS, ORIGINAL, now);
 
 test('nom de salon textuel : minuscules, pas d’espace ni de « / », emoji et accents conservés', () => {
   assert.equal(sanitizeChannelName('🕹️・Bingo 12/100'), '🕹️・bingo-12-100');
@@ -58,7 +59,18 @@ test('la clé change avec le jeu et la phase, pas avec la progression', () => {
 test('format personnalisé : placeholders remplacés puis nettoyés, repli sur le nom au repos si vide', () => {
   const settings = { idleName: 'Salle de Jeux', nameTemplate: '🎮 {jeu} / {progression}' };
   const activity = { live: [{ game: 'bingo' as const, played: 3, total: 100 }], upcoming: [] };
-  assert.equal(hubChannelName(activity, settings, NOON).name, '🎮-bingo-3-sur-100');
-  assert.equal(hubChannelName({ live: [], upcoming: [] }, settings, NOON).name, 'salle-de-jeux');
-  assert.equal(hubChannelName(activity, { ...settings, nameTemplate: ' / ' }, NOON).name, 'salle-de-jeux');
+  assert.equal(hubChannelName(activity, settings, ORIGINAL, NOON).name, '🎮-bingo-3-sur-100');
+  assert.equal(hubChannelName({ live: [], upcoming: [] }, settings, ORIGINAL, NOON).name, 'salle-de-jeux');
+  assert.equal(hubChannelName(activity, { ...settings, nameTemplate: ' / ' }, ORIGINAL, NOON).name, 'salle-de-jeux');
+});
+
+test('nom sans jeu vide : le salon reprend son nom d’origine, tel quel', () => {
+  const settings = { idleName: '', nameTemplate: '🕹️・{jeu}-{progression}' };
+  assert.equal(hubChannelName({ live: [], upcoming: [] }, settings, '🎲・salle-des-jeux', NOON).name, '🎲・salle-des-jeux');
+});
+
+test('caractères de contrôle et de direction du texte retirés, emoji composés conservés', () => {
+  assert.equal(sanitizeChannelName('bingo\u202E\u2066-12\u0007\u200F'), 'bingo-12');
+  assert.equal(sanitizeChannelName('👨\u200D👩\u200D👧・jeux'), '👨\u200D👩\u200D👧・jeux');
+  assert.equal(sanitizeChannelName('🕹️・jeux'), '🕹\uFE0F・jeux');
 });

@@ -12,21 +12,29 @@ export interface GamesHubPanelState {
   signature: string | null;
 }
 
+export interface GamesHubNameState {
+  channelId: string | null;
+  originalName: string | null;
+}
+
 export interface GamesHubConfig {
   guildId: string;
   settings: GamesHubSettings;
   panel: GamesHubPanelState;
+  names: GamesHubNameState;
 }
 
 export const DEFAULT_GAMES_HUB_SETTINGS: GamesHubSettings = {
   channelId: null,
   midnightCleanupEnabled: true,
   dynamicNameEnabled: true,
-  idleName: '🕹️・jeux',
+  idleName: '',
   nameTemplate: '🕹️・{jeu}-{progression}',
 };
 
 export const EMPTY_GAMES_HUB_PANEL: GamesHubPanelState = { channelId: null, messageId: null, signature: null };
+
+export const EMPTY_GAMES_HUB_NAMES: GamesHubNameState = { channelId: null, originalName: null };
 
 export type HubGame = 'bingo' | 'justePrix' | 'avalanche' | 'enigme';
 
