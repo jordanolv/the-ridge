@@ -1,5 +1,5 @@
 import { ArrowLeftRight, CheckSquare, Maximize2, Recycle } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { plural } from '../../lib/format';
 import { placeBeside, type MenuPlacement } from '../../lib/menu-placement';
@@ -40,16 +40,23 @@ export function CardActionMenu({
     trigger.current?.focus();
   };
 
-  useLayoutEffect(() => {
+  const place = useCallback(() => {
     const anchor = trigger.current?.getBoundingClientRect();
     const menu = root.current?.getBoundingClientRect();
     if (!anchor || !menu) return;
+    if (anchor.bottom < 0 || anchor.top > window.innerHeight) {
+      onClose();
+      return;
+    }
     setPlacement(placeBeside(anchor, menu, { width: window.innerWidth, height: window.innerHeight }));
-  }, [trigger]);
+  }, [trigger, onClose]);
 
+  useLayoutEffect(place, [place]);
+
+  const placed = placement !== null;
   useEffect(() => {
-    if (placement) items()[0]?.focus({ preventScroll: true });
-  }, [placement]);
+    if (placed) items()[0]?.focus({ preventScroll: true });
+  }, [placed]);
 
   useEffect(() => {
     const outside = (event: PointerEvent) => {
@@ -60,20 +67,17 @@ export function CardActionMenu({
       onClose();
       trigger.current?.focus();
     };
-    const moved = (event: Event) => {
-      if (!root.current?.contains(event.target as Node)) onClose();
-    };
     document.addEventListener('pointerdown', outside);
     window.addEventListener('keydown', escape);
-    window.addEventListener('scroll', moved, { capture: true, passive: true });
-    window.addEventListener('resize', onClose);
+    window.addEventListener('scroll', place, { capture: true, passive: true });
+    window.addEventListener('resize', place);
     return () => {
       document.removeEventListener('pointerdown', outside);
       window.removeEventListener('keydown', escape);
-      window.removeEventListener('scroll', moved, { capture: true });
-      window.removeEventListener('resize', onClose);
+      window.removeEventListener('scroll', place, { capture: true });
+      window.removeEventListener('resize', place);
     };
-  }, [onClose, trigger]);
+  }, [onClose, trigger, place]);
 
   const navigate = (event: ReactKeyboardEvent) => {
     const list = items();
