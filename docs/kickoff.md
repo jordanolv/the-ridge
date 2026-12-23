@@ -57,7 +57,10 @@ modèle, texture ou mesh extrait du jeu ou d'une source non libre.
 Le gabarit pèse un peu sur la simulation (`HITBOX_TRAITS`) : un bonus d'un demi-point compensé
 par un malus d'un demi-point, l'Octane sert de référence. Le test `aucun gabarit ne domine`
 garde chaque duel de gabarits, à pilote égal, entre 42 et 58 %. Les anciennes carrosseries
-(`fleche`, `bloc`, `raie`, `chamois`) sont converties à la lecture (`withCarDefaults`).
+(`fleche`, `bloc`, `raie`, `chamois`) sont converties à la lecture (`withCarDefaults`), pour les
+inscriptions comme pour le tableau ; une carrosserie inconnue qui passerait quand même compte comme
+une Octane, côté moteur comme côté rendu (`carModel`). Les noms Octane, Fennec, etc. sont gardés à
+dessein : ce sont les **libellés de famille** que les joueurs reconnaissent.
 
 Le pilote est gardé d'une édition à l'autre. Le modifier pendant les inscriptions met à jour
 sa fiche dans le tableau ; après le tirage, la fiche inscrite est figée.
@@ -76,7 +79,10 @@ Le moteur produit des images clés (balle, voitures) et des événements (kickof
 démo, but, prolongation) avec le commentaire du caster. Depuis `ENGINE_VERSION = 2`, chaque image
 clé porte aussi qui a touché la balle (`touch`) et le geste de chaque voiture sur le segment
 (`act` : boost, saut, flip, aérienne, démo). Ces gestes sont tirés d'un second générateur
-(`flair`) : ils ne consomment rien du générateur des résultats.
+(`flair`) : ils ne consomment rien du générateur des résultats. Les buts d'un duel ne bougent
+donc pas entre v1 et v2 tant que les traits de gabarit ne s'en mêlent pas : une édition lancée
+en v1 (`edition.engineVersion`) se joue jusqu'au bout sans eux (`simulateSeries(…, engineVersion)`),
+même avec les carrosseries converties.
 
 `engine/motion.ts`, pur lui aussi, transforme les images clés en poses 3D (splines, hauteur
 des sauts et des aériennes, flips, boost), en effets (but, démo, arrêt, touche) et

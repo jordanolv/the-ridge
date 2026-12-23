@@ -20,6 +20,8 @@ const SETTINGS_KEY = 'kickoff';
 
 type EditionLean = KickoffEditionDoc & { _id: { toString(): string } };
 
+const withEntrantCar = (entrant: KickoffEntrant): KickoffEntrant => ({ ...entrant, car: withCarDefaults(entrant.car) });
+
 function toRecord(doc: EditionLean): KickoffEditionRecord {
   return {
     id: doc._id.toString(),
@@ -29,8 +31,8 @@ function toRecord(doc: EditionLean): KickoffEditionRecord {
     roundHour: doc.roundHour,
     bracketSize: doc.bracketSize,
     rewards: doc.rewards,
-    registrations: doc.registrations ?? [],
-    entrants: (doc.entrants ?? []).map(entrant => ({ ...entrant, car: withCarDefaults(entrant.car) })),
+    registrations: (doc.registrations ?? []).map(withEntrantCar),
+    entrants: (doc.entrants ?? []).map(withEntrantCar),
     matches: doc.matches ?? [],
     rounds: (doc.rounds ?? []).map(round => ({ ...round, resolvesAt: new Date(round.resolvesAt) })),
     awardsAt: doc.awardsAt ? new Date(doc.awardsAt) : null,

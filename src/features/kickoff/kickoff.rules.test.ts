@@ -33,3 +33,8 @@ test('le formulaire refuse une carrosserie ou un décor inconnus', () => {
   assert.equal(parseCar({ ...DEFAULT_CAR, decal: 'logo-officiel' }), null);
   assert.equal(parseCar({ body: 'octane', primary: DEFAULT_CAR.primary, accent: DEFAULT_CAR.accent })?.decal, 'none');
 });
+
+test('une carrosserie inconnue arrivée sans normalisation compte comme une Octane, sans planter', () => {
+  const stats = { shooting: 5, aerial: 5, demo: 5, defense: 5, speed: 5 };
+  assert.deepEqual(effectiveStats(stats, 'fleche' as never), stats);
+});

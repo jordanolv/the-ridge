@@ -16,6 +16,7 @@ import { commentary, endCommentary, goalCommentary } from './commentary';
 import { createRng, type Rng } from './rng';
 
 export const ENGINE_VERSION = 2;
+const HITBOX_TRAITS_SINCE_VERSION = 2;
 export const FIELD = { halfLength: 52, halfWidth: 36, goalHalfWidth: 9 } as const;
 export const REGULATION_SECONDS = 300;
 const FORCED_FINISH_SECONDS = REGULATION_SECONDS * 3;
@@ -269,8 +270,10 @@ function forcedGoal(game: GameRecorder, attacker: KickoffSide): void {
   scoreGoal(game, attacker, 'frappe');
 }
 
-export function simulateGame(seed: number, index: number, a: EnginePlayer, b: EnginePlayer): KickoffGameReplay {
-  const players = { a: { ...a, stats: effectiveStats(a.stats, a.car?.body) }, b: { ...b, stats: effectiveStats(b.stats, b.car?.body) } };
+export function simulateGame(seed: number, index: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION): KickoffGameReplay {
+  const traits = engineVersion >= HITBOX_TRAITS_SINCE_VERSION;
+  const withTraits = (player: EnginePlayer) => ({ ...player, stats: traits ? effectiveStats(player.stats, player.car?.body) : player.stats });
+  const players = { a: withTraits(a), b: withTraits(b) };
   const game = new GameRecorder(createRng(seed), createRng(seed ^ 0x9e3779b9), players);
   let overtimeAnnounced = false;
   let attacker = kickoff(game);
@@ -322,12 +325,12 @@ export interface SeriesResult {
   winner: KickoffSide;
 }
 
-export function simulateSeries(seed: number, bestOf: number, a: EnginePlayer, b: EnginePlayer): SeriesResult {
+export function simulateSeries(seed: number, bestOf: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION): SeriesResult {
   const needed = Math.ceil(bestOf / 2);
   const wins: [number, number] = [0, 0];
   const games: KickoffGameReplay[] = [];
   while (wins[0] < needed && wins[1] < needed) {
-    const game = simulateGame((seed + games.length * 7919) >>> 0, games.length, a, b);
+    const game = simulateGame((seed + games.length * 7919) >>> 0, games.length, a, b, engineVersion);
     games.push(game);
     wins[game.score[0] > game.score[1] ? 0 : 1] += 1;
   }

@@ -17,7 +17,7 @@ export function CarPreview({ car }: { car: KickoffCar }) {
     let disposed = false;
     import('./stage/stage')
       .then(module => {
-        if (!disposed) turntableRef.current = module.createTurntable(container, carRef.current);
+        if (!disposed) turntableRef.current = module.createTurntable(container, carRef.current, () => !disposed && setFailed(true));
       })
       .catch(() => !disposed && setFailed(true));
     return () => {

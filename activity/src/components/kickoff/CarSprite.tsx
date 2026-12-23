@@ -1,10 +1,10 @@
 import type { KickoffCar } from '../../../../src/features/kickoff/kickoff.types';
-import { CAR_MODELS, sideShape } from './car-models';
+import { carModel, sideShape } from './car-models';
 
 const PROFILE_SCALE = 36;
 
 export function CarSprite({ car, size = 96, className = '' }: { car: KickoffCar; size?: number; className?: string }) {
-  const model = CAR_MODELS[car.body];
+  const model = carModel(car.body);
   const shape = sideShape(car.body, PROFILE_SCALE);
   const stripeY = -0.5 * PROFILE_SCALE;
   return (

@@ -152,3 +152,12 @@ test('chaque but est précédé d’une touche du buteur, et les gestes restent 
     }
   }
 });
+
+test('édition lancée avant les gabarits (moteur v1) : la carrosserie ne change pas les buts', () => {
+  const muraille = player('muraille');
+  for (let seed = 0; seed < 20; seed++) {
+    const dominus = simulateSeries(seed, 5, { ...player('buteur', 'A'), car: { body: 'dominus' } }, muraille, 1);
+    const sansGabarit = simulateSeries(seed, 5, player('buteur', 'A'), muraille, 1);
+    assert.deepEqual(dominus, sansGabarit);
+  }
+});

@@ -242,11 +242,16 @@ export interface Turntable {
   dispose(): void;
 }
 
-export function createTurntable(container: HTMLElement, car: KickoffCar): Turntable {
+export function createTurntable(container: HTMLElement, car: KickoffCar, onLost?: () => void): Turntable {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.className = 'block w-full';
   container.appendChild(renderer.domElement);
+  const lost = (event: Event) => {
+    event.preventDefault();
+    onLost?.();
+  };
+  renderer.domElement.addEventListener('webglcontextlost', lost);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xe0f2ff, 0x1e1b4b, 1.6));
   const key = new THREE.DirectionalLight(0xffffff, 1.8);
@@ -279,7 +284,11 @@ export function createTurntable(container: HTMLElement, car: KickoffCar): Turnta
     renderer.render(scene, camera);
     handle = requestAnimationFrame(spin);
   };
-  handle = requestAnimationFrame(spin);
+  const visibility = new IntersectionObserver(([entry]) => {
+    cancelAnimationFrame(handle);
+    handle = entry?.isIntersecting ? requestAnimationFrame(spin) : 0;
+  });
+  visibility.observe(container);
 
   return {
     setCar(next) {
@@ -294,6 +303,8 @@ export function createTurntable(container: HTMLElement, car: KickoffCar): Turnta
     dispose() {
       cancelAnimationFrame(handle);
       observer.disconnect();
+      visibility.disconnect();
+      renderer.domElement.removeEventListener('webglcontextlost', lost);
       mesh.dispose();
       disc.geometry.dispose();
       (disc.material as THREE.Material).dispose();

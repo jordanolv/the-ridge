@@ -72,7 +72,8 @@ export const HITBOX_TRAITS: Record<KickoffHitbox, Partial<Record<KickoffStat, nu
 };
 
 export function effectiveStats(stats: KickoffStats, body: KickoffCarBody | undefined): KickoffStats {
-  const traits = body ? HITBOX_TRAITS[CAR_BODIES[body].hitbox] : {};
+  const hitbox = body ? CAR_BODIES[body]?.hitbox : undefined;
+  const traits = hitbox ? HITBOX_TRAITS[hitbox] : {};
   const result = { ...stats };
   for (const stat of KICKOFF_STATS) result[stat] += traits[stat] ?? 0;
   return result;

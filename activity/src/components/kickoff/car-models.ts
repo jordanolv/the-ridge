@@ -89,6 +89,8 @@ export const CAR_MODELS: Record<KickoffCarBody, CarModel> = {
   },
 };
 
+export const carModel = (body: string): CarModel => CAR_MODELS[body as KickoffCarBody] ?? CAR_MODELS.octane;
+
 export function taperAt(model: CarModel, x: number): number {
   const start = model.length * 0.12;
   const ratio = Math.min(1, Math.max(0, (x - start) / (model.length / 2 - start)));
@@ -123,7 +125,7 @@ export interface CarShape {
 export const TOP_SCALE = 34;
 
 export function topShape(body: KickoffCarBody): CarShape {
-  const model = CAR_MODELS[body];
+  const model = carModel(body);
   const [cabinFrom, cabinTo] = span(model.cabin);
   const half = (model.length / 2) * TOP_SCALE;
   const stripe = 0.09 * model.width * TOP_SCALE;
@@ -138,10 +140,12 @@ export function topShape(body: KickoffCarBody): CarShape {
 
 export const CAR_SHAPES = Object.fromEntries((Object.keys(CAR_MODELS) as KickoffCarBody[]).map(body => [body, topShape(body)])) as Record<KickoffCarBody, CarShape>;
 
+export const carShape = (body: string): CarShape => CAR_SHAPES[body as KickoffCarBody] ?? CAR_SHAPES.octane;
+
 export const WHEEL_SIZE: [number, number] = [22, 8];
 
 export function sideShape(body: KickoffCarBody, scale: number): { hull: string; cabin: string; wheels: [number, number, number][] } {
-  const model = CAR_MODELS[body];
+  const model = carModel(body);
   const flip = (profile: Profile) => profile.map(([x, z]) => [x * scale, -z * scale] as const);
   return {
     hull: pathOf(flip(model.hull)),

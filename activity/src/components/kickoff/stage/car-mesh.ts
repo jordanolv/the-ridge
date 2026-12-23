@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { KickoffCar, KickoffDecal } from '../../../../../src/features/kickoff/kickoff.types';
-import { CAR_MODELS, taperAt, type CarModel, type Profile } from '../car-models';
+import { carModel, taperAt, type CarModel, type Profile } from '../car-models';
 
 export const CAR_PIVOT_HEIGHT = 0.55;
 
@@ -133,7 +133,7 @@ function extrude(model: CarModel, profile: Profile, widthRatio: number, height: 
 }
 
 export function buildCar(car: KickoffCar, number = '7'): CarMesh {
-  const model = CAR_MODELS[car.body];
+  const model = carModel(car.body);
   const height = profileHeight(model.cabin);
   const owned: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(item: T) => {
