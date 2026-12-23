@@ -66,6 +66,8 @@ test('tableau ouvert : deux blocs collés, compteur, temps de recharge relatif e
   assert.match(top, /5 min entre deux coups/);
   assert.match(top, /4\/5 bonus encore cachés/);
   assert.match(top, new RegExp(BINGO_PLAY_BUTTON_ID));
+  assert.match(top, /Aléatoire/);
+  assert.doesNotMatch(top, /Jouer un numéro/);
 
   const bottom = textOf(players);
   assert.match(bottom, /3 joueurs · 3 coups/);

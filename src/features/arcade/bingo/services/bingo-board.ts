@@ -142,7 +142,7 @@ function expiredNumbersText(view: Extract<BingoBoardView, { phase: 'expired' }>)
 
 function playButton(): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId(BINGO_PLAY_BUTTON_ID).setStyle(ButtonStyle.Primary).setEmoji('🎯').setLabel('Jouer un numéro'),
+    new ButtonBuilder().setCustomId(BINGO_PLAY_BUTTON_ID).setStyle(ButtonStyle.Primary).setEmoji('🎲').setLabel('Aléatoire'),
   );
 }
 
