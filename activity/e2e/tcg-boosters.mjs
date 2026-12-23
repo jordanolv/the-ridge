@@ -151,6 +151,8 @@ async function shopRefusals(browser, problems) {
   await context.close();
 }
 
+const focusedLabel = page => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim() ?? '');
+
 const albumCard = (page, title) => page.getByTestId('tcg-album-card').filter({ has: page.getByRole('img', { name: new RegExp(`^${title},`) }) });
 
 async function collection(browser, problems) {
@@ -161,38 +163,79 @@ async function collection(browser, problems) {
 
   await page.goto(`${PLAYER}&section=album`);
   await page.getByText('Mon album').waitFor();
-  await page.getByRole('tab', { name: /Échanges/ }).getByLabel('1 en attente').waitFor();
+  await page.getByRole('tab', { name: /Échanges.*1 offre en attente/ }).waitFor();
   step('7. onglet Échanges : badge des offres reçues');
 
-  await albumCard(page, 'Le Feu de camp').click();
+  const feu = albumCard(page, 'Le Feu de camp');
+  await feu.click();
   const menu = page.getByRole('menu', { name: 'Actions pour Le Feu de camp' });
   await menu.waitFor();
   await page.screenshot({ path: `${OUT}/c1-menu-carte.png` });
+  assert.equal(await focusedLabel(page), 'Inspecter', 'le focus entre dans le menu');
+  await page.keyboard.press('ArrowDown');
+  assert.match(await focusedLabel(page), /Recycler/, 'flèche bas : entrée suivante');
+  await page.keyboard.press('End');
+  assert.match(await focusedLabel(page), /Échanger/, 'Fin : dernière entrée');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
+  assert.equal(await focusedLabel(page), 'Le Feu de camp, ×3', 'Échap rend le focus à la carte');
+  step('8. menu de carte au clavier : flèches, Échap, focus rendu à la carte');
+
+  await feu.click();
   await menu.getByRole('menuitem', { name: 'Inspecter' }).click();
   const inspector = page.getByRole('dialog', { name: 'Inspecter Le Feu de camp' });
   await inspector.waitFor();
   await inspector.getByText('Possédée').waitFor();
   await inspector.getByText('×3').waitFor();
+  assert.equal(await focusedLabel(page), 'Fermer', 'le focus entre dans l’inspection');
+  for (let press = 0; press < 4; press++) await page.keyboard.press('Tab');
+  assert.ok(await inspector.evaluate(dialog => dialog.contains(document.activeElement)), 'Tab reste dans l’inspection');
+  assert.equal(await page.evaluate(() => document.querySelector('main').style.overflow), 'hidden', 'la page derrière ne défile plus');
+  const surface = await page.getByTestId('tcg-inspector-surface').boundingBox();
   const stage = page.getByTestId('tcg-inspector-stage');
-  const box = await stage.boundingBox();
-  await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.2);
-  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.15, { steps: 4 });
-  const transform = await stage.evaluate(element => element.style.transform);
-  assert.match(transform, /rotateY\((?!0\.00)[\d.]+deg\)/, `la carte s’incline sous la souris : ${transform}`);
+  const target = { x: surface.x + surface.width * 0.9, y: surface.y + surface.height * 0.15 };
+  const tilts = [];
+  for (const steps of [6, 2]) {
+    await page.mouse.move(surface.x + surface.width * 0.5, surface.y + surface.height * 0.5);
+    await page.mouse.move(target.x, target.y, { steps });
+    tilts.push(await stage.evaluate(element => element.style.transform));
+  }
+  const rotateY = Number(/rotateY\((-?[\d.]+)deg\)/.exec(tilts[0])[1]);
+  const expected = ((target.x - surface.x) / surface.width - 0.5) * 32;
+  assert.ok(Math.abs(rotateY - expected) < 0.05, `inclinaison mesurée sur le cadre fixe : ${rotateY} au lieu de ${expected}`);
+  assert.equal(tilts[1], tilts[0], 'même point, même inclinaison, quel que soit le chemin');
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${OUT}/c2-inspecter.png` });
   await page.keyboard.press('Escape');
   await inspector.waitFor({ state: 'detached' });
-  step('8. clic sur une carte : menu, puis inspection en grand qui s’incline');
+  assert.equal(await focusedLabel(page), 'Le Feu de camp, ×3', 'fermer l’inspection rend le focus à la carte');
+  assert.equal(await page.evaluate(() => document.querySelector('main').style.overflow), '', 'la page défile de nouveau');
+  step('8b. inspection : focus retenu, page figée, inclinaison stable sous le pointeur');
 
   await albumCard(page, 'Le Feu de camp').click();
   await page.getByRole('menu').getByRole('menuitem', { name: /Recycler/ }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Confirmer le recyclage' });
   await confirm.getByText(/\+2 🧩 fragments/).waitFor();
+  assert.equal(await focusedLabel(page), 'Annuler', 'la confirmation prend le focus sur Annuler');
   await confirm.getByRole('button', { name: 'Confirmer le recyclage' }).click();
   await page.getByRole('status').filter({ hasText: /2 doubles recyclés · \+2 fragments/ }).waitFor();
   await page.getByRole('button', { name: 'Le Feu de camp', exact: true }).waitFor();
   step('9. recyclage d’une carte : confirmation avec les fragments gagnés');
+
+  await albumCard(page, 'Le Feu de camp').click();
+  await page.getByRole('menuitem', { name: 'Échanger' }).click();
+  await page.getByRole('button', { name: 'Membre affiché : Choisis un membre' }).click();
+  await page.getByRole('option', { name: /Emma/ }).click();
+  await page.getByRole('button', { name: 'Retirer Le Feu de camp' }).waitFor();
+  await albumCard(page, 'La Pause café').click();
+  await page.getByRole('menuitem', { name: 'Échanger' }).click();
+  await page.getByRole('button', { name: 'Membre affiché : Choisis un membre' }).click();
+  await page.getByRole('option', { name: /Emma/ }).click();
+  await page.getByRole('button', { name: 'Retirer La Pause café' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Retirer Le Feu de camp' }).count(), 0, 'le second « Échanger » repart de zéro');
+  await page.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await page.getByText('Échange avec Emma').waitFor({ state: 'detached' });
+  step('9b. un second « Échanger » rouvre le compositeur avec la nouvelle carte');
 
   await page.getByRole('button', { name: 'Sélectionner' }).click();
   await albumCard(page, 'Nuit des aurores').click();
@@ -217,6 +260,19 @@ async function collection(browser, problems) {
   await page.getByRole('button', { name: 'Proposer l’échange' }).click();
   await page.getByRole('status').filter({ hasText: /Offre envoyée à Emma/ }).waitFor();
   step('10. sélection multiple : recyclage et échange avec un membre, indicateur d’équivalence');
+
+  await page.getByRole('button', { name: 'Sélectionner' }).click();
+  await albumCard(page, 'La Pause café').click();
+  await bar.getByText('1 carte sélectionnée').waitFor();
+  await page.getByRole('button', { name: 'Membre affiché : Grimpeur' }).click();
+  await page.getByRole('option', { name: /Emma/ }).click();
+  await page.getByText('Album de Emma').waitFor();
+  assert.equal(await bar.count(), 0, 'la sélection ne suit pas dans l’album d’un autre membre');
+  assert.equal(await page.getByRole('button', { name: 'Sélectionner' }).getAttribute('aria-pressed'), 'false');
+  await page.getByRole('button', { name: 'Membre affiché : Emma' }).click();
+  await page.getByRole('option', { name: /Grimpeur/ }).click();
+  await page.getByText('Mon album').waitFor();
+  step('10b. changer de membre remet l’album à zéro');
 
   await page.getByRole('tab', { name: /Échanges/ }).click();
   await page.getByText('1 offre à traiter').waitFor();
@@ -248,6 +304,8 @@ async function collectionMobile(browser, problems) {
   await bar.getByText('1 carte sélectionnée').waitFor();
   await albumCard(page, 'Nuit des aurores').tap();
   await bar.getByText('2 cartes sélectionnées').waitFor();
+  const quit = await bar.getByRole('button', { name: 'Quitter la sélection' }).boundingBox();
+  assert.ok(quit.width >= 44 && quit.height >= 44, `« Quitter la sélection » fait ${quit.width}×${quit.height}`);
   const barBox = await bar.boundingBox();
   assert.ok(barBox.y + barBox.height <= 844, 'la barre de sélection reste à l’écran');
   assert.ok((await overflowOf(page)) <= 0, 'pas de débordement horizontal en sélection');
@@ -256,10 +314,16 @@ async function collectionMobile(browser, problems) {
 
   await bar.getByRole('button', { name: 'Quitter la sélection' }).tap();
   await albumCard(page, 'Nuit des aurores').tap();
+  for (const item of await page.getByRole('menuitem').all()) {
+    const size = await item.boundingBox();
+    assert.ok(size.height >= 44, `entrée de menu de ${size.height}px`);
+  }
   await page.getByRole('menuitem', { name: 'Inspecter' }).tap();
   const inspector = page.getByRole('dialog', { name: 'Inspecter Nuit des aurores' });
   await inspector.waitFor();
-  const stage = await page.getByTestId('tcg-inspector-stage').boundingBox();
+  const stage = await page.getByTestId('tcg-inspector-surface').boundingBox();
+  const close = await inspector.getByRole('button', { name: 'Fermer' }).boundingBox();
+  assert.ok(close.width >= 44 && close.height >= 44, `bouton Fermer de ${close.width}×${close.height}`);
   assert.ok(stage.x >= 0 && stage.x + stage.width <= 390, 'la carte inspectée tient dans l’écran');
   await page.screenshot({ path: `${OUT}/c7-inspecter-mobile.png` });
   await inspector.getByRole('button', { name: 'Fermer' }).tap();

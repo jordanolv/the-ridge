@@ -10,6 +10,7 @@ import {
   type TcgRecycleView,
   type TcgTradeMember,
   type TcgTradeResult,
+  type TcgPendingTradesView,
   type TcgTradesView,
   type TcgTradeView,
   type TcgWeeklyResult,
@@ -122,6 +123,10 @@ export const TcgActivityService = {
       recycle: { fragments: config.duplicateFragments, perBooster: config.fragmentsPerBooster },
       sets: await tcgAlbum().sets(guildId, owner.id, release),
     };
+  },
+
+  async pendingTrades(guildId: string, userId: string): Promise<TcgPendingTradesView> {
+    return { incoming: await TcgTradeRepository.pendingIncoming(guildId, userId, new Date()) };
   },
 
   async trades(guildId: string, userId: string, names: TcgMemberNames): Promise<TcgTradesView> {

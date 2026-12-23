@@ -7,23 +7,26 @@ import { parseAdminIds } from '../src/features/activity/services/activity-admin-
 import { tcgCatalog, tcgTransition } from '../src/features/tcg/services/tcg.runtime';
 import { tcgBoosterCatalog } from '../src/features/tcg/services/tcg-boosters.runtime';
 import { REDENOMINATION_MARKER, RedenominationMarkerRepository } from '../src/features/shop/repositories/redenomination-marker.repository';
+import { demoSeedReceipt, unseededBalances } from '../src/features/shop/services/demo-shop-opening';
 import type { TcgResult } from '../src/features/tcg/services/tcg-catalog.service';
 import type { TcgRarity } from '../src/features/tcg/tcg.types';
 
 dotenv.config();
 
-const USAGE = `Usage : npm run seed:tcg-demo -- [--guild <id>] [--money <montant>] [--user <id>]… [--no-activate]
+const USAGE = `Usage : npm run seed:tcg-demo -- [--guild <id>] [--money <montant>] [--user <id>]… [--no-activate] [--open-shop]
 
 Remplit une base de dev vide avec une série de démonstration, un booster standard en vente et de la
 monnaie pour les admins (OWNER_DISCORD_ID, OWNER_ID, ADMIN_USER_IDS, plus chaque --user). Ouvre aussi
-la boutique en posant le marqueur de redénomination (migrations/redenominate-v1) : la monnaie versée
-est déjà à la nouvelle échelle. Relançable : ce qui existe déjà est gardé, la monnaie n'est versée
-qu'une fois par membre.
+la boutique en posant le marqueur de redénomination (migrations/redenominate-v1), mais seulement si tout
+l'argent de la base vient du seed : la monnaie qu'il verse est déjà à la nouvelle échelle. Sur une copie de
+la prod pas encore convertie, il ne la pose pas : lancer scripts/redenominate.mjs à la place. Relançable :
+ce qui existe déjà est gardé, la monnaie n'est versée qu'une fois par membre.
 
   --guild <id>      serveur (sinon GUILD_ID)
   --money <n>       monnaie versée à chaque admin (défaut 1000)
   --user <id>       membre de plus à créditer (répétable)
-  --no-activate     laisse le TCG coupé, pour tester la bascule depuis ⚙️ Admin → TCG`;
+  --no-activate     laisse le TCG coupé, pour tester la bascule depuis ⚙️ Admin → TCG
+  --open-shop       pose le marqueur même si des soldes ne viennent pas du seed (soldes déjà convertis)`;
 
 const SET = { code: 'DEMO', name: 'Démo — Premiers Sommets', description: 'Série de démonstration pour tester le TCG en dev.', icon: '🏔️', accentColor: '#38BDF8', status: 'active', sortOrder: 0 };
 
@@ -52,10 +55,11 @@ interface Options {
   money: number;
   extraUsers: string[];
   activate: boolean;
+  forceOpenShop: boolean;
 }
 
 function parseOptions(argv: string[]): Options | 'help' | string {
-  const options: Options = { guildId: process.env.GUILD_ID ?? '', money: 1000, extraUsers: [], activate: true };
+  const options: Options = { guildId: process.env.GUILD_ID ?? '', money: 1000, extraUsers: [], activate: true, forceOpenShop: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => argv[++i] ?? '';
@@ -64,6 +68,7 @@ function parseOptions(argv: string[]): Options | 'help' | string {
     else if (arg === '--money') options.money = Number(value());
     else if (arg === '--user') options.extraUsers.push(value());
     else if (arg === '--no-activate') options.activate = false;
+    else if (arg === '--open-shop') options.forceOpenShop = true;
     else return `Argument inconnu : ${arg}`;
   }
   if (!/^\d{17,20}$/.test(options.guildId)) return 'Serveur manquant : --guild <id> ou GUILD_ID';
@@ -124,8 +129,20 @@ async function activate(guildId: string): Promise<void> {
   console.log(`+ TCG activé (${result.processed} stock(s) Peak Hunters converti(s))`);
 }
 
-async function openShop(): Promise<void> {
-  const posed = await RedenominationMarkerRepository.poseOnce({ source: 'seed:tcg-demo' });
+async function openShop(force: boolean): Promise<void> {
+  if (await RedenominationMarkerRepository.isPosed()) {
+    console.log(`· Boutique déjà ouverte (marqueur ${REDENOMINATION_MARKER})`);
+    return;
+  }
+  const unseeded = unseededBalances(await RedenominationMarkerRepository.positiveBalances());
+  if (unseeded.length > 0 && !force) {
+    console.log(
+      `· Boutique laissée fermée : ${unseeded.length} solde(s) ne viennent pas du seed, peut-être à l'ancienne échelle.\n` +
+        '  Base copiée de la prod : node scripts/redenominate.mjs --apply. Soldes déjà convertis : relancer avec --open-shop.',
+    );
+    return;
+  }
+  const posed = await RedenominationMarkerRepository.poseOnce({ source: 'seed:tcg-demo', forced: unseeded.length > 0 });
   console.log(posed ? `+ Boutique ouverte (marqueur ${REDENOMINATION_MARKER} posé)` : `· Boutique déjà ouverte (marqueur ${REDENOMINATION_MARKER})`);
 }
 
@@ -142,7 +159,7 @@ async function creditAdmins(options: Options): Promise<void> {
   if (ids.size === 0) console.log('· Aucun admin configuré : pas de monnaie versée (utilise --user <id>)');
   if (options.money === 0) return;
   for (const id of ids) {
-    const receipt = `seed:tcg-demo:${id}`;
+    const receipt = demoSeedReceipt(id);
     if (await LogService.hasEconomyRef(id, receipt, 'mint')) {
       console.log(`· ${id} déjà crédité`);
       continue;
@@ -182,7 +199,7 @@ async function main(): Promise<number> {
     if (options.activate) await activate(options.guildId);
     else console.log('· TCG laissé coupé (--no-activate)');
     await creditAdmins(options);
-    await openShop();
+    await openShop(options.forceOpenShop);
     return 0;
   } finally {
     await db.disconnect().catch(() => undefined);

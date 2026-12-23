@@ -19,6 +19,7 @@ import { useResource } from '../lib/use-resource';
 type Notify = (tone: 'success' | 'error', text: string) => void;
 
 interface Composing {
+  id: number;
   partner: TcgTradeMember | null;
   initial: Partial<TradeSelection>;
 }
@@ -66,10 +67,12 @@ function OwnedCard({
   onCloseMenu: () => void;
 }) {
   const { consumeLongPress, handlers } = useLongPress(onLongPress);
+  const button = useRef<HTMLButtonElement>(null);
   const title = titleOf(card);
   return (
     <>
       <button
+        ref={button}
         type="button"
         data-testid="tcg-album-card"
         aria-label={`${title}${card.count > 1 ? `, ×${card.count}` : ''}`}
@@ -100,6 +103,7 @@ function OwnedCard({
           tradeable={card.tradeable}
           tradeLabel={self ? 'Échanger' : 'Demander en échange'}
           actions={actions}
+          trigger={button}
           onClose={onCloseMenu}
         />
       )}
@@ -169,7 +173,7 @@ function SelectionBar({
               type="button"
               disabled={preview.cards === 0}
               onClick={() => onRecycle(preview)}
-              className="flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-sm font-semibold text-white/85 transition enabled:hover:bg-white/5 disabled:opacity-40"
+              className="flex min-h-11 items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-sm font-semibold text-white/85 transition enabled:hover:bg-white/5 disabled:opacity-40"
             >
               <Recycle size={14} /> {preview.cards > 0 ? `Recycler ${plural(preview.cards, 'double')} · +${formatNumber(preview.fragments)} 🧩` : 'Aucun double'}
             </button>
@@ -178,11 +182,11 @@ function SelectionBar({
             type="button"
             disabled={tradeIds.length === 0 || tooMany}
             onClick={() => onTrade(tradeIds)}
-            className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-night-950 transition enabled:hover:brightness-110 disabled:bg-white/10 disabled:text-white/40"
+            className="flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-night-950 transition enabled:hover:brightness-110 disabled:bg-white/10 disabled:text-white/40"
           >
             <ArrowLeftRight size={14} /> {self ? 'Proposer un échange' : 'Demander en échange'}
           </button>
-          <button type="button" onClick={onClear} aria-label="Quitter la sélection" className="rounded-xl p-2 text-white/60 hover:bg-white/5 hover:text-white">
+          <button type="button" onClick={onClear} aria-label="Quitter la sélection" className="grid h-11 w-11 place-items-center rounded-xl text-white/60 hover:bg-white/5 hover:text-white">
             <X size={16} />
           </button>
         </div>
@@ -217,6 +221,18 @@ export function TcgAlbum({
   const [recycling, setRecycling] = useState<Recycling | null>(null);
   const [recycleBusy, setRecycleBusy] = useState(false);
   const composer = useRef<HTMLDivElement>(null);
+  const composerOpenings = useRef(0);
+  const [viewedUser, setViewedUser] = useState(userId);
+  if (viewedUser !== userId) {
+    setViewedUser(userId);
+    setComposing(null);
+    setSelecting(false);
+    setSelected([]);
+    setMenuFor(null);
+    setInspecting(null);
+    setRecycling(null);
+  }
+  const openComposer = (partner: TcgTradeMember | null, initial: Partial<TradeSelection>) => setComposing({ id: ++composerOpenings.current, partner, initial });
   const closeMenu = useCallback(() => setMenuFor(null), []);
   const closeInspector = useCallback(() => setInspecting(null), []);
 
@@ -243,7 +259,8 @@ export function TcgAlbum({
     setSelected(current => (current.includes(cardId) ? current : [...current, cardId]));
   };
   const trade = (cardIds: string[]) => {
-    setComposing(owner.self ? { partner: null, initial: { offered: cardIds } } : { partner: owner, initial: { requested: cardIds } });
+    if (owner.self) openComposer(null, { offered: cardIds });
+    else openComposer(owner, { requested: cardIds });
     exitSelection();
   };
   const askRecycle = (cards: TcgAlbumCard[], preview = previewRecycle(cards, album.recycle.fragments)) =>
@@ -294,7 +311,7 @@ export function TcgAlbum({
               type="button"
               aria-pressed={selecting}
               onClick={() => (selecting ? exitSelection() : setSelecting(true))}
-              className={`flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-semibold transition ${selecting ? 'border-cyan-300/60 bg-cyan-300/15 text-cyan-100' : 'border-white/15 text-white/85 hover:bg-white/5'}`}
+              className={`flex min-h-11 items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-semibold transition ${selecting ? 'border-cyan-300/60 bg-cyan-300/15 text-cyan-100' : 'border-white/15 text-white/85 hover:bg-white/5'}`}
             >
               <CheckSquare size={14} /> {selecting ? 'Terminer' : 'Sélectionner'}
             </button>
@@ -302,7 +319,7 @@ export function TcgAlbum({
           {!owner.self && album.enabled && (
             <button
               type="button"
-              onClick={() => setComposing({ partner: owner, initial: {} })}
+              onClick={() => openComposer(owner, {})}
               className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-night-950 transition hover:brightness-110"
             >
               <ArrowLeftRight size={14} /> Proposer un échange
@@ -319,6 +336,7 @@ export function TcgAlbum({
       {composing && (
         <div ref={composer} className="relative z-20 scroll-mt-24">
           <TradeComposer
+            key={composing.id}
             session={session}
             partner={composing.partner}
             members={members.status === 'ready' ? members.data.members : null}

@@ -5,6 +5,7 @@ import {
   isTcgTradeable,
   type TcgAlbumView,
   type TcgDisplayCard,
+  type TcgPendingTradesView,
   type TcgRecycleView,
   type TcgTradeLogEntry,
   type TcgTradeMember,
@@ -127,6 +128,10 @@ export function sampleRecycleTcgSelection(cardIds: readonly string[]): TcgRecycl
   const { boostersGained, summary } = sampleAddTcgFragments(fragments);
   return { ok: true, cards, fragmentsGained: fragments, boostersGained, summary };
 }
+
+export const samplePendingTcgTrades = (): TcgPendingTradesView => ({
+  incoming: trades.filter(view => view.status === 'pending' && view.to.id === SAMPLE_TCG_ME.id && Date.parse(view.expiresAt) > Date.now()).length,
+});
 
 export function sampleTcgTrades(): TcgTradesView {
   return {

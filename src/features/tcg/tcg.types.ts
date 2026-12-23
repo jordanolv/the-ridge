@@ -473,6 +473,10 @@ export interface TcgTradeRulesView {
   minAccountDays: number;
 }
 
+export interface TcgPendingTradesView {
+  incoming: number;
+}
+
 export interface TcgTradesView {
   enabled: boolean;
   incoming: TcgTradeView[];

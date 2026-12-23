@@ -67,6 +67,10 @@ export default defineActivityEndpoints((router, { client }) => {
     res.set('Cache-Control', 'no-store').json(await TcgActivityService.trades(getGuildId(), activityUser(res).id, names));
   });
 
+  router.get('/api/activity/tcg/trades/pending', ...player, async (_req, res) => {
+    res.set('Cache-Control', 'no-store').json(await TcgActivityService.pendingTrades(getGuildId(), activityUser(res).id));
+  });
+
   router.post('/api/activity/tcg/trades', ...player, async (req, res) => {
     const { requestId, toUserId, offered, requested } = req.body ?? {};
     if (!isTcgRequestId(requestId) || typeof toUserId !== 'string' || !SNOWFLAKE.test(toUserId) || !isCardList(offered) || !isCardList(requested)) {

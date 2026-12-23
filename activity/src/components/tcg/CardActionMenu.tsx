@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Maximize2, Recycle } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { plural } from '../../lib/format';
 
 export interface CardActions {
@@ -8,7 +8,7 @@ export interface CardActions {
   onTrade?: () => void;
 }
 
-const ITEM = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition enabled:hover:bg-white/10 disabled:opacity-35';
+const ITEM = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition enabled:hover:bg-white/10 disabled:opacity-35';
 
 export function CardActionMenu({
   title,
@@ -16,6 +16,7 @@ export function CardActionMenu({
   tradeable,
   tradeLabel,
   actions,
+  trigger,
   onClose,
 }: {
   title: string;
@@ -23,17 +24,25 @@ export function CardActionMenu({
   tradeable: number;
   tradeLabel: string;
   actions: CardActions;
+  trigger: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const items = () => [...(root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? [])];
+  const closeToTrigger = () => {
+    onClose();
+    trigger.current?.focus();
+  };
 
   useEffect(() => {
-    root.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    items()[0]?.focus();
     const outside = (event: PointerEvent) => {
       if (!root.current?.parentElement?.contains(event.target as Node)) onClose();
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      onClose();
+      trigger.current?.focus();
     };
     document.addEventListener('pointerdown', outside);
     window.addEventListener('keydown', escape);
@@ -41,10 +50,27 @@ export function CardActionMenu({
       document.removeEventListener('pointerdown', outside);
       window.removeEventListener('keydown', escape);
     };
-  }, [onClose]);
+  }, [onClose, trigger]);
+
+  const navigate = (event: ReactKeyboardEvent) => {
+    const list = items();
+    const current = list.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      event.key === 'ArrowDown' ? (current + 1) % list.length
+      : event.key === 'ArrowUp' ? (current - 1 + list.length) % list.length
+      : event.key === 'Home' ? 0
+      : event.key === 'End' ? list.length - 1
+      : null;
+    if (next === null) {
+      if (event.key === 'Tab') closeToTrigger();
+      return;
+    }
+    event.preventDefault();
+    list[next]?.focus();
+  };
 
   const run = (action: () => void) => () => {
-    onClose();
+    closeToTrigger();
     action();
   };
 
@@ -52,6 +78,7 @@ export function CardActionMenu({
     <div
       ref={root}
       role="menu"
+      onKeyDown={navigate}
       aria-label={`Actions pour ${title}`}
       className="absolute left-1/2 top-1/2 z-30 flex w-48 -translate-x-1/2 -translate-y-1/2 flex-col gap-0.5 rounded-2xl border border-white/15 bg-night-900/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.6)] backdrop-blur-xl"
     >

@@ -20,7 +20,7 @@ import { Badge, Card, CardTitle, LoadFailure, PageHeader, Skeleton } from '../co
 import { useBranding } from '../lib/branding';
 import { formatNumber, plural } from '../lib/format';
 import type { Session } from '../lib/session';
-import { buyTcgBooster, claimTcgWeekly, fetchTcg, fetchTcgTrades, openTcgBooster, recycleTcgDuplicates, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
+import { buyTcgBooster, claimTcgWeekly, fetchTcg, fetchTcgPendingTrades, openTcgBooster, recycleTcgDuplicates, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
 import { useResource } from '../lib/use-resource';
 import tcgView from '../../../src/features/activity/views/tcg.view';
 import type { Navigate } from '../views/view';
@@ -447,9 +447,9 @@ const SECTIONS: readonly SectionTab<TcgSection>[] = [
 ];
 
 function usePendingTrades(session: Session, refreshKey: string): number {
-  const load = useCallback(() => fetchTcgTrades(session), [session, refreshKey]);
+  const load = useCallback(() => fetchTcgPendingTrades(session), [session, refreshKey]);
   const { resource } = useResource(load);
-  return resource.status === 'ready' ? resource.data.incoming.filter(trade => trade.status === 'pending').length : 0;
+  return resource.status === 'ready' ? resource.data.incoming : 0;
 }
 
 const tcgSection = (value: string | undefined): TcgSection => SECTIONS.find(section => section.id === value)?.id ?? 'boosters';
@@ -457,8 +457,10 @@ const tcgSection = (value: string | undefined): TcgSection => SECTIONS.find(sect
 export function Tcg({ session, myId, params, navigate }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate }) {
   const section = tcgSection(params.section);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const pendingTrades = usePendingTrades(session, `${section}:${notice?.text ?? ''}`);
-  const tabs = SECTIONS.map(tab => (tab.id === 'trades' ? { ...tab, badge: pendingTrades } : tab));
+  const pendingTrades = usePendingTrades(session, notice?.text ?? '');
+  const tabs = SECTIONS.map(tab =>
+    tab.id === 'trades' ? { ...tab, badge: pendingTrades, badgeLabel: `${plural(pendingTrades, 'offre')} en attente` } : tab,
+  );
   const go = (next: TcgSection, extra: Record<string, string> = {}) => {
     setNotice(null);
     navigate(tcgView.id, { section: next, ...extra });

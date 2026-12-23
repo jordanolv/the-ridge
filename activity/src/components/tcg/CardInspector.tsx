@@ -1,7 +1,8 @@
 import { X } from 'lucide-react';
-import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { isHoloRarity, TCG_RARITY_LABELS, TCG_RARITY_SYMBOLS, type TcgDisplayCard as TcgDisplayCardView } from '../../../../src/features/tcg/tcg.types';
 import { formatNumber } from '../../lib/format';
+import { useModalLayer } from '../../lib/use-modal-layer';
 import { TcgDisplayCard } from './TcgDisplayCard';
 
 const MAX_TILT = 16;
@@ -26,14 +27,8 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export function CardInspector({ entry, count, onClose }: { entry: TcgDisplayCardView; count: number | null; onClose: () => void }) {
   const [tilt, setTilt] = useState<Tilt>(REST);
   const { card, set } = entry;
-
-  useEffect(() => {
-    const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [onClose]);
+  const dialog = useRef<HTMLDivElement>(null);
+  useModalLayer(dialog, onClose);
 
   const follow = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -52,31 +47,34 @@ export function CardInspector({ entry, count, onClose }: { entry: TcgDisplayCard
 
   return (
     <div
+      ref={dialog}
       role="dialog"
       aria-modal="true"
+      tabIndex={-1}
       aria-label={`Inspecter ${card.title}`}
-      className="fixed inset-0 z-50 flex flex-col items-center gap-6 overflow-y-auto bg-night-950/92 px-4 pb-10 pt-14 backdrop-blur-md md:flex-row md:justify-center md:gap-12 md:px-10 md:pt-10"
+      className="fixed inset-0 z-50 flex flex-col items-center gap-6 overflow-y-auto overscroll-contain bg-night-950/92 outline-none px-4 pb-10 pt-14 backdrop-blur-md md:flex-row md:justify-center md:gap-12 md:px-10 md:pt-10"
       onClick={event => event.target === event.currentTarget && onClose()}
     >
-      <button type="button" onClick={onClose} aria-label="Fermer" className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white/80 hover:bg-white/20 hover:text-white">
+      <button type="button" onClick={onClose} aria-label="Fermer" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white">
         <X size={18} />
       </button>
       <div
-        data-testid="tcg-inspector-stage"
-        className="relative shrink-0 touch-none select-none"
-        style={stage}
+        data-testid="tcg-inspector-surface"
+        className="shrink-0 touch-none select-none"
         onPointerMove={follow}
         onPointerDown={follow}
         onPointerLeave={() => setTilt(REST)}
         onPointerUp={event => event.pointerType !== 'mouse' && setTilt(REST)}
         onPointerCancel={() => setTilt(REST)}
       >
-        <TcgDisplayCard entry={entry} size="lg" />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-[18px] mix-blend-overlay transition-opacity"
-          style={{ opacity: tilt.active ? 0.55 : 0, background: 'radial-gradient(circle at var(--glare-x) var(--glare-y), rgba(255,255,255,.75), transparent 55%)' }}
-        />
+        <div data-testid="tcg-inspector-stage" className="relative" style={stage}>
+          <TcgDisplayCard entry={entry} size="lg" />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-[18px] mix-blend-overlay transition-opacity"
+            style={{ opacity: tilt.active ? 0.55 : 0, background: 'radial-gradient(circle at var(--glare-x) var(--glare-y), rgba(255,255,255,.75), transparent 55%)' }}
+          />
+        </div>
       </div>
       <section className="w-full max-w-sm rounded-2xl border border-white/10 bg-white/[0.04] p-5">
         <p className="text-xs font-semibold uppercase tracking-wider text-white/45">

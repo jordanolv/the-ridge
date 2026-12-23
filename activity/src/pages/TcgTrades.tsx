@@ -88,7 +88,7 @@ export function TcgTrades({ session, myId, onNotice }: { session: Session; myId:
   };
 
   const { rules } = trades;
-  const pendingIncoming = trades.incoming.filter(trade => trade.status === 'pending').length;
+  const pendingIncoming = trades.incoming.filter(trade => trade.status === 'pending' && Date.parse(trade.expiresAt) > Date.now()).length;
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-white/55">
