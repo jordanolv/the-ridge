@@ -1,5 +1,4 @@
 import { Guild, GuildMember } from 'discord.js';
-import mongoose from 'mongoose';
 import UserModel from '../../user/models/user.model';
 import { UserService } from '../../user/services/user.service';
 import { LogService } from '../../../shared/logs/logs.service';
@@ -7,6 +6,7 @@ import { peakHuntersGateway, type ExpeditionTier } from '../../../shared/peak-hu
 import { ShopRentalRepository } from '../repositories/shop-rental.repository';
 import { PackBudgetRepository } from '../repositories/pack-budget.repository';
 import { ShopPurchaseRepository } from '../repositories/shop-purchase.repository';
+import { RedenominationMarkerRepository } from '../repositories/redenomination-marker.repository';
 import { parisWeekKey } from '../../../shared/time/week-key';
 import { ColorRoleService } from './color-role.service';
 import {
@@ -21,7 +21,6 @@ import { executeShopPurchase, type ShopPurchaseFailure, type ShopPurchaseResult 
 import { tcgGateway } from '../../../shared/tcg';
 
 const LOG_FEATURE = '🛒 Boutique';
-const REDENOMINATION_MARKER = 'redenominate-v1';
 
 let redenominated = false;
 
@@ -32,10 +31,7 @@ let redenominated = false;
  */
 async function isRedenominated(): Promise<boolean> {
   if (redenominated) return true;
-  const marker = await mongoose.connection.db
-    ?.collection<{ _id: string }>('migrations')
-    .findOne({ _id: REDENOMINATION_MARKER });
-  redenominated = marker != null;
+  redenominated = await RedenominationMarkerRepository.isPosed();
   return redenominated;
 }
 

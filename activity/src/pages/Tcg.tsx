@@ -13,6 +13,7 @@ import {
   type TcgRarity,
   type TcgShopBooster,
 } from '../../../src/features/tcg/tcg.types';
+import { tcgShopOffer, type TcgShopBlocker } from '../../../src/features/tcg/tcg-shop-offer';
 import { SectionTabs, type SectionTab } from '../components/SectionTabs';
 import { BoosterReveal } from '../components/tcg/BoosterReveal';
 import { Badge, Card, CardTitle, LoadFailure, PageHeader, Skeleton } from '../components/ui';
@@ -36,6 +37,21 @@ const PURCHASE_ERRORS: Record<TcgPurchaseFailure, string> = {
   conflict: 'Cet achat a déjà été envoyé avec d’autres réglages.',
   busy: 'Ton achat est en cours et sera finalisé : réessaie dans un instant pour voir le résultat, sans payer deux fois.',
 };
+
+const SHOP_BLOCKER_LABELS: Record<TcgShopBlocker, string> = {
+  disabled: 'Bientôt disponible',
+  closed: 'Boutique fermée',
+  limit: 'Limite atteinte',
+  funds: 'Solde insuffisant',
+};
+
+const SHOP_CLOSED_REASON = 'Les soldes passent à la nouvelle échelle : les achats rouvrent dès la fin de la conversion. Tes boosters, le booster de la semaine et le recyclage restent disponibles.';
+
+function shopBlockerReason(blocker: TcgShopBlocker, summary: TcgPlayerSummary, missing: number, currencySymbol: string): string | null {
+  if (blocker === 'limit') return `Tu as acheté tes ${plural(summary.weeklyLimit ?? 0, 'booster')} de la semaine : la limite repart lundi.`;
+  if (blocker === 'funds') return `Il te manque ${formatNumber(missing)} ${currencySymbol} pour ce booster (solde : ${formatNumber(summary.balance)} ${currencySymbol}).`;
+  return null;
+}
 
 const OPEN_ERRORS: Record<TcgOpenFailure, string> = {
   disabled: 'Le TCG n’est pas encore ouvert.',
@@ -145,11 +161,11 @@ function ShopBooster({
   const { currencySymbol } = useBranding();
   const [wanted, setQuantity] = useState(1);
   const [showOdds, setShowOdds] = useState(false);
-  const remaining = summary.weeklyLimit === null ? summary.maxQuantity : Math.max(0, summary.weeklyLimit - summary.boughtThisWeek);
-  const max = Math.min(summary.maxQuantity, remaining);
-  const quantity = Math.max(1, Math.min(wanted, max));
+  const offer = tcgShopOffer(summary, booster.price ?? 0);
+  const quantity = Math.max(1, Math.min(wanted, offer.maxQuantity));
   const total = (booster.price ?? 0) * quantity;
-  const disabled = busy || !summary.shopOpen || max === 0 || total > summary.balance;
+  const disabled = busy || offer.blocker !== null;
+  const reason = offer.blocker ? shopBlockerReason(offer.blocker, summary, offer.missing, currencySymbol) : null;
 
   return (
     <Card className="flex flex-col gap-4">
@@ -176,7 +192,7 @@ function ShopBooster({
             <Minus size={14} />
           </button>
           <span className="w-6 text-center font-semibold">{quantity}</span>
-          <button aria-label="Un de plus" disabled={quantity >= max} onClick={() => setQuantity(quantity + 1)} className="p-2 text-white/70 disabled:opacity-30">
+          <button aria-label="Un de plus" disabled={quantity >= offer.maxQuantity} onClick={() => setQuantity(quantity + 1)} className="p-2 text-white/70 disabled:opacity-30">
             <Plus size={14} />
           </button>
         </div>
@@ -186,9 +202,14 @@ function ShopBooster({
           className="flex-1 rounded-xl py-2.5 font-semibold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/35"
           style={disabled ? undefined : { background: `linear-gradient(90deg, ${booster.accentColor}, #67e8f9)` }}
         >
-          {busy ? 'Achat…' : `Acheter · ${formatNumber(total)} ${currencySymbol}`}
+          {busy ? 'Achat…' : offer.blocker ? SHOP_BLOCKER_LABELS[offer.blocker] : `Acheter · ${formatNumber(total)} ${currencySymbol}`}
         </button>
       </div>
+      {reason && (
+        <p role="note" className="text-sm text-amber-200/85">
+          {reason}
+        </p>
+      )}
     </Card>
   );
 }
@@ -395,6 +416,12 @@ function TcgBoosters({ session }: { session: Session }) {
             </span>
           )}
         </h2>
+        {summary.enabled && !summary.shopOpen && (
+          <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3">
+            <p className="font-semibold text-amber-100">Boutique fermée</p>
+            <p className="text-sm text-amber-100/70">{SHOP_CLOSED_REASON}</p>
+          </div>
+        )}
         {forSale.length === 0 ? (
           <p className="text-sm text-white/50">Aucun booster en vente pour le moment.</p>
         ) : (
