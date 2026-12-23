@@ -1,4 +1,4 @@
-import type { TcgBoosterView, TcgConfigView, TcgRarity } from '../tcg.types';
+import type { TcgBoosterView, TcgConfigInput, TcgConfigView, TcgRarity } from '../tcg.types';
 import { tcgBoosterFields, tcgConfigFields, type TcgBoosterFields } from './tcg-booster.rules';
 import type { TcgResult } from './tcg-catalog.service';
 import type { TcgOpenableBooster } from './tcg-opening.service';
@@ -17,7 +17,7 @@ export interface TcgBoosterStore {
   remove(guildId: string, boosterId: string): Promise<boolean>;
   pool(guildId: string, setIds: readonly string[]): Promise<TcgPoolCard[]>;
   existingSetIds(guildId: string, setIds: readonly string[]): Promise<string[]>;
-  updateConfig(guildId: string, patch: { shopWeeklyLimit: number | null }): Promise<TcgConfigView>;
+  updateConfig(guildId: string, patch: TcgConfigInput): Promise<TcgConfigView>;
 }
 
 const fieldsOf = ({ name, description, icon, accentColor, kind, status, featured, setIds, price, sortOrder, slots }: TcgBoosterView): TcgBoosterFields => ({

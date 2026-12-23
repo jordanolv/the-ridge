@@ -95,8 +95,23 @@ export interface TcgConfigView {
   weeklyTradeLimit: number;
   fragmentsPerBooster: number;
   shopWeeklyLimit: number | null;
+  weeklyFreeBoosters: number;
+  voiceFragmentsPerHour: number;
+  gameBoosterChance: number;
+  duplicateFragments: Record<TcgRarity, number>;
   overlays: TcgOverlaySlot[];
 }
+
+export const TCG_DEFAULT_DUPLICATE_FRAGMENTS: Record<TcgRarity, number> = {
+  common: 1,
+  uncommon: 1,
+  rare: 2,
+  holo: 3,
+  epic: 8,
+  illustration: 12,
+  legendary: 30,
+  secret: 50,
+};
 
 export interface TcgSetView {
   id: string;
@@ -226,6 +241,8 @@ export const TCG_BOOSTER_STATUS_LABELS: Record<TcgBoosterStatus, string> = {
 };
 
 export const TCG_BOOSTER_CARDS = 5;
+export const TCG_SWITCH_CACHE_MS = 10_000;
+
 export const TCG_GUARANTEE_CAP: TcgRarity = 'legendary';
 export const TCG_SLOT_WEIGHT_MAX = 1_000_000;
 
@@ -303,6 +320,11 @@ export type TcgBoosterInput = Partial<Pick<TcgBoosterView, 'name' | 'description
 
 export interface TcgConfigInput {
   shopWeeklyLimit?: number | null;
+  weeklyFreeBoosters?: number;
+  voiceFragmentsPerHour?: number;
+  fragmentsPerBooster?: number;
+  gameBoosterChance?: number;
+  duplicateFragments?: Partial<Record<TcgRarity, number>>;
 }
 
 export type TcgPurchaseFailure = 'disabled' | 'closed' | 'booster' | 'quantity' | 'limit' | 'funds' | 'conflict' | 'busy';
@@ -353,8 +375,19 @@ export interface TcgPlayerSummary {
   boosters: TcgShopBooster[];
   transitionBoosters: number;
   fragments: number;
+  fragmentsPerBooster: number;
+  weekly: { boosters: number; claimable: boolean };
+  duplicates: { cards: number; fragments: number };
   collection: { owned: number; total: number };
 }
+
+export type TcgWeeklyResult =
+  | { ok: true; boosters: number; summary: TcgPlayerSummary | null }
+  | { ok: false; reason: 'disabled' | 'off' | 'already'; summary: TcgPlayerSummary | null };
+
+export type TcgRecycleView =
+  | { ok: true; cards: number; fragmentsGained: number; boostersGained: number; summary: TcgPlayerSummary | null }
+  | { ok: false; reason: 'disabled'; summary: TcgPlayerSummary | null };
 
 export type TcgBuyResult =
   | { ok: true; replayed: boolean; quantity: number; total: number; summary: TcgPlayerSummary | null }

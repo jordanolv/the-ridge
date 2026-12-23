@@ -5,9 +5,11 @@ import {
   tcgPoolRarities,
   TCG_IMAGE_MAX_BYTES,
   tcgSetCounts,
+  TCG_DEFAULT_DUPLICATE_FRAGMENTS,
   type TcgBoosterView,
   type TcgAssetUploadView,
   type TcgCardView,
+  type TcgConfigView,
   type TcgImageType,
   type TcgOverlayInput,
   type TcgOverlaySlot,
@@ -102,7 +104,7 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
 
   if (method === 'GET' && path === '/tcg') {
     return {
-      config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 25, cardsPerBooster: 5, shopWeeklyLimit, weeklyTradeLimit: 0, fragmentsPerBooster: 20, overlays: globalOverlays },
+      config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 25, cardsPerBooster: 5, weeklyTradeLimit: 0, ...gains, overlays: globalOverlays },
       sets: sets.map(withCount),
       styles,
     };
@@ -175,7 +177,14 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
   return previewBoosterCall(method, path, payload);
 }
 
-let shopWeeklyLimit: number | null = null;
+let gains: Pick<TcgConfigView, 'shopWeeklyLimit' | 'weeklyFreeBoosters' | 'voiceFragmentsPerHour' | 'fragmentsPerBooster' | 'gameBoosterChance' | 'duplicateFragments'> = {
+  shopWeeklyLimit: null,
+  weeklyFreeBoosters: 1,
+  voiceFragmentsPerHour: 4,
+  fragmentsPerBooster: 20,
+  gameBoosterChance: 10,
+  duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS },
+};
 const boosters: TcgBoosterView[] = [];
 
 function boosterView(booster: TcgBoosterView): TcgBoosterView {
@@ -188,7 +197,7 @@ function previewBoosterCall(method: AdminMethod, path: string, payload: Record<s
   const boosterMatch = path.match(/^\/tcg\/boosters\/([^/]+)$/);
   if (method === 'GET' && path === '/tcg/boosters') return boosters.map(boosterView);
   if (method === 'PUT' && path === '/tcg/config') {
-    shopWeeklyLimit = (payload.shopWeeklyLimit as number | null) ?? null;
+    gains = { ...gains, ...(payload as Partial<typeof gains>) };
     return (previewTcgCall('GET', '/tcg') as TcgWorkshopView).config;
   }
   if (method === 'POST' && path === '/tcg/boosters') {

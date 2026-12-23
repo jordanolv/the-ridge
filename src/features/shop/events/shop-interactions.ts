@@ -13,6 +13,7 @@ import {
   SHOP_PREFIX,
 } from '../services/shop-ui.service';
 import { rc } from '../../../shared/economy/currency';
+import { tcgGateway } from '../../../shared/tcg';
 
 export { SHOP_PREFIX, COLOR_MODAL_ID };
 
@@ -32,7 +33,7 @@ async function showCatalog(interaction: ShopInteraction, category?: ShopCategory
   const wallet = await ShopService.getWallet(interaction.user.id);
 
   await interaction.update({
-    components: [buildCatalogContainer(interaction.user, wallet, category ?? findCategory(undefined).id, clampQuantity(qty))],
+    components: [buildCatalogContainer(interaction.user, wallet, category ?? findCategory(undefined).id, clampQuantity(qty), await tcgGateway.peakHuntersRetired())],
     flags: MessageFlags.IsComponentsV2,
   });
 }

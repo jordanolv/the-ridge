@@ -4,7 +4,7 @@ import TcgConfigModel, { TCG_CONFIG_DEFAULTS, type TcgConfigDoc } from '../model
 import TcgSetModel, { type TcgSetDoc } from '../models/tcg-set.model';
 import { TcgDuplicateError, type TcgCatalogStore } from '../services/tcg-catalog.service';
 import type { TcgOverlayFields } from '../services/tcg-catalog.rules';
-import { defaultFullArt, TCG_DEFAULT_FOCUS_Y, tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgOverlaySlot, type TcgSetView } from '../tcg.types';
+import { defaultFullArt, TCG_DEFAULT_DUPLICATE_FRAGMENTS, TCG_DEFAULT_FOCUS_Y, tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgOverlaySlot, type TcgSetView } from '../tcg.types';
 import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 type Stored<T> = T & { _id: unknown; createdAt?: Date; updatedAt?: Date };
@@ -32,6 +32,10 @@ function toConfig(doc: Partial<TcgConfigDoc> | null): TcgConfigView {
     shopWeeklyLimit: doc?.shopWeeklyLimit ?? TCG_CONFIG_DEFAULTS.shopWeeklyLimit,
     weeklyTradeLimit: doc?.weeklyTradeLimit ?? TCG_CONFIG_DEFAULTS.weeklyTradeLimit,
     fragmentsPerBooster: doc?.fragmentsPerBooster ?? TCG_CONFIG_DEFAULTS.fragmentsPerBooster,
+    weeklyFreeBoosters: doc?.weeklyFreeBoosters ?? TCG_CONFIG_DEFAULTS.weeklyFreeBoosters,
+    voiceFragmentsPerHour: doc?.voiceFragmentsPerHour ?? TCG_CONFIG_DEFAULTS.voiceFragmentsPerHour,
+    gameBoosterChance: doc?.gameBoosterChance ?? TCG_CONFIG_DEFAULTS.gameBoosterChance,
+    duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS, ...(doc?.duplicateFragments ?? {}) },
     overlays: toSlots(doc?.overlays),
   };
 }
@@ -103,6 +107,8 @@ async function findSet(guildId: string, setId: string): Promise<TcgSetView | nul
 
 export const TcgCatalogRepository: TcgCatalogStore & {
   markEnabled(guildId: string, at: Date): Promise<void>;
+  markStarted(guildId: string, at: Date): Promise<void>;
+  peakHuntersRetired(guildId: string): Promise<boolean>;
   playable(guildId: string): Promise<{ activeSets: number; playableCards: number }>;
   cardsByIds(guildId: string, cardIds: readonly string[]): Promise<TcgCardView[]>;
   upgradeStepOneDefaults(): Promise<void>;
@@ -128,6 +134,15 @@ export const TcgCatalogRepository: TcgCatalogStore & {
 
   async markEnabled(guildId, at) {
     await TcgConfigModel.updateOne({ guildId }, { $set: { enabled: true, transitionDoneAt: at } }, { upsert: true });
+  },
+
+  async markStarted(guildId, at) {
+    await TcgConfigModel.updateOne({ guildId }, [{ $set: { guildId, transitionStartedAt: { $ifNull: ['$transitionStartedAt', at] } } }], { upsert: true });
+  },
+
+  async peakHuntersRetired(guildId) {
+    const doc = await TcgConfigModel.findOne({ guildId }, { enabled: 1, transitionStartedAt: 1 }).lean<Pick<TcgConfigDoc, 'enabled' | 'transitionStartedAt'>>();
+    return Boolean(doc?.enabled || doc?.transitionStartedAt);
   },
 
   async playable(guildId) {

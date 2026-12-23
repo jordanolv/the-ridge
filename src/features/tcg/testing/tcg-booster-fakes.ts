@@ -1,6 +1,6 @@
 import type { TcgBoosterFields } from '../services/tcg-booster.rules';
 import type { TcgBoosterStore, TcgPoolCard } from '../services/tcg-booster-catalog.service';
-import { tcgPoolRarities, type TcgBoosterView } from '../tcg.types';
+import { tcgPoolRarities, type TcgBoosterView, type TcgConfigInput } from '../tcg.types';
 import type { MemoryTcgCatalog } from './tcg-fakes';
 
 let sequence = 0;
@@ -60,8 +60,9 @@ export class MemoryTcgBoosters implements TcgBoosterStore {
     return this.catalog.sets.filter(set => set.guildId === guildId && setIds.includes(set.id)).map(set => set.id);
   }
 
-  async updateConfig(guildId: string, patch: { shopWeeklyLimit: number | null }) {
-    const config = { ...(await this.catalog.config(guildId)), ...patch };
+  async updateConfig(guildId: string, patch: TcgConfigInput) {
+    const current = await this.catalog.config(guildId);
+    const config = { ...current, ...patch, duplicateFragments: { ...current.duplicateFragments, ...patch.duplicateFragments } };
     this.catalog.configs.set(guildId, config);
     return structuredClone(config);
   }

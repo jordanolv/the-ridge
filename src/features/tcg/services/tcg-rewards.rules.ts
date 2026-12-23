@@ -1,0 +1,40 @@
+import type { TcgRarity } from '../tcg.types';
+
+export interface TcgFragmentGain {
+  fragments: number;
+  boosters: number;
+}
+
+export interface TcgRecyclePlan {
+  cards: number;
+  fragments: number;
+  spares: Map<string, number>;
+}
+
+export const tcgWeeklyReceipt = (weekKey: string) => `tcg-weekly:${weekKey}`;
+
+export const voiceFragments = (activeSeconds: number, perHour: number) => Math.max(0, Math.floor((activeSeconds / 3600) * perHour));
+
+export function fragmentGain(before: number, amount: number, perBooster: number): TcgFragmentGain {
+  const total = before + amount;
+  return { fragments: total % perBooster, boosters: Math.floor(total / perBooster) };
+}
+
+export function planRecycle(
+  owned: readonly { cardId: string; count: number }[],
+  rarityOf: (cardId: string) => TcgRarity | undefined,
+  reserved: ReadonlyMap<string, number>,
+  values: Record<TcgRarity, number>,
+): TcgRecyclePlan {
+  const plan: TcgRecyclePlan = { cards: 0, fragments: 0, spares: new Map() };
+  for (const { cardId, count } of owned) {
+    const rarity = rarityOf(cardId);
+    if (!rarity) continue;
+    const spare = Math.max(0, count - 1 - (reserved.get(cardId) ?? 0));
+    if (spare === 0) continue;
+    plan.spares.set(cardId, spare);
+    plan.cards += spare;
+    plan.fragments += spare * values[rarity];
+  }
+  return plan;
+}

@@ -1,4 +1,4 @@
-import { Coins, Gift, Layers, Minus, Plus, Puzzle, ShoppingBag, Sparkles } from 'lucide-react';
+import { CalendarCheck, Coins, Gift, Layers, Minus, Plus, Puzzle, Recycle, ShoppingBag, Sparkles } from 'lucide-react';
 import { useCallback, useRef, useState, type CSSProperties } from 'react';
 import {
   TCG_BOOSTER_KIND_LABELS,
@@ -18,7 +18,7 @@ import { Badge, Card, CardTitle, LoadFailure, PageHeader, Skeleton } from '../co
 import { useBranding } from '../lib/branding';
 import { formatNumber, plural } from '../lib/format';
 import type { Session } from '../lib/session';
-import { buyTcgBooster, fetchTcg, openTcgBooster, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
+import { buyTcgBooster, claimTcgWeekly, fetchTcg, openTcgBooster, recycleTcgDuplicates, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
 import { useResource } from '../lib/use-resource';
 
 const PURCHASE_ERRORS: Record<TcgPurchaseFailure, string> = {
@@ -40,6 +40,50 @@ const OPEN_ERRORS: Record<TcgOpenFailure, string> = {
   conflict: 'Cette ouverture a déjà été envoyée pour un autre booster.',
   busy: 'Ouverture en cours de traitement, réessaie dans un instant.',
 };
+
+const REWARD_ERRORS: Record<string, string> = {
+  disabled: 'Le TCG n’est pas encore ouvert.',
+  off: 'Le booster de la semaine est désactivé.',
+  already: 'Booster de la semaine déjà récupéré : le prochain arrive lundi.',
+  busy: 'Action interrompue, réessaie dans un instant.',
+};
+
+function Rewards({ summary, busy, onClaimWeekly, onRecycle }: { summary: TcgPlayerSummary; busy: string | null; onClaimWeekly: () => void; onRecycle: () => void }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Card className="flex flex-col gap-2">
+        <CardTitle icon={<CalendarCheck size={16} />}>Booster de la semaine</CardTitle>
+        <p className="text-sm text-white/55">
+          {summary.weekly.boosters > 0 ? `${plural(summary.weekly.boosters, 'booster')} offert${summary.weekly.boosters > 1 ? 's' : ''} chaque lundi, à ouvrir dans le booster de ton choix.` : 'Pas de booster offert cette saison.'}
+        </p>
+        <button
+          onClick={onClaimWeekly}
+          disabled={!summary.weekly.claimable || busy !== null}
+          className="self-start rounded-xl bg-white px-5 py-2 text-sm font-semibold text-night-950 transition enabled:hover:brightness-110 disabled:bg-white/10 disabled:text-white/40"
+        >
+          {busy === 'weekly' ? 'Récupération…' : summary.weekly.claimable ? 'Récupérer' : 'Déjà récupéré cette semaine'}
+        </button>
+      </Card>
+      <Card className="flex flex-col gap-2">
+        <CardTitle icon={<Recycle size={16} />}>Recycler les doubles</CardTitle>
+        <p className="text-sm text-white/55">
+          Garde un exemplaire de chaque carte, le reste devient des fragments : {formatNumber(summary.fragmentsPerBooster)} fragments = 1 booster au choix. Le vocal en rapporte aussi.
+        </p>
+        <button
+          onClick={onRecycle}
+          disabled={summary.duplicates.cards === 0 || busy !== null}
+          className="self-start rounded-xl border border-white/15 px-5 py-2 text-sm font-semibold text-white/85 transition enabled:hover:bg-white/5 disabled:opacity-40"
+        >
+          {busy === 'recycle'
+            ? 'Recyclage…'
+            : summary.duplicates.cards > 0
+              ? `Recycler ${plural(summary.duplicates.cards, 'double')} · +${formatNumber(summary.duplicates.fragments)} 🧩`
+              : 'Aucun double à recycler'}
+        </button>
+      </Card>
+    </div>
+  );
+}
 
 const percent = (value: number) => (value >= 0.1 ? `${Math.round(value * 100)} %` : value >= 0.01 ? `${(value * 100).toFixed(1)} %` : `${(value * 100).toFixed(2)} %`);
 
@@ -179,9 +223,9 @@ function OwnedBoosters({
       {summary.transitionBoosters > 0 && openable.length > 0 && (
         <div className="rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-4">
           <p className="flex items-center gap-2 font-semibold">
-            <Gift size={16} className="text-amber-300" /> {plural(summary.transitionBoosters, 'booster')} de transition
+            <Gift size={16} className="text-amber-300" /> {plural(summary.transitionBoosters, 'booster')} au choix
           </p>
-          <p className="mb-3 text-sm text-white/55">Offert pour tes montagnes Peak Hunters : choisis le booster à ouvrir.</p>
+          <p className="mb-3 text-sm text-white/55">Gagné en vocal, aux jeux, chaque lundi ou à la bascule : choisis le booster à ouvrir.</p>
           <div className="flex flex-wrap gap-2">
             {openable.map(booster => (
               <button
@@ -266,6 +310,21 @@ export function Tcg({ session }: { session: Session }) {
     }
   };
 
+  const run = async <T extends { ok: boolean; summary: TcgPlayerSummary | null }>(action: string, call: () => Promise<T>, success: (result: Extract<T, { ok: true }>) => string) => {
+    setBusy(action);
+    setNotice(null);
+    try {
+      const result = await call();
+      settle(action, result);
+      if (result.ok) setNotice({ tone: 'success', text: success(result as Extract<T, { ok: true }>) });
+      else setNotice({ tone: 'error', text: REWARD_ERRORS[(result as { reason?: string }).reason ?? 'busy'] ?? REWARD_ERRORS.busy });
+    } catch {
+      setNotice({ tone: 'error', text: REWARD_ERRORS.busy });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const revealed = useCallback(() => {
     if (opening) void revealTcgOpening(session, opening.openingId).catch(() => undefined);
   }, [opening, session]);
@@ -288,7 +347,7 @@ export function Tcg({ session }: { session: Session }) {
               <Coins size={12} /> {formatNumber(summary.balance)} {currencySymbol}
             </Badge>
             <Badge className="text-cyan-200">
-              <Puzzle size={12} /> {plural(summary.fragments, 'fragment')}
+              <Puzzle size={12} /> {formatNumber(summary.fragments)}/{formatNumber(summary.fragmentsPerBooster)} fragments
             </Badge>
             <Badge className="text-white/75">
               <Sparkles size={12} /> {formatNumber(summary.collection.owned)}/{formatNumber(summary.collection.total)} cartes
@@ -299,8 +358,8 @@ export function Tcg({ session }: { session: Session }) {
 
       {!summary.enabled && (
         <Card>
-          <p className="font-semibold">Le TCG n’est pas encore activé.</p>
-          <p className="text-sm text-white/55">Les boosters s’achètent et s’ouvrent une fois la bascule faite depuis ⚙️ Admin → TCG.</p>
+          <p className="font-semibold">Les cartes arrivent bientôt.</p>
+          <p className="text-sm text-white/55">Les boosters s’achètent et s’ouvrent dès l’ouverture du TCG : Peak Hunters tourne jusque-là.</p>
         </Card>
       )}
 
@@ -308,6 +367,19 @@ export function Tcg({ session }: { session: Session }) {
         <p role="status" className={`rounded-xl px-4 py-2 text-sm ${notice.tone === 'error' ? 'bg-rose-500/15 text-rose-200' : 'bg-emerald-500/15 text-emerald-200'}`}>
           {notice.text}
         </p>
+      )}
+
+      {summary.enabled && (
+        <Rewards
+          summary={summary}
+          busy={busy}
+          onClaimWeekly={() => void run('weekly', () => claimTcgWeekly(session), result => `${plural(result.boosters, 'booster')} de la semaine ajouté${result.boosters > 1 ? 's' : ''} : choisis-le dans Mes boosters.`)}
+          onRecycle={() =>
+            void run('recycle', () => recycleTcgDuplicates(session), result =>
+              `${plural(result.cards, 'double')} recyclé${result.cards > 1 ? 's' : ''} · +${plural(result.fragmentsGained, 'fragment')}${result.boostersGained > 0 ? ` · ${plural(result.boostersGained, 'booster')} au choix` : ''}`,
+            )
+          }
+        />
       )}
 
       <Card>

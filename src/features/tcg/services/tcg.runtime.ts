@@ -2,30 +2,23 @@ import type { Client } from 'discord.js';
 import { ensurePlayerAccount, mintOnce } from '../../../shared/economy/wallet';
 import { LogService } from '../../../shared/logs/logs.service';
 import { peakHuntersGateway } from '../../../shared/peak-hunters';
-import { findItem } from '../../../shared/shop';
 import { TcgAssetRepository } from '../repositories/tcg-asset.repository';
 import { TcgCatalogRepository } from '../repositories/tcg-catalog.repository';
 import { TcgInventoryRepository } from '../repositories/tcg-inventory.repository';
 import { TcgStyleRepository } from '../repositories/tcg-style.repository';
-import type { TcgPeakHuntersTier, TcgTransitionResult } from '../tcg.types';
+import { TCG_SWITCH_CACHE_MS, type TcgTransitionResult } from '../tcg.types';
 import { TcgCatalogService } from './tcg-catalog.service';
-import { byTier, tcgConversionRates } from './tcg-transition.rates';
+import { tcgShopRates } from './tcg-shop-rates';
+import { byTier } from './tcg-transition.rates';
 import { TcgTransitionService } from './tcg-transition.service';
 
 export const TCG_LOG = { feature: 'tcg', title: '🃏 TCG' };
 
-function packPrice(tier: TcgPeakHuntersTier): number {
-  const price = findItem(`pack-${tier}`)?.price;
-  if (!price) throw new Error(`prix du pack ${tier} introuvable dans la boutique`);
-  return price;
-}
-
 export const peakHuntersShopRates = () =>
-  tcgConversionRates({
-    packPrices: byTier(packPrice),
-    packCards: byTier(tier => peakHuntersGateway.tierMeta(tier).cards),
-    fragmentsPerCard: peakHuntersGateway.fragmentsPerExpedition(),
-  });
+  tcgShopRates(
+    byTier(tier => peakHuntersGateway.tierMeta(tier).cards),
+    peakHuntersGateway.fragmentsPerExpedition(),
+  );
 
 async function logTransition(result: TcgTransitionResult): Promise<void> {
   const summary = `${result.processed} membre(s) converti(s), ${result.moneyMinted} de monnaie, ${result.boostersCredited} booster(s) de transition`;
@@ -48,7 +41,8 @@ let transition: TcgTransitionService | null = null;
 
 export function tcgTransition(client: Client): TcgTransitionService {
   transition ??= new TcgTransitionService({
-    config: { get: guildId => TcgCatalogRepository.config(guildId), markEnabled: TcgCatalogRepository.markEnabled },
+    config: { get: guildId => TcgCatalogRepository.config(guildId), markEnabled: TcgCatalogRepository.markEnabled, markStarted: TcgCatalogRepository.markStarted },
+    waitForPeakHuntersCutoff: () => new Promise(resolve => setTimeout(resolve, TCG_SWITCH_CACHE_MS + 1_000)),
     playable: TcgCatalogRepository.playable,
     rates: peakHuntersShopRates,
     stocks: {

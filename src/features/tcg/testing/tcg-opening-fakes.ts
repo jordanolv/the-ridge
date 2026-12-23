@@ -10,6 +10,7 @@ import {
   type TcgOpeningStore,
 } from '../services/tcg-opening.store';
 import type { NewTcgPurchase, TcgPurchaseRecord, TcgPurchaseStore } from '../services/tcg-purchase.service';
+import { fragmentGain, type TcgRecyclePlan } from '../services/tcg-rewards.rules';
 
 const clone = <T>(value: T): T => structuredClone(value);
 
@@ -111,6 +112,7 @@ interface MemoryInventory {
   cards: TcgOwnedCardState[];
   boosters: Map<string, number>;
   transitionBoosters: number;
+  fragments: number;
   receipts: Set<string>;
   openings: Map<string, boolean[]>;
 }
@@ -123,7 +125,7 @@ export class MemoryTcgInventory implements TcgInventoryCommitter {
   member(userId: string): MemoryInventory {
     let inventory = this.members.get(userId);
     if (!inventory) {
-      inventory = { cards: [], boosters: new Map(), transitionBoosters: 0, receipts: new Set(), openings: new Map() };
+      inventory = { cards: [], boosters: new Map(), transitionBoosters: 0, fragments: 0, receipts: new Set(), openings: new Map() };
       this.members.set(userId, inventory);
     }
     return inventory;
@@ -158,6 +160,30 @@ export class MemoryTcgInventory implements TcgInventoryCommitter {
     inventory.openings.set(commit.requestId, isNew);
     this.commits++;
     return { status: 'committed', isNew };
+  }
+
+  async creditFreeBoosters(_guildId: string, userId: string, count: number, receipt?: string) {
+    const inventory = this.member(userId);
+    if (receipt && inventory.receipts.has(receipt)) return false;
+    if (receipt) inventory.receipts.add(receipt);
+    inventory.transitionBoosters += count;
+    return true;
+  }
+
+  async addFragments(_guildId: string, userId: string, amount: number, perBooster: number) {
+    const inventory = this.member(userId);
+    const gain = fragmentGain(inventory.fragments, amount, perBooster);
+    inventory.fragments = gain.fragments;
+    inventory.transitionBoosters += gain.boosters;
+    return gain;
+  }
+
+  async recycleDuplicates(guildId: string, userId: string, plan: (owned: readonly { cardId: string; count: number }[]) => TcgRecyclePlan, perBooster: number) {
+    const inventory = this.member(userId);
+    const recycle = plan(inventory.cards);
+    if (recycle.cards === 0) return { cards: 0, fragmentsGained: 0, gain: { fragments: inventory.fragments, boosters: 0 } };
+    inventory.cards = inventory.cards.map(card => ({ ...card, count: card.count - (recycle.spares.get(card.cardId) ?? 0) }));
+    return { cards: recycle.cards, fragmentsGained: recycle.fragments, gain: await this.addFragments(guildId, userId, recycle.fragments, perBooster) };
   }
 }
 

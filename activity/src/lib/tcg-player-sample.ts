@@ -3,8 +3,10 @@ import {
   type TcgBuyResult,
   type TcgOpenResult,
   type TcgPlayerSummary,
+  type TcgRecycleView,
   type TcgRevealedCard,
   type TcgShopBooster,
+  type TcgWeeklyResult,
 } from '../../../src/features/tcg/tcg.types';
 import { SAMPLE_TCG_CARDS, SAMPLE_TCG_SET } from './tcg-sample';
 
@@ -50,6 +52,9 @@ let state: TcgPlayerSummary = {
   boosters: [BOOSTER, GALA],
   transitionBoosters: 1,
   fragments: 12,
+  fragmentsPerBooster: 20,
+  weekly: { boosters: 1, claimable: true },
+  duplicates: { cards: 4, fragments: 9 },
   collection: { owned: 3, total: SAMPLE_TCG_CARDS.length },
 };
 
@@ -93,4 +98,23 @@ export function sampleOpenTcgBooster(input: { boosterId: string; source: 'stock'
     opening: { openingId: crypto.randomUUID().replace(/-/g, '').slice(0, 24), replayed: false, booster: { name: booster.name, icon: booster.icon, accentColor: booster.accentColor }, cards },
     summary: snapshot(),
   };
+}
+
+export function sampleClaimTcgWeekly(): TcgWeeklyResult {
+  if (!state.weekly.claimable) return { ok: false, reason: 'already', summary: snapshot() };
+  state = { ...state, transitionBoosters: state.transitionBoosters + state.weekly.boosters, weekly: { ...state.weekly, claimable: false } };
+  return { ok: true, boosters: state.weekly.boosters, summary: snapshot() };
+}
+
+export function sampleRecycleTcgDuplicates(): TcgRecycleView {
+  const { cards, fragments } = state.duplicates;
+  const total = state.fragments + fragments;
+  const boostersGained = Math.floor(total / state.fragmentsPerBooster);
+  state = {
+    ...state,
+    fragments: total % state.fragmentsPerBooster,
+    transitionBoosters: state.transitionBoosters + boostersGained,
+    duplicates: { cards: 0, fragments: 0 },
+  };
+  return { ok: true, cards, fragmentsGained: fragments, boostersGained, summary: snapshot() };
 }

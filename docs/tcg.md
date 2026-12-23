@@ -9,15 +9,15 @@ le 2026-12-23 :
    coupure des sources Peak Hunters et ouverture de l'onglet à tous ;
 3. échanges asynchrones et album par série.
 
-**Tant que `tcg_config.enabled` est `false`, Peak Hunters tourne comme avant.** Les packs, expéditions
-et spawns ne sont coupés que par la PR 2. D'ici là l'onglet 🃏 Cartes reste réservé aux admins
-(`audience: 'admins'`), et ses routes `/api/activity/tcg*` exigent aussi un admin tant que la vue l'est.
+**Tant que la bascule n'a pas commencé, Peak Hunters tourne comme avant.** L'onglet 🃏 Cartes est
+ouvert à tous ; avant l'activation il annonce seulement l'arrivée des cartes, et ses routes refusent
+achats et ouvertures (`disabled`).
 
 ## Données
 
 | Collection | Contenu |
 |---|---|
-| `tcg_config` | un document par `guildId` : `enabled`, `transitionDoneAt`, `boosterPrice` (25, prix proposé à la création d'un booster), `cardsPerBooster` (5), `shopWeeklyLimit` (`null` = sans limite), `weeklyTradeLimit` (0 = sans plafond), `fragmentsPerBooster` (20), overlays globaux |
+| `tcg_config` | un document par `guildId` : `enabled`, `transitionStartedAt`, `transitionDoneAt`, `boosterPrice` (25, prix proposé à la création d'un booster), `cardsPerBooster` (5), `shopWeeklyLimit` (`null` = sans limite), `weeklyTradeLimit` (0 = sans plafond), gains (§ Gains), overlays globaux |
 | `tcg_sets` | séries (`code` unique par serveur, 2 à 5 caractères), statut `draft` → `active` → `archived`, overlays de la série |
 | `tcg_cards` | cartes, numéro unique par série, `fullArt`, `imageFocusY`, overlay propre à la carte |
 | `tcg_assets` | illustrations et overlays en binaire dans MongoDB (survivent aux redéploiements, pas de volume) |
@@ -88,9 +88,38 @@ cartes, reçu d'ouverture). Un rejeu rend la même ouverture, un crash est repri
 nouveau tirage. Les reçus d'ouverture vivent 8 jours dans l'inventaire ; une ouverture encore en reprise
 au-delà de 7 jours est refusée (`expired`) plutôt que réécrite à l'aveugle. Un clic renvoyé après une
 réponse `busy` ou une coupure réseau garde la même clé : c'est un rejeu, jamais un second achat ou une
-seconde ouverture. Un double reste un exemplaire de plus (`count`) : le recyclage en fragments vient
-avec la PR 2. Le booster de transition s'ouvre dans un booster `standard` en vente choisi par le membre,
-jamais dans un exceptionnel, un booster hors boutique ou retiré.
+seconde ouverture. Un double reste un exemplaire de plus (`count`) jusqu'au recyclage (§ Gains). Un booster
+au choix (`transitionBoosters` : bascule, lundi, vocal, jeux) s'ouvre dans un booster `standard` en vente
+choisi par le membre, jamais dans un exceptionnel, un booster hors boutique ou retiré.
+
+## Gains
+
+Tout se règle dans ⚙️ Admin → TCG → *Boosters et boutique* → *Gains et boutique* (`PUT /tcg/config`,
+patch strict, un champ inconnu est refusé). Aucune source n'est plafonnée sauf la boutique, aucun pity.
+Les valeurs par défaut sont à valider en jeu.
+
+| Source | Réglage (défaut) | Ce qui est crédité |
+|---|---|---|
+| Booster du lundi | `weeklyFreeBoosters` (1, 0 = coupé) | boosters au choix, à récupérer dans l'onglet, une fois par semaine (lundi, Paris) |
+| Vocal | `voiceFragmentsPerHour` (4) | fragments à la fin de chaque session, au prorata des secondes actives |
+| Fragments | `fragmentsPerBooster` (20) | un booster au choix par palier atteint, le reste est gardé |
+| Jeux du midi | `gameBoosterChance` (10 %) | sur une victoire (la 1re place à l'Énigme), en plus de la monnaie : un booster au choix |
+| Doubles | `duplicateFragments` (1 / 1 / 2 / 3 / 8 / 12 / 30 / 50 de Commune à Secrète Or) | fragments par exemplaire recyclé |
+
+- **Booster du lundi** (`POST /api/activity/tcg/weekly/claim`) : reçu `tcg-weekly:<weekKey>` écrit dans
+  la même mise à jour que le crédit. Un second clic de la semaine répond `already`.
+- **Fragments → booster** : conversion dans la même écriture que l'ajout (pipeline `$mod` / `$floor`), donc
+  jamais de fragments perdus ni de booster en double sur deux sessions simultanées.
+- **Recyclage** (`POST /api/activity/tcg/duplicates/recycle`) : garde toujours un exemplaire de chaque
+  carte, plus ceux réservés par un échange en cours (PR 3). Une seule écriture gardée par `revision`
+  (cartes, fragments, boosters) ; relancer ne recycle rien de plus. L'aperçu de l'onglet et le recyclage
+  partagent le même calcul (`planRecycle`). Les fragments par rareté s'enregistrent rareté par rareté :
+  modifier l'une ne remet pas les autres à zéro.
+- **Jeux** : la part Peak Hunters des récompenses (expéditions, fragments) est versée en monnaie au barème
+  de la bascule (`mint`), en plus du gain d'argent habituel ; une victoire tire en plus la chance de booster.
+  La participation ne tire rien.
+- **Routes joueur** (`/api/activity/tcg/*`) : jeton Activity valide **et** membre de `GUILD_ID`
+  (`requireActivityMember`), sinon 403. Un membre parti ne récupère plus le booster du lundi.
 
 ### Annonce dans #📡・activité
 
@@ -140,6 +169,21 @@ moins une carte. Pour chaque membre qui a un stock, une montagne ou déjà un re
 
 Relancer reprend sans rien verser deux fois : une étape déjà faite rend son résultat figé. Le TCG n'est
 activé (`enabled`, `transitionDoneAt`) qu'une fois tous les membres passés.
+
+**Coupure de Peak Hunters.** Avant la première conversion, la bascule écrit `transitionStartedAt` puis
+attend 11 s, le temps que le cache de l'interrupteur (`TCG_SWITCH_CACHE_MS`, 10 s) expire : aucun crédit
+ne peut plus tomber dans un stock déjà converti. Dès ce moment (`tcgGateway.peakHuntersRetired()`,
+`src/shared/tcg/`) :
+
+- spawns, raids, montagne du jour en vocal et fragments Peak Hunters s'arrêtent : un spawn publié avant ne
+  se revendique plus, un raid déjà lancé verse sa montagne en monnaie au lieu de la débloquer ; le vocal
+  donne des fragments TCG une fois le TCG activé, et entre les deux sa part est versée en monnaie ;
+- toute récompense en expéditions, packs ou fragments (jeux, daily, anniversaire, soirées, quiz) est versée
+  en monnaie au barème ci-dessous ; Noël et rattrapage du quiz convertissent leur part avec le reçu
+  `<reçu>:tcg`, sauf si le reçu Peak Hunters était déjà consommé (ce stock relève de la migration) ;
+- la boutique ne vend plus de packs, `/give-expedition` et les actions du dashboard (don d'expéditions,
+  spawn forcé) répondent que Peak Hunters est désactivé ;
+- l'onglet Peak Hunters de l'Activity n'affiche plus que la collection, avec un bandeau.
 
 ### Barème (calé sur la boutique, `shop.md` §4)
 

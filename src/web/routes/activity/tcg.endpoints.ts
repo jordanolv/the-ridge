@@ -3,8 +3,8 @@ import { tcgPublications } from '../../../features/tcg/services/tcg-boosters.run
 import { isTcgRequestId } from '../../../features/tcg/services/tcg-opening.service';
 import { TCG_MAX_PURCHASE_QUANTITY } from '../../../features/tcg/services/tcg-purchase.service';
 import { getGuildId } from '../../../shared/guild';
-import tcgView from '../../../features/activity/views/tcg.view';
-import { activityUser, defineActivityEndpoints, requireActivityAdmin, requireActivityUser } from './activity-endpoints';
+import { guildMembers } from '../../../features/activity/services/activity-members.runtime';
+import { activityUser, defineActivityEndpoints, requireActivityMember, requireActivityUser } from './activity-endpoints';
 import { isObjectIdString } from '../../../shared/utils/mongo';
 
 const OPENING_ID = /^[0-9a-f]{24}$/;
@@ -14,10 +14,18 @@ const isQuantity = (value: unknown): value is number => typeof value === 'number
 const isSource = (value: unknown): value is (typeof SOURCES)[number] => SOURCES.includes(value as (typeof SOURCES)[number]);
 
 export default defineActivityEndpoints((router, { client }) => {
-  const player = tcgView.audience === 'admins' ? [requireActivityUser, requireActivityAdmin(client)] : [requireActivityUser];
+  const player = [requireActivityUser, requireActivityMember(guildMembers(client))];
 
   router.get('/api/activity/tcg', ...player, async (_req, res) => {
     res.json(await TcgActivityService.summary(getGuildId(), activityUser(res).id));
+  });
+
+  router.post('/api/activity/tcg/weekly/claim', ...player, async (_req, res) => {
+    res.json(await TcgActivityService.claimWeekly(getGuildId(), activityUser(res).id));
+  });
+
+  router.post('/api/activity/tcg/duplicates/recycle', ...player, async (_req, res) => {
+    res.json(await TcgActivityService.recycle(getGuildId(), activityUser(res).id));
   });
 
   router.post('/api/activity/tcg/boosters/buy', ...player, async (req, res) => {
