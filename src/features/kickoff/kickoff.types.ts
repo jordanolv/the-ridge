@@ -250,5 +250,4 @@ export interface KickoffAdminView {
   settings: KickoffAdminSettings;
   current: KickoffAdminEdition | null;
   history: { id: string; number: number; status: KickoffEditionStatus; champion: string | null; finishedAt: string | null }[];
-  channels: { id: string; name: string }[];
 }
