@@ -37,11 +37,11 @@ function TradeCard({ trade, myId, children }: { trade: TcgTradeView; myId: strin
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 text-sm font-semibold">
+        <div className="flex items-center gap-2 text-sm font-semibold">
           <Avatar userId={partner.id} name={partner.displayName} size={24} />
           {incoming ? `${partner.displayName} te propose` : `Ta proposition à ${partner.displayName}`}
           {trade.parentTradeId && <Badge className="text-cyan-200">contre-offre</Badge>}
-        </p>
+        </div>
         <span className="text-xs text-white/50">{trade.status === 'pending' ? remaining(trade.expiresAt) : TRADE_STATUS_LABELS[trade.status]}</span>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
