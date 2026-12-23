@@ -1,4 +1,4 @@
-import type { PlayedGame } from '../bracket/bracket';
+import type { KickoffEntrant, PlayedGame } from '../bracket/bracket';
 import type {
   KickoffEditionRecord,
   KickoffEditionStore,
@@ -36,6 +36,10 @@ export class MemoryEditionStore implements KickoffEditionStore {
     return last ? clone(last) : null;
   }
 
+  async launchedAfter(since: Date) {
+    return clone(this.editions.filter(edition => edition.status !== 'cancelled' && edition.createdAt > since).reverse());
+  }
+
   async create(edition: NewKickoffEdition) {
     const record: KickoffEditionRecord = { ...clone(edition), id: `edition-${this.editions.length + 1}`, number: this.editions.length + 1, revision: 0 };
     this.editions.push(record);
@@ -46,6 +50,32 @@ export class MemoryEditionStore implements KickoffEditionStore {
     const index = this.editions.findIndex(candidate => candidate.id === edition.id);
     if (index < 0 || this.editions[index].revision !== edition.revision) return false;
     this.editions[index] = { ...clone(edition), revision: edition.revision + 1 };
+    return true;
+  }
+
+  async addRegistration(editionId: string, entrant: KickoffEntrant, capacity: number) {
+    return this.mutateRegistrations(editionId, registrations =>
+      registrations.some(existing => existing.id === entrant.id) || registrations.length >= capacity ? null : [...registrations, clone(entrant)],
+    );
+  }
+
+  async updateRegistration(editionId: string, entrant: KickoffEntrant) {
+    return this.mutateRegistrations(editionId, registrations =>
+      registrations.some(existing => existing.id === entrant.id) ? registrations.map(existing => (existing.id === entrant.id ? clone(entrant) : existing)) : null,
+    );
+  }
+
+  async removeRegistration(editionId: string, userId: string) {
+    return this.mutateRegistrations(editionId, registrations => registrations.filter(existing => existing.id !== userId));
+  }
+
+  private mutateRegistrations(editionId: string, change: (registrations: KickoffEntrant[]) => KickoffEntrant[] | null): boolean {
+    const edition = this.editions.find(candidate => candidate.id === editionId);
+    if (!edition || edition.status !== 'registration') return false;
+    const registrations = change(edition.registrations);
+    if (!registrations) return false;
+    edition.registrations = registrations;
+    edition.revision += 1;
     return true;
   }
 

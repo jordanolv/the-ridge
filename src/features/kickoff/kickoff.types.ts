@@ -174,6 +174,7 @@ export interface KickoffHallEntry {
 export interface KickoffSummary {
   now: string;
   edition: KickoffEditionView | null;
+  board: KickoffEditionView | null;
   me: {
     profile: KickoffPlayerProfile | null;
     defaultName: string;
@@ -210,7 +211,8 @@ export type KickoffFailureReason =
   | 'no-profile'
   | 'invalid-profile'
   | 'unknown-match'
-  | 'not-played';
+  | 'not-played'
+  | 'hidden';
 
 export type KickoffActionResult<T> = { ok: true; data: T } | { ok: false; reason: KickoffFailureReason; message: string };
 
@@ -249,5 +251,6 @@ export interface KickoffAdminEdition {
 export interface KickoffAdminView {
   settings: KickoffAdminSettings;
   current: KickoffAdminEdition | null;
+  nextRecurrenceAt: string | null;
   history: { id: string; number: number; status: KickoffEditionStatus; champion: string | null; finishedAt: string | null }[];
 }

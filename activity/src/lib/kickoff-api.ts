@@ -64,20 +64,20 @@ export async function setKickoffSpoiler(session: Session, enabled: boolean): Pro
   await call(session, 'PUT', '/spoiler', { enabled });
 }
 
-export type RevealTarget = { matchId: string } | { all: true } | { finalOf: string };
+export type RevealTarget = { matchId: string; editionId?: string } | { all: true; editionId?: string } | { finalOf: string };
 
 export async function revealKickoff(session: Session, target: RevealTarget): Promise<void> {
   if (session.mode === 'preview') {
     const service = await previewService();
-    if ('all' in target) unwrap(await service.reveal(previewMember.id, 'all'));
-    else if ('matchId' in target) unwrap(await service.reveal(previewMember.id, target));
+    if ('all' in target) unwrap(await service.reveal(previewMember.id, 'all', target.editionId));
+    else if ('matchId' in target) unwrap(await service.reveal(previewMember.id, { matchId: target.matchId }, target.editionId));
     else unwrap(await service.revealFinal(previewMember.id, target.finalOf));
     return;
   }
   await call(session, 'POST', '/reveal', target);
 }
 
-export async function fetchKickoffMatch(session: Session, matchId: string): Promise<KickoffMatchDetail> {
-  if (session.mode === 'preview') return unwrap(await (await previewService()).matchDetail(previewMember.id, matchId));
-  return call(session, 'GET', `/matches/${encodeURIComponent(matchId)}`);
+export async function fetchKickoffMatch(session: Session, matchId: string, editionId: string): Promise<KickoffMatchDetail> {
+  if (session.mode === 'preview') return unwrap(await (await previewService()).matchDetail(previewMember.id, matchId, editionId));
+  return call(session, 'GET', `/matches/${encodeURIComponent(matchId)}?edition=${encodeURIComponent(editionId)}`);
 }

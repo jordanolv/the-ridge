@@ -11,7 +11,7 @@ import type {
   KickoffPrizeGranter,
   KickoffSettingsStore,
 } from '../kickoff.ports';
-import { roundCount } from '../kickoff.rules';
+import { rewardsTotal, roundCount } from '../kickoff.rules';
 import type { KickoffLaunchInput } from '../kickoff.types';
 
 export interface KickoffLifecycleDeps {
@@ -23,15 +23,28 @@ export interface KickoffLifecycleDeps {
   onError: (message: string, error: unknown) => Promise<void> | void;
 }
 
-export type LifecycleStep = 'draw' | 'round' | 'awards' | 'cancelled' | 'idle';
+export type LifecycleStep = 'draw' | 'round' | 'awards' | 'cancelled' | 'recurrence' | 'idle';
 
 export class KickoffEditionConflictError extends Error {}
+
+export class KickoffWeeklyLimitError extends KickoffEditionConflictError {
+  constructor(readonly availableAt: Date) {
+    super(`Une édition récompensée par semaine au plus : prochaine possible le ${availableAt.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' })}, ou lance-la sans récompense.`);
+  }
+}
+
+export const KICKOFF_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+export const FINAL_WATCH_DELAY_MS = 24 * 60 * 60 * 1000;
 
 export class KickoffLifecycleService {
   constructor(private readonly deps: KickoffLifecycleDeps) {}
 
   async launch(input: KickoffLaunchInput): Promise<KickoffEditionRecord> {
     if (await this.deps.editions.active()) throw new KickoffEditionConflictError('Une édition est déjà en cours.');
+    if (rewardsTotal(input.rewards) > 0) {
+      const availableAt = await this.rewardedLaunchAvailableAt();
+      if (availableAt) throw new KickoffWeeklyLimitError(availableAt);
+    }
     const settings = await this.deps.settings.get();
     await this.deps.settings.save({ ...settings, defaults: input });
     const edition = await this.deps.editions.create({
@@ -61,6 +74,7 @@ export class KickoffLifecycleService {
       if (step === 'idle') break;
       steps.push(step);
     }
+    if (await this.recur()) steps.push('recurrence');
     return steps;
   }
 
@@ -89,7 +103,7 @@ export class KickoffLifecycleService {
     if (edition.status === 'running') {
       const round = edition.rounds.find(candidate => !candidate.resolved);
       if (!round || (!force && now < round.resolvesAt)) return 'idle';
-      return this.playRound(edition, round.index);
+      return this.playRound(edition, round.index, now);
     }
     if (edition.status === 'awards') {
       if (!force && edition.awardsAt && now < edition.awardsAt) return 'idle';
@@ -120,13 +134,14 @@ export class KickoffLifecycleService {
     return 'draw';
   }
 
-  private async playRound(edition: KickoffEditionRecord, index: number): Promise<LifecycleStep> {
+  private async playRound(edition: KickoffEditionRecord, index: number, now: Date): Promise<LifecycleStep> {
     const { bracket, played } = resolveRound(edition.id, { entrants: edition.entrants, matches: edition.matches }, index);
     await this.deps.editions.saveGames(edition.id, played);
     const last = index === edition.rounds.length - 1;
     const next: KickoffEditionRecord = {
       ...edition,
       status: last ? 'awards' : 'running',
+      awardsAt: last ? laterOf(edition.awardsAt, new Date(now.getTime() + FINAL_WATCH_DELAY_MS)) : edition.awardsAt,
       matches: bracket.matches,
       rounds: edition.rounds.map(round => (round.index === index ? { ...round, resolved: true } : round)),
     };
@@ -143,15 +158,37 @@ export class KickoffLifecycleService {
     const finished: KickoffEditionRecord = { ...edition, status: 'finished', rewardsPaidAt: edition.rewardsPaidAt ?? now, finishedAt: now };
     if (!(await this.deps.editions.save(finished))) return 'awards';
     await this.announce('awards', finished);
-    await this.scheduleRecurrence(now);
     return 'awards';
   }
 
-  private async scheduleRecurrence(now: Date): Promise<void> {
+  async nextRecurrenceAt(): Promise<Date | null> {
+    const { recurrence } = await this.deps.settings.get();
+    if (!recurrence.enabled) return null;
+    const last = await this.deps.editions.latest();
+    return last ? new Date(last.createdAt.getTime() + KICKOFF_WEEK_MS) : null;
+  }
+
+  private async recur(): Promise<boolean> {
+    const due = await this.nextRecurrenceAt();
+    const now = this.deps.now();
+    if (!due || now < due || (await this.deps.editions.active())) return false;
     const { recurrence, defaults } = await this.deps.settings.get();
-    if (!recurrence.enabled) return;
     const startsAt = parisDayAt(now, recurrence.registrationDays, defaults.roundHour);
-    await this.launch({ ...defaults, startsAt: startsAt.toISOString() }).catch(error => this.deps.onError('Récurrence de la Kickoff non relancée', error));
+    try {
+      await this.launch({ ...defaults, startsAt: startsAt.toISOString() });
+      return true;
+    } catch (error) {
+      await this.deps.onError('Récurrence de la Kickoff non relancée', error);
+      return false;
+    }
+  }
+
+  private async rewardedLaunchAvailableAt(): Promise<Date | null> {
+    const now = this.deps.now();
+    const recent = (await this.deps.editions.launchedAfter(new Date(now.getTime() - KICKOFF_WEEK_MS))).filter(edition => rewardsTotal(edition.rewards) > 0);
+    if (recent.length === 0) return null;
+    const last = Math.max(...recent.map(edition => edition.createdAt.getTime()));
+    return new Date(last + KICKOFF_WEEK_MS);
   }
 
   private async announce(kind: KickoffAnnouncement, edition: KickoffEditionRecord): Promise<void> {
@@ -186,4 +223,8 @@ export function awardsOf(edition: KickoffEditionRecord): KickoffAward[] {
       },
     ];
   });
+}
+
+function laterOf(current: Date | null, candidate: Date): Date {
+  return current && current > candidate ? current : candidate;
 }

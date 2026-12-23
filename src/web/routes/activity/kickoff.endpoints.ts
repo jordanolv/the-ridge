@@ -14,6 +14,7 @@ const FAILURE_STATUS: Record<KickoffFailureReason, number> = {
   'invalid-profile': 400,
   'unknown-match': 404,
   'not-played': 409,
+  hidden: 409,
 };
 
 const MATCH_ID = /^r\d{1,2}m\d{1,2}$/;
@@ -81,20 +82,25 @@ export function registerKickoffEndpoints(router: Router, deps: KickoffEndpointDe
   }));
 
   router.post('/api/activity/kickoff/reveal', ...guarded(async (req, res, member) => {
-    const { matchId, all, finalOf } = req.body ?? {};
-    if (all === true) return reply(res, await deps.service().reveal(member.id, 'all'));
-    if (typeof matchId === 'string' && MATCH_ID.test(matchId)) return reply(res, await deps.service().reveal(member.id, { matchId }));
+    const { matchId, all, finalOf, editionId } = req.body ?? {};
+    if (editionId !== undefined && !(typeof editionId === 'string' && EDITION_ID.test(editionId))) {
+      res.status(400).json({ error: 'Édition invalide' });
+      return;
+    }
+    if (all === true) return reply(res, await deps.service().reveal(member.id, 'all', editionId));
+    if (typeof matchId === 'string' && MATCH_ID.test(matchId)) return reply(res, await deps.service().reveal(member.id, { matchId }, editionId));
     if (typeof finalOf === 'string' && EDITION_ID.test(finalOf)) return reply(res, await deps.service().revealFinal(member.id, finalOf));
     res.status(400).json({ error: 'Match invalide' });
   }));
 
   router.get('/api/activity/kickoff/matches/:id', ...guarded(async (req, res, member) => {
     const id = String(req.params.id);
-    if (!MATCH_ID.test(id)) {
+    const editionId = typeof req.query.edition === 'string' ? req.query.edition : undefined;
+    if (!MATCH_ID.test(id) || (editionId !== undefined && !EDITION_ID.test(editionId))) {
       res.status(400).json({ error: 'Match invalide' });
       return;
     }
-    reply(res, await deps.service().matchDetail(member.id, id));
+    reply(res, await deps.service().matchDetail(member.id, id, editionId));
   }));
 }
 

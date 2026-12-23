@@ -8,7 +8,7 @@ import { nextEventAt } from './kickoff-view';
 export interface KickoffAdminDeps {
   editions: KickoffEditionStore;
   settings: KickoffSettingsStore;
-  lifecycle: Pick<KickoffLifecycleService, 'launch' | 'forceNext' | 'cancel'>;
+  lifecycle: Pick<KickoffLifecycleService, 'launch' | 'forceNext' | 'cancel' | 'nextRecurrenceAt'>;
   now: () => Date;
 }
 
@@ -68,10 +68,16 @@ export class KickoffAdminService {
   constructor(private readonly deps: KickoffAdminDeps) {}
 
   async view(): Promise<KickoffAdminView> {
-    const [settings, active, finished] = await Promise.all([this.deps.settings.get(), this.deps.editions.active(), this.deps.editions.finished(HISTORY_SIZE)]);
+    const [settings, active, finished, nextRecurrenceAt] = await Promise.all([
+      this.deps.settings.get(),
+      this.deps.editions.active(),
+      this.deps.editions.finished(HISTORY_SIZE),
+      this.deps.lifecycle.nextRecurrenceAt(),
+    ]);
     return {
       settings,
       current: active ? adminEdition(active) : null,
+      nextRecurrenceAt: nextRecurrenceAt?.toISOString() ?? null,
       history: finished.map(edition => {
         const champion = placements(edition.matches).champion;
         return {

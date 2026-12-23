@@ -49,8 +49,12 @@ export interface KickoffEditionStore {
   byId(id: string): Promise<KickoffEditionRecord | null>;
   finished(limit: number): Promise<KickoffEditionRecord[]>;
   latest(): Promise<KickoffEditionRecord | null>;
+  launchedAfter(since: Date): Promise<KickoffEditionRecord[]>;
   create(edition: NewKickoffEdition): Promise<KickoffEditionRecord>;
   save(edition: KickoffEditionRecord): Promise<boolean>;
+  addRegistration(editionId: string, entrant: KickoffEntrant, capacity: number): Promise<boolean>;
+  updateRegistration(editionId: string, entrant: KickoffEntrant): Promise<boolean>;
+  removeRegistration(editionId: string, userId: string): Promise<boolean>;
   saveGames(editionId: string, games: readonly PlayedGame[]): Promise<void>;
   games(editionId: string, matchId: string): Promise<KickoffGameReplay[]>;
   gameStats(editionId: string): Promise<KickoffGameStatsRow[]>;

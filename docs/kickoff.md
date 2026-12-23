@@ -21,13 +21,26 @@ pilote, l'inscrit, et le regarde jouer. Aucun compte Rocket League n'est nécess
 | `finished` | le lendemain de la finale, même heure | récompenses versées, champion annoncé |
 
 Le cron (`*/5 * * * *`) rattrape les étapes en retard : un bot arrêté deux jours joue les deux
-tours au redémarrage. Les écritures d'édition sont optimistes (`revision`) : un clic admin
+tours au redémarrage. Une finale jouée en retard repousse la remise des prix à 24 h après
+son passage réel : le champion n'est jamais annoncé dans la foulée. Les écritures d'édition sont optimistes (`revision`) : un clic admin
 « Forcer l'étape suivante » pendant un passage du cron ne joue pas un tour deux fois.
 
 Sans inscrit à la clôture, l'édition est annulée. Un seul inscrit suffit : il affronte des bots.
 
-La récurrence (désactivée par défaut) relance une édition après chaque remise des prix, avec
-les réglages du dernier lancement et le nombre de jours d'inscription choisi.
+**Une édition récompensée par semaine au plus** (`economy.md` §6) : un lancement avec des
+récompenses est refusé moins de 7 jours après le précédent lancement récompensé
+(`createdAt`). Une édition annulée ne compte pas ; une édition à 0 récompense passe toujours
+(utile pour tester sur staging).
+
+La récurrence (désactivée par défaut) relance une édition 7 jours après le lancement de la
+précédente, quelle que soit son issue (terminée, annulée faute d'inscrits ou depuis l'admin),
+dès qu'aucune n'est en cours, avec les réglages du dernier lancement et le nombre de jours
+d'inscription choisi. C'est le cron qui la déclenche, jamais *Forcer l'étape suivante* ; l'admin
+affiche la prochaine relance. Annuler n'arrête pas la récurrence : il faut la couper.
+
+Tant que la nouvelle édition n'a pas de tableau, l'API renvoie à part la dernière édition
+terminée (`board`) : son tableau, ses replays et ses classements restent consultables pendant
+les inscriptions suivantes. Les routes de replay et de révélation prennent l'id d'édition.
 
 ## Pilote
 
@@ -38,6 +51,9 @@ dans le code (aucun asset Rocket League).
 
 Le pilote est gardé d'une édition à l'autre. Le modifier pendant les inscriptions met à jour
 sa fiche dans le tableau ; après le tirage, la fiche inscrite est figée.
+Inscription, désinscription et mise à jour de la fiche sont des écritures atomiques gardées
+(statut `registration`, place libre, membre absent) : une rafale de clics à l'annonce ne
+dépasse pas le tableau et ne finit pas en erreur.
 
 ## Moteur
 
@@ -57,7 +73,10 @@ toute retouche des coefficients doit le laisser vert.
 
 Activé par défaut, réglable par membre (`kickoff_viewers`). Le masquage est fait **par l'API**,
 pas par le front : un match joué non vu n'expose ni score, ni vainqueur, ni manches, et son
-qualifié reste « caché » au tour suivant. Les classements ne comptent que les matchs vus, le
+qualifié reste « caché » au tour suivant. `GET /matches/:id` et `POST /reveal` refusent
+(`hidden`, 409) un match dont un qualifié vient d'un match pas encore vu : les ids
+`r<tour>m<slot>` sont prévisibles. Réactiver l'anti-spoiler marque comme vus les matchs joués
+jusque-là (ils étaient affichés), pour ne pas remettre les classements à zéro. Les classements ne comptent que les matchs vus, le
 Hall of Fame cache le champion d'une finale non vue. Regarder un replay jusqu'au bout (ou
 « Révéler le résultat ») révèle le match.
 

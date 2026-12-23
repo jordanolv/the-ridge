@@ -231,7 +231,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
               ))}
             </Select>
           </Field>
-          <Field label="Récurrence automatique" hint="Relance une édition après chaque remise des prix, avec les derniers réglages.">
+          <Field label="Récurrence automatique" hint="Relance une édition 7 jours après le lancement de la précédente (même annulée), dès qu’aucune n’est en cours, avec les derniers réglages.">
             <div className="flex flex-wrap items-center gap-3">
               <CheckRow checked={settings.recurrence.enabled} onChange={enabled => setView({ ...view, settings: { ...settings, recurrence: { ...settings.recurrence, enabled } } })}>
                 Activée
@@ -248,6 +248,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
                 ))}
               </Select>
             </div>
+            {view.nextRecurrenceAt && <p className="mt-2 text-xs text-white/55">Prochaine relance : {dateLabel(view.nextRecurrenceAt)}</p>}
           </Field>
         </div>
         <div className="mt-4">

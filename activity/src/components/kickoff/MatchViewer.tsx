@@ -66,13 +66,14 @@ function wonGames(games: readonly KickoffGameReplay[]): [number, number] {
 
 interface MatchContentProps {
   session: Session;
+  editionId: string;
   detail: KickoffMatchDetail;
   roundName: string;
   alreadyRevealed: boolean;
   onRevealed: () => void;
 }
 
-function MatchContent({ session, detail, roundName, alreadyRevealed, onRevealed }: MatchContentProps) {
+function MatchContent({ session, editionId, detail, roundName, alreadyRevealed, onRevealed }: MatchContentProps) {
   const players = useMemo(() => ({ a: detail.a, b: detail.b }), [detail]);
   const [current, setCurrent] = useState(0);
   const [watched, setWatched] = useState<number>(alreadyRevealed ? detail.games.length : 0);
@@ -84,9 +85,9 @@ function MatchContent({ session, detail, roundName, alreadyRevealed, onRevealed 
     setConcluded(true);
     setWatched(detail.games.length);
     if (alreadyRevealed) return;
-    await revealKickoff(session, { matchId: detail.match.id }).catch(() => undefined);
+    await revealKickoff(session, { matchId: detail.match.id, editionId }).catch(() => undefined);
     onRevealed();
-  }, [alreadyRevealed, detail, onRevealed, session]);
+  }, [alreadyRevealed, detail, editionId, onRevealed, session]);
 
   const finishGame = useCallback(() => {
     setGameOver(true);
@@ -187,6 +188,7 @@ function Contender({ player, align }: { player: KickoffEntrantView; align: 'left
 
 export interface MatchViewerProps {
   session: Session;
+  editionId: string;
   matchId: string;
   roundName: string;
   revealed: boolean;
@@ -194,8 +196,8 @@ export interface MatchViewerProps {
   onRevealed: () => void;
 }
 
-export function MatchViewer({ session, matchId, roundName, revealed, onClose, onRevealed }: MatchViewerProps) {
-  const load = useCallback(() => fetchKickoffMatch(session, matchId), [session, matchId]);
+export function MatchViewer({ session, editionId, matchId, roundName, revealed, onClose, onRevealed }: MatchViewerProps) {
+  const load = useCallback(() => fetchKickoffMatch(session, matchId, editionId), [session, matchId, editionId]);
   const { resource, reload } = useResource(load);
 
   useEffect(() => {
@@ -214,7 +216,7 @@ export function MatchViewer({ session, matchId, roundName, revealed, onClose, on
         </button>
         {resource.status === 'loading' && <Skeleton className="h-96" />}
         {resource.status === 'error' && <LoadFailure onRetry={reload} />}
-        {resource.status === 'ready' && <MatchContent session={session} detail={resource.data} roundName={roundName} alreadyRevealed={revealed} onRevealed={onRevealed} />}
+        {resource.status === 'ready' && <MatchContent session={session} editionId={editionId} detail={resource.data} roundName={roundName} alreadyRevealed={revealed} onRevealed={onRevealed} />}
       </div>
     </div>
   );

@@ -124,7 +124,7 @@ export function KickoffSection({ session }: { session: Session }) {
   const [tab, setTab] = useState<Tab | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const [viewing, setViewing] = useState<{ match: KickoffMatchView; round: KickoffRoundView } | null>(null);
+  const [viewing, setViewing] = useState<{ editionId: string; match: KickoffMatchView; round: KickoffRoundView } | null>(null);
 
   const run = useCallback(
     async (action: () => Promise<unknown>, success?: string) => {
@@ -147,8 +147,13 @@ export function KickoffSection({ session }: { session: Session }) {
   if (resource.status === 'error') return <LoadFailure onRetry={reload} />;
 
   const summary = resource.data;
-  const { edition, me } = summary;
+  const { edition, board, me } = summary;
   const current = tab ?? defaultTab(summary);
+  const pastBoard = board && board.id !== edition?.id && (
+    <p className="text-sm font-semibold text-white/60" data-testid="kickoff-past-board">
+      Édition #{board.number} · terminée
+    </p>
+  );
   const canJoin = edition?.status === 'registration' && !me.registered;
 
   const submitProfile = (input: KickoffProfileInput, action: BuilderAction) =>
@@ -187,28 +192,41 @@ export function KickoffSection({ session }: { session: Session }) {
 
       <div key={current} className="animate-fade-in">
         {current === 'pilote' && <PilotBuilder profile={me.profile} name={me.profile?.name ?? me.defaultName} canJoin={canJoin} busy={busy} onSubmit={submitProfile} />}
-        {current === 'tableau' &&
-          (edition && edition.rounds.length > 0 ? (
-            <BracketView
-              edition={edition}
-              antiSpoiler={me.antiSpoiler}
-              onToggleSpoiler={enabled => run(() => setKickoffSpoiler(session, enabled))}
-              onRevealAll={() => reveal({ all: true })}
-              onOpen={(match, round) => setViewing({ match, round })}
-            />
-          ) : edition && edition.status === 'registration' ? (
-            <Registered edition={edition} />
-          ) : (
-            <Card>
-              <p className="text-sm text-white/55">Aucun tableau à afficher.</p>
-            </Card>
-          ))}
-        {current === 'classements' && <KickoffLeaderboards boards={summary.leaderboards} hallOfFame={summary.hallOfFame} onRevealFinal={editionId => reveal({ finalOf: editionId })} />}
+        {current === 'tableau' && (
+          <div className="flex flex-col gap-4">
+            {edition?.status === 'registration' && <Registered edition={edition} />}
+            {board && board.rounds.length > 0 ? (
+              <>
+                {pastBoard}
+                <BracketView
+                  edition={board}
+                  antiSpoiler={me.antiSpoiler}
+                  onToggleSpoiler={enabled => run(() => setKickoffSpoiler(session, enabled))}
+                  onRevealAll={() => reveal({ all: true, editionId: board.id })}
+                  onOpen={(match, round) => setViewing({ editionId: board.id, match, round })}
+                />
+              </>
+            ) : (
+              edition?.status !== 'registration' && (
+                <Card>
+                  <p className="text-sm text-white/55">Aucun tableau à afficher.</p>
+                </Card>
+              )
+            )}
+          </div>
+        )}
+        {current === 'classements' && (
+          <div className="flex flex-col gap-4">
+            {summary.leaderboards && pastBoard}
+            <KickoffLeaderboards boards={summary.leaderboards} hallOfFame={summary.hallOfFame} onRevealFinal={editionId => reveal({ finalOf: editionId })} />
+          </div>
+        )}
       </div>
 
       {viewing && (
         <MatchViewer
           session={session}
+          editionId={viewing.editionId}
           matchId={viewing.match.id}
           roundName={viewing.round.name}
           revealed={viewing.match.state === 'revealed'}

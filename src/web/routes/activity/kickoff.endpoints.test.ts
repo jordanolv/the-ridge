@@ -71,6 +71,13 @@ test('création, inscription et replay passent par l’API', async () => {
     assert.equal(detail.status, 200);
     const revealed = await call('/api/activity/kickoff/reveal', 'jeton-alice', { method: 'POST', body: JSON.stringify({ matchId: 'r0m0' }) });
     assert.deepEqual(await revealed.json(), { revealed: 1 });
+    assert.equal((await call('/api/activity/kickoff/matches/r0m0?edition=nope', 'jeton-alice')).status, 400);
+    assert.equal((await call('/api/activity/kickoff/reveal', 'jeton-alice', { method: 'POST', body: JSON.stringify({ all: true, editionId: 'nope' }) })).status, 400);
+
+    await harness.lifecycle.forceNext();
+    const hidden = await call('/api/activity/kickoff/matches/r1m1', 'jeton-alice');
+    assert.equal(hidden.status, 409);
+    assert.equal(((await hidden.json()) as { reason: string }).reason, 'hidden');
     const spoiler = await call('/api/activity/kickoff/spoiler', 'jeton-alice', { method: 'PUT', body: JSON.stringify({ enabled: 'non' }) });
     assert.equal(spoiler.status, 400);
   } finally {

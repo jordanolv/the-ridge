@@ -15,6 +15,7 @@ const preview: KickoffAdminView = {
     defaults: { startsAt: new Date(Date.now() + 3 * DAY).toISOString(), bracketSize: 16, roundHour: 21, rewards: DEFAULT_REWARDS },
   },
   current: null,
+  nextRecurrenceAt: null,
   history: [{ id: 'apercu-1', number: 1, status: 'finished', champion: 'Emma', finishedAt: new Date(Date.now() - 6 * DAY).toISOString() }],
 };
 

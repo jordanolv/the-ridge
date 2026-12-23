@@ -1,4 +1,4 @@
-import type { PlayedGame } from '../bracket/bracket';
+import type { KickoffEntrant, PlayedGame } from '../bracket/bracket';
 import type {
   KickoffEditionRecord,
   KickoffEditionStore,
@@ -66,6 +66,11 @@ export const KickoffEditionRepository: KickoffEditionStore = {
     return doc ? toRecord(doc) : null;
   },
 
+  async launchedAfter(since) {
+    const docs = (await KickoffEditionModel.find({ status: { $ne: 'cancelled' }, createdAt: { $gt: since } }).sort({ number: -1 }).lean()) as unknown as EditionLean[];
+    return docs.map(toRecord);
+  },
+
   async create(edition: NewKickoffEdition) {
     const last = await lean(KickoffEditionModel.findOne().sort({ number: -1 }).select({ number: 1 }));
     const created = await KickoffEditionModel.create({ ...edition, number: (last?.number ?? 0) + 1, revision: 0 });
@@ -75,6 +80,30 @@ export const KickoffEditionRepository: KickoffEditionStore = {
   async save(edition) {
     const { id, revision, number: _number, createdAt: _createdAt, ...fields } = edition;
     const result = await KickoffEditionModel.updateOne({ _id: id, revision }, { $set: fields, $inc: { revision: 1 } });
+    return result.matchedCount === 1;
+  },
+
+  async addRegistration(editionId, entrant: KickoffEntrant, capacity) {
+    const result = await KickoffEditionModel.updateOne(
+      { _id: editionId, status: 'registration', 'registrations.id': { $ne: entrant.id }, [`registrations.${capacity - 1}`]: { $exists: false } },
+      { $push: { registrations: entrant }, $inc: { revision: 1 } },
+    );
+    return result.matchedCount === 1;
+  },
+
+  async updateRegistration(editionId, entrant: KickoffEntrant) {
+    const result = await KickoffEditionModel.updateOne(
+      { _id: editionId, status: 'registration', 'registrations.id': entrant.id },
+      { $set: { 'registrations.$': entrant }, $inc: { revision: 1 } },
+    );
+    return result.matchedCount === 1;
+  },
+
+  async removeRegistration(editionId, userId) {
+    const result = await KickoffEditionModel.updateOne(
+      { _id: editionId, status: 'registration' },
+      { $pull: { registrations: { id: userId } }, $inc: { revision: 1 } },
+    );
     return result.matchedCount === 1;
   },
 

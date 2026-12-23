@@ -122,6 +122,8 @@ async function registration(browser, problems) {
   assert.equal(await page.getByTestId('kickoff-registration').innerText(), 'Me désinscrire');
   await tab(page, 'Tableau').click();
   await page.getByText('Inscrits pour l’instant').waitFor();
+  await page.getByTestId('kickoff-past-board').waitFor();
+  await page.getByTestId('kickoff-bracket').waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/8-inscriptions.png`, fullPage: true });
   step('7. inscription en 1 clic pendant les inscriptions');

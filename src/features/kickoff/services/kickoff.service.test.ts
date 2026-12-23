@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ARCHETYPES, DEFAULT_CAR, DEFAULT_REWARDS } from '../kickoff.rules';
 import type { KickoffLaunchInput, KickoffMatchView, KickoffSummary } from '../kickoff.types';
 import { kickoffHarness } from '../testing/kickoff-fakes';
+import { KickoffWeeklyLimitError } from './kickoff-lifecycle.service';
 
 const launchInput = (overrides: Partial<KickoffLaunchInput> = {}): KickoffLaunchInput => ({
   startsAt: '2026-12-26T19:00:00.000Z',
@@ -92,9 +93,13 @@ test('le cron tire le tableau à la clôture puis joue un tour par jour', async 
 
   harness.setNow(new Date('2026-12-30T08:00:00Z'));
   assert.deepEqual(await harness.lifecycle.tick(), ['round', 'round']);
-  assert.equal((await harness.editions.active())!.status, 'awards');
+  const late = (await harness.editions.active())!;
+  assert.equal(late.status, 'awards');
+  assert.equal(late.awardsAt!.toISOString(), '2026-12-31T08:00:00.000Z');
 
   harness.setNow(new Date('2026-12-30T20:00:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), []);
+  harness.setNow(new Date('2026-12-31T08:00:00Z'));
   assert.deepEqual(await harness.lifecycle.tick(), ['awards']);
   assert.equal(await harness.editions.active(), null);
   assert.deepEqual(harness.announcer.calls.map(call => call.kind), ['open', 'draw', 'round', 'round', 'round', 'awards']);
@@ -208,20 +213,62 @@ test('le replay d’un match est le même pour tous et correspond au score du ta
   assert.equal(pending.ok === false && pending.reason, 'not-played');
 });
 
-test('la récurrence relance une édition après la remise des prix, seulement si elle est activée', async () => {
+test('une seule édition récompensée par semaine ; une édition annulée ou sans récompense ne compte pas', async () => {
   const harness = kickoffHarness();
+  await harness.lifecycle.launch(launchInput());
+  await harness.lifecycle.cancel();
   await harness.lifecycle.launch(launchInput());
   await registered(harness, ['1']);
   await runToEnd(harness);
-  assert.equal(await harness.editions.active(), null);
 
+  await assert.rejects(harness.lifecycle.launch(launchInput({ startsAt: '2026-12-28T19:00:00.000Z' })), KickoffWeeklyLimitError);
+  const free = await harness.lifecycle.launch(launchInput({ startsAt: '2026-12-28T19:00:00.000Z', rewards: { champion: 0, finalist: 0, semifinalist: 0 } }));
+  assert.equal(free.number, 3);
+  await harness.lifecycle.cancel();
+
+  harness.setNow(new Date('2026-12-31T10:00:00Z'));
+  assert.equal((await harness.lifecycle.launch(launchInput({ startsAt: '2027-01-02T19:00:00.000Z' }))).number, 4);
+});
+
+test('la récurrence relance 7 jours après le lancement précédent, même annulé, seulement si elle est activée', async () => {
+  const harness = kickoffHarness();
   harness.settings.settings.recurrence = { enabled: true, registrationDays: 2 };
-  await harness.lifecycle.launch(launchInput({ startsAt: '2026-12-26T19:00:00.000Z' }));
+  await harness.lifecycle.launch(launchInput());
+  harness.setNow(new Date('2026-12-27T00:00:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), ['cancelled']);
+  harness.setNow(new Date('2026-12-31T09:59:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), []);
+
+  harness.setNow(new Date('2026-12-31T10:00:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), ['recurrence']);
+  const next = (await harness.editions.active())!;
+  assert.equal(next.number, 2);
+  assert.equal(next.status, 'registration');
+  assert.equal(next.startsAt.toISOString(), '2027-01-02T20:00:00.000Z');
+
+  await harness.lifecycle.cancel();
+  harness.settings.settings.recurrence = { enabled: false, registrationDays: 2 };
+  harness.setNow(new Date('2027-01-08T10:00:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), []);
+});
+
+test('quand la récurrence relance, l’édition terminée reste consultable', async () => {
+  const harness = kickoffHarness();
+  harness.settings.settings.recurrence = { enabled: true, registrationDays: 2 };
+  await harness.lifecycle.launch(launchInput());
   await registered(harness, ['1']);
   await runToEnd(harness);
-  const next = (await harness.editions.active())!;
-  assert.equal(next.status, 'registration');
-  assert.equal(next.number, 3);
+  const finished = harness.editions.editions[0];
+  harness.setNow(new Date('2026-12-31T10:00:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), ['recurrence']);
+
+  const summary = await harness.player.summary(member('1'));
+  assert.equal(summary.edition!.status, 'registration');
+  assert.equal(summary.board!.id, finished.id);
+  assert.ok(summary.leaderboards);
+  assert.equal((await harness.player.reveal('1', 'all', finished.id)).ok, true);
+  const final = await harness.player.matchDetail('1', 'r2m0', finished.id);
+  assert.equal(final.ok, true);
 });
 
 test('aperçu Accueil : compte les matchs non vus', async () => {
@@ -243,4 +290,47 @@ test('annuler une édition la ferme et l’annonce', async () => {
   await harness.lifecycle.cancel();
   assert.equal(await harness.editions.active(), null);
   assert.deepEqual(harness.announcer.calls.map(call => call.kind), ['open', 'cancelled']);
+});
+
+test('anti-spoiler : un match dont les qualifiés ne sont pas vus reste fermé, même par l’API', async () => {
+  const harness = kickoffHarness();
+  await harness.lifecycle.launch(launchInput());
+  await registered(harness, ['1', '2', '3']);
+  for (let i = 0; i < 3; i++) await harness.lifecycle.forceNext();
+
+  const blocked = await harness.player.matchDetail('1', 'r1m0');
+  assert.equal(blocked.ok, false);
+  assert.equal('reason' in blocked && blocked.reason, 'hidden');
+  const forced = await harness.player.reveal('1', { matchId: 'r1m0' });
+  assert.equal('reason' in forced && forced.reason, 'hidden');
+
+  for (const matchId of ['r0m0', 'r0m1']) assert.equal((await harness.player.reveal('1', { matchId })).ok, true);
+  assert.equal((await harness.player.matchDetail('1', 'r1m0')).ok, true);
+});
+
+test('anti-spoiler coupé puis réactivé : les résultats déjà affichés restent vus', async () => {
+  const harness = kickoffHarness();
+  await harness.lifecycle.launch(launchInput());
+  await registered(harness, ['1', '2']);
+  await harness.lifecycle.forceNext();
+  await harness.lifecycle.forceNext();
+  await harness.player.setAntiSpoiler('1', false);
+  await harness.player.setAntiSpoiler('1', true);
+  const states = allMatches(await harness.player.summary(member('1'))).filter(match => match.round === 0).map(match => match.state);
+  assert.deepEqual(new Set(states), new Set(['revealed']));
+});
+
+test('inscriptions en rafale : aucune erreur, le tableau ne déborde pas', async () => {
+  const harness = kickoffHarness();
+  await harness.lifecycle.launch(launchInput());
+  const ids = Array.from({ length: 20 }, (_, index) => String(index + 1));
+  for (const id of ids) await harness.player.saveProfile(member(id), profileInput);
+  const results = await Promise.all(ids.map(id => harness.player.register(member(id), 'join')));
+  assert.equal(results.filter(result => result.ok).length, 8);
+  assert.ok(results.every(result => result.ok || ('reason' in result && result.reason === 'full')));
+  assert.equal((await harness.editions.active())!.registrations.length, 8);
+
+  await harness.player.saveProfile(member('1'), { stats: ARCHETYPES[1].stats, car: DEFAULT_CAR });
+  const entry = (await harness.editions.active())!.registrations.find(entrant => entrant.id === '1')!;
+  assert.deepEqual(entry.stats, ARCHETYPES[1].stats);
 });

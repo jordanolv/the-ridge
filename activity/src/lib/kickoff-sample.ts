@@ -47,7 +47,7 @@ export async function createKickoffPreview(variant: KickoffPreviewVariant, now =
 
   await players.save(ME.id, { name: ME.displayName, stats: ARCHETYPES[0].stats, car: MY_CAR, updatedAt: now.toISOString() });
 
-  if (variant === 'terminee') {
+  if (variant !== 'en-cours') {
     const past = await editions.create(editionShell('finished', new Date(now.getTime() - 9 * DAY), registrations, size, now));
     await playRounds(editions, past.id, rounds, true);
   }
