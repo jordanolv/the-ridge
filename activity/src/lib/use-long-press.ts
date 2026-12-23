@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent } from 'react';
 
 const MOVE_TOLERANCE = 10;
 
@@ -37,7 +37,6 @@ export function useLongPress(onLongPress: () => void, delay = 450) {
       onPointerUp: clear,
       onPointerLeave: clear,
       onPointerCancel: clear,
-      onContextMenu: (event: MouseEvent) => event.preventDefault(),
     },
   };
 }

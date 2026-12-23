@@ -177,9 +177,13 @@ elle est possédée (les manquantes restent des emplacements numérotés). L'alb
 règles de la collection Peak Hunters : les deux membres doivent être sur le serveur, sinon c'est l'album
 du joueur avec `notice: 'member-unavailable'`. `recycle` donne les fragments par rareté et le seuil d'un booster.
 
-Un clic sur une carte possédée ouvre *Inspecter* (plein écran, inclinaison à la souris ou au doigt, fiche de
-la carte), *Recycler* (son album) et *Échanger* / *Demander en échange*. Appui long ou « Sélectionner » : mode
-sélection avec une barre d'action (recycler les doubles, proposer ou demander un échange).
+Un clic (ou un appui) sur une carte possédée l'ouvre en *Inspecter* (plein écran, inclinaison à la souris ou
+au doigt, fiche de la carte). Clic droit, appui long ou Maj+F10 : menu posé à côté de la carte, sans la
+couvrir (à droite, sinon à gauche, dessous ou dessus selon la place) avec *Inspecter*, *Recycler* (son
+album), *Échanger* / *Demander en échange* et *Sélectionner*. *Sélectionner* (menu ou bouton) passe en mode
+sélection : un clic coche ou décoche, une barre d'action recycle les doubles ou propose / demande un échange ;
+le menu n'y garde qu'*Inspecter* et *Retirer de la sélection* / *Sélectionner*, pour ne jamais agir sur une
+seule carte en perdant la sélection. Le menu reste sous la barre Discord du haut (zone sûre + `--discord-overlay`).
 
 ### Annonce dans #📡・activité
 
