@@ -5,7 +5,7 @@ import type { TcgBoosterSource, TcgOpeningRefusal, TcgPublishStatus } from '../s
 export class TcgOpeningCardDoc {
   @prop({ required: true }) cardId!: string;
   @prop({ type: String, enum: TCG_RARITIES, required: true }) rarity!: TcgRarity;
-  @prop({ default: false }) isNew!: boolean;
+  @prop({ default: false }) firstCopy!: boolean;
 }
 
 @index({ guildId: 1, userId: 1, requestId: 1 }, { unique: true })

@@ -1,6 +1,8 @@
 import TcgBoosterOpeningModel, { type TcgBoosterOpeningDoc } from '../models/tcg-booster-opening.model';
-import type { TcgOpeningRecord, TcgOpeningStore } from '../services/tcg-opening.store';
+import type { TcgOpeningCard, TcgOpeningRecord, TcgOpeningStore } from '../services/tcg-opening.store';
 import { isDuplicateKeyError } from '../../../shared/utils/mongo';
+
+const storedCards = (cards: readonly TcgOpeningCard[]) => cards.map(({ cardId, rarity, isNew }) => ({ cardId, rarity, firstCopy: isNew }));
 
 function toRecord(doc: TcgBoosterOpeningDoc): TcgOpeningRecord {
   return {
@@ -12,7 +14,7 @@ function toRecord(doc: TcgBoosterOpeningDoc): TcgOpeningRecord {
     source: doc.source,
     state: doc.state,
     refusal: doc.refusal ?? null,
-    cards: (doc.cards ?? []).map(({ cardId, rarity, isNew }) => ({ cardId, rarity, isNew: !!isNew })),
+    cards: (doc.cards ?? []).map(({ cardId, rarity, firstCopy }) => ({ cardId, rarity, isNew: !!firstCopy })),
     createdAt: doc.createdAt,
     publishStatus: doc.publishStatus ?? null,
     publishDeadlineAt: doc.publishDeadlineAt ?? null,
@@ -44,7 +46,7 @@ const uncertain = (now: Date, nonceSince: Date) => ({
 export const TcgOpeningRepository: TcgOpeningStore = {
   async reserve(opening) {
     try {
-      await TcgBoosterOpeningModel.create({ ...opening, state: 'opening' });
+      await TcgBoosterOpeningModel.create({ ...opening, cards: storedCards(opening.cards), state: 'opening' });
       return null;
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error;
@@ -67,7 +69,7 @@ export const TcgOpeningRepository: TcgOpeningStore = {
   async settleOpened(openingId, cards, publishDeadlineAt) {
     await TcgBoosterOpeningModel.updateOne(
       { openingId, state: 'opening' },
-      { $set: { state: 'opened', cards, publishStatus: 'pending', publishDeadlineAt } },
+      { $set: { state: 'opened', cards: storedCards(cards), publishStatus: 'pending', publishDeadlineAt } },
     );
   },
 
