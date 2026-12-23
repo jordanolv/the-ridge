@@ -1,4 +1,4 @@
-import { addOpenedCards, type TcgOwnedCardState } from '../services/tcg-inventory.math';
+import { addOpenedCards, exchangeCards, type TcgOwnedCardState } from '../services/tcg-inventory.math';
 import {
   reservedOpening,
   type NewTcgOpening,
@@ -160,6 +160,20 @@ export class MemoryTcgInventory implements TcgInventoryCommitter {
     inventory.openings.set(commit.requestId, isNew);
     this.commits++;
     return { status: 'committed', isNew };
+  }
+
+  async owned(_guildId: string, userId: string) {
+    return new Map(this.member(userId).cards.filter(card => card.count > 0).map(card => [card.cardId, card.count]));
+  }
+
+  async apply(_guildId: string, userId: string, receipt: string, remove: readonly string[], add: readonly string[], at: Date) {
+    const inventory = this.member(userId);
+    if (inventory.receipts.has(receipt)) return 'already' as const;
+    const cards = exchangeCards(inventory.cards, remove, add, at);
+    if (!cards) return 'missing' as const;
+    inventory.cards = cards;
+    inventory.receipts.add(receipt);
+    return 'applied' as const;
   }
 
   async creditFreeBoosters(_guildId: string, userId: string, count: number, receipt?: string) {

@@ -13,6 +13,9 @@ export const TCG_CONFIG_DEFAULTS = {
   weeklyFreeBoosters: 1,
   voiceFragmentsPerHour: 4,
   gameBoosterChance: 10,
+  tradeRarityTolerance: 0,
+  tradeMinServerDays: 14,
+  tradeMinAccountDays: 30,
 } as const;
 
 export class TcgConfigDoc {
@@ -28,6 +31,9 @@ export class TcgConfigDoc {
   @prop({ default: TCG_CONFIG_DEFAULTS.weeklyFreeBoosters }) weeklyFreeBoosters!: number;
   @prop({ default: TCG_CONFIG_DEFAULTS.voiceFragmentsPerHour }) voiceFragmentsPerHour!: number;
   @prop({ default: TCG_CONFIG_DEFAULTS.gameBoosterChance }) gameBoosterChance!: number;
+  @prop({ default: TCG_CONFIG_DEFAULTS.tradeRarityTolerance }) tradeRarityTolerance!: number;
+  @prop({ default: TCG_CONFIG_DEFAULTS.tradeMinServerDays }) tradeMinServerDays!: number;
+  @prop({ default: TCG_CONFIG_DEFAULTS.tradeMinAccountDays }) tradeMinAccountDays!: number;
   @prop({ type: Schema.Types.Mixed }) duplicateFragments?: Partial<Record<TcgRarity, number>>;
   @prop({ type: () => [TcgOverlaySlotDoc], _id: false, default: [] }) overlays!: TcgOverlaySlotDoc[];
 }

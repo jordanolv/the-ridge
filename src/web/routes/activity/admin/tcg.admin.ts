@@ -93,6 +93,11 @@ export default defineActivityAdminEndpoints((router, { services: { tcg } }) => {
     if (guildId) sendAdminResult(res, await tcg.boosters.remove(guildId, req.params.boosterId));
   });
 
+  router.get('/tcg/trades', async (_req, res) => {
+    const guildId = guildOf(res);
+    if (guildId) res.json(await tcg.tradeLog(guildId));
+  });
+
   router.put('/tcg/config', async (req, res) => {
     const guildId = guildOf(res);
     if (guildId) sendAdminResult(res, await tcg.boosters.updateConfig(guildId, req.body));

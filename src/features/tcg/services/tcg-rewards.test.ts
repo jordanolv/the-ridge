@@ -22,6 +22,9 @@ const config = (patch: Partial<TcgConfigView> = {}): TcgConfigView => ({
   voiceFragmentsPerHour: 4,
   gameBoosterChance: 10,
   duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS },
+  tradeRarityTolerance: 0,
+  tradeMinServerDays: 14,
+  tradeMinAccountDays: 30,
   overlays: [],
   ...patch,
 });

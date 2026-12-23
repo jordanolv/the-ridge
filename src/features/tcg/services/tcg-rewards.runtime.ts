@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { parisWeekKey } from '../../../shared/time/week-key';
 import { TcgCatalogRepository } from '../repositories/tcg-catalog.repository';
 import { TcgInventoryRepository } from '../repositories/tcg-inventory.repository';
+import { tcgReservedCards } from '../repositories/tcg-trade.repository';
 import { TcgRewardsService } from './tcg-rewards.service';
 
 async function ownedRarities(guildId: string, userId: string) {
@@ -19,7 +20,7 @@ export function tcgRewards(): TcgRewardsService {
     addFragments: TcgInventoryRepository.addFragments,
     recycleDuplicates: TcgInventoryRepository.recycleDuplicates,
     ownedRarities,
-    reservedCards: async () => new Map(),
+    reservedCards: tcgReservedCards,
     weekKey: parisWeekKey,
     random: () => randomInt(0, 1_000_000) / 1_000_000,
     now: Date.now,

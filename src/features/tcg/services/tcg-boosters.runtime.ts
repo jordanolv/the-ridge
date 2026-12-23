@@ -13,6 +13,8 @@ import { TcgInventoryRepository } from '../repositories/tcg-inventory.repository
 import { TcgOpeningRepository } from '../repositories/tcg-opening.repository';
 import { TcgPurchaseRepository, TcgShopWeekRepository } from '../repositories/tcg-purchase.repository';
 import { TcgStyleRepository } from '../repositories/tcg-style.repository';
+import { tcgReservedCards } from '../repositories/tcg-trade.repository';
+import { TcgAlbumService } from './tcg-album.service';
 import { TcgBoosterCatalogService } from './tcg-booster-catalog.service';
 import type { TcgOpeningRecord } from './tcg-opening.store';
 import { newTcgOpeningId, TcgOpeningService } from './tcg-opening.service';
@@ -85,10 +87,24 @@ export function tcgPlayer(): TcgPlayerService {
     boughtThisWeek: (guildId, userId, weekKey) => TcgPurchaseRepository.boughtThisWeek(guildId, userId, weekKey),
     weekKey: parisWeekKey,
     hasReceipt: TcgInventoryRepository.hasReceipt,
-    reservedCards: async () => new Map(),
+    reservedCards: tcgReservedCards,
     now: Date.now,
   });
   return player;
+}
+
+let album: TcgAlbumService | null = null;
+
+export function tcgAlbum(): TcgAlbumService {
+  album ??= new TcgAlbumService({
+    config: guildId => TcgCatalogRepository.config(guildId),
+    sets: guildId => TcgCatalogRepository.listSets(guildId),
+    cards: (guildId, setId) => TcgCatalogRepository.listCards(guildId, setId),
+    styles: guildId => TcgStyleRepository.list(guildId),
+    owned: (guildId, userId) => TcgInventoryRepository.owned(guildId, userId),
+    reserved: tcgReservedCards,
+  });
+  return album;
 }
 
 const isDefinitive = (error: unknown) => error instanceof DiscordAPIError && error.status >= 400 && error.status < 500 && error.status !== 429;

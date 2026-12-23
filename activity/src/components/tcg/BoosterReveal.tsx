@@ -1,21 +1,7 @@
 import { Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { TCG_RARITY_COLORS, TCG_RARITY_LABELS, TCG_RARITY_SYMBOLS, tcgRarityRank, type TcgOpeningView, type TcgRevealedCard } from '../../../../src/features/tcg/tcg.types';
-import { tcgImageUrl } from '../../lib/tcg-display';
-import { TcgCard } from './TcgCard';
-
-function RevealedCard({ entry }: { entry: TcgRevealedCard }) {
-  const { card, set, overlay, css } = entry;
-  return (
-    <TcgCard
-      card={{ ...card, imageUrl: card.imageAssetId ? tcgImageUrl(card.imageAssetId) : card.imageUrl }}
-      set={{ code: set.code, name: set.name, icon: set.icon, total: set.printedTotal }}
-      overlay={overlay ? { url: tcgImageUrl(overlay.assetId), hideText: overlay.hideText } : null}
-      customCss={css}
-      size="sm"
-    />
-  );
-}
+import { TcgDisplayCard } from './TcgDisplayCard';
 
 function CardSlot({ entry, flipped, onFlip, accent }: { entry: TcgRevealedCard; flipped: boolean; onFlip: () => void; accent: string }) {
   const rare = tcgRarityRank(entry.card.rarity) >= tcgRarityRank('holo');
@@ -37,7 +23,7 @@ function CardSlot({ entry, flipped, onFlip, accent }: { entry: TcgRevealedCard; 
             <span className="text-4xl opacity-80">🃏</span>
           </div>
           <div className="absolute inset-0 [backface-visibility:hidden] [transform:rotateY(180deg)]">
-            <RevealedCard entry={entry} />
+            <TcgDisplayCard entry={entry} />
           </div>
         </div>
         {flipped && rare && <div className="pointer-events-none absolute -inset-3 animate-pulse rounded-2xl" style={{ boxShadow: `0 0 32px ${TCG_RARITY_COLORS[entry.card.rarity]}` }} />}

@@ -68,6 +68,24 @@ async function player(browser, problems) {
   await page.screenshot({ path: `${OUT}/b2b-gains.png`, fullPage: true });
   step('3c. doubles recyclés en fragments, booster au choix à 20 fragments');
 
+  await page.goto(`${PLAYER}&section=trades`);
+  await page.getByText('Offres reçues').waitFor();
+  await page.getByRole('button', { name: 'Accepter' }).first().click();
+  await page.getByRole('status').filter({ hasText: /Échange conclu avec Emma/ }).waitFor();
+  await page.screenshot({ path: `${OUT}/b2c-echanges.png`, fullPage: true });
+  step('3d. échanges : offre reçue acceptée');
+
+  await page.goto(`${PLAYER}&section=album&user=2`);
+  await page.getByText('Album de Emma').waitFor();
+  await page.getByRole('button', { name: /Proposer un échange/ }).click();
+  const guetteur = page.getByRole('button', { name: /Le Guetteur.*dispo/ });
+  await guetteur.nth(0).click();
+  await guetteur.nth(1).click();
+  await page.getByRole('button', { name: 'Proposer l’échange' }).click();
+  await page.getByRole('status').filter({ hasText: /Offre envoyée à Emma/ }).waitFor();
+  await page.screenshot({ path: `${OUT}/b2d-album.png`, fullPage: true });
+  step('3e. album d’un membre : proposition d’échange carte pour carte');
+
   await context.close();
 }
 
@@ -102,7 +120,7 @@ async function workshop(browser, problems) {
   await page.getByRole('button', { name: 'Créer le booster' }).click();
   await page.getByText(/Booster e2e enregistré \(brouillon/).waitFor();
   await page.getByRole('button', { name: /Booster e2e/ }).waitFor();
-  await page.getByText('Gains et boutique').first().waitFor();
+  await page.getByText('Gains, boutique et échanges').first().waitFor();
   await page.getByText('Boosters et boutique').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/b5-atelier-boosters.png`, fullPage: true });
   step('5. atelier : booster créé, chances affichées par emplacement');

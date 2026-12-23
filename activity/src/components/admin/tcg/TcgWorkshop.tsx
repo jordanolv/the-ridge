@@ -18,6 +18,7 @@ import { Card, CardTitle, LoadFailure, Skeleton } from '../../ui';
 import { ActionButton, NoticeBanner, StatusPill, useNotice } from '../shared/AdminControls';
 import { ConfirmDialog, type ConfirmState } from '../shared/AdminDialogs';
 import { TcgBoostersPanel } from './TcgBoostersPanel';
+import { TcgTradeLogPanel } from './TcgTradeLogPanel';
 import { TcgCardEditor } from './TcgCardEditor';
 import { TcgOverlaysPanel } from './TcgOverlaysPanel';
 import { TcgSetForm } from './TcgSetForm';
@@ -259,6 +260,15 @@ export function TcgWorkshop({ session, onOpenStyles }: { session: Session; onOpe
           onConfigSaved={config => setWorkshop(current => (current ? { ...current, config } : current))}
           onRequestDelete={requestDeleteBooster}
         />
+      </Card>
+
+      <Card delay={105}>
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold text-white/85">Journal des échanges (dont tentatives bloquées par les garde-fous)</summary>
+          <div className="mt-3">
+            <TcgTradeLogPanel load={api.tradeLog} />
+          </div>
+        </details>
       </Card>
 
       <Card delay={110}>

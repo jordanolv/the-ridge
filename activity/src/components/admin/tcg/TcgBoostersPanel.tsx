@@ -245,16 +245,24 @@ function BoosterForm({
   );
 }
 
-type GainsDraft = Record<'shopWeeklyLimit' | 'weeklyFreeBoosters' | 'voiceFragmentsPerHour' | 'fragmentsPerBooster' | 'gameBoosterChance', string> & {
+const NUMBER_SETTINGS = [
+  'weeklyFreeBoosters',
+  'voiceFragmentsPerHour',
+  'fragmentsPerBooster',
+  'gameBoosterChance',
+  'weeklyTradeLimit',
+  'tradeRarityTolerance',
+  'tradeMinServerDays',
+  'tradeMinAccountDays',
+] as const;
+
+type GainsDraft = Record<'shopWeeklyLimit' | (typeof NUMBER_SETTINGS)[number], string> & {
   duplicateFragments: Record<TcgRarity, string>;
 };
 
 const gainsDraftOf = (config: TcgConfigView): GainsDraft => ({
   shopWeeklyLimit: config.shopWeeklyLimit === null ? '' : String(config.shopWeeklyLimit),
-  weeklyFreeBoosters: String(config.weeklyFreeBoosters),
-  voiceFragmentsPerHour: String(config.voiceFragmentsPerHour),
-  fragmentsPerBooster: String(config.fragmentsPerBooster),
-  gameBoosterChance: String(config.gameBoosterChance),
+  ...(Object.fromEntries(NUMBER_SETTINGS.map(key => [key, String(config[key])])) as Record<(typeof NUMBER_SETTINGS)[number], string>),
   duplicateFragments: Object.fromEntries(TCG_RARITIES.map(rarity => [rarity, String(config.duplicateFragments[rarity])])) as Record<TcgRarity, string>,
 });
 
@@ -263,6 +271,13 @@ const GAIN_FIELDS = [
   { key: 'voiceFragmentsPerHour', label: 'Fragments par heure de vocal', hint: 'Calculé à la minute, à la fin de chaque session. 0 : coupé.', max: 100 },
   { key: 'fragmentsPerBooster', label: 'Fragments pour un booster', hint: 'Atteint : un booster au choix, le reste est gardé.', max: 10000 },
   { key: 'gameBoosterChance', label: 'Chance de booster sur une victoire (%)', hint: 'En plus de l’argent des jeux du midi.', max: 100 },
+] as const;
+
+const TRADE_FIELDS = [
+  { key: 'weeklyTradeLimit', label: 'Échanges conclus par semaine', hint: 'Par membre, des deux côtés. 0 : sans limite.', max: 50 },
+  { key: 'tradeRarityTolerance', label: 'Écart de rareté toléré', hint: '0 : même rareté carte pour carte. 1 : une rareté d’écart.', max: 2 },
+  { key: 'tradeMinServerDays', label: 'Ancienneté sur le serveur (jours)', hint: 'Exigée des deux membres. Anti double compte.', max: 365 },
+  { key: 'tradeMinAccountDays', label: 'Âge du compte Discord (jours)', hint: 'Exigé des deux membres. Anti double compte.', max: 3650 },
 ] as const;
 
 function GainsForm({ config, api, notify, onSaved }: { config: TcgConfigView; api: Api; notify: Notify; onSaved: (config: TcgConfigView) => void }) {
@@ -275,14 +290,11 @@ function GainsForm({ config, api, notify, onSaved }: { config: TcgConfigView; ap
     try {
       const saved = await api.saveConfig({
         shopWeeklyLimit: draft.shopWeeklyLimit ? Number(draft.shopWeeklyLimit) : null,
-        weeklyFreeBoosters: Number(draft.weeklyFreeBoosters),
-        voiceFragmentsPerHour: Number(draft.voiceFragmentsPerHour),
-        fragmentsPerBooster: Number(draft.fragmentsPerBooster),
-        gameBoosterChance: Number(draft.gameBoosterChance),
+        ...Object.fromEntries(NUMBER_SETTINGS.map(key => [key, Number(draft[key])])),
         duplicateFragments: Object.fromEntries(TCG_RARITIES.map(rarity => [rarity, Number(draft.duplicateFragments[rarity])])) as Record<TcgRarity, number>,
       });
       onSaved(saved);
-      notify('success', 'Gains et boutique enregistrés.');
+      notify('success', 'Gains, boutique et échanges enregistrés.');
     } catch (error) {
       notify('error', errorText(error));
     } finally {
@@ -292,7 +304,7 @@ function GainsForm({ config, api, notify, onSaved }: { config: TcgConfigView; ap
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-white/10 p-3">
-      <p className="text-sm font-semibold">Gains et boutique</p>
+      <p className="text-sm font-semibold">Gains, boutique et échanges</p>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Achats par semaine" hint="Vide : aucune limite. Seule la boutique est limitée, jamais les autres sources.">
           <Input type="number" min={1} value={draft.shopWeeklyLimit} placeholder="Sans limite" onChange={event => setDraft({ ...draft, shopWeeklyLimit: event.target.value })} />
@@ -313,6 +325,14 @@ function GainsForm({ config, api, notify, onSaved }: { config: TcgConfigView; ap
               value={draft.duplicateFragments[rarity]}
               onChange={event => setDraft({ ...draft, duplicateFragments: { ...draft.duplicateFragments, [rarity]: event.target.value } })}
             />
+          </Field>
+        ))}
+      </div>
+      <p className="text-xs text-white/55">Échanges (cartes seulement, Secrète Or jamais échangeable, offre valable 72 h)</p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {TRADE_FIELDS.map(field => (
+          <Field key={field.key} label={field.label} hint={field.hint}>
+            <Input type="number" min={0} max={field.max} value={draft[field.key]} onChange={event => setDraft({ ...draft, [field.key]: event.target.value })} />
           </Field>
         ))}
       </div>

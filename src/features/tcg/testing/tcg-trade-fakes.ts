@@ -1,0 +1,80 @@
+import { TCG_OPEN_TRADE_STATUSES } from '../tcg.types';
+import type { NewTcgTrade, TcgTradeRecord, TcgTradeStore } from '../services/tcg-trade.service';
+
+const clone = (trade: TcgTradeRecord): TcgTradeRecord => structuredClone(trade);
+const settling = (trade: TcgTradeRecord) => trade.status === 'accepting' || trade.status === 'failing';
+
+export class MemoryTcgTradeStore implements TcgTradeStore {
+  readonly trades = new Map<string, TcgTradeRecord>();
+
+  private all() {
+    return [...this.trades.values()];
+  }
+
+  async insert(trade: NewTcgTrade) {
+    const existing = this.all().find(other => other.guildId === trade.guildId && other.fromUserId === trade.fromUserId && other.requestId === trade.requestId);
+    if (existing) return { trade: clone(existing), created: false };
+    const record: TcgTradeRecord = { ...structuredClone(trade), resolvedAt: trade.status === 'pending' ? null : trade.createdAt, leaseUntil: null, weekKey: null };
+    this.trades.set(record.tradeId, record);
+    return { trade: clone(record), created: true };
+  }
+
+  async find(guildId: string, tradeId: string) {
+    const trade = this.trades.get(tradeId);
+    return trade && trade.guildId === guildId ? clone(trade) : null;
+  }
+
+  async openOffers(guildId: string, userId: string) {
+    return this.all()
+      .filter(trade => trade.guildId === guildId && trade.fromUserId === userId && TCG_OPEN_TRADE_STATUSES.includes(trade.status))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.tradeId.localeCompare(b.tradeId))
+      .map(clone);
+  }
+
+  async involving(guildId: string, userId: string, limit: number) {
+    return this.all()
+      .filter(trade => trade.guildId === guildId && trade.status !== 'blocked' && (trade.fromUserId === userId || trade.toUserId === userId))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map(clone);
+  }
+
+  async transition(guildId: string, tradeId: string, from: readonly TcgTradeRecord['status'][], patch: Partial<TcgTradeRecord>) {
+    const trade = this.trades.get(tradeId);
+    if (!trade || trade.guildId !== guildId || !from.includes(trade.status)) return null;
+    Object.assign(trade, structuredClone(patch));
+    return clone(trade);
+  }
+
+  async renew(tradeId: string, leaseUntil: Date, nextLeaseUntil: Date) {
+    const trade = this.trades.get(tradeId);
+    if (!trade || !settling(trade) || trade.leaseUntil?.getTime() !== leaseUntil.getTime()) return false;
+    trade.leaseUntil = nextLeaseUntil;
+    return true;
+  }
+
+  async completedThisWeek(guildId: string, userId: string, weekKey: string) {
+    return this.all().filter(
+      trade => trade.guildId === guildId && trade.status === 'completed' && trade.weekKey === weekKey && (trade.fromUserId === userId || trade.toUserId === userId),
+    ).length;
+  }
+
+  async expireDue(now: Date) {
+    const due = this.all().filter(trade => trade.status === 'pending' && trade.expiresAt.getTime() <= now.getTime());
+    for (const trade of due) Object.assign(trade, { status: 'expired', resolvedAt: now });
+    return due.map(clone);
+  }
+
+  async stale(now: Date) {
+    return this.all()
+      .filter(trade => settling(trade) && (trade.leaseUntil?.getTime() ?? 0) < now.getTime())
+      .map(clone);
+  }
+
+  async reclaim(tradeId: string, now: Date, leaseUntil: Date) {
+    const trade = this.trades.get(tradeId);
+    if (!trade || !settling(trade) || (trade.leaseUntil?.getTime() ?? 0) >= now.getTime()) return null;
+    trade.leaseUntil = leaseUntil;
+    return clone(trade);
+  }
+}
