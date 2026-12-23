@@ -15,7 +15,7 @@ import { kickoffAnnouncement } from './kickoff.views';
 
 export const KICKOFF_LOG = { feature: 'kickoff', title: '🏆 Kickoff 1v1' };
 
-const PLACEMENT_LABELS = { champion: 'champion', finalist: 'finaliste', semifinalist: 'demi-finaliste' } as const;
+const PLACEMENT_LABELS = { champion: 'champion', finalist: 'finaliste', semifinalist: '3e-4e place' } as const;
 
 const now = () => new Date();
 const settings = kickoffSettingsRepository(now);
