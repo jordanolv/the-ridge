@@ -32,7 +32,7 @@ const revisionFilter = (revision: number | undefined) => (revision === undefined
 
 function receiptResult(row: InventoryRow, requestId: string): TcgCommitResult | null {
   const receipt = row.openings?.find(opening => opening.requestId === requestId);
-  return receipt ? { status: 'committed', isNew: receipt.cards.map(card => card.isNew) } : null;
+  return receipt ? { status: 'committed', isNew: receipt.cards.map(card => card.firstCopy) } : null;
 }
 
 function stockGuard(commit: TcgOpeningCommit) {
@@ -176,7 +176,7 @@ export const TcgInventoryRepository: TcgInventoryCommitter & {
       const receipt = {
         requestId,
         openingId: commit.openingId,
-        cards: commit.cardIds.map((cardId, index) => ({ cardId, isNew: isNew[index] })),
+        cards: commit.cardIds.map((cardId, index) => ({ cardId, firstCopy: isNew[index] })),
         openedAt: commit.openedAt,
       };
       const result = await TcgUserInventoryModel.updateOne(
