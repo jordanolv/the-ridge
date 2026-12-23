@@ -2,7 +2,7 @@ import { GOAL_STYLE_LABELS } from '../../../../src/features/kickoff/engine/comme
 import { FIELD } from '../../../../src/features/kickoff/engine/match-engine';
 import { dominantStat, STAT_LABELS } from '../../../../src/features/kickoff/kickoff.rules';
 import type { KickoffEntrantView, KickoffEvent, KickoffSide } from '../../../../src/features/kickoff/kickoff.types';
-import { CAR_SHAPES, WHEEL_SIZE } from './car-shapes';
+import { CAR_SHAPES, WHEEL_SIZE } from './car-models';
 import { frameAt, type CarState, type FrameState, type PreparedReplay } from './replay-model';
 
 const MARGIN_X = 6;

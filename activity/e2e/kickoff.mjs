@@ -37,13 +37,59 @@ async function open(browser, problems, url, options = {}) {
   return { context, page };
 }
 
-async function canvasPainted(page) {
-  return page.locator('[data-testid="kickoff-replay"] canvas').evaluate(canvas => {
-    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+async function painted(page, testId) {
+  const shot = await page.getByTestId(testId).screenshot();
+  return page.evaluate(async source => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${source}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const colors = new Set();
     for (let i = 0; i < data.length; i += 4 * 97) colors.add(`${data[i] >> 4}-${data[i + 1] >> 4}-${data[i + 2] >> 4}`);
     return colors.size;
-  });
+  }, shot.toString('base64'));
+}
+
+const stage = page => page.getByTestId('kickoff-stage');
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+async function replay3d(page) {
+  await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
+  await page.waitForTimeout(2500);
+  assert.ok((await painted(page, 'kickoff-stage')) > 12, 'l’arène 3D, les voitures et la balle sont dessinées');
+  assert.ok((await page.getByTestId('kickoff-caster').locator('li').count()) > 0, 'le caster commente');
+  await page.screenshot({ path: `${OUT}/2-replay-3d-vue-large.png` });
+
+  for (const [name, camera, shot] of [['Ballcam', 'ball', '2b-replay-3d-ballcam'], ['Carcam', 'car', '2c-replay-3d-carcam']]) {
+    await button(page, name).click();
+    assert.equal(await stage(page).getAttribute('data-camera'), camera);
+    await page.waitForTimeout(1200);
+    await stage(page).screenshot({ path: `${OUT}/${shot}.png` });
+  }
+  await page.getByRole('group', { name: 'Suivre' }).getByRole('button').last().click();
+  await page.waitForTimeout(800);
+  await button(page, 'Vue large').click();
+
+  await page.getByRole('button', { name: '×4' }).click();
+  assert.equal(await page.getByRole('button', { name: '×4' }).getAttribute('aria-pressed'), 'true');
+  await page.locator('[data-testid="kickoff-stage"][data-slowmo="on"]').waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(500);
+  await stage(page).screenshot({ path: `${OUT}/2d-replay-3d-but-ralenti.png` });
+  await page.getByTestId('kickoff-caster-live').waitFor();
+  await page.locator('[data-testid="kickoff-stage"][data-slowmo="off"]').waitFor({ timeout: 20_000 });
+
+  await button(page, '2D').click();
+  await page.locator('[data-testid="kickoff-stage"][data-renderer="2d"] canvas').waitFor();
+  await page.waitForTimeout(600);
+  assert.ok((await painted(page, 'kickoff-stage')) > 12, 'repli 2D dessiné');
+  await stage(page).screenshot({ path: `${OUT}/2e-replay-2d.png` });
+  await button(page, '3D').click();
+  await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
 }
 
 async function bracketAndReplay(browser, problems) {
@@ -63,13 +109,8 @@ async function bracketAndReplay(browser, problems) {
 
   await page.getByTestId('kickoff-match-r0m3').click();
   await page.getByTestId('kickoff-replay').waitFor();
-  await page.waitForTimeout(2500);
-  assert.ok((await canvasPainted(page)) > 12, 'le terrain, les voitures et la balle sont dessinés');
-  assert.ok((await page.getByTestId('kickoff-caster').locator('li').count()) > 0, 'le caster commente');
-  await page.screenshot({ path: `${OUT}/2-replay-en-cours.png` });
-  await page.getByRole('button', { name: '×4' }).click();
-  assert.equal(await page.getByRole('button', { name: '×4' }).getAttribute('aria-pressed'), 'true');
-  step('2. replay : terrain dessiné, commentaires, vitesse ×4');
+  await replay3d(page);
+  step('2. replay 3D : arène dessinée, caméras large/ballcam/carcam, ralenti sur but, caster, repli 2D');
 
   await page.getByRole('button', { name: 'Passer la manche' }).click();
   await page.getByTestId('kickoff-stats').first().waitFor();
@@ -103,13 +144,21 @@ async function bracketAndReplay(browser, problems) {
   assert.match(await page.getByTestId('kickoff-budget').innerText(), /^1 pt/);
   assert.ok(await page.getByTestId('kickoff-save').isDisabled(), 'pas d’enregistrement hors budget');
   await page.getByRole('button', { name: 'Ajouter un point en Vitesse / Kickoff' }).click();
-  await page.getByRole('button', { name: /^Raie/ }).click();
+  await page.getByRole('button', { name: /^Fennec \(Gabarit Octane\)/ }).click();
+  assert.match(await page.getByTestId('kickoff-hitbox').innerText(), /Gabarit Octane/);
+  await page.getByRole('button', { name: /^Dominus/ }).click();
+  assert.match(await page.getByTestId('kickoff-hitbox').innerText(), /Gabarit Dominus : \+0,5 Tir/);
+  await page.getByRole('button', { name: /^Fennec/ }).click();
+  await page.getByTestId('kickoff-decals').getByRole('button', { name: 'Flammes' }).click();
   await page.getByRole('button', { name: 'Carrosserie #f472b6' }).click();
+  await page.getByTestId('kickoff-car-preview').locator('canvas').waitFor();
+  await page.waitForTimeout(800);
+  await page.getByTestId('kickoff-car-preview').screenshot({ path: `${OUT}/7b-apercu-fennec-3d.png` });
   await page.getByTestId('kickoff-save').click();
   await page.getByRole('status').filter({ hasText: 'Pilote enregistré' }).waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/7-pilote.png`, fullPage: true });
-  step('6. pilote : archétype 1 clic, budget de points tenu, voiture et couleurs');
+  step('6. pilote : archétype 1 clic, budget tenu, Fennec (gabarit Octane), décor flammes, aperçu 3D');
 
   await context.close();
 }
@@ -162,21 +211,52 @@ async function mobile(browser, problems) {
   await settle(page);
   await page.screenshot({ path: `${OUT}/11-tableau-mobile.png`, fullPage: true });
   await page.getByTestId('kickoff-match-r0m4').tap();
-  await page.getByTestId('kickoff-replay').waitFor();
-  await page.waitForTimeout(2000);
-  await page.screenshot({ path: `${OUT}/12-replay-mobile.png` });
-  step('10. mobile : tableau défilable sans débordement, replay lisible');
+  await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
+  await page.waitForTimeout(2500);
+  assert.ok((await painted(page, 'kickoff-stage')) > 12, 'replay 3D dessiné sur mobile');
+  const replayOverflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert.ok(replayOverflow <= 0, `débordement horizontal du replay mobile : ${replayOverflow}px`);
+  await page.screenshot({ path: `${OUT}/12-replay-3d-mobile.png` });
+  await button(page, 'Ballcam').tap();
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${OUT}/12b-replay-3d-mobile-ballcam.png` });
+  step('10. mobile : tableau défilable sans débordement, replay 3D lisible');
+  await context.close();
+}
+
+async function withoutWebGL(browser, problems) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  context.setDefaultTimeout(15_000);
+  await context.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl' ? null : original.call(this, type, ...rest);
+    };
+  });
+  const page = await context.newPage();
+  watch(page, problems);
+  await page.goto(KICKOFF);
+  await page.getByTestId('kickoff-bracket').waitFor();
+  await page.locator('[data-testid^="kickoff-match-"][data-state="unseen"]').first().click();
+  await page.locator('[data-testid="kickoff-stage"][data-renderer="2d"] canvas').waitFor();
+  await page.waitForTimeout(1500);
+  assert.ok(await button(page, '3D').isDisabled(), 'sans WebGL, la 3D est désactivée');
+  assert.ok((await painted(page, 'kickoff-stage')) > 12, 'le repli 2D est dessiné');
+  await page.getByText('Vue 3D indisponible sur cet appareil').waitFor();
+  await page.screenshot({ path: `${OUT}/13-sans-webgl-repli-2d.png` });
+  step('11. sans WebGL : repli 2D automatique');
   await context.close();
 }
 
 mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const problems = [];
 try {
   await bracketAndReplay(browser, problems);
   await registration(browser, problems);
   await admin(browser, problems);
   await mobile(browser, problems);
+  await withoutWebGL(browser, problems);
   assert.deepEqual(problems, [], 'ni erreur, ni chargement externe');
   step('aucune erreur console, aucun chargement hors de l’origine');
 } finally {

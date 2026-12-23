@@ -1,5 +1,8 @@
+import { effectiveStats } from '../kickoff.rules';
 import type {
   BallPosition,
+  KickoffCarAction,
+  KickoffCarBody,
   KickoffEvent,
   KickoffGameReplay,
   KickoffGameStats,
@@ -12,7 +15,7 @@ import type {
 import { commentary, endCommentary, goalCommentary } from './commentary';
 import { createRng, type Rng } from './rng';
 
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;
 export const FIELD = { halfLength: 52, halfWidth: 36, goalHalfWidth: 9 } as const;
 export const REGULATION_SECONDS = 300;
 const FORCED_FINISH_SECONDS = REGULATION_SECONDS * 3;
@@ -22,7 +25,12 @@ const POINTS = { goal: 100, save: 50, shot: 20, demo: 25 } as const;
 export interface EnginePlayer {
   name: string;
   stats: KickoffStats;
+  car?: { body: KickoffCarBody };
 }
+
+type MoveHints = Pick<KickoffKeyframe, 'cut' | 'respawn' | 'touch' | 'act'>;
+
+const acting = (side: KickoffSide, action: KickoffCarAction): Partial<Record<KickoffSide, KickoffCarAction>> => ({ [side]: action });
 
 interface PlayContext {
   fromKickoff: boolean;
@@ -51,6 +59,7 @@ class GameRecorder {
 
   constructor(
     readonly rng: Rng,
+    readonly flair: Rng,
     readonly players: Record<KickoffSide, EnginePlayer>,
   ) {}
 
@@ -58,7 +67,7 @@ class GameRecorder {
     return this.t >= REGULATION_SECONDS;
   }
 
-  move(dt: number, ball: BallPosition, a: Vec2, b: Vec2, extra: Pick<KickoffKeyframe, 'cut' | 'respawn'> = {}): void {
+  move(dt: number, ball: BallPosition, a: Vec2, b: Vec2, extra: MoveHints = {}): void {
     this.t = round1(this.t + dt);
     this.ball = [round1(clamp(ball[0], -FIELD.halfLength - 4, FIELD.halfLength + 4)), round1(clamp(ball[1], -FIELD.halfWidth, FIELD.halfWidth)), round1(Math.max(0, ball[2]))];
     this.cars = { a: this.clampCar(a), b: this.clampCar(b) };
@@ -88,14 +97,14 @@ class GameRecorder {
 function kickoff(game: GameRecorder): KickoffSide {
   const { rng, players } = game;
   game.move(0.6, [0, 0, 0], [-38, rng.range(-6, 6)], [38, rng.range(-6, 6)], { cut: true });
-  game.move(1.6, [0, 0, 0], [-3, 0], [3, 0]);
+  game.move(1.6, [0, 0, 0], [-3, 0], [3, 0], { act: { a: 'boost', b: 'boost' } });
   const edge = level(players.a.stats.speed) - level(players.b.stats.speed);
   const winner: KickoffSide = rng.chance(clamp(0.5 + 0.28 * edge, 0.15, 0.85)) ? 'a' : 'b';
   const dir = attackDirection(winner);
   game.stats[winner].kickoffsWon += 1;
   game.say('kickoff', winner);
   const [a, b] = game.carsWith(winner, [dir * 8, rng.range(-4, 4)], [-dir * 10, rng.range(-8, 8)]);
-  game.move(1.2, [dir * 14, rng.range(-12, 12), 2], a, b);
+  game.move(1.2, [dir * 14, rng.range(-12, 12), 2], a, b, { touch: winner, act: acting(winner, 'flip') });
   return winner;
 }
 
@@ -112,7 +121,8 @@ function buildUp(game: GameRecorder, attacker: KickoffSide): void {
     const attackerCar: Vec2 = [ballX - dir * rng.range(3, 6), ballY + rng.range(-3, 3)];
     const defenderCar: Vec2 = [ballX + (goalX - ballX) * rng.range(0.45, 0.75), ballY * rng.range(0.2, 0.6)];
     const [a, b] = game.carsWith(attacker, attackerCar, defenderCar);
-    game.move(rng.range(1.6, 3.2), ball, a, b);
+    const lifted = ball[2] > 0 || game.flair.chance(0.25);
+    game.move(rng.range(1.6, 3.2), ball, a, b, { touch: attacker, act: acting(attacker, lifted ? 'jump' : 'boost') });
   }
 }
 
@@ -124,7 +134,7 @@ function demolition(game: GameRecorder, hunter: KickoffSide): void {
   const victim = other(hunter);
   const at = game.cars[victim];
   const [a, b] = game.carsWith(hunter, [at[0], at[1]], at);
-  game.move(0.8, game.ball, a, b);
+  game.move(0.8, game.ball, a, b, { act: acting(hunter, 'demo') });
   game.credit(hunter, 'demo');
   game.say('demo', hunter);
   const [ra, rb] = game.carsWith(victim, respawnPosition(victim, game.rng), game.cars[hunter]);
@@ -137,7 +147,11 @@ function clearance(game: GameRecorder, defender: KickoffSide): void {
   game.say('clear', defender);
   const ball: BallPosition = [game.ball[0] + dir * rng.range(18, 34), rng.range(-24, 24), rng.range(0, 5)];
   const [a, b] = game.carsWith(defender, [game.cars[defender][0] + dir * 8, ball[1] * 0.5], [game.cars[other(defender)][0], ball[1] * 0.3]);
-  game.move(rng.range(1.4, 2.4), ball, a, b);
+  game.move(rng.range(1.4, 2.4), ball, a, b, { touch: defender, act: acting(defender, game.flair.chance(0.5) ? 'flip' : 'jump') });
+}
+
+function strike(game: GameRecorder, attacker: KickoffSide, aerial: boolean): MoveHints {
+  return { touch: attacker, act: acting(attacker, aerial ? 'aerial' : game.flair.chance(0.6) ? 'flip' : 'jump') };
 }
 
 function goalStyle(context: PlayContext, aerial: boolean): KickoffGoalStyle {
@@ -163,7 +177,7 @@ function shoot(game: GameRecorder, attacker: KickoffSide, context: PlayContext):
   const quality = level(aerial ? shooter.aerial : shooter.shooting);
 
   if (aerial) {
-    game.move(0.9, [game.ball[0] + dir * 4, game.ball[1], rng.range(8, 16)], ...game.carsWith(attacker, [game.ball[0], game.ball[1]], game.cars[other(attacker)]));
+    game.move(0.9, [game.ball[0] + dir * 4, game.ball[1], rng.range(8, 16)], ...game.carsWith(attacker, [game.ball[0], game.ball[1]], game.cars[other(attacker)]), { act: acting(attacker, 'aerial') });
     game.say('aerial', attacker);
   }
 
@@ -171,7 +185,7 @@ function shoot(game: GameRecorder, attacker: KickoffSide, context: PlayContext):
   if (!rng.chance(onTarget)) {
     game.say('miss', attacker);
     const wide = rng.chance(0.5) ? 1 : -1;
-    game.move(1.1, [dir * (FIELD.halfLength + 2), wide * rng.range(FIELD.goalHalfWidth + 2, FIELD.goalHalfWidth + 10), rng.range(0, 6)], game.cars.a, game.cars.b);
+    game.move(1.1, [dir * (FIELD.halfLength + 2), wide * rng.range(FIELD.goalHalfWidth + 2, FIELD.goalHalfWidth + 10), rng.range(0, 6)], game.cars.a, game.cars.b, strike(game, attacker, aerial));
     return { result: 'miss', aerial };
   }
 
@@ -183,17 +197,17 @@ function shoot(game: GameRecorder, attacker: KickoffSide, context: PlayContext):
   const target: BallPosition = [dir * (FIELD.halfLength + 2.5), rng.range(-FIELD.goalHalfWidth + 1.5, FIELD.goalHalfWidth - 1.5), aerial ? rng.range(2, 7) : rng.range(0, 4)];
 
   if (scores) {
-    game.move(rng.range(0.7, 1.1), target, game.cars.a, game.cars.b);
+    game.move(rng.range(0.7, 1.1), target, game.cars.a, game.cars.b, strike(game, attacker, aerial));
     return { result: 'goal', aerial };
   }
 
   const keeperSide = other(attacker);
   const savedAt: BallPosition = [dir * (FIELD.halfLength - 4), target[1] * 0.8, target[2]];
   const [a, b] = game.carsWith(keeperSide, [savedAt[0], savedAt[1]], game.cars[attacker]);
-  game.move(rng.range(0.6, 0.9), savedAt, a, b);
+  game.move(rng.range(0.6, 0.9), savedAt, a, b, { ...strike(game, attacker, aerial), act: { [attacker]: aerial ? 'aerial' : 'flip', [keeperSide]: savedAt[2] > 5 ? 'aerial' : 'jump' } });
   game.credit(keeperSide, 'save');
   game.say('save', keeperSide);
-  game.move(0.9, [dir * (FIELD.halfLength - 18), rng.range(-20, 20), rng.range(2, 6)], game.cars.a, game.cars.b);
+  game.move(0.9, [dir * (FIELD.halfLength - 18), rng.range(-20, 20), rng.range(2, 6)], game.cars.a, game.cars.b, { touch: keeperSide });
   return { result: 'save', aerial };
 }
 
@@ -220,7 +234,7 @@ function play(game: GameRecorder, attacker: KickoffSide, context: PlayContext): 
   const def = players[defender].stats;
 
   if (!context.emptyNet) buildUp(game, attacker);
-  else game.move(rng.range(1.2, 2), [game.ball[0] + attackDirection(attacker) * 12, game.ball[1] * 0.6, 0], ...game.carsWith(attacker, [game.ball[0], game.ball[1]], game.cars[defender]));
+  else game.move(rng.range(1.2, 2), [game.ball[0] + attackDirection(attacker) * 12, game.ball[1] * 0.6, 0], ...game.carsWith(attacker, [game.ball[0], game.ball[1]], game.cars[defender]), { touch: attacker, act: acting(attacker, 'boost') });
 
   if (!context.emptyNet && rng.chance(clamp(0.07 + 0.055 * level(def.demo) - 0.05 * level(atk.speed), 0.02, 0.24))) {
     demolition(game, defender);
@@ -250,13 +264,14 @@ function play(game: GameRecorder, attacker: KickoffSide, context: PlayContext): 
 
 function forcedGoal(game: GameRecorder, attacker: KickoffSide): void {
   const dir = attackDirection(attacker);
-  game.move(1, [dir * (FIELD.halfLength + 2.5), 0, 1], game.cars.a, game.cars.b);
+  game.move(1, [dir * (FIELD.halfLength + 2.5), 0, 1], game.cars.a, game.cars.b, strike(game, attacker, false));
   game.credit(attacker, 'shot');
   scoreGoal(game, attacker, 'frappe');
 }
 
 export function simulateGame(seed: number, index: number, a: EnginePlayer, b: EnginePlayer): KickoffGameReplay {
-  const game = new GameRecorder(createRng(seed), { a, b });
+  const players = { a: { ...a, stats: effectiveStats(a.stats, a.car?.body) }, b: { ...b, stats: effectiveStats(b.stats, b.car?.body) } };
+  const game = new GameRecorder(createRng(seed), createRng(seed ^ 0x9e3779b9), players);
   let overtimeAnnounced = false;
   let attacker = kickoff(game);
   let context: PlayContext = { ...OPEN_PLAY, fromKickoff: true };

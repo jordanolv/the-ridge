@@ -1,10 +1,13 @@
 import {
   KICKOFF_BRACKET_SIZES,
   KICKOFF_CAR_BODIES,
+  KICKOFF_DECALS,
   KICKOFF_STATS,
   type KickoffBracketSize,
   type KickoffCar,
   type KickoffCarBody,
+  type KickoffDecal,
+  type KickoffHitbox,
   type KickoffLaunchInput,
   type KickoffProfileInput,
   type KickoffRewards,
@@ -40,12 +43,57 @@ export const ARCHETYPES: readonly KickoffArchetype[] = [
   { id: 'polyvalent', label: 'Polyvalent', emoji: '⚖️', pitch: 'Aucun point faible, aucun excès.', stats: { shooting: 6, aerial: 6, demo: 6, defense: 6, speed: 6 } },
 ];
 
-export const CAR_BODIES: Record<KickoffCarBody, { label: string; pitch: string }> = {
-  fleche: { label: 'Flèche', pitch: 'Longue et basse' },
-  bloc: { label: 'Bloc', pitch: 'Carrée, faite pour encaisser' },
-  raie: { label: 'Raie', pitch: 'Large et plate' },
-  chamois: { label: 'Chamois', pitch: 'Compacte, garde au sol haute' },
+export const CAR_BODIES: Record<KickoffCarBody, { label: string; hitbox: KickoffHitbox; pitch: string }> = {
+  octane: { label: 'Octane', hitbox: 'octane', pitch: 'Polyvalente, nez rond et haut' },
+  fennec: { label: 'Fennec', hitbox: 'octane', pitch: 'Gabarit Octane, lignes carrées' },
+  dominus: { label: 'Dominus', hitbox: 'dominus', pitch: 'Longue et basse, frappe fort' },
+  plank: { label: 'Plank', hitbox: 'plank', pitch: 'Très plate et large, faite pour bumper' },
+  breakout: { label: 'Breakout', hitbox: 'breakout', pitch: 'Fine et pointue, rapide' },
+  hybrid: { label: 'Hybrid', hitbox: 'hybrid', pitch: 'Entre Octane et Dominus, à l’aise en l’air' },
+  merc: { label: 'Merc', hitbox: 'merc', pitch: 'Haute et massive, un mur devant le but' },
 };
+
+export const HITBOX_LABELS: Record<KickoffHitbox, string> = {
+  octane: 'Gabarit Octane',
+  dominus: 'Gabarit Dominus',
+  plank: 'Gabarit Plank',
+  breakout: 'Gabarit Breakout',
+  hybrid: 'Gabarit Hybrid',
+  merc: 'Gabarit Merc',
+};
+
+export const HITBOX_TRAITS: Record<KickoffHitbox, Partial<Record<KickoffStat, number>>> = {
+  octane: {},
+  dominus: { shooting: 0.5, defense: -0.5 },
+  plank: { demo: 0.5, aerial: -0.5 },
+  breakout: { speed: 0.5, defense: -0.5 },
+  hybrid: { aerial: 0.5, demo: -0.5 },
+  merc: { defense: 0.5, speed: -0.5 },
+};
+
+export function effectiveStats(stats: KickoffStats, body: KickoffCarBody | undefined): KickoffStats {
+  const traits = body ? HITBOX_TRAITS[CAR_BODIES[body].hitbox] : {};
+  const result = { ...stats };
+  for (const stat of KICKOFF_STATS) result[stat] += traits[stat] ?? 0;
+  return result;
+}
+
+export const DECALS: Record<KickoffDecal, string> = {
+  none: 'Unie',
+  stripes: 'Bandes',
+  flames: 'Flammes',
+  checker: 'Damier',
+  number: 'Numéro',
+  wave: 'Vague',
+};
+
+const LEGACY_BODIES: Record<string, KickoffCarBody> = { fleche: 'dominus', bloc: 'fennec', raie: 'plank', chamois: 'merc' };
+
+export function withCarDefaults(car: Omit<KickoffCar, 'decal'> & { body: string; decal?: string }): KickoffCar {
+  const body = KICKOFF_CAR_BODIES.includes(car.body as KickoffCarBody) ? (car.body as KickoffCarBody) : (LEGACY_BODIES[car.body] ?? 'octane');
+  const decal = KICKOFF_DECALS.includes(car.decal as KickoffDecal) ? (car.decal as KickoffDecal) : 'none';
+  return { body, primary: car.primary, accent: car.accent, decal };
+}
 
 export const CAR_COLORS: readonly string[] = [
   '#38bdf8',
@@ -62,7 +110,7 @@ export const CAR_COLORS: readonly string[] = [
   '#1e293b',
 ];
 
-export const DEFAULT_CAR: KickoffCar = { body: 'fleche', primary: '#38bdf8', accent: '#f8fafc' };
+export const DEFAULT_CAR: KickoffCar = { body: 'octane', primary: '#38bdf8', accent: '#f8fafc', decal: 'stripes' };
 
 export const REWARD_CAP_PER_PLACE = 50;
 export const REWARD_BUDGET_PER_EDITION = 150;
@@ -93,11 +141,12 @@ export function parseStats(raw: unknown): KickoffStats | null {
 
 export function parseCar(raw: unknown): KickoffCar | null {
   if (!isRecord(raw)) return null;
-  const { body, primary, accent } = raw;
+  const { body, primary, accent, decal = 'none' } = raw;
   if (typeof body !== 'string' || !KICKOFF_CAR_BODIES.includes(body as KickoffCarBody)) return null;
   if (typeof primary !== 'string' || !CAR_COLORS.includes(primary)) return null;
   if (typeof accent !== 'string' || !CAR_COLORS.includes(accent)) return null;
-  return { body: body as KickoffCarBody, primary, accent };
+  if (typeof decal !== 'string' || !KICKOFF_DECALS.includes(decal as KickoffDecal)) return null;
+  return { body: body as KickoffCarBody, primary, accent, decal: decal as KickoffDecal };
 }
 
 export function parseProfileInput(raw: unknown): KickoffProfileInput | null {

@@ -1,17 +1,23 @@
 import type { KickoffCar } from '../../../../src/features/kickoff/kickoff.types';
-import { CAR_SHAPES, WHEEL_SIZE } from './car-shapes';
+import { CAR_MODELS, sideShape } from './car-models';
 
-export function CarSprite({ car, size = 72, className = '' }: { car: KickoffCar; size?: number; className?: string }) {
-  const shape = CAR_SHAPES[car.body];
-  const [wheelLength, wheelWidth] = WHEEL_SIZE;
+const PROFILE_SCALE = 36;
+
+export function CarSprite({ car, size = 96, className = '' }: { car: KickoffCar; size?: number; className?: string }) {
+  const model = CAR_MODELS[car.body];
+  const shape = sideShape(car.body, PROFILE_SCALE);
+  const stripeY = -0.5 * PROFILE_SCALE;
   return (
-    <svg viewBox="-56 -36 112 72" width={size} height={(size * 72) / 112} className={className} aria-hidden="true">
-      {shape.wheels.map(([x, y]) => (
-        <rect key={`${x}:${y}`} x={x - wheelLength / 2} y={y - wheelWidth / 2} width={wheelLength} height={wheelWidth} rx={2} fill="#0b1120" />
+    <svg viewBox="-56 -56 112 60" width={size} height={(size * 60) / 112} className={className} aria-hidden="true">
+      <path d={shape.hull} fill={car.primary} stroke="rgba(0,0,0,0.4)" strokeWidth={1.5} strokeLinejoin="round" />
+      {car.decal !== 'none' && <rect x={(-model.length / 2) * PROFILE_SCALE + 2} y={stripeY} width={model.length * PROFILE_SCALE - 6} height={3} fill={car.accent} />}
+      <path d={shape.cabin} fill="#0f172a" stroke="rgba(0,0,0,0.4)" strokeWidth={1} strokeLinejoin="round" />
+      {shape.wheels.map(([x, y, radius]) => (
+        <g key={x}>
+          <circle cx={x} cy={y} r={radius} fill="#0b1120" />
+          <circle cx={x} cy={y} r={radius * 0.45} fill={car.accent} />
+        </g>
       ))}
-      <path d={shape.hull} fill={car.primary} stroke="rgba(0,0,0,0.35)" strokeWidth={2} />
-      <path d={shape.stripe} fill={car.accent} />
-      <path d={shape.canopy} fill="#0f172a" opacity={0.85} />
     </svg>
   );
 }

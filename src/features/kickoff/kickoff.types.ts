@@ -2,13 +2,20 @@ export const KICKOFF_STATS = ['shooting', 'aerial', 'demo', 'defense', 'speed'] 
 export type KickoffStat = (typeof KICKOFF_STATS)[number];
 export type KickoffStats = Record<KickoffStat, number>;
 
-export const KICKOFF_CAR_BODIES = ['fleche', 'bloc', 'raie', 'chamois'] as const;
+export const KICKOFF_CAR_BODIES = ['octane', 'fennec', 'dominus', 'plank', 'breakout', 'hybrid', 'merc'] as const;
 export type KickoffCarBody = (typeof KICKOFF_CAR_BODIES)[number];
+
+export const KICKOFF_HITBOXES = ['octane', 'dominus', 'plank', 'breakout', 'hybrid', 'merc'] as const;
+export type KickoffHitbox = (typeof KICKOFF_HITBOXES)[number];
+
+export const KICKOFF_DECALS = ['none', 'stripes', 'flames', 'checker', 'number', 'wave'] as const;
+export type KickoffDecal = (typeof KICKOFF_DECALS)[number];
 
 export interface KickoffCar {
   body: KickoffCarBody;
   primary: string;
   accent: string;
+  decal: KickoffDecal;
 }
 
 export interface KickoffPlayerProfile {
@@ -37,6 +44,9 @@ export interface KickoffGameStats {
 export type Vec2 = [number, number];
 export type BallPosition = [number, number, number];
 
+export const KICKOFF_CAR_ACTIONS = ['boost', 'jump', 'flip', 'aerial', 'demo'] as const;
+export type KickoffCarAction = (typeof KICKOFF_CAR_ACTIONS)[number];
+
 export interface KickoffKeyframe {
   t: number;
   ball: BallPosition;
@@ -44,6 +54,8 @@ export interface KickoffKeyframe {
   b: Vec2;
   cut?: boolean;
   respawn?: KickoffSide;
+  touch?: KickoffSide;
+  act?: Partial<Record<KickoffSide, KickoffCarAction>>;
 }
 
 export const KICKOFF_EVENT_KINDS = ['kickoff', 'aerial', 'shot', 'save', 'miss', 'goal', 'demo', 'clear', 'overtime', 'end'] as const;

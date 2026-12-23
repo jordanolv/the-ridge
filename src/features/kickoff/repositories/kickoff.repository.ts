@@ -7,7 +7,7 @@ import type {
   KickoffViewerStore,
   NewKickoffEdition,
 } from '../kickoff.ports';
-import { DEFAULT_REWARDS } from '../kickoff.rules';
+import { DEFAULT_REWARDS, withCarDefaults } from '../kickoff.rules';
 import type { KickoffAdminSettings, KickoffEditionStatus, KickoffPlayerProfile } from '../kickoff.types';
 import KickoffEditionModel, { type KickoffEditionDoc } from '../models/kickoff-edition.model';
 import KickoffGameModel from '../models/kickoff-game.model';
@@ -30,7 +30,7 @@ function toRecord(doc: EditionLean): KickoffEditionRecord {
     bracketSize: doc.bracketSize,
     rewards: doc.rewards,
     registrations: doc.registrations ?? [],
-    entrants: doc.entrants ?? [],
+    entrants: (doc.entrants ?? []).map(entrant => ({ ...entrant, car: withCarDefaults(entrant.car) })),
     matches: doc.matches ?? [],
     rounds: (doc.rounds ?? []).map(round => ({ ...round, resolvesAt: new Date(round.resolvesAt) })),
     awardsAt: doc.awardsAt ? new Date(doc.awardsAt) : null,
@@ -135,7 +135,7 @@ export const KickoffPlayerRepository: KickoffPlayerStore = {
   async get(userId) {
     const doc = await KickoffPlayerModel.findOne({ userId }).lean();
     if (!doc) return null;
-    return { name: doc.name, stats: doc.stats, car: doc.car, updatedAt: new Date(doc.updatedAt).toISOString() };
+    return { name: doc.name, stats: doc.stats, car: withCarDefaults(doc.car), updatedAt: new Date(doc.updatedAt).toISOString() };
   },
 
   async save(userId, profile: KickoffPlayerProfile) {

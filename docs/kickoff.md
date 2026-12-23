@@ -46,8 +46,18 @@ les inscriptions suivantes. Les routes de replay et de révélation prennent l'i
 
 5 stats (Tir, Aérienne, Bump / Démo, Défense, Vitesse / Kickoff), **30 points**, de 1 à 10
 chacune — vérifié côté serveur (`parseProfileInput`). Archétypes 1 clic : Buteur, Voltigeur,
-Démolisseur, Muraille, Polyvalent. 4 carrosseries originales et 12 couleurs, toutes dessinées
-dans le code (aucun asset Rocket League).
+Démolisseur, Muraille, Polyvalent.
+
+Voiture : 7 carrosseries rangées par grandes familles de gabarit — Octane et Fennec (gabarit
+Octane), Dominus, Plank, Breakout, Hybrid, Merc —, 12 couleurs et 6 décors (`DECALS`). Les noms
+servent d'étiquettes : **les modèles sont originaux**, des profils low-poly décrits dans
+`activity/src/components/kickoff/car-models.ts` et extrudés par three.js. N'importer aucun
+modèle, texture ou mesh extrait du jeu ou d'une source non libre.
+
+Le gabarit pèse un peu sur la simulation (`HITBOX_TRAITS`) : un bonus d'un demi-point compensé
+par un malus d'un demi-point, l'Octane sert de référence. Le test `aucun gabarit ne domine`
+garde chaque duel de gabarits, à pilote égal, entre 42 et 58 %. Les anciennes carrosseries
+(`fleche`, `bloc`, `raie`, `chamois`) sont converties à la lecture (`withCarDefaults`).
 
 Le pilote est gardé d'une édition à l'autre. Le modifier pendant les inscriptions met à jour
 sa fiche dans le tableau ; après le tirage, la fiche inscrite est figée.
@@ -63,7 +73,23 @@ prolongations pour tout le monde. Les replays sont **stockés** (`kickoff_games`
 tour : un changement du moteur ne réécrit pas les matchs déjà joués.
 
 Le moteur produit des images clés (balle, voitures) et des événements (kickoff, tir, arrêt,
-démo, but, prolongation) avec le commentaire du caster ; le front interpole les images clés.
+démo, but, prolongation) avec le commentaire du caster. Depuis `ENGINE_VERSION = 2`, chaque image
+clé porte aussi qui a touché la balle (`touch`) et le geste de chaque voiture sur le segment
+(`act` : boost, saut, flip, aérienne, démo). Ces gestes sont tirés d'un second générateur
+(`flair`) : ils ne consomment rien du générateur des résultats.
+
+`engine/motion.ts`, pur lui aussi, transforme les images clés en poses 3D (splines, hauteur
+des sauts et des aériennes, flips, boost), en effets (but, démo, arrêt, touche) et
+en ralenti autour des buts. Front 2D et 3D lisent les mêmes poses : tout le monde voit le même
+match. Un replay de la première version, sans gestes, en reçoit des déduits.
+
+### Replay 3D
+
+`activity/src/components/kickoff/stage/` (three.js, chargé à la demande) : arène, buts, murs,
+pads de boost, caméras Vue large / Ballcam / Carcam, flammes de boost, explosions de but et de
+démo, ralenti sur les buts, sous-titres du caster. Repli 2D automatique sans WebGL ou à la perte
+du contexte, et bouton 2D / 3D (mémorisé sur l'appareil). Les tests navigateur tournent sur le
+runner GitHub (`e2e/kickoff.mjs`, SwiftShader), jamais sur le VPS.
 
 Équilibrage : le rendement des stats est concave (racine), donc se spécialiser coûte. Le test
 `aucun archétype ne domine` garde chaque duel d'archétypes entre 35 et 65 % de victoires ;
