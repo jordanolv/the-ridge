@@ -66,6 +66,7 @@ function HourPicker({ hours, onChange }: { hours: number[]; onChange: (hours: nu
           key={hour}
           type="button"
           aria-pressed={hours.includes(hour)}
+          aria-label={`${hour} h`}
           onClick={() => toggle(hour)}
           className={`w-9 rounded-md py-1 text-xs font-semibold transition ${hours.includes(hour) ? 'bg-glow-cyan/20 text-glow-cyan' : 'bg-white/[0.04] text-white/50 hover:bg-white/10'}`}
         >
