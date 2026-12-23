@@ -23,6 +23,10 @@ export class BingoState {
   @prop()
   activeLastGuesserId?: string;
 
+  /** Posé avec le coup gagnant : ferme la partie pendant le versement des récompenses. */
+  @prop()
+  activeWinnerId?: string;
+
   @prop({ type: () => [Number], default: [] })
   activeGuesses?: number[];
 

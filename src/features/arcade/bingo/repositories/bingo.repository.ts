@@ -43,6 +43,7 @@ export class BingoRepository {
     doc.activeStartedAt = params.startedAt;
     doc.announceMessageId = params.announceMessageId ?? undefined;
     doc.activeLastGuesserId = undefined;
+    doc.activeWinnerId = undefined;
     doc.activeGuesses = [];
     doc.activeGuessers = [];
     doc.activeBonusFound = [];
@@ -66,6 +67,7 @@ export class BingoRepository {
           activeTarget: '',
           activeBonusNumbers: '',
           activeLastGuesserId: '',
+          activeWinnerId: '',
           activeGuesses: '',
           activeGuessers: '',
           activeStartedAt: '',
@@ -81,7 +83,7 @@ export class BingoRepository {
 
   static async claimBonus(num: number): Promise<boolean> {
     const res = await BingoStateModel.updateOne(
-      { activeBonusNumbers: num },
+      { activeBonusNumbers: num, activeWinnerId: { $exists: false } },
       { $pull: { activeBonusNumbers: num }, $push: { activeBonusFound: num } },
     );
     return res.modifiedCount === 1;
@@ -93,16 +95,18 @@ export class BingoRepository {
     guess: number,
     now: Date,
     cooldownUntil: Date,
+    winning: boolean,
   ): Promise<{ state: IBingoStateDoc; firstOfGame: boolean } | null> {
     const cooldownPath = `activeCooldownUntil.${userId}`;
     const playable = {
       activeThreadId: { $exists: true },
+      activeWinnerId: { $exists: false },
       activeGuesses: { $ne: guess },
       activeLastGuesserId: { $ne: userId },
       $or: [{ [cooldownPath]: { $exists: false } }, { [cooldownPath]: { $lte: now } }],
     };
     const update = {
-      $set: { activeLastGuesserId: userId, [cooldownPath]: cooldownUntil },
+      $set: { activeLastGuesserId: userId, [cooldownPath]: cooldownUntil, ...(winning ? { activeWinnerId: userId } : {}) },
       $push: { activeGuesses: guess, activeGuessers: userId },
     };
     const first = await BingoStateModel.findOneAndUpdate({ ...playable, activeGuessers: { $ne: userId } }, update, { new: true });

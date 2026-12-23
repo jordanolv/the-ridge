@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cooldownSecondsOf, formatCooldown, parseEntry, rejectionOf, rejectionText, turnBlocker } from './bingo-rules';
+import { cooldownSecondsOf, formatCooldown, isPlayable, parseEntry, rejectionOf, rejectionText, turnBlocker } from './bingo-rules';
 
 const NOW = new Date('2026-12-23T11:00:00Z');
 const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
@@ -49,4 +49,13 @@ test('réglage du temps de recharge : entier de 0 à 3 600 s, 300 s par défaut'
   assert.equal(formatCooldown(300), '5 min');
   assert.equal(formatCooldown(90), '1 min 30 s');
   assert.equal(formatCooldown(45), '45 s');
+});
+
+test('partie jouable : ni gagnée, ni d’un autre jour (heure de Paris)', () => {
+  const game = { activeThreadId: 'jeux', activeTarget: 77, activeStartedAt: new Date('2026-12-23T11:00:00Z') };
+  assert.equal(isPlayable(game, new Date('2026-12-23T22:59:00Z')), true, '23 h 59 à Paris');
+  assert.equal(isPlayable(game, new Date('2026-12-23T23:00:30Z')), false, 'minuit passé à Paris : en attente d’expiration');
+  assert.equal(isPlayable({ ...game, activeWinnerId: 'bob' }, NOW), false, 'gagnée, récompenses en cours');
+  assert.equal(isPlayable({ activeThreadId: 'jeux', activeTarget: 77 }, NOW), true, 'partie lancée par l’ancien code');
+  assert.equal(isPlayable(null, NOW), false);
 });

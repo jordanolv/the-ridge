@@ -1,3 +1,4 @@
+import { toParisDayYMD } from '../../../../shared/time/day-split';
 import { BINGO_DEFAULT_COOLDOWN_SECONDS, BINGO_MAX_COOLDOWN_SECONDS, BINGO_NUMBER_MAX, BINGO_NUMBER_MIN } from '../constants/bingo.constants';
 
 export type BingoRejection = 'out-of-range' | 'already-played' | 'not-your-turn' | 'cooldown';
@@ -6,6 +7,19 @@ export interface BingoTurnState {
   activeGuesses?: number[];
   activeLastGuesserId?: string;
   activeCooldownUntil?: Map<string, Date>;
+}
+
+export interface BingoLiveState {
+  activeThreadId?: string;
+  activeTarget?: number;
+  activeStartedAt?: Date;
+  activeWinnerId?: string;
+}
+
+/** Une partie de la veille attend son expiration de minuit : le salon vient d'être vidé, rien ne doit y reparaître. */
+export function isPlayable(state: BingoLiveState | null | undefined, now: Date): boolean {
+  if (!state?.activeThreadId || !state.activeTarget || state.activeWinnerId) return false;
+  return !state.activeStartedAt || toParisDayYMD(new Date(state.activeStartedAt)) === toParisDayYMD(now);
 }
 
 const NUMBER_ENTRY = /^[+-]?\d{1,9}$/;

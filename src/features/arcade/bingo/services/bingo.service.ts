@@ -47,9 +47,11 @@ import { LivePanel } from '../../../../shared/discord/live-panel';
 import { sendTransientNotice } from '../../../../shared/discord/transient-notice';
 import { buildBingoBoard, type BingoBoardView } from './bingo-board';
 import { BingoMessageCleaner } from './bingo-message-cleaner';
+import { launchBingo } from './bingo-launch';
 import {
   cooldownOf,
   cooldownSecondsOf,
+  isPlayable,
   parseEntry,
   rejectionOf,
   rejectionText,
@@ -69,7 +71,7 @@ export type BingoPlayOutcome =
 const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 const nextTurnText = (until: Date | null) =>
   until ? `Prochain coup <t:${unix(until)}:R>.` : 'Prochain coup dès qu’un autre joueur a tenté sa chance.';
-const isActive = (state: IBingoStateDoc | null): state is IBingoStateDoc => Boolean(state?.activeThreadId && state.activeTarget);
+const isActive = (state: IBingoStateDoc | null, now = new Date()): state is IBingoStateDoc => isPlayable(state, now);
 
 function cooldownsOf(state: IBingoStateDoc): Map<string, Date> {
   return new Map([...(state.activeCooldownUntil?.entries() ?? [])].map(([userId, until]) => [userId, new Date(until)]));
@@ -247,12 +249,6 @@ export class BingoService {
     }, delay);
   }
 
-  private static async liftSlowmode(channel: GuildTextBasedChannel): Promise<number> {
-    const original = 'rateLimitPerUser' in channel ? channel.rateLimitPerUser ?? 0 : 0;
-    if (original > 0) await channel.setRateLimitPerUser(0).catch(() => {});
-    return original;
-  }
-
   private static async restoreSlowmode(channel: GuildTextBasedChannel, state: IBingoStateDoc): Promise<void> {
     const original = state.activeOriginalSlowmode ?? 0;
     const current = 'rateLimitPerUser' in channel ? channel.rateLimitPerUser ?? 0 : 0;
@@ -310,25 +306,39 @@ export class BingoService {
     if (destination) {
       const post = destination.channel;
       await GamesForumService.setThreadLocked(client, post.id, false);
-      const originalSlowmode = await this.liftSlowmode(post);
-      const message = await post.send(boardMessage);
-      await GamesForumService.pingGameRole(post, 'bingo', `Un bingo démarre — devinez le nombre entre ${BINGO_NUMBER_MIN} et ${BINGO_NUMBER_MAX} !`);
-      const announceMessageId = await GamesForumService.announce(
-        client,
-        `🎯 **Un bingo vient de démarrer !** Trouvez le nombre mystère → <#${post.id}>`,
-      );
-
-      await BingoRepository.setActive({
-        channelId: (post.isThread() ? post.parentId : null) ?? post.id,
-        messageId: message.id,
-        threadId: post.id,
-        boardChannelId: post.id,
-        originalSlowmode,
-        target,
-        bonusNumbers,
-        startedAt: new Date(),
-        announceMessageId,
-      });
+      try {
+        await launchBingo({
+          currentSlowmode: () => ('rateLimitPerUser' in post ? post.rateLimitPerUser ?? 0 : 0),
+          postBoard: () => post.send(boardMessage),
+          announce: async () => {
+            await GamesForumService.pingGameRole(post, 'bingo', `Un bingo démarre — devinez le nombre entre ${BINGO_NUMBER_MIN} et ${BINGO_NUMBER_MAX} !`);
+            return GamesForumService.announce(client, `🎯 **Un bingo vient de démarrer !** Trouvez le nombre mystère → <#${post.id}>`);
+          },
+          activate: ({ messageId, announceMessageId, originalSlowmode }) =>
+            BingoRepository.setActive({
+              channelId: (post.isThread() ? post.parentId : null) ?? post.id,
+              messageId,
+              threadId: post.id,
+              boardChannelId: post.id,
+              originalSlowmode,
+              target,
+              bonusNumbers,
+              startedAt: new Date(),
+              announceMessageId,
+            }),
+          setSlowmode: async (seconds) => void (await post.setRateLimitPerUser(seconds)),
+          withdraw: async ({ messageId, announceMessageId }) => {
+            await post.messages.delete(messageId).catch(() => {});
+            await GamesForumService.deleteAnnounce(client, announceMessageId);
+          },
+        });
+      } catch (err) {
+        LogService.error(`Lancement du bingo dans <#${post.id}> en échec, rien n'a été modifié : ${err instanceof Error ? err.message : String(err)}`, {
+          feature: LOG_FEATURE,
+          title: '⚠️ Spawn annulé',
+        }).catch(() => {});
+        return;
+      }
       this.newGame();
       signalHubActivityChanged();
 
@@ -404,7 +414,7 @@ export class BingoService {
 
     const cooldownSeconds = await this.cooldownSeconds();
     const cooldownUntil = new Date(now.getTime() + cooldownSeconds * 1000);
-    const registered = await BingoRepository.registerGuess(userId, num, now, cooldownUntil);
+    const registered = await BingoRepository.registerGuess(userId, num, now, cooldownUntil, num === state.activeTarget);
     if (!registered) {
       const fresh = await BingoRepository.get();
       if (!isActive(fresh)) return { kind: 'inactive' };
@@ -503,8 +513,16 @@ export class BingoService {
       await interaction.editReply({ content: rejectionText('out-of-range', 0, null) });
       return;
     }
-    const outcome = await this.play(interaction.client as BotClient, interaction.user.id, num);
-    await interaction.editReply({ content: this.privateAnswer(outcome) });
+    try {
+      const outcome = await this.play(interaction.client as BotClient, interaction.user.id, num);
+      await interaction.editReply({ content: this.privateAnswer(outcome) });
+    } catch (err) {
+      LogService.error(`Coup du bingo par le formulaire en échec : ${err instanceof Error ? err.message : String(err)}`, {
+        feature: LOG_FEATURE,
+        title: '⚠️ Formulaire',
+      }).catch(() => {});
+      await interaction.editReply({ content: '⚠️ Une erreur m’a empêché de traiter ton coup : vérifie le tableau avant de rejouer.' }).catch(() => {});
+    }
   }
 
   private static privateAnswer(outcome: BingoPlayOutcome): string {
@@ -526,8 +544,9 @@ export class BingoService {
   static async expire(client: BotClient, state: IBingoStateDoc): Promise<void> {
     if (!state.activeThreadId) return;
 
-    await this.board?.finish(async () => null);
-    if (state.activeMessageId && state.activeTarget) {
+    const winPending = Boolean(state.activeWinnerId);
+    if (!winPending) await this.board?.finish(async () => null);
+    if (!winPending && state.activeMessageId && state.activeTarget) {
       const view: BingoBoardView = {
         phase: 'expired',
         target: state.activeTarget,
