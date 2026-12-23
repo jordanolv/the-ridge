@@ -17,7 +17,7 @@ achats et ouvertures (`disabled`).
 
 | Collection | Contenu |
 |---|---|
-| `tcg_config` | un document par `guildId` : `enabled`, `transitionStartedAt`, `transitionDoneAt`, `boosterPrice` (25, prix proposé à la création d'un booster), `cardsPerBooster` (5), `shopWeeklyLimit` (`null` = sans limite), `weeklyTradeLimit` (2), gains (§ Gains), overlays globaux |
+| `tcg_config` | un document par `guildId` : `enabled`, `transitionStartedAt`, `transitionDoneAt`, `boosterPrice` (25, prix proposé à la création d'un booster), `cardsPerBooster` (5), `shopWeeklyLimit` (`null` = sans limite), `weeklyTradeLimit` (0 = sans plafond), gains (§ Gains), overlays globaux |
 | `tcg_sets` | séries (`code` unique par serveur, 2 à 5 caractères), statut `draft` → `active` → `archived`, overlays de la série |
 | `tcg_cards` | cartes, numéro unique par série, `fullArt`, `imageFocusY`, overlay propre à la carte |
 | `tcg_assets` | illustrations et overlays en binaire dans MongoDB (survivent aux redéploiements, pas de volume) |

@@ -110,7 +110,7 @@ export function sampleTcgTrades(): TcgTradesView {
     incoming: trades.filter(view => isOpen(view) && view.to.id === SAMPLE_TCG_ME.id),
     outgoing: trades.filter(view => isOpen(view) && view.from.id === SAMPLE_TCG_ME.id),
     history: trades.filter(view => !isOpen(view)),
-    rules: { tolerance: TOLERANCE, maxCards: TCG_TRADE_MAX_CARDS, weeklyLimit: 2, completedThisWeek, minServerDays: 14, minAccountDays: 30 },
+    rules: { tolerance: TOLERANCE, maxCards: TCG_TRADE_MAX_CARDS, weeklyLimit: 0, completedThisWeek, minServerDays: 14, minAccountDays: 30 },
   };
 }
 

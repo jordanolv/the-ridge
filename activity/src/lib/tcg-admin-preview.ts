@@ -185,7 +185,7 @@ let gains: Omit<TcgConfigView, 'enabled' | 'transitionDoneAt' | 'boosterPrice' |
   fragmentsPerBooster: 20,
   gameBoosterChance: 10,
   duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS },
-  weeklyTradeLimit: 2,
+  weeklyTradeLimit: 0,
   tradeRarityTolerance: 0,
   tradeMinServerDays: 14,
   tradeMinAccountDays: 30,
