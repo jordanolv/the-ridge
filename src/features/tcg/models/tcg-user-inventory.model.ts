@@ -13,7 +13,7 @@ export class TcgBoosterStock {
 
 export class TcgOpenedCardReceipt {
   @prop({ required: true }) cardId!: string;
-  @prop({ required: true }) isNew!: boolean;
+  @prop({ required: true }) firstCopy!: boolean;
 }
 
 export class TcgOpeningReceipt {
