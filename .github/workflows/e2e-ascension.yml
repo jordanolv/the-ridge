@@ -9,6 +9,8 @@ on:
       - 'activity/src/views/**'
       - 'activity/src/App.tsx'
       - 'activity/src/lib/ascension-*.ts'
+      - 'activity/src/lib/leave-guard.ts'
+      - 'activity/vite.config.ts'
       - 'activity/e2e/ascension.mjs'
       - 'src/features/ascension/**'
       - '.github/workflows/e2e-ascension.yml'
