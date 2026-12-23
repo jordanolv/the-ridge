@@ -1,6 +1,6 @@
 import type { TcgBoosterFields } from '../services/tcg-booster.rules';
 import type { TcgBoosterStore, TcgPoolCard } from '../services/tcg-booster-catalog.service';
-import type { TcgBoosterView } from '../tcg.types';
+import { tcgPoolRarities, type TcgBoosterView } from '../tcg.types';
 import type { MemoryTcgCatalog } from './tcg-fakes';
 
 let sequence = 0;
@@ -14,7 +14,8 @@ export class MemoryTcgBoosters implements TcgBoosterStore {
 
   private view(booster: MemoryTcgBoosters['boosters'][number]): TcgBoosterView {
     const { guildId, ...rest } = structuredClone(booster);
-    return { ...rest, poolSize: this.poolOf(guildId, booster.setIds).length };
+    const pool = this.poolOf(guildId, booster.setIds);
+    return { ...rest, poolSize: pool.length, poolRarities: tcgPoolRarities(pool) };
   }
 
   private poolOf(guildId: string, setIds: readonly string[]): TcgPoolCard[] {

@@ -192,6 +192,13 @@ export class MemoryTcgPurchaseStore implements TcgPurchaseStore {
     return true;
   }
 
+  async renew(purchaseId: string, leaseUntil: Date, nextLeaseUntil: Date) {
+    const record = this.byId(purchaseId);
+    if (record?.state !== 'pending' || record.leaseUntil?.getTime() !== leaseUntil.getTime()) return false;
+    record.leaseUntil = nextLeaseUntil;
+    return true;
+  }
+
   async complete(purchaseId: string, leaseUntil: Date) {
     const record = this.byId(purchaseId);
     if (record?.state === 'pending' && record.leaseUntil?.getTime() === leaseUntil.getTime()) Object.assign(record, { state: 'completed', leaseUntil: null });

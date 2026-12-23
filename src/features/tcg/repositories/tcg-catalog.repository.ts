@@ -105,12 +105,21 @@ export const TcgCatalogRepository: TcgCatalogStore & {
   markEnabled(guildId: string, at: Date): Promise<void>;
   playable(guildId: string): Promise<{ activeSets: number; playableCards: number }>;
   cardsByIds(guildId: string, cardIds: readonly string[]): Promise<TcgCardView[]>;
+  upgradeStepOneDefaults(): Promise<void>;
 } = {
   async cardsByIds(guildId, cardIds) {
     const ids = [...new Set(cardIds)].filter(id => isValidObjectId(id));
     if (ids.length === 0) return [];
     const docs = await TcgCardModel.find({ guildId, _id: { $in: ids } }).lean<Stored<TcgCardDoc>[]>();
     return docs.map(toCard);
+  },
+
+  /** Les réglages créés à l'étape 1 portent les anciens défauts (15 pour 3 cartes) écrits par Mongoose. */
+  async upgradeStepOneDefaults() {
+    await TcgConfigModel.updateMany(
+      { boosterPrice: 15, cardsPerBooster: 3 },
+      { $set: { boosterPrice: TCG_CONFIG_DEFAULTS.boosterPrice, cardsPerBooster: TCG_CONFIG_DEFAULTS.cardsPerBooster } },
+    );
   },
 
   async config(guildId) {

@@ -8,7 +8,6 @@ const LEASE_MS = 30_000;
 const WAIT_STEP_MS = 150;
 const WAIT_MAX_MS = 5_000;
 const RECOVER_BATCH = 20;
-/** Un achat encore en attente au-delà a perdu son processus : la reprise rejoue les étapes, chacune une seule fois. */
 export const STALE_PURCHASE_MS = 10_000;
 
 export interface TcgPurchaseRecord {
@@ -34,8 +33,8 @@ export interface TcgPurchaseStore {
   /** `null` : la demande est nouvelle et vient d'être réservée. Sinon, l'achat déjà enregistré pour cette clé. */
   reserve(purchase: NewTcgPurchase): Promise<TcgPurchaseRecord | null>;
   find(guildId: string, userId: string, requestId: string): Promise<TcgPurchaseRecord | null>;
-  /** Bail exclusif sur un achat en attente : une seule exécution des étapes à la fois. */
   claim(purchaseId: string, now: Date, leaseUntil: Date): Promise<boolean>;
+  renew(purchaseId: string, leaseUntil: Date, nextLeaseUntil: Date): Promise<boolean>;
   complete(purchaseId: string, leaseUntil: Date): Promise<void>;
   fail(purchaseId: string, leaseUntil: Date, failure: TcgPurchaseFailure): Promise<void>;
   stale(before: Date, now: Date, limit: number): Promise<TcgPurchaseRecord[]>;
@@ -151,17 +150,26 @@ export class TcgPurchaseService {
     return { ok: false, reason: purchase.failure ?? 'busy' };
   }
 
-  private async run(purchase: TcgPurchaseRecord, leaseUntil: Date, replayed: boolean): Promise<TcgPurchaseResult> {
+  private async run(purchase: TcgPurchaseRecord, claimedUntil: Date, replayed: boolean): Promise<TcgPurchaseResult> {
     const receipt = tcgPurchaseReceipt(purchase);
+    let leaseUntil = claimedUntil;
+    const hold = async () => {
+      const next = new Date(this.deps.now() + LEASE_MS);
+      if (!(await this.deps.store.renew(purchase.purchaseId, leaseUntil, next))) throw new Error('bail de l’achat perdu');
+      leaseUntil = next;
+    };
     try {
       if (purchase.weeklyLimit !== null && !(await this.deps.reserveWeekly(purchase, receipt))) {
         return await this.failWith(purchase, leaseUntil, 'limit');
       }
+      await hold();
       if ((await this.deps.debitOnce(purchase.userId, purchase.total, receipt)) === 'funds') {
         if (purchase.weeklyLimit !== null) await this.deps.releaseWeekly(purchase, receipt);
         return await this.failWith(purchase, leaseUntil, 'funds');
       }
+      await hold();
       await this.deps.grantOnce(purchase, receipt);
+      await hold();
       await this.deps.logBurnOnce(purchase.userId, purchase.total, tcgPurchaseReason(purchase), receipt);
       await this.deps.store.complete(purchase.purchaseId, leaseUntil);
     } catch (error) {

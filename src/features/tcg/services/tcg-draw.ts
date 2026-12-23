@@ -1,4 +1,6 @@
-import { TCG_RARITIES, tcgRarityRank, type TcgBoosterSlot, type TcgRarity } from '../tcg.types';
+import { availableRarity, type TcgBoosterSlot, type TcgRarity } from '../tcg.types';
+
+export { availableRarity };
 
 export interface TcgDrawableCard {
   id: string;
@@ -15,14 +17,6 @@ function rollRarity(slot: TcgBoosterSlot, random: TcgRandom): TcgRarity {
     roll -= weight;
   }
   return slot.weights[slot.weights.length - 1].rarity;
-}
-
-/** Une rareté absente du contenu retombe sur la plus proche en dessous, sinon au-dessus. */
-export function availableRarity(wanted: TcgRarity, present: ReadonlySet<TcgRarity>): TcgRarity | null {
-  const rank = tcgRarityRank(wanted);
-  for (let index = rank; index >= 0; index--) if (present.has(TCG_RARITIES[index])) return TCG_RARITIES[index];
-  for (let index = rank + 1; index < TCG_RARITIES.length; index++) if (present.has(TCG_RARITIES[index])) return TCG_RARITIES[index];
-  return null;
 }
 
 export function drawBooster<T extends TcgDrawableCard>(pool: readonly T[], slots: readonly TcgBoosterSlot[], random: TcgRandom): T[] {

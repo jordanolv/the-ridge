@@ -1,12 +1,12 @@
-import { Package, Plus, RotateCcw, Save, Trash2, X } from 'lucide-react';
+import { Package, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
   defaultTcgBoosterSlots,
   TCG_BOOSTER_KIND_LABELS,
   TCG_BOOSTER_KINDS,
-  TCG_BOOSTER_MAX_SLOTS,
   TCG_BOOSTER_STATUS_LABELS,
   TCG_BOOSTER_STATUSES,
+  TCG_GUARANTEE_CAP,
   TCG_RARITIES,
   TCG_RARITY_LABELS,
   TCG_RARITY_SYMBOLS,
@@ -92,17 +92,12 @@ function oddsText(chance: number): string {
   return `1/${Math.round(1 / chance)}`;
 }
 
-function SlotEditor({ index, slot, removable, onChange, onRemove }: { index: number; slot: TcgBoosterSlot; removable: boolean; onChange: (slot: TcgBoosterSlot) => void; onRemove: () => void }) {
+function SlotEditor({ index, slot, locked, onChange }: { index: number; slot: TcgBoosterSlot; locked: boolean; onChange: (slot: TcgBoosterSlot) => void }) {
   const odds = tcgSlotOdds(slot);
   return (
     <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-sm font-semibold text-white/85">Carte {index + 1}</span>
-        {removable && (
-          <ActionButton variant="ghost" size="sm" icon={<X size={13} />} onClick={onRemove}>
-            Retirer
-          </ActionButton>
-        )}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {TCG_RARITIES.map(rarity => (
@@ -113,6 +108,7 @@ function SlotEditor({ index, slot, removable, onChange, onRemove }: { index: num
             <Input
               type="number"
               min={0}
+              disabled={locked}
               value={weightOf(slot, rarity) || ''}
               placeholder="0"
               onChange={event => onChange(withWeight(slot, rarity, Math.max(0, Math.floor(Number(event.target.value) || 0))))}
@@ -145,6 +141,7 @@ function BoosterForm({
   const [draft, setDraft] = useState<BoosterDraft>(() => draftOf(booster, config.boosterPrice));
   useEffect(() => setDraft(draftOf(booster, config.boosterPrice)), [booster, config.boosterPrice]);
   const patch = (changes: Partial<BoosterDraft>) => setDraft(current => ({ ...current, ...changes }));
+  const locked = booster && booster.status !== 'draft';
   const statuses = booster && booster.status !== 'draft' ? TCG_BOOSTER_STATUSES.filter(id => id !== 'draft') : TCG_BOOSTER_STATUSES;
   const toggleSet = (id: string) => patch({ setIds: draft.setIds.includes(id) ? draft.setIds.filter(candidate => candidate !== id) : [...draft.setIds, id] });
   const updateSlot = (index: number, slot: TcgBoosterSlot) => patch({ slots: draft.slots.map((current, position) => (position === index ? slot : current)) });
@@ -214,31 +211,19 @@ function BoosterForm({
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-semibold text-white/85">Composition ({draft.slots.length} cartes)</span>
-          <div className="flex gap-2">
+          {!locked && (
             <ActionButton variant="ghost" size="sm" icon={<RotateCcw size={13} />} onClick={() => patch({ slots: defaultTcgBoosterSlots() })}>
               Taux par défaut
             </ActionButton>
-            <ActionButton
-              variant="ghost"
-              size="sm"
-              icon={<Plus size={13} />}
-              disabled={draft.slots.length >= TCG_BOOSTER_MAX_SLOTS}
-              onClick={() => patch({ slots: [...draft.slots, { weights: [{ rarity: 'common', weight: 1 }] }] })}
-            >
-              Ajouter une carte
-            </ActionButton>
-          </div>
+          )}
         </div>
-        <p className="text-xs text-white/50">Chaque carte tire sa rareté selon des poids relatifs ; la chance s’affiche sous chaque poids. Une rareté absente de la série est remplacée par la plus proche.</p>
+        <p className="text-xs text-white/50">
+          {locked
+            ? 'Taux figés depuis la mise en vente : les boosters déjà achetés s’ouvrent avec les chances affichées. Crée un nouveau booster pour d’autres taux.'
+            : `Chaque carte tire sa rareté selon des poids relatifs ; la chance s’affiche sous chaque poids. Une rareté absente de la série est remplacée par la plus proche. Garantir une ${TCG_RARITY_LABELS[TCG_GUARANTEE_CAP]} ou mieux est réservé au booster exceptionnel.`}
+        </p>
         {draft.slots.map((slot, index) => (
-          <SlotEditor
-            key={index}
-            index={index}
-            slot={slot}
-            removable={draft.slots.length > 1}
-            onChange={next => updateSlot(index, next)}
-            onRemove={() => patch({ slots: draft.slots.filter((_, position) => position !== index) })}
-          />
+          <SlotEditor key={index} index={index} slot={slot} locked={!!locked} onChange={next => updateSlot(index, next)} />
         ))}
       </div>
       <div className="flex flex-wrap gap-2">

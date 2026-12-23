@@ -1,5 +1,6 @@
 import { CronJob } from 'cron';
 import type { Client } from 'discord.js';
+import { TcgCatalogRepository } from '../repositories/tcg-catalog.repository';
 import { tcgOpenings, tcgPublications, tcgPurchases } from '../services/tcg-boosters.runtime';
 
 const TZ = 'Europe/Paris';
@@ -14,6 +15,7 @@ export class TcgBoostersCron {
   }
 
   public start(): void {
+    TcgCatalogRepository.upgradeStepOneDefaults().catch(error => console.error('[TCG] Mise à jour des réglages par défaut échouée :', error));
     this.job.start();
     const chalk = require('chalk');
     console.log(chalk.yellow('   ├─ 🃏 TCG') + chalk.gray(' • reprise des achats et ouvertures, publication, toutes les 5 s'));

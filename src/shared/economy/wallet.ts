@@ -29,10 +29,6 @@ export async function ensurePlayerAccount(member: { id: string; username: string
 
 export type BurnOnceResult = 'debited' | 'funds';
 
-/**
- * Débit rejouable : le reçu est écrit avec le débit, un rejeu ne débite rien de plus.
- * Le `burn` est journalisé à part (`logBurnOnce`), une fois la livraison faite.
- */
 export async function debitOnce(discordId: string, amount: number, receipt: string): Promise<BurnOnceResult> {
   return (await UserService.debitOnce(discordId, amount, receipt)) === 'funds' ? 'funds' : 'debited';
 }

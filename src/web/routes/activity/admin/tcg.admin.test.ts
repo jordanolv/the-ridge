@@ -197,6 +197,9 @@ test('atelier TCG : un admin crée un booster, le met en vente une fois la séri
     assert.equal(active.body.poolSize, 1);
     assert.equal((await call('PUT', `/tcg/boosters/${draft.body.id}`, 'jeton-ada', { status: 'draft' })).status, 409);
     assert.equal((await call('DELETE', `/tcg/boosters/${draft.body.id}`, 'jeton-ada')).status, 409);
+    const reweighted = [...active.body.slots.slice(0, 4), { weights: [{ rarity: 'common', weight: 1 }] }];
+    assert.equal((await call('PUT', `/tcg/boosters/${draft.body.id}`, 'jeton-ada', { slots: reweighted })).status, 409, 'taux figés une fois publié');
+    assert.equal((await call('PUT', `/tcg/boosters/${draft.body.id}`, 'jeton-ada', { name: 'Booster Origines ✨' })).status, 200);
 
     const listed = await call('GET', '/tcg/boosters', 'jeton-ada');
     assert.equal(listed.body.length, 1);

@@ -29,7 +29,7 @@ const PURCHASE_ERRORS: Record<TcgPurchaseFailure, string> = {
   limit: 'Limite d’achats de la semaine atteinte.',
   funds: 'Solde insuffisant.',
   conflict: 'Cet achat a déjà été envoyé avec d’autres réglages.',
-  busy: 'Achat en cours de traitement, réessaie dans un instant.',
+  busy: 'Ton achat est en cours et sera finalisé : réessaie dans un instant pour voir le résultat, sans payer deux fois.',
 };
 
 const OPEN_ERRORS: Record<TcgOpenFailure, string> = {
@@ -154,7 +154,7 @@ function OwnedBoosters({
   onOpen: (booster: TcgShopBooster, source: TcgBoosterSource) => void;
 }) {
   const owned = summary.boosters.filter(booster => booster.owned > 0);
-  const openable = summary.boosters.filter(booster => booster.openable);
+  const openable = summary.boosters.filter(booster => booster.freeChoice);
   if (owned.length === 0 && summary.transitionBoosters === 0) {
     return <p className="text-sm text-white/50">Aucun booster pour l’instant : la boutique est juste en dessous.</p>;
   }
@@ -209,14 +209,14 @@ export function Tcg({ session }: { session: Session }) {
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const [opening, setOpening] = useState<TcgOpeningView | null>(null);
 
-  const pendingRequests = useRef(new Map<string, string>());
+  const pendingRequests = useRef(new Map<string, { requestId: string; quantity: number }>());
 
   const summary = override ?? (resource.status === 'ready' ? resource.data : null);
 
-  const requestIdFor = (key: string) => {
+  const pendingFor = (key: string, quantity = 1) => {
     const existing = pendingRequests.current.get(key);
     if (existing) return existing;
-    const created = crypto.randomUUID();
+    const created = { requestId: crypto.randomUUID(), quantity };
     pendingRequests.current.set(key, created);
     return created;
   };
@@ -234,8 +234,9 @@ export function Tcg({ session }: { session: Session }) {
     setBusy(`buy:${booster.id}`);
     setNotice(null);
     try {
-      const key = `buy:${booster.id}:${quantity}`;
-      const result = await buyTcgBooster(session, { boosterId: booster.id, quantity, requestId: requestIdFor(key) });
+      const key = `buy:${booster.id}`;
+      const pending = pendingFor(key, quantity);
+      const result = await buyTcgBooster(session, { boosterId: booster.id, quantity: pending.quantity, requestId: pending.requestId });
       settle(key, result);
       setNotice(
         result.ok
@@ -254,7 +255,7 @@ export function Tcg({ session }: { session: Session }) {
     setNotice(null);
     try {
       const key = `open:${booster.id}:${source}`;
-      const result = await openTcgBooster(session, { boosterId: booster.id, source, requestId: requestIdFor(key) });
+      const result = await openTcgBooster(session, { boosterId: booster.id, source, requestId: pendingFor(key).requestId });
       settle(key, result);
       if (result.ok) setOpening(result.opening);
       else setNotice({ tone: 'error', text: OPEN_ERRORS[result.reason] });

@@ -1,7 +1,10 @@
 import {
   defaultTcgBoosterSlots,
   TCG_BOOSTER_KINDS,
-  TCG_BOOSTER_MAX_SLOTS,
+  TCG_BOOSTER_CARDS,
+  TCG_GUARANTEE_CAP,
+  TCG_RARITY_LABELS,
+  tcgRarityRank,
   TCG_BOOSTER_STATUSES,
   TCG_RARITIES,
   TCG_SLOT_WEIGHT_MAX,
@@ -39,10 +42,17 @@ function setIds(raw: unknown): string[] {
   return ids as string[];
 }
 
+function checkGuarantees(list: TcgBoosterSlot[], kind: TcgBoosterKind): void {
+  if (kind === 'exceptional') return;
+  const floor = tcgRarityRank(TCG_GUARANTEE_CAP);
+  const guaranteed = list.findIndex(slot => slot.weights.every(({ rarity }) => tcgRarityRank(rarity) >= floor));
+  if (guaranteed >= 0) fail(`Emplacement ${guaranteed + 1} : garantir une ${TCG_RARITY_LABELS[TCG_GUARANTEE_CAP]} ou mieux est réservé au booster exceptionnel`);
+}
+
 function slots(raw: unknown): TcgBoosterSlot[] {
   if (!Array.isArray(raw)) fail('Emplacements : liste attendue');
   const list = raw as unknown[];
-  if (list.length < 1 || list.length > TCG_BOOSTER_MAX_SLOTS) fail(`Emplacements : entre 1 et ${TCG_BOOSTER_MAX_SLOTS}`);
+  if (list.length !== TCG_BOOSTER_CARDS) fail(`Emplacements : un booster contient ${TCG_BOOSTER_CARDS} cartes`);
   return list.map((entry, index) => {
     const label = `Emplacement ${index + 1}`;
     const weights = (entry as { weights?: unknown } | null)?.weights;
@@ -68,18 +78,21 @@ export function tcgBoosterFields(input: unknown, current?: TcgBoosterFields): Tc
     const price = pick('price');
     const featured = pick('featured') ?? false;
     if (typeof featured !== 'boolean') fail('Mis en avant : vrai ou faux attendu');
+    const kind = oneOf(pick('kind') ?? 'standard', TCG_BOOSTER_KINDS, 'Type');
+    const checkedSlots = slots(pick('slots') ?? defaultTcgBoosterSlots());
+    checkGuarantees(checkedSlots, kind);
     return {
       name: text(pick('name'), 'Nom', 60, { required: true }),
       description: text(pick('description'), 'Description', 280),
       icon: text(pick('icon'), 'Icône', 16),
       accentColor: color(pick('accentColor') ?? '#F5C451', 'Couleur'),
-      kind: oneOf(pick('kind') ?? 'standard', TCG_BOOSTER_KINDS, 'Type'),
+      kind,
       status: oneOf(pick('status') ?? 'draft', TCG_BOOSTER_STATUSES, 'Statut'),
       featured: featured as boolean,
       setIds: setIds(pick('setIds') ?? []),
       price: price === null || price === undefined || price === '' ? null : integer(price, 'Prix', 1, TCG_BOOSTER_PRICE_MAX),
       sortOrder: integer(pick('sortOrder') ?? 0, 'Ordre', 0, 999),
-      slots: slots(pick('slots') ?? defaultTcgBoosterSlots()),
+      slots: checkedSlots,
     };
   });
 }

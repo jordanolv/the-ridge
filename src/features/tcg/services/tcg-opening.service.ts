@@ -14,10 +14,8 @@ import {
 
 const REQUEST_ID = /^[\w-]{8,64}$/;
 const RECOVER_BATCH = 20;
-/** Une réservation encore en `opening` au-delà : son processus est tombé, on termine l'écriture à sa place. */
 export const STALE_OPENING_MS = 10_000;
 const REVEAL_MS_PER_CARD = 2_500;
-/** Marge laissée à l'écran du joueur pour signaler la fin de l'animation avant que le serveur publie seul. */
 const REVEAL_GRACE_MS = 15_000;
 
 export const isTcgRequestId = (value: unknown): value is string => typeof value === 'string' && REQUEST_ID.test(value);
@@ -29,6 +27,7 @@ export const tcgPublishDeadline = (openedAt: number, cards: number): Date => new
 
 export interface TcgOpenableBooster {
   id: string;
+  freeChoice: boolean;
   slots: TcgBoosterSlot[];
   pool: { id: string; rarity: TcgRarity }[];
 }
@@ -66,7 +65,7 @@ export class TcgOpeningService {
     if (previous) return this.replay(previous, request);
     if (!(await this.deps.isEnabled(request.guildId))) return { status: 'refused', reason: 'disabled' };
     const booster = await this.deps.openableBooster(request.guildId, request.boosterId);
-    if (!booster) return { status: 'refused', reason: 'booster' };
+    if (!booster || (request.source === 'transition' && !booster.freeChoice)) return { status: 'refused', reason: 'booster' };
 
     const cards: TcgOpeningCard[] = drawBooster(booster.pool, booster.slots, this.deps.random).map(card => ({
       cardId: card.id,
@@ -83,7 +82,6 @@ export class TcgOpeningService {
     return this.deps.store.find(openingId);
   }
 
-  /** Termine les ouvertures restées en `opening` : l'écriture est rejouable, rien n'est débité deux fois. */
   async recoverStale(limit = RECOVER_BATCH): Promise<number> {
     const stale = await this.deps.store.staleOpenings(new Date(this.deps.now() - STALE_OPENING_MS), limit);
     let recovered = 0;

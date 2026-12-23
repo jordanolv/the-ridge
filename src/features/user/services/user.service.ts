@@ -92,7 +92,6 @@ export class UserService {
     return false;
   }
 
-  /** Débit et reçu dans une seule écriture : `already` si le reçu existait (rien n'est débité une seconde fois). */
   static async debitOnce(discordId: string, amount: number, receipt: string): Promise<'debited' | 'already' | 'funds'> {
     const res = await UserModel.updateOne(
       { discordId, 'profil.money': { $gte: amount }, debitReceipts: { $ne: receipt } },

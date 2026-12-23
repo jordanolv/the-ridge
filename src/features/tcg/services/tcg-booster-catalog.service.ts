@@ -57,6 +57,9 @@ export class TcgBoosterCatalogService {
     if (fields.value.status === 'draft' && current.status !== 'draft') {
       return { ok: false, status: 409, error: 'Un booster déjà publié ne repasse pas en brouillon : retirez-le de la vente' };
     }
+    if (current.status !== 'draft' && JSON.stringify(fields.value.slots) !== JSON.stringify(current.slots)) {
+      return { ok: false, status: 409, error: 'Les taux d’un booster publié sont figés : crée un nouveau booster pour en changer' };
+    }
     const invalid = await this.check(guildId, fields.value);
     if (invalid) return invalid;
     const updated = await this.store.update(guildId, boosterId, fields.value);
@@ -81,7 +84,8 @@ export class TcgBoosterCatalogService {
     const booster = await this.store.find(guildId, boosterId);
     if (!booster || booster.status === 'draft') return null;
     const pool = await this.store.pool(guildId, booster.setIds);
-    return pool.length > 0 ? { id: booster.id, slots: booster.slots, pool } : null;
+    if (pool.length === 0) return null;
+    return { id: booster.id, freeChoice: booster.kind === 'standard' && booster.status === 'active', slots: booster.slots, pool };
   }
 
   async purchasable(guildId: string, boosterId: string): Promise<TcgPurchasableBooster | null> {

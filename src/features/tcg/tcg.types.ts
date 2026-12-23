@@ -225,7 +225,8 @@ export const TCG_BOOSTER_STATUS_LABELS: Record<TcgBoosterStatus, string> = {
   retired: 'Retiré',
 };
 
-export const TCG_BOOSTER_MAX_SLOTS = 10;
+export const TCG_BOOSTER_CARDS = 5;
+export const TCG_GUARANTEE_CAP: TcgRarity = 'legendary';
 export const TCG_SLOT_WEIGHT_MAX = 1_000_000;
 
 export interface TcgRarityWeight {
@@ -250,6 +251,29 @@ export const defaultTcgBoosterSlots = (): TcgBoosterSlot[] => [
   slot({ rare: 5408, holo: 3333, epic: 667, illustration: 400, legendary: 125, secret: 67 }),
 ];
 
+export const tcgPoolRarities = (cards: readonly { rarity: TcgRarity }[]): TcgRarity[] => {
+  const present = new Set(cards.map(card => card.rarity));
+  return TCG_RARITIES.filter(rarity => present.has(rarity));
+};
+
+/** Une rareté absente du contenu retombe sur la plus proche en dessous, sinon au-dessus. */
+export function availableRarity(wanted: TcgRarity, present: ReadonlySet<TcgRarity>): TcgRarity | null {
+  const rank = tcgRarityRank(wanted);
+  for (let index = rank; index >= 0; index--) if (present.has(TCG_RARITIES[index])) return TCG_RARITIES[index];
+  for (let index = rank + 1; index < TCG_RARITIES.length; index++) if (present.has(TCG_RARITIES[index])) return TCG_RARITIES[index];
+  return null;
+}
+
+export function effectiveTcgSlot(slotConfig: TcgBoosterSlot, present: readonly TcgRarity[]): TcgBoosterSlot {
+  const available = new Set(present);
+  const merged = new Map<TcgRarity, number>();
+  for (const { rarity, weight } of slotConfig.weights) {
+    const actual = availableRarity(rarity, available);
+    if (actual) merged.set(actual, (merged.get(actual) ?? 0) + weight);
+  }
+  return { weights: TCG_RARITIES.flatMap(rarity => (merged.has(rarity) ? [{ rarity, weight: merged.get(rarity)! }] : [])) };
+}
+
 export function tcgSlotOdds(slotConfig: TcgBoosterSlot): Partial<Record<TcgRarity, number>> {
   const total = slotConfig.weights.reduce((sum, { weight }) => sum + weight, 0);
   if (total <= 0) return {};
@@ -270,6 +294,7 @@ export interface TcgBoosterView {
   sortOrder: number;
   slots: TcgBoosterSlot[];
   poolSize: number;
+  poolRarities: TcgRarity[];
   createdAt: string;
   updatedAt: string;
 }
@@ -311,6 +336,7 @@ export interface TcgShopBooster {
   featured: boolean;
   forSale: boolean;
   openable: boolean;
+  freeChoice: boolean;
   price: number | null;
   slots: TcgBoosterSlot[];
   sets: { code: string; name: string }[];

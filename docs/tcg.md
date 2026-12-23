@@ -11,7 +11,7 @@ le 2026-12-23 :
 
 **Tant que `tcg_config.enabled` est `false`, Peak Hunters tourne comme avant.** Les packs, expéditions
 et spawns ne sont coupés que par la PR 2. D'ici là l'onglet 🃏 Cartes reste réservé aux admins
-(`audience: 'admins'`).
+(`audience: 'admins'`), et ses routes `/api/activity/tcg*` exigent aussi un admin tant que la vue l'est.
 
 ## Données
 
@@ -21,7 +21,7 @@ et spawns ne sont coupés que par la PR 2. D'ici là l'onglet 🃏 Cartes reste 
 | `tcg_sets` | séries (`code` unique par serveur, 2 à 5 caractères), statut `draft` → `active` → `archived`, overlays de la série |
 | `tcg_cards` | cartes, numéro unique par série, `fullArt`, `imageFocusY`, overlay propre à la carte |
 | `tcg_assets` | illustrations et overlays en binaire dans MongoDB (survivent aux redéploiements, pas de volume) |
-| `tcg_user_inventory` | cartes possédées, boosters par type, boosters de transition, fragments, reçus, `revision`, 50 derniers reçus d'ouverture |
+| `tcg_user_inventory` | cartes possédées, boosters par type, boosters de transition, fragments, reçus, `revision`, reçus d'ouverture des 8 derniers jours |
 | `tcg_boosters` | types de boosters : séries tirées, statut `draft` → `active` → `retired`, prix (`null` = hors boutique), emplacements |
 | `tcg_booster_purchases` | un achat par membre et `requestId`, bail de 30 s, étapes rejouables |
 | `tcg_shop_weeks` | achats de la semaine par membre (`weekKey` du lundi, Paris) quand la limite est active |
@@ -51,16 +51,21 @@ Le mode par défaut d'une carte est full art à partir d'Ultra Rare ; l'atelier 
 
 Un type de booster (⚙️ Admin → TCG → *Boosters et boutique*) tire dans les cartes des séries publiées
 qu'il liste. Chaque emplacement porte des poids relatifs par rareté (`TcgBoosterSlot`), affichés en
-chances dans l'atelier comme dans la boutique. Composition par défaut (`defaultTcgBoosterSlots`) :
-trois Commune / Peu commune (70 / 30), une Rare garantie, un slot chance (tableau ci-dessus). Aucune
-garantie de rareté hors de ces poids : un booster *exceptionnel* garantit en n'ayant que des raretés
-hautes dans un emplacement. Une rareté absente des séries tirées retombe sur la plus proche, d'abord
-vers le bas.
+chances dans l'atelier comme dans la boutique. Un booster contient toujours 5 cartes (`TCG_BOOSTER_CARDS`).
+Composition par défaut (`defaultTcgBoosterSlots`) : trois Commune / Peu commune (70 / 30), **une Rare
+garantie** (validé par Jordan pour tout booster), un slot chance (tableau ci-dessus). Aucun pity. Seule la
+garantie d'une Illustration Spéciale ou mieux (`TCG_GUARANTEE_CAP`) est réservée au booster *exceptionnel* :
+le serveur refuse, pour un autre type, un emplacement dont toutes les raretés pondérées sont à ce niveau ou
+au-dessus. Une rareté absente des séries tirées retombe sur la plus proche, d'abord vers le bas ; la boutique
+affiche les chances effectives (`effectiveTcgSlot`), pas les poids bruts.
 
 - `standard` : booster d'une extension, reste en vente après la suivante ; `exceptional` : garanties par
   emplacement ; `archive` : anciennes saisonnières, taux plus faibles.
 - Un booster en vente ou retiré ne repasse jamais en brouillon ; seul un brouillon se supprime. Un booster
   retiré n'est plus vendu mais ceux déjà possédés restent ouvrables.
+- Les taux d'un booster publié sont figés : ceux déjà achetés s'ouvrent avec les chances affichées. Pour
+  d'autres taux, créer un nouveau booster. Les séries tirées restent modifiables (le booster Archives
+  accueille les anciennes saisonnières au fil du temps).
 - Mise en vente refusée si aucune carte n'est tirable. Un booster possédé dont les cartes ont disparu reste
   affiché chez le joueur, non ouvrable tant qu'aucune carte n'est tirable.
 
@@ -70,7 +75,9 @@ Clé `requestId` par clic, unique par membre en base. Étapes, chacune avec son 
 `tcg-shop:<purchaseId>` : réservation hebdomadaire (si `shopWeeklyLimit`), débit `debitOnce`
 (`users.debitReceipts`), crédit des boosters, journal `burn`. Fonds insuffisants : la réservation est
 rendue. Un rejeu ou un double clic retrouve le même achat ; une erreur au milieu est reprise par
-`TcgBoostersCron` (toutes les 5 s) après 10 s, sans double débit ni double crédit. La limite boutique
+`TcgBoostersCron` (toutes les 5 s) après 10 s, sans double débit ni double crédit. Le bail est renouvelé
+avant chaque étape : une exécution qui l'a perdu s'arrête avant d'écrire le journal. Après un `busy`,
+l'Activity renvoie la même clé et la même quantité pour ce booster tant que l'achat n'est pas réglé. La limite boutique
 est la seule limite : aucune autre source de boosters n'est plafonnée.
 
 ### Ouverture (`POST /api/activity/tcg/boosters/open`)
@@ -82,7 +89,8 @@ nouveau tirage. Les reçus d'ouverture vivent 8 jours dans l'inventaire ; une ou
 au-delà de 7 jours est refusée (`expired`) plutôt que réécrite à l'aveugle. Un clic renvoyé après une
 réponse `busy` ou une coupure réseau garde la même clé : c'est un rejeu, jamais un second achat ou une
 seconde ouverture. Un double reste un exemplaire de plus (`count`) : le recyclage en fragments vient
-avec la PR 2. Le booster de transition s'ouvre dans le booster choisi par le membre.
+avec la PR 2. Le booster de transition s'ouvre dans un booster `standard` en vente choisi par le membre,
+jamais dans un exceptionnel, un booster hors boutique ou retiré.
 
 ### Annonce dans #📡・activité
 

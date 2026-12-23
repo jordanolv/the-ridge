@@ -49,6 +49,11 @@ export const TcgPurchaseRepository: TcgPurchaseStore & {
     return res.modifiedCount === 1;
   },
 
+  async renew(purchaseId, leaseUntil, nextLeaseUntil) {
+    const res = await TcgBoosterPurchaseModel.updateOne({ purchaseId, state: 'pending', leaseUntil }, { $set: { leaseUntil: nextLeaseUntil } });
+    return res.modifiedCount === 1;
+  },
+
   async complete(purchaseId, leaseUntil) {
     await TcgBoosterPurchaseModel.updateOne({ purchaseId, state: 'pending', leaseUntil }, { $set: { state: 'completed', leaseUntil: null } });
   },

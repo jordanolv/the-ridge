@@ -2,6 +2,7 @@ import {
   defaultFullArt,
   TCG_DEFAULT_FOCUS_Y,
   defaultTcgBoosterSlots,
+  tcgPoolRarities,
   TCG_IMAGE_MAX_BYTES,
   tcgSetCounts,
   type TcgBoosterView,
@@ -179,7 +180,8 @@ const boosters: TcgBoosterView[] = [];
 
 function boosterView(booster: TcgBoosterView): TcgBoosterView {
   const published = new Set(sets.filter(set => set.status !== 'draft' && booster.setIds.includes(set.id)).map(set => set.id));
-  return { ...booster, poolSize: cards.filter(card => published.has(card.setId)).length };
+  const pool = cards.filter(card => published.has(card.setId));
+  return { ...booster, poolSize: pool.length, poolRarities: tcgPoolRarities(pool) };
 }
 
 function previewBoosterCall(method: AdminMethod, path: string, payload: Record<string, unknown>): unknown {
@@ -204,6 +206,7 @@ function previewBoosterCall(method: AdminMethod, path: string, payload: Record<s
       sortOrder: Number(payload.sortOrder ?? 0),
       slots: (payload.slots as TcgBoosterView['slots']) ?? defaultTcgBoosterSlots(),
       poolSize: 0,
+      poolRarities: [],
       createdAt: stamp(),
       updatedAt: stamp(),
     };

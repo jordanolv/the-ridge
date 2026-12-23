@@ -4,7 +4,7 @@ import TcgCardModel from '../models/tcg-card.model';
 import TcgConfigModel from '../models/tcg-config.model';
 import TcgSetModel from '../models/tcg-set.model';
 import type { TcgBoosterStore, TcgPoolCard } from '../services/tcg-booster-catalog.service';
-import type { TcgBoosterView } from '../tcg.types';
+import { tcgPoolRarities, type TcgBoosterView } from '../tcg.types';
 import { TcgCatalogRepository } from './tcg-catalog.repository';
 
 type Stored<T> = T & { _id: unknown; createdAt?: Date; updatedAt?: Date };
@@ -25,7 +25,7 @@ async function pool(guildId: string, setIds: readonly string[]): Promise<TcgPool
   return cards.map(card => ({ id: String(card._id), rarity: card.rarity }));
 }
 
-function toBooster(doc: Stored<TcgBoosterDoc>, poolSize: number): TcgBoosterView {
+function toBooster(doc: Stored<TcgBoosterDoc>, cards: TcgPoolCard[]): TcgBoosterView {
   return {
     id: String(doc._id),
     name: doc.name,
@@ -39,14 +39,16 @@ function toBooster(doc: Stored<TcgBoosterDoc>, poolSize: number): TcgBoosterView
     price: doc.price ?? null,
     sortOrder: doc.sortOrder ?? 0,
     slots: (doc.slots ?? []).map(slot => ({ weights: slot.weights.map(({ rarity, weight }) => ({ rarity, weight })) })),
-    poolSize,
+    poolSize: cards.length,
+    poolRarities: tcgPoolRarities(cards),
     createdAt: iso(doc.createdAt),
     updatedAt: iso(doc.updatedAt),
   };
 }
 
 async function withPool(guildId: string, doc: Stored<TcgBoosterDoc>): Promise<TcgBoosterView> {
-  return toBooster(doc, (await pool(guildId, doc.setIds ?? [])).length);
+  const cards = await pool(guildId, doc.setIds ?? []);
+  return toBooster(doc, cards);
 }
 
 export const TcgBoosterRepository: TcgBoosterStore = {

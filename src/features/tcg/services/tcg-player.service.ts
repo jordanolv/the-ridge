@@ -1,4 +1,5 @@
 import { resolveTcgFrame, type TcgStyleView } from '../tcg-style';
+import { effectiveTcgSlot } from '../tcg.types';
 import type {
   TcgBoosterView,
   TcgCardView,
@@ -47,9 +48,10 @@ export function shopBoosters(boosters: readonly TcgBoosterView[], sets: readonly
       kind: booster.kind,
       featured: booster.featured,
       forSale: booster.status === 'active' && booster.price !== null && booster.poolSize > 0,
+      freeChoice: booster.kind === 'standard' && booster.status === 'active' && booster.poolSize > 0,
       openable: booster.poolSize > 0,
       price: booster.price,
-      slots: booster.slots,
+      slots: booster.slots.map(slot => effectiveTcgSlot(slot, booster.poolRarities)),
       sets: booster.setIds.flatMap(id => {
         const set = setsById.get(id);
         return set && set.status !== 'draft' ? [{ code: set.code, name: set.name }] : [];

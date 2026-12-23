@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultTcgBoosterSlots, tcgRarityRank, type TcgRarity } from '../tcg.types';
+import { defaultTcgBoosterSlots, effectiveTcgSlot, tcgRarityRank, type TcgRarity } from '../tcg.types';
 import { MemoryTcgInventory, MemoryTcgOpeningStore, MemoryTcgPurchaseStore, MemoryTcgShopWeeks, MemoryTcgWallet } from '../testing/tcg-opening-fakes';
 import { tcgBoosterFields, tcgConfigFields } from './tcg-booster.rules';
 import { availableRarity, drawBooster } from './tcg-draw';
@@ -92,7 +92,12 @@ test('règles des boosters : slots par défaut, poids validés, prix optionnel',
   assert.equal(tcgBoosterFields({ name: 'X', slots: [{ weights: [{ rarity: 'mythique', weight: 1 }] }] }).ok, false);
   assert.equal(tcgBoosterFields({ name: 'X', setIds: ['pas-un-id'] }).ok, false);
   assert.equal(tcgBoosterFields({ name: 'X', inconnu: 1 }).ok, false);
-  const exceptional = tcgBoosterFields({ name: 'Gala', kind: 'exceptional', price: 60, slots: [{ weights: [{ rarity: 'epic', weight: 1 }] }] });
+  assert.equal(tcgBoosterFields({ name: 'X', slots: defaultTcgBoosterSlots().slice(0, 4) }).ok, false, 'un booster contient 5 cartes');
+  const legendarySlot = { weights: [{ rarity: 'legendary', weight: 2 }, { rarity: 'secret', weight: 1 }] };
+  const guaranteed = [...defaultTcgBoosterSlots().slice(0, 4), legendarySlot];
+  assert.equal(tcgBoosterFields({ name: 'X', slots: guaranteed }).ok, false, 'Spéciale garantie hors exceptionnel');
+  assert.equal(tcgBoosterFields({ name: 'X', kind: 'archive', slots: guaranteed }).ok, false);
+  const exceptional = tcgBoosterFields({ name: 'Gala', kind: 'exceptional', price: 60, slots: guaranteed });
   assert.ok(exceptional.ok && exceptional.value.kind === 'exceptional' && exceptional.value.price === 60);
   const limit = tcgConfigFields({ shopWeeklyLimit: 5 });
   assert.ok(limit.ok && limit.value.shopWeeklyLimit === 5);
@@ -101,7 +106,7 @@ test('règles des boosters : slots par défaut, poids validés, prix optionnel',
   assert.equal(tcgConfigFields({ shopWeeklyLimit: 0 }).ok, false);
 });
 
-function openingWorld({ enabled = true } = {}) {
+function openingWorld({ enabled = true, freeChoice = true } = {}) {
   let now = Date.parse('2026-12-23T12:00:00Z');
   let ids = 0;
   const store = new MemoryTcgOpeningStore();
@@ -111,7 +116,7 @@ function openingWorld({ enabled = true } = {}) {
     store,
     inventory,
     isEnabled: async () => state.enabled,
-    openableBooster: async (_guildId, boosterId) => (boosterId === BOOSTER ? { id: BOOSTER, slots: defaultTcgBoosterSlots(), pool: POOL } : null),
+    openableBooster: async (_guildId, boosterId) => (boosterId === BOOSTER ? { id: BOOSTER, freeChoice, slots: defaultTcgBoosterSlots(), pool: POOL } : null),
     random: seeded(3),
     now: () => now,
     newOpeningId: () => `ouverture-${++ids}`,
@@ -154,6 +159,20 @@ test('ouverture : le booster de transition se dépense à part, une clé réutil
   assert.deepEqual(conflict, { status: 'refused', reason: 'conflict' });
 });
 
+test('ouverture : un booster offert ne s’ouvre que dans un booster standard en vente', async () => {
+  const w = openingWorld({ freeChoice: false });
+  w.inventory.member('alice').transitionBoosters = 1;
+  assert.deepEqual(await w.service.open(openRequest('gala', 'transition')), { status: 'refused', reason: 'booster' });
+  assert.equal(w.inventory.member('alice').transitionBoosters, 1);
+});
+
+test('chances affichées : une rareté absente des séries est reportée sur celle qui sera vraiment tirée', () => {
+  const chance = defaultTcgBoosterSlots()[4];
+  const withoutSecret = effectiveTcgSlot(chance, ['common', 'uncommon', 'rare', 'holo', 'epic', 'illustration', 'legendary']);
+  assert.equal(withoutSecret.weights.find(entry => entry.rarity === 'secret'), undefined);
+  assert.equal(withoutSecret.weights.find(entry => entry.rarity === 'legendary')?.weight, 125 + 67);
+});
+
 test('ouverture : refusée tant que le TCG n’est pas activé', async () => {
   const w = openingWorld({ enabled: false });
   w.inventory.give('alice', BOOSTER, 1);
@@ -188,6 +207,7 @@ test('boosters du joueur : un booster possédé reste visible sans carte à tire
     sortOrder: 0,
     slots: defaultTcgBoosterSlots(),
     poolSize: 0,
+    poolRarities: [],
     createdAt: '',
     updatedAt: '',
   };
@@ -256,6 +276,21 @@ function purchaseWorld({ limit = null as number | null, balance = 100 } = {}) {
 
 const buyRequest = (requestId: string, quantity = 1) => ({ guildId: GUILD, userId: 'alice', boosterId: BOOSTER, quantity, requestId });
 
+
+test('achat : un bail perdu en route arrête l’exécution avant le journal, la reprise termine une seule fois', async () => {
+  const w = purchaseWorld();
+  const renew = w.store.renew.bind(w.store);
+  let renewals = 0;
+  w.store.renew = async (purchaseId, leaseUntil, next) => (++renewals === 2 ? false : renew(purchaseId, leaseUntil, next));
+  const first = await w.service.buy({ guildId: GUILD, userId: 'alice', boosterId: BOOSTER, quantity: 1, requestId: 'bail-perdu' });
+  assert.deepEqual(first, { ok: false, reason: 'busy' });
+  assert.equal(w.wallet.burns.size, 0);
+  w.store.renew = renew;
+  w.advance(STALE_PURCHASE_MS + 60_000);
+  assert.equal(await w.service.recoverStale(), 1);
+  assert.equal(w.wallet.balances.get('alice'), 75);
+  assert.equal(w.wallet.burns.size, 1);
+});
 test('achat : débit, boosters et burn une seule fois, même rejoué', async () => {
   const w = purchaseWorld();
   const first = await w.service.buy(buyRequest('achat-cle', 2));
