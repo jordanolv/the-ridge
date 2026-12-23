@@ -11,6 +11,7 @@
     "activity:build": "npm --prefix activity run build",
     "test": "node --require @swc-node/register --test \"src/**/*.test.ts\"",
     "setup:refuge": "node -r @swc-node/register scripts/setup-discord-refuge.ts",
+    "dev:kickoff": "node -r @swc-node/register scripts/kickoff-dev.ts",
     "start": "node dist/index.js",
     "watch": "nodemon --exec node -r @swc-node/register src/index.ts",
     "dev": "concurrently -n bot,activity,tunnel -c cyan,magenta,gray \"npm run dev:bot\" \"npm run activity:dev\" \"npm run tunnel\"",
