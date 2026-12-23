@@ -259,6 +259,13 @@ async function collection(browser, problems) {
   const bar = page.getByRole('toolbar', { name: 'Cartes sélectionnées' });
   await bar.getByText('2 cartes sélectionnées').waitFor();
   await bar.getByRole('button', { name: /Recycler 1 double · \+8 🧩/ }).waitFor();
+  await albumCard(page, 'Le Guetteur').click({ button: 'right' });
+  const selectionMenu = page.getByRole('menu', { name: 'Actions pour Le Guetteur' });
+  await selectionMenu.getByRole('menuitem', { name: 'Retirer de la sélection' }).waitFor();
+  assert.equal(await selectionMenu.getByRole('menuitem', { name: /Recycler|Échanger/ }).count(), 0, 'en sélection, le menu ne propose pas d’action sur une seule carte');
+  await page.keyboard.press('Escape');
+  await selectionMenu.waitFor({ state: 'detached' });
+  await bar.getByText('2 cartes sélectionnées').waitFor();
   await page.screenshot({ path: `${OUT}/c3-selection.png` });
   await bar.getByRole('button', { name: 'Proposer un échange' }).click();
   await page.getByRole('button', { name: 'Membre affiché : Choisis un membre' }).click();

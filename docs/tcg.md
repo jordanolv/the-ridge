@@ -181,7 +181,9 @@ Un clic (ou un appui) sur une carte possédée l'ouvre en *Inspecter* (plein éc
 au doigt, fiche de la carte). Clic droit, appui long ou Maj+F10 : menu posé à côté de la carte, sans la
 couvrir (à droite, sinon à gauche, dessous ou dessus selon la place) avec *Inspecter*, *Recycler* (son
 album), *Échanger* / *Demander en échange* et *Sélectionner*. *Sélectionner* (menu ou bouton) passe en mode
-sélection : un clic coche ou décoche, une barre d'action recycle les doubles ou propose / demande un échange.
+sélection : un clic coche ou décoche, une barre d'action recycle les doubles ou propose / demande un échange ;
+le menu n'y garde qu'*Inspecter* et *Retirer de la sélection* / *Sélectionner*, pour ne jamais agir sur une
+seule carte en perdant la sélection. Le menu reste sous la barre Discord du haut (zone sûre + `--discord-overlay`).
 
 ### Annonce dans #📡・activité
 

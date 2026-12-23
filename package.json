@@ -9,7 +9,7 @@
     "activity:dev": "npm --prefix activity run dev",
     "tunnel": "cloudflared tunnel run --url http://localhost:5173 the-ridge-dev",
     "activity:build": "npm --prefix activity run build",
-    "test": "node --require @swc-node/register --test \"src/**/*.test.ts\" \"activity/src/**/*.test.ts\"",
+    "test": "tsc --noEmit -p activity/tsconfig.test.json && node --require @swc-node/register --test \"src/**/*.test.ts\" \"activity/src/**/*.test.ts\"",
     "setup:refuge": "node -r @swc-node/register scripts/setup-discord-refuge.ts",
     "start": "node dist/index.js",
     "watch": "nodemon --exec node -r @swc-node/register src/index.ts",

@@ -305,8 +305,8 @@ export function TcgAlbum({
   const actionsFor = (card: TcgAlbumCard): CardActions => ({
     onInspect: () => setInspecting(card),
     onSelect: () => (selected.includes(card.id) ? toggle(card.id) : startSelection(card.id)),
-    onRecycle: owner.self ? () => askRecycle([card]) : undefined,
-    onTrade: album.enabled ? () => trade([card.id]) : undefined,
+    onRecycle: owner.self && !selecting ? () => askRecycle([card]) : undefined,
+    onTrade: album.enabled && !selecting ? () => trade([card.id]) : undefined,
   });
 
   return (
