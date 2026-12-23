@@ -13,7 +13,6 @@ function Loading() {
   );
 }
 
-/** Le jeu prend tout l'écran : l'Activity masque sa navigation, « Quitter » y ramène. */
 export function Ascension({ session, me, params, onQuit }: { session: Session; me: ActivityUser; params: Record<string, string>; onQuit: () => void }) {
   return (
     <GameBoundary onExit={onQuit}>

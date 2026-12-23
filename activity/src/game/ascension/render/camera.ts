@@ -10,7 +10,6 @@ export interface View {
   anchor: number;
 }
 
-/** Assez large pour voir la paroi et un peu de vide de chaque côté, assez près pour lire les prises. */
 export function fitScale(width: number, height: number): number {
   return Math.max(0.78, Math.min(2.4, Math.min(width / (WALL_WIDTH + 90), height / 600)));
 }

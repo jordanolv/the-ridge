@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import type { ClimberLook } from '../../../../../src/features/ascension/characters';
 import { drawClimberFront } from './climber-sprite';
 
-/** Le grimpeur en attente, animé : respiration, regard, magnésie. */
 export function ClimberPreview({ look, size = 120, className = '' }: { look: ClimberLook; size?: number; className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

@@ -7,7 +7,6 @@ export type Hint = 'dyno' | 'rest' | 'tired' | null;
 
 const DYNO_RANGE = 135;
 
-/** Conseil contextuel : une prise trop loin pour le bras, ou le souffle qui manque. */
 export function hintFor(level: Level, climber: Climber): Hint {
   if (climber.mode !== 'hang') return null;
   const hold = level.holds[climber.hold];

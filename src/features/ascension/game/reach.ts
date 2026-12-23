@@ -48,7 +48,6 @@ export function reachTarget(level: Level, x: number, y: number, dx: number, dy: 
   return best;
 }
 
-/** La prise la plus proche dans un rayon, pour se rattraper en vol. */
 export function catchHold(level: Level, x: number, y: number, radius: number, excludeHold: number): number {
   const { holds } = level;
   const r2 = radius * radius;

@@ -127,7 +127,6 @@ function pineShape(ctx: CanvasRenderingContext2D, x: number, y: number, h: numbe
   ctx.closePath();
 }
 
-/** Congère posée sur une aspérité : dessus arrondi, dessous plat. */
 function drift(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
   ctx.fillStyle = 'rgba(240,246,255,0.5)';
   ctx.beginPath();

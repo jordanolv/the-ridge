@@ -15,7 +15,6 @@ export const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
 export const smooth = (t: number) => t * t * (3 - 2 * t);
 
-/** Bruit de valeur 1D lissé, pour les contours de la paroi et des crêtes. */
 export function noise1(seed: number, x: number): number {
   const i = Math.floor(x);
   const f = x - i;

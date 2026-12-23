@@ -2,7 +2,6 @@ import type { ClimbEvent } from '../../../../src/features/ascension/game/climber
 
 type Cue = ClimbEvent | 'click' | 'countdown' | 'go';
 
-/** Tous les sons sont synthétisés : aucun fichier audio à charger. */
 export class GameAudio {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;

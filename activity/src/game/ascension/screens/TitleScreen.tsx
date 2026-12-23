@@ -16,7 +16,6 @@ interface TitleScreenProps {
   onQuit: () => void;
 }
 
-/** Flèches haut/bas d'un bouton à l'autre, comme dans un menu de jeu. */
 function moveFocus(event: KeyboardEvent<HTMLElement>): void {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
   const buttons = [...event.currentTarget.querySelectorAll('button')];

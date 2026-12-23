@@ -88,7 +88,7 @@ function headwear(ctx: CanvasRenderingContext2D, look: ClimberLook, cx: number, 
   }
 }
 
-/** Le grimpeur vu de dos, face à la paroi. Repère local : mains en (0, 0), y vers le bas. */
+/** Repère local : mains en (0, 0), y vers le bas (repère écran, inverse du moteur). */
 export function drawClimberBack(ctx: CanvasRenderingContext2D, look: ClimberLook, pose: Pose): void {
   const { time, tools } = pose;
   const wind = pose.wind ?? 0;
@@ -238,7 +238,6 @@ export function drawClimberBack(ctx: CanvasRenderingContext2D, look: ClimberLook
   ctx.restore();
 }
 
-/** Le grimpeur de face, pour l'écran de sélection : respiration, clignement, magnésie. */
 export function drawClimberFront(ctx: CanvasRenderingContext2D, look: ClimberLook, time: number): void {
   ctx.save();
   ctx.lineCap = 'round';

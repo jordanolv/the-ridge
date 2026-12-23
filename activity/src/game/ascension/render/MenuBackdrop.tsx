@@ -6,7 +6,6 @@ import { AscensionRenderer } from './renderer';
 const PAN_SECONDS = 70;
 const MAX_PIXEL_RATIO = 1.5;
 
-/** Le décor des menus : la caméra remonte lentement la voie, du pied au sommet, en boucle. */
 export function MenuBackdrop({ level }: { level: Level }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

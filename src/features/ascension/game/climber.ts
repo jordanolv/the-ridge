@@ -70,7 +70,6 @@ export function createClimber(level: Level): Climber {
 
 const clampStamina = (value: number) => Math.max(0, Math.min(STAMINA.max, value));
 
-/** Effort par seconde à la prise actuelle : surplomb et rafale l'aggravent, une cheminée le soulage. */
 export function gripDrain(level: Level, climber: Climber, gusting: boolean): number {
   const hold = level.holds[climber.hold];
   if (!hold) return 0;
