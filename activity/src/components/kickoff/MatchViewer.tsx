@@ -106,7 +106,7 @@ function MatchContent({ session, detail, roundName, alreadyRevealed, onRevealed 
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 pr-8">
         <Contender player={detail.a} align="left" />
         <div className="flex flex-col items-center gap-0.5">
           <span className="text-xs font-semibold uppercase tracking-wider text-white/45">
@@ -209,7 +209,7 @@ export function MatchViewer({ session, matchId, roundName, revealed, onClose, on
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm [scrollbar-gutter:stable] sm:p-6" role="dialog" aria-modal="true" aria-label="Replay du match">
       <div className="glass relative w-full max-w-3xl p-4 sm:p-5">
-        <button type="button" onClick={onClose} aria-label="Fermer le replay" className="absolute right-3 top-3 rounded-lg p-1.5 text-white/60 transition hover:bg-white/10 hover:text-white">
+        <button type="button" onClick={onClose} aria-label="Fermer le replay" className="absolute right-3 top-3 z-10 rounded-lg p-1.5 text-white/60 transition hover:bg-white/10 hover:text-white">
           <X size={18} />
         </button>
         {resource.status === 'loading' && <Skeleton className="h-96" />}
