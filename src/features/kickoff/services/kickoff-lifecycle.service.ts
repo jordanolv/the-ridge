@@ -1,6 +1,7 @@
 import { placements } from '../bracket/bracket';
 import { parisDayAt, stepSchedule } from '../bracket/schedule';
-import { drawEdition, resolveStep, stepCount } from '../bracket/tournament';
+import { drawEdition, resolvingStep, stepCount } from '../bracket/tournament';
+import { runYielding } from '../engine/stepwise';
 import { ENGINE_VERSION } from '../engine/match-engine';
 import type {
   KickoffAnnouncement,
@@ -137,7 +138,7 @@ export class KickoffLifecycleService {
   }
 
   private async playStep(edition: KickoffEditionRecord, index: number, now: Date): Promise<LifecycleStep> {
-    const { tournament, played } = resolveStep(edition.id, { entrants: edition.entrants, matches: edition.matches }, index, edition.engineVersion);
+    const { tournament, played } = await runYielding(resolvingStep(edition.id, { entrants: edition.entrants, matches: edition.matches }, index, edition.engineVersion));
     await this.deps.editions.saveGames(edition.id, played);
     const last = index === edition.rounds.length - 1;
     const next: KickoffEditionRecord = {

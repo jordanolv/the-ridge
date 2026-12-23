@@ -1,16 +1,16 @@
-import type { KickoffCarAction, KickoffCarKinematics, KickoffGoalStyle, KickoffKeyframe, KickoffSide } from '../../kickoff.types';
+import type { KickoffCarAction, KickoffCarKinematics, KickoffKeyframe, KickoffSide } from '../../kickoff.types';
 import { attackDirection, MatchLog, other, type EnginePlayer, type PlayResult } from '../match-log';
-import { aerialShare, attackerDemoChance, defenderDemoChance, goalStyle, interceptionChance, kickoffWinChance, onTargetChance, OPEN_PLAY, overtimePressure, scoreChance, shotQuality, type PlayContext } from '../odds';
+import { aerialShare, attackerDemoChance, defenderDemoChance, interceptionChance, kickoffWinChance, onTargetChance, OPEN_PLAY, overtimePressure, REGULATION_SECONDS, shotQuality, type PlayContext } from '../odds';
 import type { Rng } from '../rng';
-import { ballAt, traceBall, type BallPath, type BallState } from './ball';
+import { ballAt, surfacesAt, traceBall, type BallPath, type BallState } from './ball';
 import { centerOf, cutThrust, parkedCar, poseOf, stateAt, velocity3, type Car, type CarState } from './car';
 import { ARENA, BALL, CAR, CONTACT_DISTANCE } from './constants';
 import { planReach, type Intent, type ReachStyle } from './reach';
 import { brakeRoute, fastestRoute, parkRoute, retimed } from './route';
 import { drive, keepOutOfGoals, lob, roll, scoresAt } from './shots';
+import type { GoalSchedule, ScheduledGoal } from './schedule';
 import { marksBetween, nextEvent, SIDES, visible, type LegEvent, type LegOptions, type Scene } from './timeline';
-import { add3, clamp, distance3, dot3, length3, norm3, scale3, sub3, unit2, type V2, type V3 } from './vector';
-
+import { add3, clamp, distance3, dot3, length3, norm3, scale3, sub3, unit2, unit3, type V2, type V3 } from './vector';
 
 const R = BALL.radius;
 const L = ARENA.halfLength;
@@ -23,9 +23,15 @@ const RESET_PAUSE = 0.6;
 const ATTEMPTS = 40;
 const REGROUP = 0.6;
 const REGROUP_GAP = 7;
+const RESTING_SPEED = 1;
+const SPAWN_CLEARANCE = 2;
 const PLANNED_WINDOW = 0.4;
 const SEPARATION = 3;
 const PINCH_MARGIN = 0.3;
+const WALL_CONTACT = 0.3;
+const PINCH_SPEED = 26;
+const PINCH_LIFT = 3;
+const PINCH_POP = 16;
 const REAR_CONTACT = 0.35;
 const CONTACT_CONE = 0.5;
 const SHOT_LOOKAHEAD = 4;
@@ -40,6 +46,11 @@ interface Aim {
   cruise: number;
 }
 
+interface ShotPlan {
+  aerial: boolean;
+  result: 'goal' | 'save' | 'miss';
+}
+
 interface ShotChoice {
   out: V3;
   keeper: Car;
@@ -52,10 +63,17 @@ class StrayGoal extends Error {
   }
 }
 
+const TIME_DIGITS = 3;
+const POSITION_DIGITS = 2;
+const SPEED_DIGITS = 1;
+
 const round = (value: number, digits: number) => {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor + 0;
 };
+
+const offWalls = (ball: BallState, out: V3): V3 =>
+  surfacesAt(ball.p, WALL_CONTACT).reduce((kept, normal) => sub3(kept, scale3(normal, Math.max(0, dot3(normal, kept)))), out);
 
 const facing = (side: KickoffSide) => (side === 'a' ? 0 : Math.PI);
 
@@ -114,13 +132,30 @@ export class PhysicsMatch extends MatchLog {
   private cars: Record<KickoffSide, Car>;
   private ball: BallPath;
 
-  constructor(rng: Rng, flair: Rng, players: Record<KickoffSide, EnginePlayer>) {
+  constructor(
+    rng: Rng,
+    flair: Rng,
+    players: Record<KickoffSide, EnginePlayer>,
+    private readonly schedule: GoalSchedule,
+  ) {
     super(rng, flair, players);
     this.cars = { a: parkedCar([KICKOFF_SPOT.a, 0], facing('a'), 0), b: parkedCar([KICKOFF_SPOT.b, 0], facing('b'), 0) };
     this.ball = traceBall(0, { p: [0, 0, R], v: [0, 0, 0] }, BALL_HORIZON);
   }
 
   private lastTouch?: { side: KickoffSide; t: number };
+
+  override get overtime(): boolean {
+    return this.t >= REGULATION_SECONDS && !this.schedule.regulationPending();
+  }
+
+  override get decided(): boolean {
+    return super.decided && (!this.schedule.next || this.overtimeStarted);
+  }
+
+  private get overtimeStarted(): boolean {
+    return this.events.some(event => event.kind === 'overtime');
+  }
 
   private get scene(): Scene {
     return { cars: this.cars, ball: this.ball, lastTouch: this.lastTouch };
@@ -150,15 +185,18 @@ export class PhysicsMatch extends MatchLog {
     const kin = (side: KickoffSide): KickoffCarKinematics => {
       const car = cars[side];
       const hop = this.cars[side].hop;
-      const vz = hop && hop.start === t ? hop.vz0 : car.vz;
-      return [round(car.v[0], 2), round(car.v[1], 2), round(car.z, 3), round(vz, 2)];
+      const z = round(car.z, POSITION_DIGITS);
+      const vz = round(hop && hop.start === t ? hop.vz0 : car.vz, SPEED_DIGITS);
+      const vx = round(car.v[0], SPEED_DIGITS);
+      const vy = round(car.v[1], SPEED_DIGITS);
+      return z === 0 && vz === 0 ? [vx, vy] : [vx, vy, z, vz];
     };
     const frame: KickoffKeyframe = {
-      t: round(t, 4),
-      ball: [round(ball.p[0], 3), round(ball.p[1], 3), round(Math.max(0, ball.p[2] - R), 3)],
-      a: [round(cars.a.p[0], 3), round(cars.a.p[1], 3)],
-      b: [round(cars.b.p[0], 3), round(cars.b.p[1], 3)],
-      bv: [round(ball.v[0], 2), round(ball.v[1], 2), round(ball.v[2], 2)],
+      t: round(t, TIME_DIGITS),
+      ball: [round(ball.p[0], POSITION_DIGITS), round(ball.p[1], POSITION_DIGITS), round(Math.max(0, ball.p[2] - R), POSITION_DIGITS)],
+      a: [round(cars.a.p[0], POSITION_DIGITS), round(cars.a.p[1], POSITION_DIGITS)],
+      b: [round(cars.b.p[0], POSITION_DIGITS), round(cars.b.p[1], POSITION_DIGITS)],
+      bv: [round(ball.v[0], SPEED_DIGITS), round(ball.v[1], SPEED_DIGITS), round(ball.v[2], SPEED_DIGITS)],
       kin: { a: kin('a'), b: kin('b') },
       ...(event.cut ? { cut: true } : {}),
       ...(event.respawn ? { respawn: event.respawn } : {}),
@@ -180,11 +218,17 @@ export class PhysicsMatch extends MatchLog {
     const event = nextEvent(this.scene, this.t, options);
     for (const mark of marksBetween(this.scene, this.t, event.t)) this.record(mark.t, { act: mark.takeoff });
     this.t = event.t;
-    if (event.kind === 'respawn') {
-      this.cars[event.side].hiddenUntil = null;
-      this.record(this.t, { respawn: event.side });
-    } else if (event.kind === 'end') this.record(this.t);
+    if (event.kind === 'respawn') this.respawn(event.side);
+    else if (event.kind === 'end') this.record(this.t);
     return event;
+  }
+
+  private respawn(side: KickoffSide): void {
+    const spot = this.state(side).p;
+    const ball = this.ballNow().p;
+    const blocked = Math.hypot(ball[0] - spot[0], ball[1] - spot[1]) < CONTACT_DISTANCE + SPAWN_CLEARANCE;
+    this.cars[side] = blocked ? parkedCar([spot[0], -spot[1]], facing(side), this.t) : { ...this.cars[side], hiddenUntil: null };
+    this.record(this.t, { respawn: side });
   }
 
   private park(side: KickoffSide, target: V2, cruise: number): void {
@@ -240,11 +284,15 @@ export class PhysicsMatch extends MatchLog {
     return state.hop ?? (state.boosting ? 'boost' : undefined);
   }
 
-  private separate(side: KickoffSide, ball: BallState, out: V3): V3 {
+  private separation(side: KickoffSide, ball: BallState, out: V3): { normal: V2; gap: number } {
     const state = this.state(side);
     const car = centerOf(state);
     const normal = unit2([ball.p[0] - car[0], ball.p[1] - car[1]]);
-    const gap = (out[0] - state.v[0]) * normal[0] + (out[1] - state.v[1]) * normal[1];
+    return { normal, gap: (out[0] - state.v[0]) * normal[0] + (out[1] - state.v[1]) * normal[1] };
+  }
+
+  private separate(side: KickoffSide, ball: BallState, out: V3): V3 {
+    const { normal, gap } = this.separation(side, ball, out);
     if (gap >= SEPARATION) return out;
     return [out[0] + normal[0] * (SEPARATION - gap), out[1] + normal[1] * (SEPARATION - gap), out[2]];
   }
@@ -273,7 +321,31 @@ export class PhysicsMatch extends MatchLog {
     let next = this.separate(side, ball, out);
     for (let attempt = 0; attempt < 3 && scoresAt(ball.p, next); attempt++) next = this.separate(side, ball, keepOutOfGoals(ball.p, next));
     for (let lift = 10; lift <= 22 && scoresAt(ball.p, next); lift += 4) next = this.separate(side, ball, [next[0] * 0.6, next[1] * 0.6, lift]);
-    return this.unpinched(side, ball, next);
+    return offWalls(ball, this.popped(side, ball, this.walled(side, ball, this.unpinched(side, ball, next))));
+  }
+
+  private popped(side: KickoffSide, ball: BallState, out: V3): V3 {
+    if (this.separation(side, ball, out).gap >= 0) return out;
+    const state = this.state(side);
+    const away = unit3(add3(unit3(sub3(ball.p, centerOf(state))), [0, 0, 1]));
+    return add3(velocity3(state), scale3(unit3(offWalls(ball, away)), PINCH_POP));
+  }
+
+  private walled(side: KickoffSide, ball: BallState, out: V3): V3 {
+    const car = this.state(side);
+    const away: V2 = [ball.p[0] - car.p[0], ball.p[1] - car.p[1]];
+    let next = out;
+    for (const normal of surfacesAt(ball.p, WALL_CONTACT)) {
+      const into = dot3(normal, next);
+      if (into <= 0) continue;
+      next = sub3(next, scale3(normal, into));
+      if (normal[2] !== 0 || car.v[0] * normal[0] + car.v[1] * normal[1] <= 0) continue;
+      const tangent: V3 = [-normal[1], normal[0], 0];
+      const sign = Math.sign(away[0] * tangent[0] + away[1] * tangent[1] || dot3(tangent, next)) || 1;
+      const along = sign * Math.max(Math.abs(dot3(tangent, next)), PINCH_SPEED);
+      next = [tangent[0] * along, tangent[1] * along, Math.max(next[2], PINCH_LIFT)];
+    }
+    return next;
   }
 
   private unpinched(side: KickoffSide, ball: BallState, out: V3): V3 {
@@ -297,10 +369,16 @@ export class PhysicsMatch extends MatchLog {
     if (event.kind === 'goal') throw new StrayGoal(this.ball.goal!.side);
   }
 
-  private strike(side: KickoffSide, wanted: Intent, others: Partial<Record<KickoffSide, Aim>>, resolve?: (ball: BallState) => V3, ready?: () => number): void {
+  private strike(side: KickoffSide, wanted: Intent, others: Partial<Record<KickoffSide, Aim>>, resolve?: (ball: BallState) => V3 | null, ready?: () => number): void {
     let intent = wanted;
     let misses = 0;
+    let unreachable = 0;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      const landing = this.landingOf(side);
+      if (landing !== null) {
+        this.settle(this.advance({ until: landing }));
+        continue;
+      }
       this.refreshBall();
       if (ready) this.position(others, this.ballNow());
       const plan = planReach(this.cars[side], this.state(side), this.t, this.ball, ready ? { ...intent, earliest: ready() } : intent);
@@ -315,7 +393,8 @@ export class PhysicsMatch extends MatchLog {
       }
       if (!plan) {
         const ball = this.ballNow();
-        this.park(side, [ball.p[0] - Math.sign(ball.p[0]) * REGROUP_GAP, ball.p[1]], CAR.maxSpeed);
+        const resting = Math.hypot(ball.v[0], ball.v[1], ball.v[2]) < RESTING_SPEED;
+        this.park(side, resting && ++unreachable > 1 ? [ball.p[0], ball.p[1]] : [ball.p[0] - Math.sign(ball.p[0]) * REGROUP_GAP, ball.p[1]], CAR.maxSpeed);
         this.position(others, ball);
         this.settle(this.advance({ until: this.t + REGROUP }));
         continue;
@@ -334,14 +413,20 @@ export class PhysicsMatch extends MatchLog {
       }
       const ball = this.ballNow();
       const state = this.state(side);
-      if (resolve && !pushesAway(intent.outgoing(ball), ball, centerOf(state), velocity3(state))) {
+      const out = resolve && pushesAway(intent.outgoing(ball), ball, centerOf(state), velocity3(state)) ? resolve(ball) : null;
+      if (resolve && (!out || !pushesAway(out, ball, centerOf(state), velocity3(state)))) {
         this.stray(side);
         continue;
       }
-      this.touch(side, resolve ? resolve(ball) : this.released(side, ball, this.conform(side, ball, intent.outgoing(ball))));
+      this.touch(side, out ?? this.released(side, ball, this.conform(side, ball, intent.outgoing(ball))));
       return;
     }
     throw new Stalled(`kickoff v3 : ${side} n’a pas rejoint la balle à ${this.t.toFixed(1)} s`);
+  }
+
+  private landingOf(side: KickoffSide): number | null {
+    const hop = this.cars[side].hop;
+    return hop && hop.land > this.t ? hop.land : null;
   }
 
   private setup(side: KickoffSide): Intent {
@@ -366,7 +451,11 @@ export class PhysicsMatch extends MatchLog {
     const lateral = flair.chance(0.5) ? 1 : -1;
     const landing: V2 = [dir * flair.range(22, 34), lateral * flair.range(6, 16)];
     const apex = flair.range(2.5, 5);
-    this.strike(winner, { outgoing: ball => lob(ball.p, landing, apex), prefer: 'flip', flexible: true }, { [loser]: this.heading([-dir * 4, -lateral * 7], 17) });
+    try {
+      this.strike(winner, { outgoing: ball => lob(ball.p, landing, apex), prefer: 'flip', flexible: true }, { [loser]: this.heading([-dir * 4, -lateral * 7], 17) });
+    } catch (error) {
+      if (this.recover(error, winner).goal) return this.kickoff();
+    }
     this.say('kickoff', winner);
     return winner;
   }
@@ -472,7 +561,7 @@ export class PhysicsMatch extends MatchLog {
     return { ...this.cars[side], route: brakeRoute(this.t, poseOf(state), state.speed) };
   }
 
-  private goalShot(attacker: KickoffSide, keeper: KickoffSide, ball: BallState, pace: number, height: number): ShotChoice {
+  private goalShot(attacker: KickoffSide, keeper: KickoffSide, ball: BallState, pace: number, height: number): ShotChoice | null {
     const dir = attackDirection(attacker);
     const far = this.state(keeper).p[1] > 0 ? -1 : 1;
     const moves: Car[] = visible(this.cars[keeper], this.t)
@@ -497,7 +586,13 @@ export class PhysicsMatch extends MatchLog {
         if (nextEvent(scene, this.t, { until: scene.ball.goal.t + 0.01 }).kind === 'goal') return { out, keeper: keeperCar, clean: true };
       }
     }
-    return { out: drive(ball.p, this.shotTarget(attacker, far * MOUTH, height), pace), keeper: moves[0], clean: false };
+    return null;
+  }
+
+  private ghostShot(attacker: KickoffSide, keeper: KickoffSide, ball: BallState, pace: number, height: number): ShotChoice {
+    const far = this.state(keeper).p[1] > 0 ? -1 : 1;
+    const keeperCar = visible(this.cars[keeper], this.t) ? this.moved(keeper, [attackDirection(attacker) * (L - 3), 0]) : this.cars[keeper];
+    return { out: drive(ball.p, this.shotTarget(attacker, far * MOUTH, height), pace), keeper: keeperCar, clean: false };
   }
 
   private saveShot(attacker: KickoffSide, keeper: KickoffSide, ball: BallState, pace: number, height: number): ShotChoice | null {
@@ -516,14 +611,18 @@ export class PhysicsMatch extends MatchLog {
     return null;
   }
 
-  private shoot(attacker: KickoffSide, context: PlayContext): { result: 'goal' | 'save' | 'miss'; aerial: boolean } {
+  private shotPlan(attacker: KickoffSide, emptyNet: boolean): ShotPlan {
+    const shooter = this.players[attacker].stats;
+    const aerial = this.rng.chance(aerialShare(shooter));
+    const onTarget = this.rng.chance(onTargetChance(shotQuality(shooter, aerial), aerial, overtimePressure(this.t)));
+    return { aerial, result: onTarget && !emptyNet ? 'save' : 'miss' };
+  }
+
+  private shoot(attacker: KickoffSide, { aerial, result }: ShotPlan): void {
     const { rng, flair, players } = this;
     const keeper = other(attacker);
-    const shooter = players[attacker].stats;
     const dir = attackDirection(attacker);
-    const pressure = overtimePressure(this.t);
-    const aerial = rng.chance(aerialShare(shooter));
-    const quality = shotQuality(shooter, aerial);
+    const quality = shotQuality(players[attacker].stats, aerial);
     const guard = this.guard(keeper);
 
     if (aerial) {
@@ -537,24 +636,23 @@ export class PhysicsMatch extends MatchLog {
     const height = aerial ? rng.range(1, 5) : rng.range(0, 3);
     const aim = this.shotTarget(attacker, 0, height);
 
-    if (!rng.chance(onTargetChance(quality, aerial, pressure))) {
-      this.say('miss', attacker);
+    if (result === 'miss') {
       const wide = rng.chance(0.5) ? 1 : -1;
       const target: V3 = [dir * (L - R), wide * rng.range(ARENA.goalHalfWidth + 2, ARENA.goalHalfWidth + 10), R + rng.range(0, 6)];
       this.strike(attacker, this.shotIntent(aerial, target, pace, true), { [keeper]: guard });
-      return { result: 'miss', aerial };
+      this.say('miss', attacker);
+      return;
     }
 
     this.credit(attacker, 'shot');
-    const scores = rng.chance(scoreChance(shooter, players[keeper].stats, quality, aerial, context, pressure));
+    const scores = result === 'goal';
     const landing: V2 = [dir * (L - 18), flair.range(-20, 20)];
     const apex = flair.range(3, 6);
     const deflection: Intent = { outgoing: ball => lob(ball.p, landing, apex), allowAerial: true, flexible: true };
     let choice: ShotChoice | null = null;
     this.strike(attacker, this.shotIntent(aerial, aim, pace, false), { [keeper]: scores ? this.beaten(keeper) : guard }, ball => {
       choice = scores ? this.goalShot(attacker, keeper, ball, pace, height) : this.saveShot(attacker, keeper, ball, pace, height);
-      if (!choice) throw new Stalled(`kickoff v3 : aucun arrêt possible à ${this.t.toFixed(1)} s`);
-      return choice.out;
+      return choice?.out ?? null;
     }, scores ? undefined : () => this.settledAt(keeper));
     this.say('shot', attacker);
     this.brake(attacker);
@@ -562,8 +660,8 @@ export class PhysicsMatch extends MatchLog {
     this.cars[keeper] = { ...this.cars[keeper], route: keeperCar.route, hop: keeperCar.hop };
 
     if (scores) {
-      this.finishGoal(attacker, goalStyle(context, aerial), (choice as ShotChoice | null)!.clean);
-      return { result: 'goal', aerial };
+      this.finishGoal(attacker, (choice as ShotChoice | null)!.clean);
+      return;
     }
     const event = this.advance({ until: this.t + SHOT_LOOKAHEAD });
     if (event.kind !== 'touch' || event.side !== keeper) throw new Stalled(`kickoff v3 : arrêt manqué à ${this.t.toFixed(1)} s`);
@@ -571,20 +669,19 @@ export class PhysicsMatch extends MatchLog {
     this.touch(keeper, this.released(keeper, ball, this.conform(keeper, ball, deflection.outgoing(ball))));
     this.credit(keeper, 'save');
     this.say('save', keeper);
-    return { result: 'save', aerial };
   }
 
-  private finishGoal(scorer: KickoffSide, style: KickoffGoalStyle, clean: boolean): void {
+  private finishGoal(scorer: KickoffSide, clean: boolean): void {
     const goal = this.ball.goal;
     if (!goal) throw new Stalled(`kickoff v3 : tir cadré sans but à ${this.t.toFixed(1)} s`);
     let event = this.advance({ until: goal.t + 0.01, ghost: !clean });
     while (event.kind === 'respawn') event = this.advance({ until: goal.t + 0.01, ghost: !clean });
     if (event.kind !== 'goal') throw new Stalled(`kickoff v3 : but dévié à ${this.t.toFixed(1)} s`);
-    this.celebrate(scorer, style);
+    this.celebrate(scorer);
   }
 
-  private celebrate(scorer: KickoffSide, style: KickoffGoalStyle): void {
-    this.recordGoal(scorer, style);
+  private celebrate(scorer: KickoffSide): void {
+    this.recordGoal(scorer, this.schedule.settle(scorer, this.t, !this.overtimeStarted));
     for (const side of SIDES) this.brake(side);
     this.advance({ until: this.t + CELEBRATION, ghost: true, scoring: true });
   }
@@ -599,7 +696,7 @@ export class PhysicsMatch extends MatchLog {
 
   private recover(error: unknown, next: KickoffSide): PlayResult {
     if (error instanceof StrayGoal) {
-      this.celebrate(error.scorer, 'frappe');
+      this.celebrate(error.scorer);
       return { next: error.scorer, context: OPEN_PLAY, goal: true };
     }
     if (!(error instanceof Stalled)) throw error;
@@ -611,19 +708,19 @@ export class PhysicsMatch extends MatchLog {
     return { next, context: OPEN_PLAY, goal: false };
   }
 
-  private attack(attacker: KickoffSide, context: PlayContext) {
+  private attack(attacker: KickoffSide, context: PlayContext): PlayResult {
+    const goal = this.schedule.due(this.t);
+    if (goal && goal.side !== attacker) {
+      this.clearance(goal.side);
+      return { next: goal.side, context: OPEN_PLAY, goal: false };
+    }
+    if (goal) return this.scripted(attacker, context, goal);
+
     const { rng, players } = this;
     const defender = other(attacker);
     const atk = players[attacker].stats;
     const def = players[defender].stats;
-    const dir = attackDirection(attacker);
-
-    if (!context.emptyNet) this.buildUp(attacker);
-    else {
-      const from = this.ballNow().p;
-      const target: V2 = [from[0] + dir * 12, from[1] * 0.6];
-      this.strike(attacker, { outgoing: ball => roll(ball.p, target), prefer: 'ground', contactSpeed: 16, flexible: true }, { [defender]: this.guard(defender) });
-    }
+    this.approach(attacker, context);
 
     if (!context.emptyNet && rng.chance(defenderDemoChance(def, atk))) {
       this.demolition(defender);
@@ -641,34 +738,52 @@ export class PhysicsMatch extends MatchLog {
       return { next: defender, context: OPEN_PLAY, goal: false };
     }
 
-    const shot = this.shoot(attacker, { ...context, emptyNet });
-    if (shot.result === 'goal') return { next: attacker, context: OPEN_PLAY, goal: true };
-    return { next: defender, context: { ...OPEN_PLAY, fromSave: shot.result === 'save' }, goal: false };
+    const plan = this.shotPlan(attacker, emptyNet);
+    this.shoot(attacker, plan);
+    return { next: defender, context: { ...OPEN_PLAY, fromSave: plan.result === 'save' }, goal: false };
+  }
+
+  private approach(attacker: KickoffSide, context: PlayContext): void {
+    if (!context.emptyNet) {
+      this.buildUp(attacker);
+      return;
+    }
+    const from = this.ballNow().p;
+    const target: V2 = [from[0] + attackDirection(attacker) * 12, from[1] * 0.6];
+    this.strike(attacker, { outgoing: ball => roll(ball.p, target), prefer: 'ground', contactSpeed: 16, flexible: true }, { [other(attacker)]: this.guard(other(attacker)) });
+  }
+
+  private scripted(attacker: KickoffSide, context: PlayContext, goal: ScheduledGoal): PlayResult {
+    this.approach(attacker, context);
+    if (goal.style === 'demo' && !context.emptyNet) this.demolition(attacker);
+    this.shoot(attacker, { aerial: goal.style === 'aerienne', result: 'goal' });
+    return { next: attacker, context: OPEN_PLAY, goal: true };
   }
 
   forcedGoal(attacker: KickoffSide): void {
+    const scorer = this.schedule.next?.side ?? attacker;
     for (let attempt = 0; attempt < FORCED_TRIES; attempt++) {
       try {
-        this.finish(attacker);
+        this.finish(scorer);
         return;
       } catch (error) {
-        if (this.recover(error, attacker).goal) return;
+        if (this.recover(error, scorer).goal) return;
       }
     }
-    throw new Error(`kickoff v3 : aucun but décisif à ${this.t.toFixed(1)} s`);
+    this.celebrate(scorer);
   }
 
   private finish(attacker: KickoffSide): void {
     const keeper = other(attacker);
     let choice: ShotChoice | null = null;
     this.strike(attacker, this.shotIntent(false, this.shotTarget(attacker, 0, 1), 38, false), { [keeper]: this.beaten(keeper) }, ball => {
-      choice = this.goalShot(attacker, keeper, ball, 38, 1);
+      choice = this.goalShot(attacker, keeper, ball, 38, 1) ?? this.ghostShot(attacker, keeper, ball, 38, 1);
       return choice.out;
     });
     this.credit(attacker, 'shot');
     this.brake(attacker);
     const keeperCar = (choice as ShotChoice | null)!.keeper;
     this.cars[keeper] = { ...this.cars[keeper], route: keeperCar.route, hop: keeperCar.hop };
-    this.finishGoal(attacker, 'frappe', (choice as ShotChoice | null)!.clean);
+    this.finishGoal(attacker, (choice as ShotChoice | null)!.clean);
   }
 }

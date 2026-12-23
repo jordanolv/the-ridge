@@ -40,6 +40,10 @@ export abstract class MatchLog {
     return this.t >= REGULATION_SECONDS;
   }
 
+  get decided(): boolean {
+    return this.overtime && this.score[0] !== this.score[1];
+  }
+
   say(kind: Parameters<typeof commentary>[0], side: KickoffSide): void {
     const text = commentary(kind, this.rng, this.players[side].name, this.players[other(side)].name);
     this.events.push({ t: this.t, kind, side, text });
@@ -74,9 +78,8 @@ export function runMatch(game: MatchLog, index: number, seed: number, extra: Par
   let context: PlayContext = { ...OPEN_PLAY, fromKickoff: true };
 
   while (true) {
-    const tied = game.score[0] === game.score[1];
-    if (game.t >= REGULATION_SECONDS && !tied) break;
-    if (game.t >= REGULATION_SECONDS && !overtimeAnnounced) {
+    if (game.decided) break;
+    if (game.overtime && !overtimeAnnounced) {
       overtimeAnnounced = true;
       game.events.push({ t: game.t, kind: 'overtime', text: commentary('overtime', game.rng, '', '') });
     }
@@ -87,7 +90,7 @@ export function runMatch(game: MatchLog, index: number, seed: number, extra: Par
 
     const result = game.play(attacker, context);
     if (result.goal) {
-      if (overtimeAnnounced || (game.overtime && game.score[0] !== game.score[1])) break;
+      if (game.decided) break;
       attacker = game.kickoff();
       context = { ...OPEN_PLAY, fromKickoff: true };
     } else {

@@ -48,6 +48,7 @@ interface Word {
 const TAU = 2 * Math.PI;
 const SIGNIFICANT_ARC = 0.35;
 const WALL_SAMPLE = 2;
+const WALL_TOUCH = 1e-6;
 const SEARCH_STEPS = 24;
 
 const mod2pi = (angle: number) => angle - TAU * Math.floor(angle / TAU);
@@ -354,5 +355,23 @@ export function motionAt(route: Route, t: number): Motion {
   const speed = Math.max(0, phase.v + phase.a * dt);
   const s = phase.s + phase.v * dt + 0.5 * phase.a * dt * dt;
   const pose = poseAlong(route, phase.a < 0 && speed === 0 ? phase.s + (phase.v * phase.v) / (-2 * phase.a) : s);
-  return { p: clampToArena(pose.p), heading: pose.heading, speed, accel: speed > 0 ? phase.a : 0 };
+  const accel = speed > 0 ? phase.a : 0;
+  if (insideArena(pose.p)) return { p: pose.p, heading: pose.heading, speed, accel };
+  return { ...slid(pose, speed), accel };
+}
+
+function slid(pose: Pose, speed: number): { p: V2; heading: number; speed: number } {
+  const p = clampToArena(pose.p);
+  const [x, y] = p;
+  let vx = Math.cos(pose.heading) * speed;
+  let vy = Math.sin(pose.heading) * speed;
+  if (Math.abs(x) >= CAR.limit[0] - WALL_TOUCH && vx * x > 0) vx = 0;
+  if (Math.abs(y) >= CAR.limit[1] - WALL_TOUCH && vy * y > 0) vy = 0;
+  const outward = (vx * Math.sign(x) + vy * Math.sign(y)) / Math.SQRT2;
+  if ((Math.abs(x) + Math.abs(y)) / Math.SQRT2 >= CAR.cornerLimit - WALL_TOUCH && outward > 0) {
+    vx -= (Math.sign(x) * outward) / Math.SQRT2;
+    vy -= (Math.sign(y) * outward) / Math.SQRT2;
+  }
+  const along = norm2(vx, vy);
+  return { p, heading: along > 1e-6 ? Math.atan2(vy, vx) : pose.heading, speed: along };
 }

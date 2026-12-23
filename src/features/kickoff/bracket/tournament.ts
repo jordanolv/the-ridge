@@ -1,5 +1,6 @@
-import { ENGINE_VERSION, simulateSeries } from '../engine/match-engine';
+import { ENGINE_VERSION, playSeries } from '../engine/match-engine';
 import { createRng, hashSeed, shuffled } from '../engine/rng';
+import { runToEnd, type Stepwise } from '../engine/stepwise';
 import type { KickoffFormat, KickoffFormatConfig, KickoffStage } from '../kickoff.types';
 import { isGrandFinalReset, loserOf, winnerOf, type KickoffEntrant, type KickoffMatch, type PlayedGame } from './bracket';
 import { makeBots } from './bots';
@@ -34,26 +35,42 @@ export function stepCount(matches: readonly KickoffMatch[]): number {
   return Math.max(...matches.map(match => match.step)) + 1;
 }
 
-export function resolveStep(editionId: string, tournament: KickoffTournament, step: number, engineVersion = ENGINE_VERSION): { tournament: KickoffTournament; played: PlayedGame[] } {
+export interface ResolvedStep {
+  tournament: KickoffTournament;
+  played: PlayedGame[];
+}
+
+export function* resolvingStep(editionId: string, tournament: KickoffTournament, step: number, engineVersion = ENGINE_VERSION): Stepwise<ResolvedStep> {
   const entrants = new Map(tournament.entrants.map(entrant => [entrant.id, entrant]));
   const played: PlayedGame[] = [];
-  const resolved = tournament.matches.map(match => {
-    if (match.step !== step || match.winner || match.skipped) return match;
-    if (isGrandFinalReset(match) && !match.a) return { ...match, skipped: true };
+  const resolved: KickoffMatch[] = [];
+  for (const match of tournament.matches) {
+    if (match.step !== step || match.winner || match.skipped) {
+      resolved.push(match);
+      continue;
+    }
+    if (isGrandFinalReset(match) && !match.a) {
+      resolved.push({ ...match, skipped: true });
+      continue;
+    }
     const a = match.a ? entrants.get(match.a) : undefined;
     const b = match.b ? entrants.get(match.b) : undefined;
     if (!a || !b) throw new Error(`Match ${match.id} incomplet`);
-    const series = simulateSeries(hashSeed(editionId, match.id), match.bestOf, a, b, engineVersion);
+    const series = yield* playSeries(hashSeed(editionId, match.id), match.bestOf, a, b, engineVersion);
     for (const replay of series.games) played.push({ matchId: match.id, replay });
-    return {
+    resolved.push({
       ...match,
       wins: series.wins,
       winner: series.winner,
       games: series.games.map(game => ({ index: game.index, score: game.score, overtime: game.overtime })),
-    };
-  });
+    });
+  }
   const matches = fillGrandFinalReset(advanceSwiss(tournament.entrants, propagate(resolved), step));
   return { tournament: { ...tournament, matches }, played };
+}
+
+export function resolveStep(editionId: string, tournament: KickoffTournament, step: number, engineVersion = ENGINE_VERSION): ResolvedStep {
+  return runToEnd(resolvingStep(editionId, tournament, step, engineVersion));
 }
 
 function propagate(matches: KickoffMatch[]): KickoffMatch[] {

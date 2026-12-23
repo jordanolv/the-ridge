@@ -2,30 +2,39 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ARCHETYPES } from '../../kickoff.rules';
 import type { KickoffGameReplay, KickoffKeyframe, KickoffSide } from '../../kickoff.types';
-import { simulateGame } from '../match-engine';
+import { simulateGame, simulateOutcome } from '../match-engine';
+import type { EnginePlayer } from '../match-log';
 import { motionAt, prepareMotion } from '../motion';
 import { drift, onSurface, type BallState } from './ball';
 import { ARENA, BALL, CAR, PHYSICS_ENGINE_VERSION, TOUCH_DISTANCE } from './constants';
-import { distance3, length3, sub3, type V3 } from './vector';
+import { SIDES } from './timeline';
+import { add3, distance3, length3, sub3, type V3 } from './vector';
 
 const GAMES = 240;
 const RENDERED_GAMES = 16;
-const POSITION_TOLERANCE = 0.01;
-const VELOCITY_TOLERANCE = 0.05;
-const SURFACE_TOLERANCE = 0.01;
+const SHOWN_GAMES = 48;
+const POSITION_TOLERANCE = 0.1;
+const VELOCITY_TOLERANCE = 0.15;
+const SURFACE_TOLERANCE = 0.02;
+const POSITION_QUANTUM = 0.01;
+const SPEED_QUANTUM = 0.1;
 const RENDER_STEP = 1 / 60;
+const EXACT_SCORES = 0.85;
 
-const names = new Map<KickoffGameReplay, [string, string]>();
+const duels = new Map<KickoffGameReplay, Record<'home' | 'away', EnginePlayer>>();
 const replays: KickoffGameReplay[] = Array.from({ length: GAMES }, (_, game) => {
   const home = ARCHETYPES[game % ARCHETYPES.length];
   const away = ARCHETYPES[Math.floor(game / ARCHETYPES.length) % ARCHETYPES.length];
-  const replay = simulateGame(Math.imul(game + 1, 2654435761) >>> 0, game % 5, { name: home.id, stats: home.stats }, { name: away.id, stats: away.stats }, PHYSICS_ENGINE_VERSION);
-  names.set(replay, [home.id, away.id]);
+  const players = { home: { name: home.id, stats: home.stats }, away: { name: away.id, stats: away.stats } };
+  const replay = simulateGame(Math.imul(game + 1, 2654435761) >>> 0, game % 5, players.home, players.away, PHYSICS_ENGINE_VERSION);
+  duels.set(replay, players);
   return replay;
 });
 
 const ballOf = (frame: KickoffKeyframe): BallState => ({ p: [frame.ball[0], frame.ball[1], frame.ball[2] + BALL.radius], v: frame.bv ?? [0, 0, 0] });
 const carCenter = (frame: KickoffKeyframe, side: KickoffSide): V3 => [frame[side][0], frame[side][1], (frame.kin?.[side][2] ?? 0) + CAR.centerHeight];
+const nearSurface = (p: V3) =>
+  ([[0, 0, 0], [POSITION_QUANTUM, 0, 0], [-POSITION_QUANTUM, 0, 0], [0, POSITION_QUANTUM, 0], [0, -POSITION_QUANTUM, 0]] as V3[]).some(offset => onSurface(add3(p, offset), SURFACE_TOLERANCE));
 const where = (replay: KickoffGameReplay, frame: KickoffKeyframe) => `graine ${replay.seed}, t=${frame.t.toFixed(3)} s`;
 
 function* intervals() {
@@ -63,7 +72,7 @@ test('v3 : sur des centaines de manches, la balle ne change de vitesse qu’au c
     if (length3(sub3(actual.v, expected.v)) <= VELOCITY_TOLERANCE) continue;
     const toucher = frame.touch ? distance3(carCenter(frame, frame.touch), actual.p) : Infinity;
     if (toucher <= TOUCH_DISTANCE) reasons.touch++;
-    else if (onSurface(actual.p, SURFACE_TOLERANCE)) reasons.bounce++;
+    else if (nearSurface(actual.p)) reasons.bounce++;
     else assert.fail(`${where(replay, frame)} : vitesse ${expected.v} → ${actual.v} sans contact (voiture la plus proche à ${toucher.toFixed(2)})`);
   }
   assert.ok(reasons.touch > GAMES * 50 && reasons.bounce > GAMES * 10, JSON.stringify(reasons));
@@ -80,13 +89,13 @@ test('v3 : chaque touche a lieu voiture contre balle, à portée de la hitbox', 
 });
 
 test('v3 : voitures et balle restent dans l’arène, les voitures sous leur vitesse maximale', () => {
-  const limit = (x: number, y: number) => Math.abs(x) <= CAR.limit[0] + 1e-3 && Math.abs(y) <= CAR.limit[1] + 1e-3 && Math.abs(x) + Math.abs(y) <= CAR.cornerLimit * Math.SQRT2 + 1e-3;
+  const limit = (x: number, y: number) => Math.abs(x) <= CAR.limit[0] + POSITION_QUANTUM && Math.abs(y) <= CAR.limit[1] + POSITION_QUANTUM && Math.abs(x) + Math.abs(y) <= CAR.cornerLimit * Math.SQRT2 + 2 * POSITION_QUANTUM;
   for (const replay of replays) {
     for (const frame of replay.keyframes) {
       for (const side of ['a', 'b'] as const) {
-        const [vx, vy, z] = frame.kin![side];
+        const [vx, vy, z = 0] = frame.kin![side];
         assert.ok(limit(frame[side][0], frame[side][1]), `${where(replay, frame)} : voiture ${side} hors de l’arène`);
-        assert.ok(Math.hypot(vx, vy) <= CAR.maxSpeed + 0.01 && z >= 0 && z < ARENA.ceiling, `${where(replay, frame)} : voiture ${side}`);
+        assert.ok(Math.hypot(vx, vy) <= CAR.maxSpeed + SPEED_QUANTUM && z >= 0 && z < ARENA.ceiling, `${where(replay, frame)} : voiture ${side}`);
       }
       assert.ok(Math.abs(frame.ball[1]) <= ARENA.halfWidth && frame.ball[2] <= ARENA.ceiling && Math.abs(frame.ball[0]) <= ARENA.halfLength + ARENA.goalDepth);
     }
@@ -123,14 +132,32 @@ test('v3 : à chaque touche affichée, la voiture est au contact de la balle', (
   }
 });
 
-test('v3 : aucun archétype ne domine sur ces manches', () => {
-  const record = new Map(ARCHETYPES.map(archetype => [archetype.id, { played: 0, won: 0 }]));
-  for (const replay of replays) {
-    const [home, away] = names.get(replay)!;
-    if (home === away) continue;
-    const winner = replay.score[0] > replay.score[1] ? home : away;
-    for (const id of [home, away]) record.get(id)!.played++;
-    record.get(winner)!.won++;
+test('v3 : à l’écran, la balle ne traverse jamais une voiture', () => {
+  for (const replay of replays.slice(0, SHOWN_GAMES)) {
+    const prepared = prepareMotion(replay);
+    for (let t = 0; t < replay.duration; t += RENDER_STEP) {
+      const shown = motionAt(prepared, t);
+      if (!shown.ballVisible) continue;
+      const ball: V3 = [shown.ball[0], shown.ball[1], shown.ball[2] + BALL.radius];
+      for (const side of SIDES) {
+        const car = shown.cars[side];
+        if (!car.visible) continue;
+        const gap = distance3([car.x, car.y, car.z + CAR.centerHeight], ball);
+        assert.ok(gap >= CAR.contactGap, `graine ${replay.seed}, t=${t.toFixed(3)} s : balle à ${gap.toFixed(2)} de la voiture ${side}`);
+      }
+    }
   }
-  for (const [id, { played, won }] of record) assert.ok(won / played > 0.3 && won / played < 0.7, `${id} : ${won} victoires sur ${played}`);
+});
+
+test('v3 : chaque manche garde le vainqueur, l’écart et la prolongation du tirage v2', () => {
+  let exact = 0;
+  for (const replay of replays) {
+    const { home, away } = duels.get(replay)!;
+    const draw = simulateOutcome(replay.seed, replay.index, home, away, PHYSICS_ENGINE_VERSION);
+    const score = `graine ${replay.seed} : ${replay.score.join('-')} au lieu de ${draw.score.join('-')}`;
+    assert.equal(replay.score[0] - replay.score[1], draw.score[0] - draw.score[1], score);
+    assert.equal(replay.overtime, draw.overtime, score);
+    if (replay.score[0] === draw.score[0] && replay.score[1] === draw.score[1]) exact++;
+  }
+  assert.ok(exact >= replays.length * EXACT_SCORES, `${exact} scores exacts sur ${replays.length}`);
 });

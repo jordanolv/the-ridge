@@ -127,24 +127,39 @@ Depuis `ENGINE_VERSION = 3` (`PHYSICS_ENGINE_VERSION`), les nouvelles éditions 
 relisent à l'identique. Le v2 posait balle et voitures image par image, indépendamment, et le
 client lissait la balle (accélération, freinage, arc) : elle partait seule, loin de toute voiture.
 
-- Les résultats viennent toujours de `engine/odds.ts` (mêmes probabilités qu'en v2, tirages dans
-  un autre ordre). `physics/director.ts` met chaque action en scène par de vrais contacts.
+- **Le v3 rejoue le tirage du v2.** `simulateGame` joue d'abord la manche scriptée (même graine,
+  mêmes pilotes), puis `physics/director.ts` la met en scène par de vrais contacts : ses buts
+  (camp, style, temps réglementaire ou prolongation) forment un `GoalSchedule` (`physics/schedule.ts`).
+  Hors de ces buts, une action se termine en arrêt, tir manqué, dégagement ou démo, jamais en but.
+  L'équilibrage du v3 est donc celui du v2 (buts par manche, prolongations, favoris) ;
+  `simulateOutcome` rend le score sans la physique.
+- Un but imprévu (déviation, ricochet) est compensé : un but est ajouté au programme pour l'autre
+  camp. Vainqueur, écart et prolongation restent ceux du tirage ; le score exact diffère dans
+  ~7 % des manches. En prolongation, le premier but reste décisif, même imprévu.
 - Balle (`physics/ball.ts`) : trajectoire analytique, gravité 9, rebond 0,6 et adhérence 0,88 sur
   sol, murs, pans coupés, plafond (20) et filets, frottement de roulement 2,6.
 - Voitures (`physics/route.ts`, `physics/car.ts`) : chemins de Dubins à rayon de braquage croissant
-  avec la vitesse, accélération et freinage bornés, sauts, flips et aériennes balistiques.
+  avec la vitesse, accélération et freinage bornés, sauts, flips et aériennes balistiques. Une
+  voiture qui longe un mur y glisse (sa vitesse perd la composante vers le mur).
 - `physics/reach.ts` cherche l'instant de contact, `physics/timeline.ts` détecte chaque contact,
-  prévu ou non (déviation, pincement entre deux voitures), par dichotomie. **La balle ne change de
-  vitesse qu'au contact d'une voiture (centres à 3,7, hitbox comprise) ou d'une surface.**
-- Une action introuvable (40 essais) devient une perte de balle, jamais une erreur ; le but forcé
-  de fin de prolongation réessaie.
-- Images clés : une toutes les 0,5 s plus une à chaque contact, rebond, décollage et atterrissage,
-  avec `bv` (vitesse de la balle) et `kin` (`[vx, vy, z, vz]` par voiture). Le replay porte `engine: 3`.
-- Coût : ~0,1 s par manche contre ~3 ms en v2, et `resolveStep` est synchrone (2 à 3 s pour un tour
-  à 16).
+  prévu ou non (déviation, pincement entre deux voitures ou contre un mur), par dichotomie. **La
+  balle ne change de vitesse qu'au contact d'une voiture (centres à 3,7, hitbox comprise) ou d'une
+  surface.** Après une touche, la même voiture ne peut pas retoucher la balle pendant 0,12 s, sauf
+  si elle a rebondi entre-temps : une balle qui revient d'un mur ne traverse pas la voiture.
+- Une action introuvable (40 essais) devient une perte de balle, jamais une erreur ; une balle
+  immobile hors d'atteinte est poussée par la voiture. Le but forcé de fin de prolongation
+  réessaie puis valide le but.
+- Images clés : une par seconde plus une à chaque contact, rebond, décollage et atterrissage, avec
+  `bv` (vitesse de la balle) et `kin` (`[vx, vy]` au sol, `[vx, vy, z, vz]` en l'air) par voiture.
+  Positions au centième, vitesses au dixième : ~105 Ko par manche, ~28 Ko envoyés car
+  `GET /matches/:id` répond en gzip. Le replay porte `engine: 3`.
+- Coût : ~0,15 s par manche contre ~3 ms en v2. Le tour est simulé par un générateur
+  (`resolvingStep`) : le cycle de vie (`runYielding`) rend la main à la boucle d'événements après
+  chaque manche, le bot ne gèle pas pendant les 2 à 3 s d'un tour à 16.
 - `engine/physics/physics-engine.test.ts` rejoue 240 manches : la balle suit la gravité ou le
   roulement entre deux images, ne change de vitesse qu'au contact d'une voiture à portée de hitbox
-  ou d'une surface, et le replay affiché colle à sa trajectoire. Il doit rester vert.
+  ou d'une surface, ne traverse jamais une voiture à l'affichage, le replay affiché colle à sa
+  trajectoire, et chaque manche donne le vainqueur et la prolongation du tirage v2. Il doit rester vert.
 
 `engine/motion.ts`, pur lui aussi, transforme les images clés en poses 3D, en effets (but, démo,
 arrêt, touche) et en ralenti autour des buts. Replay v3 (`motion-physics.ts`) : balle exacte entre
@@ -163,9 +178,9 @@ runner GitHub (`e2e/kickoff.mjs`, SwiftShader), jamais sur le VPS.
 
 Équilibrage : le rendement des stats est concave (racine), donc se spécialiser coûte. Le test
 `aucun archétype ne domine` garde chaque duel d'archétypes entre 35 et 65 % de victoires ;
-toute retouche des coefficients doit le laisser vert. Il tourne sur le moteur scripté, rapide,
-qui partage `odds.ts` ; le moteur physique a son propre contrôle, plus grossier (30 à 70 % par
-archétype).
+toute retouche des coefficients doit le laisser vert. Lui et le test des gabarits (42 à 58 %)
+tournent sur le v2 et sur le v3 via `simulateOutcome` : le v3 rejouant le tirage du v2, c'est
+`physics-engine.test.ts` qui vérifie qu'il en garde le vainqueur.
 
 ## Anti-spoiler
 

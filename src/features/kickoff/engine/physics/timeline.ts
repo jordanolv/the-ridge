@@ -39,10 +39,14 @@ const SPEED_MARGIN = 6;
 
 export const visible = (car: Car, t: number) => car.hiddenUntil === null || t >= car.hiddenUntil;
 
+function bouncedBetween(path: BallPath, from: number, to: number): boolean {
+  return path.segments.some(segment => segment.end === 'bounce' && segment.t1 >= from && segment.t1 <= to);
+}
+
 function touching(scene: Scene, side: KickoffSide, t: number): boolean {
   const car = scene.cars[side];
   if (!visible(car, t)) return false;
-  if (scene.lastTouch && scene.lastTouch.side === side && t < scene.lastTouch.t + REARM) return false;
+  if (scene.lastTouch && scene.lastTouch.side === side && t < scene.lastTouch.t + REARM && !bouncedBetween(scene.ball, scene.lastTouch.t, t)) return false;
   const ball = ballAt(scene.ball, t);
   if (Math.abs(ball.p[0]) > ARENA.halfLength + BALL.radius) return false;
   const state = stateAt(car, t);

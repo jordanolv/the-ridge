@@ -60,7 +60,7 @@ export interface KickoffKeyframe {
   kin?: Record<KickoffSide, KickoffCarKinematics>;
 }
 
-export type KickoffCarKinematics = [vx: number, vy: number, z: number, vz: number];
+export type KickoffCarKinematics = [vx: number, vy: number, z?: number, vz?: number];
 
 export const KICKOFF_EVENT_KINDS = ['kickoff', 'aerial', 'shot', 'save', 'miss', 'goal', 'demo', 'clear', 'overtime', 'end'] as const;
 export type KickoffEventKind = (typeof KICKOFF_EVENT_KINDS)[number];

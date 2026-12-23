@@ -9,7 +9,7 @@ export const ARENA = {
 } as const;
 
 export const GRAVITY = 9;
-export const SAMPLE = 0.5;
+export const SAMPLE = 1;
 export const SCAN_STEP = 1 / 30;
 
 export const BALL = {

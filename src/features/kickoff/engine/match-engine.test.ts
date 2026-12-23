@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ARCHETYPES } from '../kickoff.rules';
-import { ENGINE_VERSION, FIELD, REGULATION_SECONDS, simulateGame, simulateSeries, type EnginePlayer } from './match-engine';
+import { ENGINE_VERSION, FIELD, REGULATION_SECONDS, simulateGame, simulateOutcome, simulateSeries, type EnginePlayer } from './match-engine';
 import { ARENA } from './physics/constants';
 import { hashSeed } from './rng';
 import { KICKOFF_CAR_ACTIONS, KICKOFF_HITBOXES, type KickoffStats } from '../kickoff.types';
@@ -67,20 +67,22 @@ test('le temps avance et la balle reste sur le terrain', () => {
   }
 });
 
+const BALANCED_ENGINES = [SCRIPTED_ENGINE, ENGINE_VERSION] as const;
+
 test('aucun archétype ne domine : chaque duel reste entre 35 % et 65 % de victoires', () => {
   const runs = 300;
-  for (const left of ARCHETYPES) {
+  for (const version of BALANCED_ENGINES) for (const left of ARCHETYPES) {
     for (const right of ARCHETYPES) {
       if (left.id >= right.id) continue;
       let wins = 0;
       for (let i = 0; i < runs; i++) {
         const swap = i % 2 === 1;
-        const game = simulateGame(hashSeed(left.id, right.id, i), 0, player(swap ? right.id : left.id), player(swap ? left.id : right.id), SCRIPTED_ENGINE);
+        const game = simulateOutcome(hashSeed(left.id, right.id, i), 0, player(swap ? right.id : left.id), player(swap ? left.id : right.id), version);
         const leftWon = swap ? game.score[1] > game.score[0] : game.score[0] > game.score[1];
         if (leftWon) wins++;
       }
       const rate = wins / runs;
-      assert.ok(rate > 0.35 && rate < 0.65, `${left.id} contre ${right.id} : ${(rate * 100).toFixed(0)} %`);
+      assert.ok(rate > 0.35 && rate < 0.65, `v${version}, ${left.id} contre ${right.id} : ${(rate * 100).toFixed(0)} %`);
     }
   }
 });
@@ -125,7 +127,7 @@ const BALANCED: KickoffStats = { speed: 6, shooting: 6, aerial: 6, defense: 6, d
 
 test('aucun gabarit ne domine : à pilote égal, chaque duel reste entre 42 % et 58 %', () => {
   const runs = 400;
-  for (const left of KICKOFF_HITBOXES) {
+  for (const version of BALANCED_ENGINES) for (const left of KICKOFF_HITBOXES) {
     for (const right of KICKOFF_HITBOXES) {
       if (left >= right) continue;
       let wins = 0;
@@ -133,11 +135,11 @@ test('aucun gabarit ne domine : à pilote égal, chaque duel reste entre 42 % et
         const swap = i % 2 === 1;
         const first: EnginePlayer = { name: left, stats: BALANCED, car: { body: left } };
         const second: EnginePlayer = { name: right, stats: BALANCED, car: { body: right } };
-        const game = simulateGame(hashSeed('gabarit', left, right, i), 0, swap ? second : first, swap ? first : second, SCRIPTED_ENGINE);
+        const game = simulateOutcome(hashSeed('gabarit', left, right, i), 0, swap ? second : first, swap ? first : second, version);
         if (swap ? game.score[1] > game.score[0] : game.score[0] > game.score[1]) wins++;
       }
       const rate = wins / runs;
-      assert.ok(rate > 0.42 && rate < 0.58, `${left} contre ${right} : ${(rate * 100).toFixed(0)} %`);
+      assert.ok(rate > 0.42 && rate < 0.58, `v${version}, ${left} contre ${right} : ${(rate * 100).toFixed(0)} %`);
     }
   }
 });

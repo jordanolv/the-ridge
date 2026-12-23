@@ -73,8 +73,12 @@ export function drift(state: BallState, dt: number): BallState {
   return propagate({ ...state, a: accelerationOf(state) }, dt);
 }
 
+export function surfacesAt(p: V3, tolerance: number): V3[] {
+  return PLANES.filter(plane => !plane.marker && Math.abs(dot3(plane.n, p) - plane.d) <= tolerance && plane.valid(p)).map(plane => plane.n);
+}
+
 export function onSurface(p: V3, tolerance: number): boolean {
-  return PLANES.some(plane => !plane.marker && Math.abs(dot3(plane.n, p) - plane.d) <= tolerance && plane.valid(p));
+  return surfacesAt(p, tolerance).length > 0;
 }
 
 export function propagate(segment: Pick<BallSegment, 'p' | 'v' | 'a'>, dt: number): BallState {

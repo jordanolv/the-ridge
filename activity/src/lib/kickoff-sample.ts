@@ -1,5 +1,6 @@
 import type { KickoffEntrant } from '../../../src/features/kickoff/bracket/bracket';
-import { drawTournament, resolveStep, stepCount } from '../../../src/features/kickoff/bracket/tournament';
+import { drawTournament, resolvingStep, stepCount } from '../../../src/features/kickoff/bracket/tournament';
+import { runYielding } from '../../../src/features/kickoff/engine/stepwise';
 import { ENGINE_VERSION } from '../../../src/features/kickoff/engine/match-engine';
 import { revealKey } from '../../../src/features/kickoff/kickoff.ports';
 import { ARCHETYPES, DEFAULT_FORMAT, DEFAULT_REWARDS } from '../../../src/features/kickoff/kickoff.rules';
@@ -38,8 +39,6 @@ function sampleEntrants(): KickoffEntrant[] {
   ];
 }
 
-const breathe = () => new Promise(resolve => setTimeout(resolve));
-
 async function runEdition(editions: MemoryEditionStore, startsAt: Date, registrations: KickoffEntrant[], played: number, now: Date, engineVersion = ENGINE_VERSION): Promise<string> {
   const config = DEFAULT_FORMAT;
   const created = await editions.create({
@@ -64,8 +63,7 @@ async function runEdition(editions: MemoryEditionStore, startsAt: Date, registra
   const steps = stepCount(tournament.matches);
   const count = Math.min(played, steps);
   for (let step = 0; step < count; step++) {
-    await breathe();
-    const result = resolveStep(created.id, tournament, step, engineVersion);
+    const result = await runYielding(resolvingStep(created.id, tournament, step, engineVersion));
     tournament = result.tournament;
     await editions.saveGames(created.id, result.played);
   }

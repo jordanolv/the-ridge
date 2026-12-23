@@ -25,7 +25,10 @@ const AERIAL_EASE = 0.2;
 const KICKOFF_HEADING: Record<KickoffSide, number> = { a: 0, b: Math.PI };
 const FLIGHTS: readonly string[] = ['jump', 'flip', 'aerial'];
 
-const kinematics = (frame: KickoffKeyframe, side: KickoffSide): KickoffCarKinematics => frame.kin?.[side] ?? [0, 0, 0, 0];
+const kinematics = (frame: KickoffKeyframe, side: KickoffSide): Required<KickoffCarKinematics> => {
+  const [vx, vy, z = 0, vz = 0] = frame.kin?.[side] ?? [0, 0];
+  return [vx, vy, z, vz];
+};
 const breaks = (frame: KickoffKeyframe, side: KickoffSide) => Boolean(frame.cut) || frame.respawn === side;
 const takesOff = (frame: KickoffKeyframe, side: KickoffSide) => {
   const [, , z, vz] = kinematics(frame, side);
