@@ -118,6 +118,7 @@ export default function AscensionApp({ session, me, params, onQuit }: AscensionA
   return (
     <div data-testid="ascension-app" className="fixed inset-0 select-none overflow-hidden bg-night-950 text-white">
       <MenuBackdrop level={backdropLevel} />
+      {screen.kind !== 'title' && <div className="absolute inset-0 bg-night-950/55" />}
       {screen.kind === 'title' && (
         <TitleScreen
           character={character}

@@ -48,9 +48,10 @@ const SIDE_DYNO = { x: BODY.dynoSideSpeed, y: 240 };
 
 export function createClimber(level: Level): Climber {
   const ground = level.ledges[0];
+  const firstHold = level.holds[0];
   return {
     mode: 'stand',
-    x: level.width / 2,
+    x: firstHold ? Math.max(ground.x1 + 4, Math.min(ground.x2 - 4, firstHold.x)) : level.width / 2,
     y: ground.y + STAND_HANDS,
     vx: 0,
     vy: 0,

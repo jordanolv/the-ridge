@@ -1,7 +1,7 @@
 import { useMemo, useRef, type MutableRefObject } from 'react';
 import type { AscensionCharacter } from '../../../../../src/features/ascension/characters';
 import type { ClimbEvent } from '../../../../../src/features/ascension/game/climber';
-import { STAMINA, STEPS_PER_SECOND } from '../../../../../src/features/ascension/game/constants';
+import { REACH, STAMINA, STEPS_PER_SECOND } from '../../../../../src/features/ascension/game/constants';
 import type { AscensionCourse } from '../../../../../src/features/ascension/game/courses';
 import type { Level, Zone } from '../../../../../src/features/ascension/game/level';
 import { formatRunTime, stepsToMs } from '../../../../../src/features/ascension/game/run-time';
@@ -79,7 +79,7 @@ export function useHudWriter() {
         const { climber } = world;
         const seconds = state.steps / STEPS_PER_SECOND;
         write('chrono', formatRunTime(stepsToMs(state.steps)), el => (el.textContent = formatRunTime(stepsToMs(state.steps))));
-        const altitude = state.course.baseAltitude + metersClimbed(climber.y);
+        const altitude = state.course.baseAltitude + metersClimbed(climber.y - REACH.standingHands);
         write('altitude', String(altitude), el => (el.textContent = `${formatNumber(altitude)} m`));
         write('zone', state.zone.id, el => (el.textContent = state.zone.name));
         if (state.zone.id !== zoneId.current) {

@@ -19,6 +19,7 @@ export interface Frame {
 }
 
 const HARNESS = 31;
+const CLIMBER_SIZE = 1.4;
 
 export function relayAnchor(level: Level, ledgeId: number): { x: number; y: number } {
   const ledge = level.ledges[ledgeId];
@@ -113,7 +114,7 @@ export class AscensionRenderer {
     const { ctx } = this;
     const anchor = relayAnchor(this.level, climber.checkpoint);
     const hx = sx(view, climber.x + 3);
-    const hy = sy(view, climber.y - HARNESS);
+    const hy = sy(view, climber.y - HARNESS * CLIMBER_SIZE);
     const ax = sx(view, anchor.x);
     const ay = sy(view, anchor.y);
     const sag = Math.min(80, Math.abs(ay - hy) * 0.12 + 10) + Math.sin(time * 2) * 2;
@@ -160,7 +161,7 @@ export class AscensionRenderer {
     if (climber.mode === 'caught') y += Math.sin(Math.min(1, climber.caughtStep / 20) * Math.PI) * 10 * view.scale;
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(view.scale * 1.05, view.scale * 1.05);
+    ctx.scale(view.scale * CLIMBER_SIZE, view.scale * CLIMBER_SIZE);
     ctx.fillStyle = 'rgba(0,0,10,0.25)';
     ctx.beginPath();
     ctx.ellipse(3, 26, 9, 16, 0, 0, Math.PI * 2);

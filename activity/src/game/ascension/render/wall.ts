@@ -5,6 +5,7 @@ import { clamp01, css, mix, noise1, rgb, seeded, shade, smooth, type Rgb } from 
 import { ambienceAt } from './palette';
 
 const TILE = 256;
+const HOLD_SIZE = 1.3;
 
 interface Patch {
   x: number;
@@ -93,9 +94,10 @@ function patchesFor(level: Level): Patch[] {
     const count = 1 + Math.floor(rng() * 3);
     for (let i = 0; i < count; i++) {
       const x = -50 + rng() * (level.width + 100);
-      const r = 8 + rng() * 22;
+      const r = 4 + rng() * 10;
       const kind: Patch['kind'] = z === 'forest' ? (rng() < 0.7 ? 'moss' : 'lichen') : z === 'rock' ? (rng() < 0.6 ? 'lichen' : 'moss') : rng() < 0.75 ? 'snow' : 'streak';
-      patches.push({ x, y: y + rng() * 30, rx: r * (1.2 + rng()), ry: r * (0.5 + rng() * 0.4), kind });
+      const size = kind === 'snow' ? 2.2 : 1;
+      patches.push({ x, y: y + rng() * 30, rx: r * size * (1.2 + rng()), ry: r * size * (0.5 + rng() * 0.4), kind });
     }
     if (z === 'forest' && rng() < 0.55) {
       const side = rng() < 0.5 ? -1 : 1;
@@ -323,9 +325,14 @@ export class WallRenderer {
         ctx.fillRect(x - 4 * s, y - patch.rx * 3 * s, 8 * s, patch.rx * 6 * s);
         continue;
       }
-      ctx.fillStyle = patch.kind === 'snow' ? 'rgba(244,248,255,0.85)' : patch.kind === 'moss' ? 'rgba(74,120,64,0.5)' : 'rgba(186,196,120,0.28)';
+      ctx.fillStyle = patch.kind === 'snow' ? 'rgba(244,248,255,0.85)' : patch.kind === 'moss' ? 'rgba(70,112,60,0.42)' : 'rgba(176,186,120,0.22)';
       ctx.beginPath();
-      ctx.ellipse(x, y, patch.rx * s, patch.ry * s, Math.sin(patch.x) * 0.2, 0, Math.PI * 2);
+      for (let k = 0; k < 3; k++) {
+        const ox = (k - 1) * patch.rx * 0.6 * s;
+        const oy = (k === 1 ? -0.35 : 0.15) * patch.ry * s;
+        ctx.moveTo(x + ox + patch.rx * 0.7 * s, y + oy);
+        ctx.ellipse(x + ox, y + oy, patch.rx * 0.7 * s, patch.ry * (k === 1 ? 1 : 0.75) * s, 0, 0, Math.PI * 2);
+      }
       ctx.fill();
     }
   }
@@ -478,7 +485,7 @@ export class WallRenderer {
         ctx.strokeStyle = 'rgba(103,232,249,0.55)';
         ctx.lineWidth = 1.5 * s;
         ctx.beginPath();
-        ctx.arc(x, y, 11 * s, 0, Math.PI * 2);
+        ctx.arc(x, y, 11 * s * HOLD_SIZE, 0, Math.PI * 2);
         ctx.stroke();
       }
       drawHold(ctx, hold, x, y, s, ambienceAt(this.level.zones, hold.y).rockDark);
@@ -517,7 +524,8 @@ export class WallRenderer {
   }
 }
 
-export function drawHold(ctx: CanvasRenderingContext2D, hold: Pick<Hold, 'kind'>, x: number, y: number, s: number, dark: Rgb): void {
+export function drawHold(ctx: CanvasRenderingContext2D, hold: Pick<Hold, 'kind'>, x: number, y: number, viewScale: number, dark: Rgb): void {
+  const s = viewScale * HOLD_SIZE;
   const base = mix(dark, rgb('#2a2230'), 0.3);
   if (hold.kind === 'ice') {
     ctx.fillStyle = 'rgba(160,220,255,0.92)';

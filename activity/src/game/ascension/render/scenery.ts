@@ -135,10 +135,10 @@ export class Scenery {
       ctx.clip();
       ctx.beginPath();
       ctx.moveTo(-step, base - amplitude * 1.2);
-      for (const [x] of ridge) ctx.lineTo(x, base - amplitude * (0.62 - snow * 0.25) + (noise1(layer.seed + 5, x / 9) - 0.5) * amplitude * 0.18);
+      for (const [x] of ridge) ctx.lineTo(x, base - amplitude * (0.8 - snow * 0.22) + (noise1(layer.seed + 5, x / 9) - 0.5) * amplitude * 0.14);
       ctx.lineTo(width + step, base - amplitude * 1.2);
       ctx.closePath();
-      ctx.fillStyle = css(mix(rgb('#f4f7ff'), ambience.horizon, 0.12), 0.92);
+      ctx.fillStyle = css(mix(rgb('#eef2ff'), ambience.haze, 0.3), 0.85);
       ctx.fill();
       ctx.restore();
     }
