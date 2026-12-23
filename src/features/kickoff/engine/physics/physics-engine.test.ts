@@ -21,12 +21,15 @@ const SPEED_QUANTUM = 0.1;
 const RENDER_STEP = 1 / 60;
 const EXACT_SCORES = 0.85;
 
+const GAME_SECONDS = [300, 150] as const;
+
 const duels = new Map<KickoffGameReplay, Record<'home' | 'away', EnginePlayer>>();
 const replays: KickoffGameReplay[] = Array.from({ length: GAMES }, (_, game) => {
   const home = ARCHETYPES[game % ARCHETYPES.length];
   const away = ARCHETYPES[Math.floor(game / ARCHETYPES.length) % ARCHETYPES.length];
   const players = { home: { name: home.id, stats: home.stats }, away: { name: away.id, stats: away.stats } };
-  const replay = simulateGame(Math.imul(game + 1, 2654435761) >>> 0, game % 5, players.home, players.away, PHYSICS_ENGINE_VERSION);
+  const gameSeconds = GAME_SECONDS[game % GAME_SECONDS.length];
+  const replay = simulateGame(Math.imul(game + 1, 2654435761) >>> 0, game % 5, players.home, players.away, PHYSICS_ENGINE_VERSION, gameSeconds);
   duels.set(replay, players);
   return replay;
 });
@@ -153,7 +156,7 @@ test('v3 : chaque manche garde le vainqueur, l’écart et la prolongation du ti
   let exact = 0;
   for (const replay of replays) {
     const { home, away } = duels.get(replay)!;
-    const draw = simulateOutcome(replay.seed, replay.index, home, away, PHYSICS_ENGINE_VERSION);
+    const draw = simulateOutcome(replay.seed, replay.index, home, away, PHYSICS_ENGINE_VERSION, replay.regulation);
     const score = `graine ${replay.seed} : ${replay.score.join('-')} au lieu de ${draw.score.join('-')}`;
     assert.equal(replay.score[0] - replay.score[1], draw.score[0] - draw.score[1], score);
     assert.equal(replay.overtime, draw.overtime, score);

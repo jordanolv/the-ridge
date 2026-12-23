@@ -1,7 +1,7 @@
 import type { KickoffGoalStyle, KickoffStats } from '../kickoff.types';
 
 export const REGULATION_SECONDS = 300;
-export const FORCED_FINISH_SECONDS = REGULATION_SECONDS * 3;
+export const FORCED_FINISH_FACTOR = 3;
 
 export interface PlayContext {
   fromKickoff: boolean;
@@ -27,7 +27,8 @@ export function interceptionChance(defender: KickoffStats, attacker: KickoffStat
   return clamp(chance, 0.06, 0.62);
 }
 
-export const overtimePressure = (t: number) => (t >= REGULATION_SECONDS ? Math.min(0.35, (t - REGULATION_SECONDS) / 600) : 0);
+export const overtimePressure = (t: number, regulation = REGULATION_SECONDS) =>
+  t >= regulation ? Math.min(0.35, ((t - regulation) / regulation) * 0.5) : 0;
 
 export const aerialShare = (shooter: KickoffStats) => (shooter.aerial / (shooter.aerial + shooter.shooting)) * 0.8;
 

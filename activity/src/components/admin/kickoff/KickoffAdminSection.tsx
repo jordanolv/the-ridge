@@ -1,15 +1,17 @@
 import { Ban, FastForward, Rocket, Save } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { plannedSteps } from '../../../../../src/features/kickoff/bracket/tournament';
-import { MAX_MATCH_HOURS, REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/kickoff/kickoff.rules';
+import { gameLengthLabel, MAX_MATCH_HOURS, REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/kickoff/kickoff.rules';
 import {
   KICKOFF_BEST_OFS,
   KICKOFF_BRACKET_SIZES,
+  KICKOFF_GAME_SECONDS,
   type KickoffAdminView,
   type KickoffBestOf,
   type KickoffBracketSize,
   type KickoffFormat,
   type KickoffFormatConfig,
+  type KickoffGameSeconds,
   type KickoffLaunchInput,
   type KickoffRewards,
 } from '../../../../../src/features/kickoff/kickoff.types';
@@ -53,7 +55,7 @@ function formatSummary(config: KickoffFormatConfig, format: KickoffFormat = 'swi
   if (format === 'single') return `Élimination directe à ${config.bracketSize} (édition lancée avant le Swiss), BO3 puis finale en BO5.`;
   const steps = plannedSteps(config).length;
   const days = Math.ceil(steps / config.matchHours.length);
-  return `${steps} passages sur ${days} jour${days > 1 ? 's' : ''} : Swiss en BO${config.swissBestOf}, double élimination des ${config.bracketSize / 2} qualifiés en BO${config.bracketBestOf}${config.grandFinalReset ? ', reset de grande finale possible' : ''}.${config.bracketSize === 8 ? ' À 8, environ une édition sur deux a un rematch au Swiss : le format ne permet pas de l’éviter.' : ''}`;
+  return `${steps} passages sur ${days} jour${days > 1 ? 's' : ''} : Swiss en BO${config.swissBestOf}, double élimination des ${config.bracketSize / 2} qualifiés en BO${config.bracketBestOf}${config.grandFinalReset ? ', reset de grande finale possible' : ''}, manches de ${gameLengthLabel(config.gameSeconds)}.${config.bracketSize === 8 ? ' À 8, environ une édition sur deux a un rematch au Swiss : le format ne permet pas de l’éviter.' : ''}`;
 }
 
 function HourPicker({ hours, onChange }: { hours: number[]; onChange: (hours: number[]) => void }) {
@@ -231,7 +233,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
               </div>
             </Field>
           </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-[2fr_1fr]">
+          <div className="mt-3 grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
             <Field label="Heures des passages" hint={`Heure de Paris, ${MAX_MATCH_HOURS} par jour au plus : chaque passage joue un tour de Swiss ou de playoffs.`}>
               <HourPicker hours={draft.matchHours} onChange={matchHours => setDraft({ ...draft, matchHours })} />
             </Field>
@@ -239,6 +241,15 @@ export function KickoffAdminSection({ session }: { session: Session }) {
               <CheckRow checked={draft.grandFinalReset} onChange={grandFinalReset => setDraft({ ...draft, grandFinalReset })}>
                 Reset possible
               </CheckRow>
+            </Field>
+            <Field label="Durée des manches" hint="Temps réglementaire, prolongation en plus.">
+              <Select value={draft.gameSeconds} onChange={event => setDraft({ ...draft, gameSeconds: Number(event.target.value) as KickoffGameSeconds })} data-testid="kickoff-admin-game-seconds">
+                {KICKOFF_GAME_SECONDS.map(seconds => (
+                  <option key={seconds} value={seconds}>
+                    {gameLengthLabel(seconds)}
+                  </option>
+                ))}
+              </Select>
             </Field>
           </div>
           <p className="mt-2 text-xs text-white/55" data-testid="kickoff-admin-format">

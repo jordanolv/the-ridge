@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Lock, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { KickoffEditionView, KickoffMatchView, KickoffRoundView, KickoffSlotView, KickoffStandingView } from '../../../../src/features/kickoff/kickoff.types';
+import { gameLengthLabel } from '../../../../src/features/kickoff/kickoff.rules';
 import { Badge } from '../ui';
 
 const dateLabel = (iso: string) =>
@@ -197,7 +198,7 @@ export function BracketView({
         <section className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.02] p-3" data-testid="kickoff-swiss">
           <div>
             <p className="font-bold">Phase suisse</p>
-            <p className="text-xs text-white/50">3 victoires qualifient, 3 défaites éliminent · appariements par bilan, sans revanche · BO{config.swissBestOf}</p>
+            <p className="text-xs text-white/50">3 victoires qualifient, 3 défaites éliminent · appariements par bilan, sans revanche · BO{config.swissBestOf} · manches de {gameLengthLabel(config.gameSeconds)}</p>
           </div>
           <Standings standings={edition.standings} />
           <div className="-mx-1 overflow-x-auto px-1 pb-2">

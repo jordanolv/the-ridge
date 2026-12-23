@@ -63,7 +63,7 @@ async function runEdition(editions: MemoryEditionStore, startsAt: Date, registra
   const steps = stepCount(tournament.matches);
   const count = Math.min(played, steps);
   for (let step = 0; step < count; step++) {
-    const result = await runYielding(resolvingStep(created.id, tournament, step, engineVersion));
+    const result = await runYielding(resolvingStep(created.id, tournament, step, engineVersion, config.gameSeconds));
     tournament = result.tournament;
     await editions.saveGames(created.id, result.played);
   }

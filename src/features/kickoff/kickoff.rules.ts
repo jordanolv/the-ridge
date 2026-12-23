@@ -3,6 +3,7 @@ import {
   KICKOFF_BRACKET_SIZES,
   KICKOFF_CAR_BODIES,
   KICKOFF_DECALS,
+  KICKOFF_GAME_SECONDS,
   KICKOFF_STATS,
   type KickoffBestOf,
   type KickoffBracketSize,
@@ -10,6 +11,7 @@ import {
   type KickoffCar,
   type KickoffCarBody,
   type KickoffDecal,
+  type KickoffGameSeconds,
   type KickoffHitbox,
   type KickoffLaunchInput,
   type KickoffProfileInput,
@@ -179,7 +181,8 @@ export function parseRewards(raw: unknown): KickoffRewards | null {
 }
 
 export const MAX_MATCH_HOURS = 4;
-export const DEFAULT_FORMAT: KickoffFormatConfig = { bracketSize: 16, matchHours: [18, 21], swissBestOf: 3, bracketBestOf: 5, grandFinalReset: true };
+export const DEFAULT_FORMAT: KickoffFormatConfig = { bracketSize: 16, matchHours: [18, 21], swissBestOf: 3, bracketBestOf: 5, grandFinalReset: true, gameSeconds: 150 };
+export const LEGACY_GAME_SECONDS: KickoffGameSeconds = 300;
 
 export function parseBracketSize(raw: unknown): KickoffBracketSize | null {
   return KICKOFF_BRACKET_SIZES.includes(raw as KickoffBracketSize) ? (raw as KickoffBracketSize) : null;
@@ -187,6 +190,16 @@ export function parseBracketSize(raw: unknown): KickoffBracketSize | null {
 
 export function parseBestOf(raw: unknown): KickoffBestOf | null {
   return KICKOFF_BEST_OFS.includes(raw as KickoffBestOf) ? (raw as KickoffBestOf) : null;
+}
+
+export const gameLengthLabel = (seconds: number) => {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest ? `${minutes} min ${rest}` : `${minutes} min`;
+};
+
+export function parseGameSeconds(raw: unknown): KickoffGameSeconds | null {
+  return KICKOFF_GAME_SECONDS.includes(raw as KickoffGameSeconds) ? (raw as KickoffGameSeconds) : null;
 }
 
 const isHour = (raw: unknown): raw is number => typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 23;
@@ -204,17 +217,22 @@ export function withFormatDefaults(raw: Partial<KickoffFormatConfig> & { roundHo
     swissBestOf: parseBestOf(raw.swissBestOf) ?? DEFAULT_FORMAT.swissBestOf,
     bracketBestOf: parseBestOf(raw.bracketBestOf) ?? DEFAULT_FORMAT.bracketBestOf,
     grandFinalReset: typeof raw.grandFinalReset === 'boolean' ? raw.grandFinalReset : DEFAULT_FORMAT.grandFinalReset,
+    gameSeconds: parseGameSeconds(raw.gameSeconds) ?? DEFAULT_FORMAT.gameSeconds,
   };
+}
+
+export function editionFormatConfig(raw: KickoffFormatConfig): KickoffFormatConfig {
+  return { ...raw, gameSeconds: parseGameSeconds(raw.gameSeconds) ?? LEGACY_GAME_SECONDS };
 }
 
 const LEGACY_BRACKET_SIZES: readonly KickoffBracketSize[] = [8, 16, 32];
 
 export function legacyFormatConfig(raw: { bracketSize?: KickoffBracketSize; roundHour?: number }): KickoffFormatConfig {
   const bracketSize = LEGACY_BRACKET_SIZES.find(size => size === raw.bracketSize) ?? DEFAULT_FORMAT.bracketSize;
-  return { ...withFormatDefaults(raw), bracketSize };
+  return { ...withFormatDefaults(raw), bracketSize, gameSeconds: LEGACY_GAME_SECONDS };
 }
 
-export type LaunchInputError = 'startsAt' | 'bracketSize' | 'matchHours' | 'bestOf' | 'grandFinalReset' | 'rewards';
+export type LaunchInputError = 'startsAt' | 'bracketSize' | 'matchHours' | 'bestOf' | 'grandFinalReset' | 'gameSeconds' | 'rewards';
 
 export function parseLaunchInput(raw: unknown, now: Date): { ok: true; input: KickoffLaunchInput } | { ok: false; field: LaunchInputError } {
   if (!isRecord(raw)) return { ok: false, field: 'startsAt' };
@@ -228,7 +246,9 @@ export function parseLaunchInput(raw: unknown, now: Date): { ok: true; input: Ki
   const bracketBestOf = parseBestOf(raw.bracketBestOf);
   if (!swissBestOf || !bracketBestOf) return { ok: false, field: 'bestOf' };
   if (typeof raw.grandFinalReset !== 'boolean') return { ok: false, field: 'grandFinalReset' };
+  const gameSeconds = parseGameSeconds(raw.gameSeconds);
+  if (!gameSeconds) return { ok: false, field: 'gameSeconds' };
   const rewards = parseRewards(raw.rewards);
   if (!rewards) return { ok: false, field: 'rewards' };
-  return { ok: true, input: { startsAt: startsAt.toISOString(), bracketSize, matchHours, swissBestOf, bracketBestOf, grandFinalReset: raw.grandFinalReset, rewards } };
+  return { ok: true, input: { startsAt: startsAt.toISOString(), bracketSize, matchHours, swissBestOf, bracketBestOf, grandFinalReset: raw.grandFinalReset, gameSeconds, rewards } };
 }

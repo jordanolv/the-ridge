@@ -1,4 +1,4 @@
-import { ENGINE_VERSION, playSeries } from '../engine/match-engine';
+import { ENGINE_VERSION, playSeries, REGULATION_SECONDS } from '../engine/match-engine';
 import { createRng, hashSeed, shuffled } from '../engine/rng';
 import { runToEnd, type Stepwise } from '../engine/stepwise';
 import type { KickoffFormat, KickoffFormatConfig, KickoffStage } from '../kickoff.types';
@@ -40,7 +40,13 @@ export interface ResolvedStep {
   played: PlayedGame[];
 }
 
-export function* resolvingStep(editionId: string, tournament: KickoffTournament, step: number, engineVersion = ENGINE_VERSION): Stepwise<ResolvedStep> {
+export function* resolvingStep(
+  editionId: string,
+  tournament: KickoffTournament,
+  step: number,
+  engineVersion = ENGINE_VERSION,
+  gameSeconds = REGULATION_SECONDS,
+): Stepwise<ResolvedStep> {
   const entrants = new Map(tournament.entrants.map(entrant => [entrant.id, entrant]));
   const played: PlayedGame[] = [];
   const resolved: KickoffMatch[] = [];
@@ -56,7 +62,7 @@ export function* resolvingStep(editionId: string, tournament: KickoffTournament,
     const a = match.a ? entrants.get(match.a) : undefined;
     const b = match.b ? entrants.get(match.b) : undefined;
     if (!a || !b) throw new Error(`Match ${match.id} incomplet`);
-    const series = yield* playSeries(hashSeed(editionId, match.id), match.bestOf, a, b, engineVersion);
+    const series = yield* playSeries(hashSeed(editionId, match.id), match.bestOf, a, b, engineVersion, gameSeconds);
     for (const replay of series.games) played.push({ matchId: match.id, replay });
     resolved.push({
       ...match,
@@ -69,8 +75,8 @@ export function* resolvingStep(editionId: string, tournament: KickoffTournament,
   return { tournament: { ...tournament, matches }, played };
 }
 
-export function resolveStep(editionId: string, tournament: KickoffTournament, step: number, engineVersion = ENGINE_VERSION): ResolvedStep {
-  return runToEnd(resolvingStep(editionId, tournament, step, engineVersion));
+export function resolveStep(editionId: string, tournament: KickoffTournament, step: number, engineVersion = ENGINE_VERSION, gameSeconds = REGULATION_SECONDS): ResolvedStep {
+  return runToEnd(resolvingStep(editionId, tournament, step, engineVersion, gameSeconds));
 }
 
 function propagate(matches: KickoffMatch[]): KickoffMatch[] {

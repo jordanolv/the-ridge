@@ -1,6 +1,6 @@
 import type { KickoffCarAction, KickoffCarKinematics, KickoffKeyframe, KickoffSide } from '../../kickoff.types';
 import { attackDirection, MatchLog, other, type EnginePlayer, type PlayResult } from '../match-log';
-import { aerialShare, attackerDemoChance, defenderDemoChance, interceptionChance, kickoffWinChance, onTargetChance, OPEN_PLAY, overtimePressure, REGULATION_SECONDS, shotQuality, type PlayContext } from '../odds';
+import { aerialShare, attackerDemoChance, defenderDemoChance, interceptionChance, kickoffWinChance, onTargetChance, OPEN_PLAY, overtimePressure, shotQuality, type PlayContext } from '../odds';
 import type { Rng } from '../rng';
 import { ballAt, surfacesAt, traceBall, type BallPath, type BallState } from './ball';
 import { centerOf, cutThrust, parkedCar, poseOf, stateAt, velocity3, type Car, type CarState } from './car';
@@ -138,7 +138,7 @@ export class PhysicsMatch extends MatchLog {
     players: Record<KickoffSide, EnginePlayer>,
     private readonly schedule: GoalSchedule,
   ) {
-    super(rng, flair, players);
+    super(rng, flair, players, schedule.regulation);
     this.cars = { a: parkedCar([KICKOFF_SPOT.a, 0], facing('a'), 0), b: parkedCar([KICKOFF_SPOT.b, 0], facing('b'), 0) };
     this.ball = traceBall(0, { p: [0, 0, R], v: [0, 0, 0] }, BALL_HORIZON);
   }
@@ -146,7 +146,7 @@ export class PhysicsMatch extends MatchLog {
   private lastTouch?: { side: KickoffSide; t: number };
 
   override get overtime(): boolean {
-    return this.t >= REGULATION_SECONDS && !this.schedule.regulationPending();
+    return this.t >= this.regulation && !this.schedule.regulationPending();
   }
 
   override get decided(): boolean {
@@ -614,7 +614,7 @@ export class PhysicsMatch extends MatchLog {
   private shotPlan(attacker: KickoffSide, emptyNet: boolean): ShotPlan {
     const shooter = this.players[attacker].stats;
     const aerial = this.rng.chance(aerialShare(shooter));
-    const onTarget = this.rng.chance(onTargetChance(shotQuality(shooter, aerial), aerial, overtimePressure(this.t)));
+    const onTarget = this.rng.chance(onTargetChance(shotQuality(shooter, aerial), aerial, overtimePressure(this.t, this.regulation)));
     return { aerial, result: onTarget && !emptyNet ? 'save' : 'miss' };
   }
 

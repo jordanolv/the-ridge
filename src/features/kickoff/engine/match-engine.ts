@@ -11,6 +11,7 @@ import {
   OPEN_PLAY,
   onTargetChance,
   overtimePressure,
+  REGULATION_SECONDS,
   scoreChance,
   shotQuality,
   type PlayContext,
@@ -22,7 +23,7 @@ import { createRng } from './rng';
 import { runToEnd, type Stepwise } from './stepwise';
 
 export type { EnginePlayer } from './match-log';
-export { REGULATION_SECONDS } from './odds';
+export { REGULATION_SECONDS };
 
 export const ENGINE_VERSION = PHYSICS_ENGINE_VERSION;
 const HITBOX_TRAITS_SINCE_VERSION = 2;
@@ -117,7 +118,7 @@ class ScriptedMatch extends MatchLog {
     const shooter = players[attacker].stats;
     const keeper = players[other(attacker)].stats;
     const dir = attackDirection(attacker);
-    const pressure = overtimePressure(this.t);
+    const pressure = overtimePressure(this.t, this.regulation);
     const aerial = rng.chance(aerialShare(shooter));
     const quality = shotQuality(shooter, aerial);
 
@@ -208,20 +209,27 @@ function enginePlayers(a: EnginePlayer, b: EnginePlayer, engineVersion: number):
   return { a: withTraits(a), b: withTraits(b) };
 }
 
-function scriptedGame(seed: number, index: number, players: Record<KickoffSide, EnginePlayer>): KickoffGameReplay {
-  return runMatch(new ScriptedMatch(createRng(seed), createRng(seed ^ FLAIR_SALT), players), index, seed);
+function scriptedGame(seed: number, index: number, players: Record<KickoffSide, EnginePlayer>, gameSeconds: number): KickoffGameReplay {
+  return runMatch(new ScriptedMatch(createRng(seed), createRng(seed ^ FLAIR_SALT), players, gameSeconds), index, seed);
 }
 
-export function simulateGame(seed: number, index: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION): KickoffGameReplay {
+export function simulateGame(seed: number, index: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION, gameSeconds = REGULATION_SECONDS): KickoffGameReplay {
   const players = enginePlayers(a, b, engineVersion);
-  const draw = scriptedGame(seed, index, players);
+  const draw = scriptedGame(seed, index, players, gameSeconds);
   if (engineVersion < PHYSICS_ENGINE_VERSION) return draw;
   const staged = new PhysicsMatch(createRng(seed), createRng(seed ^ FLAIR_SALT), players, new GoalSchedule(draw));
   return runMatch(staged, index, seed, { engine: PHYSICS_ENGINE_VERSION });
 }
 
-export function simulateOutcome(seed: number, index: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION): Pick<KickoffGameReplay, 'score' | 'overtime'> {
-  const { score, overtime } = scriptedGame(seed, index, enginePlayers(a, b, engineVersion));
+export function simulateOutcome(
+  seed: number,
+  index: number,
+  a: EnginePlayer,
+  b: EnginePlayer,
+  engineVersion = ENGINE_VERSION,
+  gameSeconds = REGULATION_SECONDS,
+): Pick<KickoffGameReplay, 'score' | 'overtime'> {
+  const { score, overtime } = scriptedGame(seed, index, enginePlayers(a, b, engineVersion), gameSeconds);
   return { score, overtime };
 }
 
@@ -231,12 +239,12 @@ export interface SeriesResult {
   winner: KickoffSide;
 }
 
-export function* playSeries(seed: number, bestOf: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION): Stepwise<SeriesResult> {
+export function* playSeries(seed: number, bestOf: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION, gameSeconds = REGULATION_SECONDS): Stepwise<SeriesResult> {
   const needed = Math.ceil(bestOf / 2);
   const wins: [number, number] = [0, 0];
   const games: KickoffGameReplay[] = [];
   while (wins[0] < needed && wins[1] < needed) {
-    const game = simulateGame((seed + games.length * 7919) >>> 0, games.length, a, b, engineVersion);
+    const game = simulateGame((seed + games.length * 7919) >>> 0, games.length, a, b, engineVersion, gameSeconds);
     games.push(game);
     wins[game.score[0] > game.score[1] ? 0 : 1] += 1;
     yield;
@@ -244,7 +252,7 @@ export function* playSeries(seed: number, bestOf: number, a: EnginePlayer, b: En
   return { games, wins, winner: wins[0] > wins[1] ? 'a' : 'b' };
 }
 
-export function simulateSeries(seed: number, bestOf: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION): SeriesResult {
-  return runToEnd(playSeries(seed, bestOf, a, b, engineVersion));
+export function simulateSeries(seed: number, bestOf: number, a: EnginePlayer, b: EnginePlayer, engineVersion = ENGINE_VERSION, gameSeconds = REGULATION_SECONDS): SeriesResult {
+  return runToEnd(playSeries(seed, bestOf, a, b, engineVersion, gameSeconds));
 }
 
