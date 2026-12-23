@@ -15,7 +15,7 @@ import type {
   KickoffSpotlight,
   KickoffSummary,
 } from '../kickoff.types';
-import { editionView, entrantView, finalOf, hallEntry, leaderboards, matchView, type Viewer } from './kickoff-view';
+import { allMatchViews, editionView, entrantView, finalMatches, hallEntry, leaderboards, matchTitle, matchView, type Viewer } from './kickoff-view';
 
 export interface KickoffMember {
   id: string;
@@ -86,9 +86,9 @@ export class KickoffPlayerService {
       startsAt: view.startsAt,
       nextEventAt: view.nextEventAt,
       entrants: edition.registrations.length,
-      bracketSize: edition.bracketSize,
+      bracketSize: edition.config.bracketSize,
       registered: edition.registrations.some(entrant => entrant.id === userId),
-      unseenMatches: view.rounds.flatMap(round => round.matches).filter(match => match.state === 'unseen').length,
+      unseenMatches: allMatchViews(view).filter(match => match.state === 'unseen').length,
     };
   }
 
@@ -127,8 +127,8 @@ export class KickoffPlayerService {
         if (await this.deps.editions.updateRegistration(edition.id, entrant)) return { ok: true, data: { registered: true, entrants: count } };
         continue;
       }
-      if (count >= edition.bracketSize) return fail('full');
-      if (await this.deps.editions.addRegistration(edition.id, entrant, edition.bracketSize)) return { ok: true, data: { registered: true, entrants: count + 1 } };
+      if (count >= edition.config.bracketSize) return fail('full');
+      if (await this.deps.editions.addRegistration(edition.id, entrant, edition.config.bracketSize)) return { ok: true, data: { registered: true, entrants: count + 1 } };
     }
     throw new Error('Inscription Kickoff : conflits répétés');
   }
@@ -141,10 +141,11 @@ export class KickoffPlayerService {
     const shown = [edition, boardOf(edition, finished)].filter((candidate): candidate is KickoffEditionRecord => candidate !== null);
     const keys = [
       ...shown.flatMap(candidate => candidate.matches.filter(match => match.winner).map(match => revealKey(candidate.id, match.id))),
-      ...finished.flatMap(past => {
-        const final = finalOf(past);
-        return final?.winner ? [revealKey(past.id, final.id)] : [];
-      }),
+      ...finished.flatMap(past =>
+        finalMatches(past)
+          .filter(match => match.winner)
+          .map(match => revealKey(past.id, match.id)),
+      ),
     ];
     await this.deps.viewers.reveal(userId, [...new Set(keys)]);
   }
@@ -167,10 +168,13 @@ export class KickoffPlayerService {
 
   async revealFinal(userId: string, editionId: string): Promise<KickoffActionResult<{ revealed: number }>> {
     const edition = await this.deps.editions.byId(editionId);
-    const final = edition ? finalOf(edition) : null;
-    if (!edition || !final?.winner) return fail('unknown-match');
-    await this.deps.viewers.reveal(userId, [revealKey(edition.id, final.id)]);
-    return { ok: true, data: { revealed: 1 } };
+    const finals = edition ? finalMatches(edition).filter(match => match.winner) : [];
+    if (!edition || finals.length === 0) return fail('unknown-match');
+    await this.deps.viewers.reveal(
+      userId,
+      finals.map(match => revealKey(edition.id, match.id)),
+    );
+    return { ok: true, data: { revealed: finals.length } };
   }
 
   async matchDetail(userId: string, matchId: string, editionId?: string): Promise<KickoffActionResult<KickoffMatchDetail>> {
@@ -185,6 +189,7 @@ export class KickoffPlayerService {
       ok: true,
       data: {
         match: matchView(edition, match, fullView),
+        title: matchTitle(edition, match),
         a: entrantView(entrants.get(match.a)!, userId),
         b: entrantView(entrants.get(match.b)!, userId),
         games: await this.deps.editions.games(edition.id, match.id),

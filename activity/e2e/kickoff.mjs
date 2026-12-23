@@ -55,13 +55,17 @@ async function bracketAndReplay(browser, problems) {
   const unseen = page.locator('[data-testid^="kickoff-match-"][data-state="unseen"]');
   assert.ok((await unseen.count()) > 0, 'des matchs restent à regarder');
   assert.ok((await page.getByText('Qualifié caché').count()) > 0, 'les qualifiés non vus sont masqués');
-  const hiddenScores = await page.locator('[data-testid="kickoff-match-r0m3"] [data-slot] .tabular-nums').count();
+  const hiddenScores = await page.locator('[data-testid="kickoff-match-s0m3"] [data-slot] .tabular-nums').count();
   assert.equal(hiddenScores, 0, 'un match non vu ne montre pas son score');
+  await page.getByTestId('kickoff-standings').waitFor();
+  assert.ok((await page.getByText('Bilan 0-0').count()) > 0, 'le premier tour du Swiss est groupé par bilan');
+  assert.ok((await page.getByText('Appariements cachés', { exact: false }).count()) > 0, 'les appariements qui dépendent de matchs non vus sont cachés');
+  for (const section of ['kickoff-swiss', 'kickoff-upper', 'kickoff-lower', 'kickoff-final']) await page.getByTestId(section).waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/1-tableau-anti-spoiler.png`, fullPage: true });
-  step('1. tableau : anti-spoiler actif, scores et qualifiés masqués');
+  step('1. tableau : Swiss (bilans, appariements cachés) puis upper, lower et finale ; scores et qualifiés masqués');
 
-  await page.getByTestId('kickoff-match-r0m3').click();
+  await page.getByTestId('kickoff-match-s0m3').click();
   await page.getByTestId('kickoff-replay').waitFor();
   await page.waitForTimeout(2500);
   assert.ok((await canvasPainted(page)) > 12, 'le terrain, les voitures et la balle sont dessinés');
@@ -79,14 +83,18 @@ async function bracketAndReplay(browser, problems) {
   assert.match(await page.getByTestId('kickoff-winner').innerText(), /remporte le match [23]–[0-2]/);
   await page.screenshot({ path: `${OUT}/4-resultat-match.png` });
   await page.getByRole('button', { name: 'Fermer le replay' }).click();
-  await page.locator('[data-testid="kickoff-match-r0m3"][data-state="revealed"]').waitFor();
+  await page.locator('[data-testid="kickoff-match-s0m3"][data-state="revealed"]').waitFor();
   step('3. passer, fiche stats, résultat révélé puis visible dans le tableau');
 
   await page.getByTestId('kickoff-spoiler-toggle').click();
   await page.waitForFunction(() => !document.querySelector('[data-testid^="kickoff-match-"][data-state="unseen"]'));
+  for (const pool of ['Bilan 1-0', 'Bilan 0-1', 'Bilan 2-1', 'Bilan 2-2']) await page.getByText(pool, { exact: true }).first().waitFor();
+  assert.equal(await page.getByText('Qualifié caché').count(), 0, 'plus rien de caché');
+  assert.ok((await page.locator('[data-testid="kickoff-lower"] [data-testid^="kickoff-match-l0m"] [data-slot] .tabular-nums').count()) > 0, 'le lower bracket est joué');
   await settle(page);
   await page.screenshot({ path: `${OUT}/5-tableau-tout-visible.png`, fullPage: true });
-  step('4. anti-spoiler coupé : tout le tableau est visible');
+  await page.getByTestId('kickoff-playoffs').screenshot({ path: `${OUT}/5b-playoffs-upper-lower.png` });
+  step('4. anti-spoiler coupé : Swiss complet par bilans, upper et lower visibles');
 
   await tab(page, 'Classements').click();
   await page.getByTestId('kickoff-leaderboards').waitFor();
@@ -144,13 +152,20 @@ async function admin(browser, problems) {
   await page.getByTestId('kickoff-admin').waitFor();
   await page.getByText('Récurrence automatique').waitFor();
   assert.equal(await page.getByRole('checkbox', { name: 'Activée' }).isChecked(), false, 'récurrence désactivée par défaut');
+  assert.match(await page.getByTestId('kickoff-admin-format').innerText(), /12 passages sur 6 jours/);
+  await page.getByTestId('kickoff-admin-hours').getByRole('button', { name: '15 h', exact: true }).click();
+  assert.match(await page.getByTestId('kickoff-admin-format').innerText(), /12 passages sur 4 jours/);
   await page.getByTestId('kickoff-admin-launch').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Lancer', exact: true }).click();
   await page.getByText('Édition #2 lancée.').waitFor();
-  await page.getByText('Forcer l’étape suivante').waitFor();
+  await page.getByText('Forcer l’étape suivante').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Forcer', exact: true }).click();
+  await page.getByText('Swiss tiré, inscriptions closes.').waitFor();
+  const schedule = await page.getByTestId('kickoff-admin-schedule').innerText();
+  for (const name of ['Swiss · tour 1', 'Swiss · tour 5', 'Quarts upper', 'Finale lower', 'Grande finale', 'Reset éventuel']) assert.ok(schedule.includes(name), `calendrier : ${name}`);
   await settle(page);
   await page.screenshot({ path: `${OUT}/10-admin.png`, fullPage: true });
-  step('9. admin : lancement manuel, récurrence désactivée par défaut');
+  step('9. admin : heures des passages, format Swiss + double élimination, calendrier après tirage');
   await context.close();
 }
 
@@ -161,7 +176,7 @@ async function mobile(browser, problems) {
   assert.ok(overflow <= 0, `débordement horizontal mobile : ${overflow}px`);
   await settle(page);
   await page.screenshot({ path: `${OUT}/11-tableau-mobile.png`, fullPage: true });
-  await page.getByTestId('kickoff-match-r0m4').tap();
+  await page.getByTestId('kickoff-match-s0m4').tap();
   await page.getByTestId('kickoff-replay').waitFor();
   await page.waitForTimeout(2000);
   await page.screenshot({ path: `${OUT}/12-replay-mobile.png` });
@@ -179,6 +194,9 @@ try {
   await mobile(browser, problems);
   assert.deepEqual(problems, [], 'ni erreur, ni chargement externe');
   step('aucune erreur console, aucun chargement hors de l’origine');
+} catch (error) {
+  if (problems.length > 0) console.error('Erreurs relevées dans le navigateur :', problems);
+  throw error;
 } finally {
   await browser.close();
 }

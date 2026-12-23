@@ -1,7 +1,18 @@
 import { Ban, FastForward, Rocket, Save } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/kickoff/kickoff.rules';
-import { KICKOFF_BRACKET_SIZES, type KickoffAdminView, type KickoffBracketSize, type KickoffLaunchInput, type KickoffRewards } from '../../../../../src/features/kickoff/kickoff.types';
+import { plannedSteps } from '../../../../../src/features/kickoff/bracket/tournament';
+import { MAX_MATCH_HOURS, REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/kickoff/kickoff.rules';
+import {
+  KICKOFF_BEST_OFS,
+  KICKOFF_BRACKET_SIZES,
+  type KickoffAdminView,
+  type KickoffBestOf,
+  type KickoffBracketSize,
+  type KickoffFormat,
+  type KickoffFormatConfig,
+  type KickoffLaunchInput,
+  type KickoffRewards,
+} from '../../../../../src/features/kickoff/kickoff.types';
 import type { GuildMeta } from '../../../../../src/web/admin/admin-sections.types';
 import { adminApi, errorText } from '../../../lib/admin-sections-api';
 import { kickoffAdminApi, type KickoffForceStep } from '../../../lib/kickoff-admin-api';
@@ -23,8 +34,8 @@ const STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'off' | 'inf
 };
 
 const STEP_NOTICES: Record<KickoffForceStep, string> = {
-  draw: 'Tableau tiré, inscriptions closes.',
-  round: 'Tour joué.',
+  draw: 'Swiss tiré, inscriptions closes.',
+  round: 'Passage joué.',
   awards: 'Remise des prix faite, récompenses versées.',
   cancelled: 'Édition annulée faute d’inscrits.',
   idle: 'Rien à faire pour l’instant.',
@@ -36,6 +47,37 @@ const toLocalInput = (iso: string) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 const dateLabel = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const hoursLabel = (hours: readonly number[]) => hours.map(hour => `${hour} h`).join(', ');
+
+function formatSummary(config: KickoffFormatConfig, format: KickoffFormat = 'swiss'): string {
+  if (format === 'single') return `Élimination directe à ${config.bracketSize} (édition lancée avant le Swiss), BO3 puis finale en BO5.`;
+  const steps = plannedSteps(config).length;
+  const days = Math.ceil(steps / config.matchHours.length);
+  return `${steps} passages sur ${days} jour${days > 1 ? 's' : ''} : Swiss en BO${config.swissBestOf}, double élimination des ${config.bracketSize / 2} qualifiés en BO${config.bracketBestOf}${config.grandFinalReset ? ', reset de grande finale possible' : ''}.${config.bracketSize === 8 ? ' À 8, environ une édition sur deux a un rematch au Swiss : le format ne permet pas de l’éviter.' : ''}`;
+}
+
+function HourPicker({ hours, onChange }: { hours: number[]; onChange: (hours: number[]) => void }) {
+  const toggle = (hour: number) => {
+    const next = hours.includes(hour) ? hours.filter(other => other !== hour) : [...hours, hour].sort((left, right) => left - right);
+    if (next.length > 0 && next.length <= MAX_MATCH_HOURS) onChange(next);
+  };
+  return (
+    <div className="flex flex-wrap gap-1" data-testid="kickoff-admin-hours">
+      {HOURS.map(hour => (
+        <button
+          key={hour}
+          type="button"
+          aria-pressed={hours.includes(hour)}
+          aria-label={`${hour} h`}
+          onClick={() => toggle(hour)}
+          className={`w-9 rounded-md py-1 text-xs font-semibold transition ${hours.includes(hour) ? 'bg-glow-cyan/20 text-glow-cyan' : 'bg-white/[0.04] text-white/50 hover:bg-white/10'}`}
+        >
+          {hour}h
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function launchDraft(view: KickoffAdminView): KickoffLaunchInput {
   const defaults = view.settings.defaults;
@@ -100,7 +142,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
           <CardTitle aside={<StatusPill tone={STATUS[current.status].tone}>{STATUS[current.status].label}</StatusPill>}>🏆 Édition #{current.number}</CardTitle>
           <div className="grid gap-2 text-sm text-white/75 sm:grid-cols-2">
             <p>
-              Tableau de <b>{current.bracketSize}</b>, tours à <b>{current.roundHour} h</b>
+              <b>{current.config.bracketSize}</b> pilotes, passages à <b>{hoursLabel(current.config.matchHours)}</b>
             </p>
             <p>
               Récompenses : <b>{current.rewards.champion}</b> / <b>{current.rewards.finalist}</b> / <b>{current.rewards.semifinalist}</b>
@@ -111,11 +153,12 @@ export function KickoffAdminSection({ session }: { session: Session }) {
           <p className="mt-3 text-sm text-white/60">
             {current.humans.length} inscrit{current.humans.length > 1 ? 's' : ''} : {current.humans.map(human => human.name).join(', ') || 'personne pour l’instant'}
           </p>
-          {current.rounds.length > 0 && (
-            <ol className="mt-3 flex flex-wrap gap-1.5">
-              {current.rounds.map(round => (
-                <li key={round.index} className={`rounded-lg px-2 py-1 text-xs ${round.resolved ? 'bg-emerald-400/15 text-emerald-200' : 'bg-white/5 text-white/60'}`}>
-                  {round.name} · {round.resolved ? 'joué' : dateLabel(round.resolvesAt)}
+          <p className="mt-1 text-xs text-white/50">{formatSummary(current.config, current.format)}</p>
+          {current.schedule.length > 0 && (
+            <ol className="mt-3 flex flex-wrap gap-1.5" data-testid="kickoff-admin-schedule">
+              {current.schedule.map(step => (
+                <li key={step.index} className={`rounded-lg px-2 py-1 text-xs ${step.resolved ? 'bg-emerald-400/15 text-emerald-200' : 'bg-white/5 text-white/60'}`}>
+                  {step.name} · {step.resolved ? 'joué' : dateLabel(step.resolvesAt)}
                 </li>
               ))}
             </ol>
@@ -127,7 +170,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
               onClick={() =>
                 setConfirm({
                   title: 'Forcer l’étape suivante ?',
-                  message: 'Clôture les inscriptions, joue le tour suivant ou remet les prix tout de suite, sans attendre l’horaire prévu.',
+                  message: 'Clôture les inscriptions, joue le passage suivant (tour de Swiss ou de playoffs) ou remet les prix tout de suite, sans attendre l’horaire prévu.',
                   confirmLabel: 'Forcer',
                   onConfirm: () => act('force', async () => STEP_NOTICES[(await api.force()).step]),
                 })
@@ -157,34 +200,56 @@ export function KickoffAdminSection({ session }: { session: Session }) {
         <Card>
           <CardTitle>🚀 Lancer une édition</CardTitle>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Clôture des inscriptions" hint="Le premier tour se joue le lendemain.">
+            <Field label="Clôture des inscriptions" hint="Le premier tour du Swiss se joue le lendemain.">
               <Input type="datetime-local" value={toLocalInput(draft.startsAt)} onChange={event => event.target.value && setDraft({ ...draft, startsAt: new Date(event.target.value).toISOString() })} data-testid="kickoff-admin-starts" />
             </Field>
-            <Field label="Taille du tableau" hint="Complété par des bots.">
+            <Field label="Taille du tournoi" hint="Complété par des bots. La moitié sort du Swiss.">
               <Select value={draft.bracketSize} onChange={event => setDraft({ ...draft, bracketSize: Number(event.target.value) as KickoffBracketSize })}>
                 {KICKOFF_BRACKET_SIZES.map(size => (
                   <option key={size} value={size}>
-                    {size} pilotes · {Math.log2(size)} tours
+                    {size} pilotes · {size / 2} en playoffs
                   </option>
                 ))}
               </Select>
             </Field>
-            <Field label="Heure des tours" hint="Heure de Paris, un tour par jour.">
-              <Select value={draft.roundHour} onChange={event => setDraft({ ...draft, roundHour: Number(event.target.value) })}>
-                {HOURS.map(hour => (
-                  <option key={hour} value={hour}>
-                    {hour} h
-                  </option>
-                ))}
-              </Select>
+            <Field label="Séries" hint="Swiss / playoffs et grande finale.">
+              <div className="flex gap-2">
+                <Select value={draft.swissBestOf} onChange={event => setDraft({ ...draft, swissBestOf: Number(event.target.value) as KickoffBestOf })} data-testid="kickoff-admin-swiss-bo">
+                  {KICKOFF_BEST_OFS.map(bestOf => (
+                    <option key={bestOf} value={bestOf}>
+                      Swiss BO{bestOf}
+                    </option>
+                  ))}
+                </Select>
+                <Select value={draft.bracketBestOf} onChange={event => setDraft({ ...draft, bracketBestOf: Number(event.target.value) as KickoffBestOf })}>
+                  {KICKOFF_BEST_OFS.map(bestOf => (
+                    <option key={bestOf} value={bestOf}>
+                      Playoffs BO{bestOf}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             </Field>
           </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-[2fr_1fr]">
+            <Field label="Heures des passages" hint={`Heure de Paris, ${MAX_MATCH_HOURS} par jour au plus : chaque passage joue un tour de Swiss ou de playoffs.`}>
+              <HourPicker hours={draft.matchHours} onChange={matchHours => setDraft({ ...draft, matchHours })} />
+            </Field>
+            <Field label="Grande finale" hint="Si le vainqueur du lower gagne, une seconde série décide.">
+              <CheckRow checked={draft.grandFinalReset} onChange={grandFinalReset => setDraft({ ...draft, grandFinalReset })}>
+                Reset possible
+              </CheckRow>
+            </Field>
+          </div>
+          <p className="mt-2 text-xs text-white/55" data-testid="kickoff-admin-format">
+            {formatSummary(draft)}
+          </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             {(
               [
                 ['champion', '🏆 Champion'],
                 ['finalist', '🥈 Finaliste'],
-                ['semifinalist', '🥉 Chaque demi-finaliste'],
+                ['semifinalist', '🥉 3e et 4e (chacun)'],
               ] as const
             ).map(([key, label]) => (
               <Field key={key} label={label}>

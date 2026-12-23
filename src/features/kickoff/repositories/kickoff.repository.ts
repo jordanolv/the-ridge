@@ -1,4 +1,4 @@
-import type { KickoffEntrant, PlayedGame } from '../bracket/bracket';
+import { withLegacyDefaults, type KickoffEntrant, type PlayedGame } from '../bracket/bracket';
 import type {
   KickoffEditionRecord,
   KickoffEditionStore,
@@ -7,7 +7,7 @@ import type {
   KickoffViewerStore,
   NewKickoffEdition,
 } from '../kickoff.ports';
-import { DEFAULT_REWARDS } from '../kickoff.rules';
+import { DEFAULT_FORMAT, DEFAULT_REWARDS, legacyFormatConfig, withFormatDefaults } from '../kickoff.rules';
 import type { KickoffAdminSettings, KickoffEditionStatus, KickoffPlayerProfile } from '../kickoff.types';
 import KickoffEditionModel, { type KickoffEditionDoc } from '../models/kickoff-edition.model';
 import KickoffGameModel from '../models/kickoff-game.model';
@@ -26,12 +26,12 @@ function toRecord(doc: EditionLean): KickoffEditionRecord {
     number: doc.number,
     status: doc.status,
     startsAt: new Date(doc.startsAt),
-    roundHour: doc.roundHour,
-    bracketSize: doc.bracketSize,
+    format: doc.format ?? 'single',
+    config: doc.config ?? legacyFormatConfig({ bracketSize: doc.bracketSize, roundHour: doc.roundHour }),
     rewards: doc.rewards,
     registrations: doc.registrations ?? [],
     entrants: doc.entrants ?? [],
-    matches: doc.matches ?? [],
+    matches: (doc.matches ?? []).map(withLegacyDefaults),
     rounds: (doc.rounds ?? []).map(round => ({ ...round, resolvesAt: new Date(round.resolvesAt) })),
     awardsAt: doc.awardsAt ? new Date(doc.awardsAt) : null,
     rewardsPaidAt: doc.rewardsPaidAt ? new Date(doc.rewardsPaidAt) : null,
@@ -165,7 +165,7 @@ export function defaultKickoffSettings(now: Date): KickoffAdminSettings {
   return {
     announceChannelId: null,
     recurrence: { enabled: false, registrationDays: 3 },
-    defaults: { startsAt: inThreeDays.toISOString(), bracketSize: 16, roundHour: 21, rewards: DEFAULT_REWARDS },
+    defaults: { startsAt: inThreeDays.toISOString(), ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS },
   };
 }
 
@@ -177,7 +177,7 @@ export function kickoffSettingsRepository(now: () => Date): KickoffSettingsStore
       return {
         announceChannelId: doc?.announceChannelId ?? null,
         recurrence: doc?.recurrence ?? fallback.recurrence,
-        defaults: doc?.defaults ?? fallback.defaults,
+        defaults: doc?.defaults ? { startsAt: doc.defaults.startsAt, rewards: doc.defaults.rewards, ...withFormatDefaults(doc.defaults) } : fallback.defaults,
       };
     },
 

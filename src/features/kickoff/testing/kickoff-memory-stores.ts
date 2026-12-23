@@ -8,7 +8,7 @@ import type {
   KickoffViewerStore,
   NewKickoffEdition,
 } from '../kickoff.ports';
-import { DEFAULT_REWARDS } from '../kickoff.rules';
+import { DEFAULT_FORMAT, DEFAULT_REWARDS } from '../kickoff.rules';
 import type { KickoffAdminSettings, KickoffGameReplay, KickoffPlayerProfile } from '../kickoff.types';
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -128,7 +128,7 @@ export class MemoryViewerStore implements KickoffViewerStore {
 export const defaultSettings = (): KickoffAdminSettings => ({
   announceChannelId: null,
   recurrence: { enabled: false, registrationDays: 2 },
-  defaults: { startsAt: '2026-12-26T20:00:00.000Z', bracketSize: 16, roundHour: 21, rewards: DEFAULT_REWARDS },
+  defaults: { startsAt: '2026-12-26T20:00:00.000Z', ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS },
 });
 
 export class MemorySettingsStore implements KickoffSettingsStore {

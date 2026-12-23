@@ -1,8 +1,11 @@
 import {
+  KICKOFF_BEST_OFS,
   KICKOFF_BRACKET_SIZES,
   KICKOFF_CAR_BODIES,
   KICKOFF_STATS,
+  type KickoffBestOf,
   type KickoffBracketSize,
+  type KickoffFormatConfig,
   type KickoffCar,
   type KickoffCarBody,
   type KickoffLaunchInput,
@@ -125,15 +128,43 @@ export function parseRewards(raw: unknown): KickoffRewards | null {
   return rewardsTotal(rewards) <= REWARD_BUDGET_PER_EDITION ? rewards : null;
 }
 
+export const MAX_MATCH_HOURS = 4;
+export const DEFAULT_FORMAT: KickoffFormatConfig = { bracketSize: 16, matchHours: [18, 21], swissBestOf: 3, bracketBestOf: 5, grandFinalReset: true };
+
 export function parseBracketSize(raw: unknown): KickoffBracketSize | null {
   return KICKOFF_BRACKET_SIZES.includes(raw as KickoffBracketSize) ? (raw as KickoffBracketSize) : null;
 }
 
-export function parseRoundHour(raw: unknown): number | null {
-  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 23 ? raw : null;
+export function parseBestOf(raw: unknown): KickoffBestOf | null {
+  return KICKOFF_BEST_OFS.includes(raw as KickoffBestOf) ? (raw as KickoffBestOf) : null;
 }
 
-export type LaunchInputError = 'startsAt' | 'bracketSize' | 'roundHour' | 'rewards';
+const isHour = (raw: unknown): raw is number => typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 23;
+
+export function parseMatchHours(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_MATCH_HOURS || !raw.every(isHour)) return null;
+  const hours = [...new Set(raw)].sort((left, right) => left - right);
+  return hours.length === raw.length ? hours : null;
+}
+
+export function withFormatDefaults(raw: Partial<KickoffFormatConfig> & { roundHour?: number }): KickoffFormatConfig {
+  return {
+    bracketSize: parseBracketSize(raw.bracketSize) ?? DEFAULT_FORMAT.bracketSize,
+    matchHours: parseMatchHours(raw.matchHours) ?? (isHour(raw.roundHour) ? [raw.roundHour] : DEFAULT_FORMAT.matchHours),
+    swissBestOf: parseBestOf(raw.swissBestOf) ?? DEFAULT_FORMAT.swissBestOf,
+    bracketBestOf: parseBestOf(raw.bracketBestOf) ?? DEFAULT_FORMAT.bracketBestOf,
+    grandFinalReset: typeof raw.grandFinalReset === 'boolean' ? raw.grandFinalReset : DEFAULT_FORMAT.grandFinalReset,
+  };
+}
+
+const LEGACY_BRACKET_SIZES: readonly KickoffBracketSize[] = [8, 16, 32];
+
+export function legacyFormatConfig(raw: { bracketSize?: KickoffBracketSize; roundHour?: number }): KickoffFormatConfig {
+  const bracketSize = LEGACY_BRACKET_SIZES.find(size => size === raw.bracketSize) ?? DEFAULT_FORMAT.bracketSize;
+  return { ...withFormatDefaults(raw), bracketSize };
+}
+
+export type LaunchInputError = 'startsAt' | 'bracketSize' | 'matchHours' | 'bestOf' | 'grandFinalReset' | 'rewards';
 
 export function parseLaunchInput(raw: unknown, now: Date): { ok: true; input: KickoffLaunchInput } | { ok: false; field: LaunchInputError } {
   if (!isRecord(raw)) return { ok: false, field: 'startsAt' };
@@ -141,26 +172,13 @@ export function parseLaunchInput(raw: unknown, now: Date): { ok: true; input: Ki
   if (!startsAt || Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= now.getTime()) return { ok: false, field: 'startsAt' };
   const bracketSize = parseBracketSize(raw.bracketSize);
   if (!bracketSize) return { ok: false, field: 'bracketSize' };
-  const roundHour = parseRoundHour(raw.roundHour);
-  if (roundHour === null) return { ok: false, field: 'roundHour' };
+  const matchHours = parseMatchHours(raw.matchHours);
+  if (!matchHours) return { ok: false, field: 'matchHours' };
+  const swissBestOf = parseBestOf(raw.swissBestOf);
+  const bracketBestOf = parseBestOf(raw.bracketBestOf);
+  if (!swissBestOf || !bracketBestOf) return { ok: false, field: 'bestOf' };
+  if (typeof raw.grandFinalReset !== 'boolean') return { ok: false, field: 'grandFinalReset' };
   const rewards = parseRewards(raw.rewards);
   if (!rewards) return { ok: false, field: 'rewards' };
-  return { ok: true, input: { startsAt: startsAt.toISOString(), bracketSize, roundHour, rewards } };
-}
-
-export function roundCount(size: KickoffBracketSize): number {
-  return Math.log2(size);
-}
-
-export function roundName(index: number, total: number): string {
-  const remaining = total - index;
-  if (remaining === 1) return 'Finale';
-  if (remaining === 2) return 'Demi-finales';
-  if (remaining === 3) return 'Quarts de finale';
-  if (remaining === 4) return 'Huitièmes de finale';
-  return 'Seizièmes de finale';
-}
-
-export function bestOfFor(index: number, total: number): number {
-  return index === total - 1 ? 5 : 3;
+  return { ok: true, input: { startsAt: startsAt.toISOString(), bracketSize, matchHours, swissBestOf, bracketBestOf, grandFinalReset: raw.grandFinalReset, rewards } };
 }

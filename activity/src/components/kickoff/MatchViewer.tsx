@@ -68,12 +68,11 @@ interface MatchContentProps {
   session: Session;
   editionId: string;
   detail: KickoffMatchDetail;
-  roundName: string;
   alreadyRevealed: boolean;
   onRevealed: () => void;
 }
 
-function MatchContent({ session, editionId, detail, roundName, alreadyRevealed, onRevealed }: MatchContentProps) {
+function MatchContent({ session, editionId, detail, alreadyRevealed, onRevealed }: MatchContentProps) {
   const players = useMemo(() => ({ a: detail.a, b: detail.b }), [detail]);
   const [current, setCurrent] = useState(0);
   const [watched, setWatched] = useState<number>(alreadyRevealed ? detail.games.length : 0);
@@ -109,7 +108,7 @@ function MatchContent({ session, editionId, detail, roundName, alreadyRevealed, 
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 pr-8">
         <span className="text-xs font-semibold uppercase tracking-wider text-white/45">
-          {roundName} · BO{detail.match.bestOf}
+          {detail.title} · BO{detail.match.bestOf}
         </span>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <Contender player={detail.a} align="left" />
@@ -190,13 +189,12 @@ export interface MatchViewerProps {
   session: Session;
   editionId: string;
   matchId: string;
-  roundName: string;
   revealed: boolean;
   onClose: () => void;
   onRevealed: () => void;
 }
 
-export function MatchViewer({ session, editionId, matchId, roundName, revealed, onClose, onRevealed }: MatchViewerProps) {
+export function MatchViewer({ session, editionId, matchId, revealed, onClose, onRevealed }: MatchViewerProps) {
   const load = useCallback(() => fetchKickoffMatch(session, matchId, editionId), [session, matchId, editionId]);
   const { resource, reload } = useResource(load);
 
@@ -216,7 +214,7 @@ export function MatchViewer({ session, editionId, matchId, roundName, revealed, 
         </button>
         {resource.status === 'loading' && <Skeleton className="h-96" />}
         {resource.status === 'error' && <LoadFailure onRetry={reload} />}
-        {resource.status === 'ready' && <MatchContent session={session} editionId={editionId} detail={resource.data} roundName={roundName} alreadyRevealed={revealed} onRevealed={onRevealed} />}
+        {resource.status === 'ready' && <MatchContent session={session} editionId={editionId} detail={resource.data} alreadyRevealed={revealed} onRevealed={onRevealed} />}
       </div>
     </div>
   );
