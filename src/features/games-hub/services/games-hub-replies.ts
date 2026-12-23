@@ -107,7 +107,7 @@ export function quizAnswersReply(input: { quiz: HubQuizState; now: Date }): Cont
 export function faqSections(quiz: { postHour: number; revealHour: number }): string[] {
   return [
     '**🧩 Énigme**\nCharade, suite logique, anagramme… Réponds en secret avec le bouton, 3 essais. Les 3 premiers montent sur le podium, un indice tombe dans l’après-midi.',
-    '**🎯 Bingo**\nÉcris un nombre entre 1 et 100 dans le salon, jamais deux essais d’affilée. Les numéros bonus rapportent des packs, le nombre mystère rafle le gros lot.',
+    '**🎯 Bingo**\nÉcris un nombre entre 1 et 100 dans le salon ou passe par le bouton du tableau. Jamais deux essais d’affilée, et un temps de recharge après chaque coup valide : une saisie refusée ne coûte rien. Les numéros bonus rapportent des packs, le nombre mystère rafle le gros lot.',
     '**💰 Juste Prix**\nÉcris **un** nombre, tu peux le changer jusqu’à la révélation. Le plus proche gagne, le nombre exact fait sauter la banque.',
     '**🏔️ L’Avalanche**\nPrends ta position sur la montagne pendant les inscriptions, puis l’avalanche emporte les grimpeurs un par un. Le dernier debout gagne tout.',
     `**❓ Quiz du jour** · ${quiz.postHour}h\nChoisis ton thème et réponds à ta question. Bonnes réponses et récap à ${quiz.revealHour}h, enchaîne les bonnes réponses pour des expéditions bonus.`,

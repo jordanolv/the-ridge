@@ -160,7 +160,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
       days: ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'],
       games: { '2026-12-14': 'bingo', '2026-12-15': 'justePrix', '2026-12-16': 'avalanche', '2026-12-17': 'enigme' },
     },
-    bingo: { active: false, nextSpawnAt: null, guessCount: 0 },
+    bingo: { active: false, nextSpawnAt: null, guessCount: 0, cooldownSeconds: 300, maxCooldownSeconds: 3600 },
     justePrix: { active: false, endsAt: null, nextSpawnAt: null, guessCount: 0 },
     avalanche: { active: false, registrationEndsAt: null, playerCount: 0, eliminatedCount: 0 },
     enigme: { active: false, type: null, endsAt: null, nextSpawnAt: null, solverCount: 0, attemptCount: 0 },
@@ -369,6 +369,11 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         if (arcade.bingo.active) return { ok: false, status: 409, error: 'Un bingo est déjà en cours' };
         arcade.bingo.active = true;
         return { ok: true, data: { ok: true } };
+      },
+      setBingoCooldown: async (seconds) => {
+        if (!Number.isInteger(seconds) || (seconds as number) < 0) return { ok: false, status: 400, error: 'Temps de recharge invalide' };
+        arcade.bingo.cooldownSeconds = seconds as number;
+        return { ok: true, data: { ok: true, cooldownSeconds: seconds as number } };
       },
       previewBingoAttemptsRepair: async () => ({ applied: false, history: BINGO_HISTORY, fixes: [] }),
       applyBingoAttemptsRepair: async (_confirmed) => ({ applied: true, history: BINGO_HISTORY, fixes: [] }),

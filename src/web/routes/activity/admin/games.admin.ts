@@ -33,6 +33,10 @@ export default defineActivityAdminEndpoints((router, { services: { games } }) =>
     send(res, await games.spawnBingo());
   });
 
+  router.post('/arcade/bingo/cooldown', async (req, res) => {
+    send(res, await games.setBingoCooldown(req.body?.seconds));
+  });
+
   router.get('/arcade/bingo/attempts-repair', async (_req, res) => {
     res.json(await games.previewBingoAttemptsRepair());
   });

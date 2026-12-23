@@ -13,6 +13,11 @@ class GameConfig {
   stats!: ArcadeGameStats;
 }
 
+class BingoGameConfig extends GameConfig {
+  @prop()
+  cooldownSeconds?: number;
+}
+
 export class ArcadeConfig {
   @prop({ type: () => GameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
   shifumi!: GameConfig;
@@ -26,8 +31,8 @@ export class ArcadeConfig {
   @prop({ type: () => GameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
   battle!: GameConfig;
 
-  @prop({ type: () => GameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
-  bingo!: GameConfig;
+  @prop({ type: () => BingoGameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
+  bingo!: BingoGameConfig;
 
   @prop({ type: () => GameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
   justePrix!: GameConfig;

@@ -12,6 +12,8 @@ import {
   type ConfirmedBingoAttempts,
 } from '../../features/arcade/bingo/services/bingo-attempts-repair';
 import { BingoService } from '../../features/arcade/bingo/services/bingo.service';
+import { cooldownSecondsOf, isValidCooldown } from '../../features/arcade/bingo/services/bingo-rules';
+import { BINGO_MAX_COOLDOWN_SECONDS } from '../../features/arcade/bingo/constants/bingo.constants';
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
 import { EnigmeService } from '../../features/arcade/enigme/services/enigme.service';
 import { JustePrixRepository } from '../../features/arcade/juste-prix/repositories/juste-prix.repository';
@@ -88,7 +90,7 @@ export async function revealQuiz(client: BotClient): Promise<void> {
 
 export async function loadArcadeState(): Promise<AdminArcadeView> {
   const appConfig = await AppConfigService.getOrCreateConfig();
-  const arcade = (appConfig.features?.arcade ?? {}) as Record<string, { enabled?: boolean; stats?: { totalGames?: number } }>;
+  const arcade = (appConfig.features?.arcade ?? {}) as Record<string, { enabled?: boolean; stats?: { totalGames?: number }; cooldownSeconds?: number }>;
   const games = ARCADE_GAME_KEYS.map((key) => ({
     key,
     enabled: arcade[key]?.enabled ?? true,
@@ -111,6 +113,8 @@ export async function loadArcadeState(): Promise<AdminArcadeView> {
       active: Boolean(bingoState?.activeThreadId),
       nextSpawnAt: isoOrNull(bingoState?.nextSpawnAt),
       guessCount: bingoState?.activeGuessers?.length ?? 0,
+      cooldownSeconds: cooldownSecondsOf(arcade.bingo?.cooldownSeconds),
+      maxCooldownSeconds: BINGO_MAX_COOLDOWN_SECONDS,
     },
     justePrix: {
       active: Boolean(jpState?.activeThreadId),
@@ -278,6 +282,20 @@ export async function toggleAllArcade(enabled: boolean): Promise<{ ok: true; ena
   appConfig.markModified('features.arcade');
   await appConfig.save();
   return { ok: true, enabled };
+}
+
+export async function setBingoCooldown(seconds: unknown): Promise<AdminResult<{ ok: true; cooldownSeconds: number }>> {
+  if (!isValidCooldown(seconds)) {
+    return { ok: false, status: 400, error: `Temps de recharge invalide : un nombre entier de secondes entre 0 et ${BINGO_MAX_COOLDOWN_SECONDS}.` };
+  }
+  const appConfig = await AppConfigService.getOrCreateConfig();
+  if (!appConfig.features.arcade) appConfig.features.arcade = {} as any;
+  const arcade = appConfig.features.arcade as any;
+  if (!arcade.bingo) arcade.bingo = { enabled: true, stats: { totalGames: 0 } };
+  arcade.bingo.cooldownSeconds = seconds;
+  appConfig.markModified('features.arcade');
+  await appConfig.save();
+  return { ok: true, data: { ok: true, cooldownSeconds: seconds } };
 }
 
 export async function toggleArcadeGame(game: string): Promise<AdminResult<{ ok: true; enabled: boolean }>> {
