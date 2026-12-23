@@ -82,7 +82,7 @@ function badge(ctx: CanvasRenderingContext2D, key: HoldKey, labels: KeyLabels, x
 export function drawKeyBadges(ctx: CanvasRenderingContext2D, view: View, level: Level, climber: Climber, overlay: KeyOverlay): ReachTarget[] {
   if (climber.mode === 'summit' || climber.mode === 'caught' || climber.mode === 'air') return [];
   const { targets, arriving } = litTargets(level, climber);
-  const size = Math.max(17, 12.5 * view.scale);
+  const size = Math.max(21, 15 * view.scale);
   const lift = Math.max(19, 16 * view.scale);
   const litHolds = new Set(targets.filter(target => target.kind === 'hold').map(target => target.id));
 
@@ -91,7 +91,7 @@ export function drawKeyBadges(ctx: CanvasRenderingContext2D, view: View, level: 
   for (let i = firstHoldAbove(holds, from); i < holds.length && holds[i].y <= climber.y + UPCOMING_ABOVE; i++) {
     const hold = holds[i];
     if (litHolds.has(hold.id) || hold.id === climber.hold) continue;
-    badge(ctx, hold.key, overlay.labels, sx(view, hold.x), sy(view, hold.y) - lift, size * 0.7, null, 0.42);
+    badge(ctx, hold.key, overlay.labels, sx(view, hold.x), sy(view, hold.y) - lift, size * 0.64, null, 0.45);
   }
 
   const tierColor = TIER_COLORS[comboTier(climber.combo)];
