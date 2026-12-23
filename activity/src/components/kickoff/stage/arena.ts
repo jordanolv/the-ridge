@@ -210,11 +210,9 @@ export function buildArena(): Arena {
   const lightStrip = own(new THREE.MeshBasicMaterial({ color: 0xbfe3ff }));
   const strip = own(new THREE.BoxGeometry(14, 0.5, 0.5));
   for (const x of [-34, -12, 12, 34]) {
-    for (const z of [-W - 18, W + 18]) {
-      const lamp = new THREE.Mesh(strip, lightStrip);
-      lamp.position.set(x, 34, z);
-      group.add(lamp);
-    }
+    const lamp = new THREE.Mesh(strip, lightStrip);
+    lamp.position.set(x, 30, -W - 22);
+    group.add(lamp);
   }
   const stands = own(new THREE.MeshStandardMaterial({ color: 0x0c1324, roughness: 1, side: THREE.BackSide }));
   const bowl = new THREE.Mesh(own(new THREE.CylinderGeometry(118, 92, 36, 24, 1, true)), stands);

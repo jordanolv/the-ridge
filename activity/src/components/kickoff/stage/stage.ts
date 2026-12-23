@@ -1,12 +1,10 @@
 import * as THREE from 'three';
-import { activeEffects, motionAt, type CarPose, type MotionEffectKind } from '../../../../../src/features/kickoff/engine/motion';
+import { activeEffects, motionAt, playbackRate, type CarPose, type MotionEffectKind } from '../../../../../src/features/kickoff/engine/motion';
 import type { KickoffCar, KickoffSide } from '../../../../../src/features/kickoff/kickoff.types';
 import { buildArena, TEAM_COLORS } from './arena';
 import { buildCar, CAR_PIVOT_HEIGHT, carNumber, type CarMesh } from './car-mesh';
 import { blobTexture, Burst, Trail, type BurstStyle } from './effects';
 import type { CameraMode, ReplayRenderer, StageInput } from './renderer';
-
-export const STAGE_ASPECT = 16 / 10;
 
 const CAR_SCALE = 1.9;
 const BALL_RADIUS = 1.5;
@@ -88,20 +86,21 @@ export function createStage({ container, prepared, players, view, onLost }: Stag
   scene.add(ball);
   const ballShadow = shadow(3.6, 3.6);
 
-  const bursts = Array.from({ length: 4 }, () => new Burst(140));
+  const bursts = Array.from({ length: 4 }, () => new Burst(220));
   for (const burst of bursts) scene.add(burst.points, burst.shell);
 
-  const camera = new THREE.PerspectiveCamera(52, STAGE_ASPECT, 0.5, 600);
+  const camera = new THREE.PerspectiveCamera(52, 16 / 10, 0.5, 600);
   const cameraGoal = new THREE.Vector3();
   const lookGoal = new THREE.Vector3();
   const look = new THREE.Vector3();
   let lastMode: CameraMode | null = null;
 
-  let width = 0;
+  let size = '';
   const resize = () => {
-    if (container.clientWidth === width) return;
-    width = container.clientWidth;
-    const height = Math.round(width / STAGE_ASPECT);
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    if (!width || !height || `${width}x${height}` === size) return;
+    size = `${width}x${height}`;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 640 ? 1.5 : 2));
     renderer.setSize(width, height, false);
     renderer.domElement.style.height = `${height}px`;
@@ -149,7 +148,7 @@ export function createStage({ container, prepared, players, view, onLost }: Stag
     const color = players[side].car.primary;
     switch (kind) {
       case 'goal':
-        return { color, speed: 14, size: 1.6, gravity: 2.5, lifetime: LIFETIME.goal, shell: 16 };
+        return { color, speed: 16, size: 2.6, gravity: 2.5, lifetime: LIFETIME.goal, shell: 13 };
       case 'demo':
         return { color: 0xff7a1a, speed: 9, size: 1.3, gravity: 4, lifetime: LIFETIME.demo, shell: 5 };
       case 'save':
@@ -159,12 +158,13 @@ export function createStage({ container, prepared, players, view, onLost }: Stag
     }
   };
 
-  const direct = (mode: CameraMode, focus: KickoffSide, dt: number, pose: CarPose) => {
+  const direct = (mode: CameraMode, focus: KickoffSide, dt: number, pose: CarPose, slow: number) => {
     const car = carPositions[focus];
     if (mode === 'wide') {
-      camera.fov = 50;
+      camera.fov = camera.aspect < 1.4 ? 60 : 50;
       cameraGoal.set(ballPosition.x * 0.55, 40, 66 + ballPosition.z * 0.25);
       lookGoal.set(ballPosition.x * 0.75, 2, ballPosition.z * 0.35);
+      if (slow > 0) cameraGoal.lerp(scratch.copy(ballPosition).add(new THREE.Vector3(0, 14, 26)), 0.55 * slow);
     } else if (mode === 'ball') {
       camera.fov = 66;
       scratch.subVectors(car, ballPosition).setY(0);
@@ -211,7 +211,7 @@ export function createStage({ container, prepared, players, view, onLost }: Stag
 
       arena.update(t);
       const { camera: mode, focus } = view();
-      direct(mode, focus, dt, frame.cars[focus]);
+      direct(mode, focus, dt, frame.cars[focus], (1 - playbackRate(prepared, t)) / 0.65);
       renderer.render(scene, camera);
     },
     dispose() {

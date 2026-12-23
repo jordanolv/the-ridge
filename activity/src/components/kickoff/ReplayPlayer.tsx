@@ -177,21 +177,21 @@ export function ReplayPlayer({
       </div>
 
       <div
-        className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#070b18]"
-        style={{ aspectRatio: mode === '3d' ? '16 / 10' : `${WORLD_WIDTH} / ${WORLD_HEIGHT}` }}
+        className={`relative overflow-hidden rounded-2xl border border-white/10 bg-[#070b18] ${mode === '3d' ? 'aspect-[4/3] sm:aspect-[16/10]' : ''}`}
+        style={mode === '2d' ? { aspectRatio: `${WORLD_WIDTH} / ${WORLD_HEIGHT}` } : undefined}
         data-testid="kickoff-stage"
         data-renderer={mode}
         data-camera={mode === '3d' ? camera : undefined}
         data-slowmo={progress.slow ? 'on' : 'off'}
       >
-        <div ref={stageRef} key={mode} />
+        <div ref={stageRef} key={mode} className="absolute inset-0" />
         {loading && <p className="absolute inset-0 flex items-center justify-center text-sm text-white/55">Chargement de l’arène 3D…</p>}
         {progress.slow && mode === '3d' && <span className="absolute left-3 top-3 rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">Ralenti</span>}
         {showLive && (
           <p
             key={`${live.t}:${live.kind}`}
             data-testid="kickoff-caster-live"
-            className={`pointer-events-none absolute inset-x-3 bottom-3 mx-auto w-fit max-w-[92%] rounded-xl bg-black/65 px-3 py-1.5 text-center text-xs backdrop-blur-sm animate-fade-in sm:text-sm ${live.kind === 'goal' ? 'font-black text-white' : 'text-white/85'}`}
+            className={`pointer-events-none absolute inset-x-2 bottom-2 mx-auto w-fit max-w-[94%] rounded-lg bg-black/65 px-2.5 py-1 text-center text-[11px] leading-snug backdrop-blur-sm animate-fade-in sm:bottom-3 sm:text-sm ${live.kind === 'goal' ? 'font-black text-white' : 'text-white/85'}`}
           >
             🎙️ {live.text}
           </p>
