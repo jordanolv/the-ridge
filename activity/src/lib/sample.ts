@@ -18,6 +18,8 @@ import type {
   StatScope,
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
+import type { AscensionFinishResult, AscensionLeaderboard, AscensionRunStart } from '../../../src/features/ascension/ascension.types';
+import { CURRENT_COURSE } from '../../../src/features/ascension/game/courses';
 import { batchHighlight, summarizeBatch } from '../../../src/features/activity/services/expedition-batch';
 
 /** Données d'aperçu, quand l'Activity est ouverte hors de Discord (navigateur, développement). */
@@ -807,4 +809,28 @@ export function sampleLaunchExpedition(tier: ExpeditionTierName, count = 1): Lau
     totalUnlocked: sampleExpeditionsState.totalUnlocked,
     totalMountains: sampleExpeditionsState.totalMountains,
   };
+}
+
+const SAMPLE_COURSE = { id: CURRENT_COURSE.id, name: CURRENT_COURSE.name };
+
+export const SAMPLE_ASCENSION_LEADERBOARD: AscensionLeaderboard = {
+  course: SAMPLE_COURSE,
+  players: 14,
+  top: [
+    { rank: 1, userId: '1', displayName: 'Chamois', bestMs: 128_420 },
+    { rank: 2, userId: '2', displayName: 'Bouquetin', bestMs: 141_070 },
+    { rank: 3, userId: '3', displayName: 'Marmotte', bestMs: 152_900 },
+    { rank: 4, userId: '0', displayName: 'Grimpeur', bestMs: 167_330 },
+    { rank: 5, userId: '4', displayName: 'Gypaète', bestMs: 181_560 },
+    { rank: 6, userId: '5', displayName: 'Edelweiss', bestMs: 203_010 },
+  ],
+  me: { rank: 4, userId: '0', displayName: 'Grimpeur', bestMs: 167_330 },
+};
+
+export const sampleAscensionStart = (): AscensionRunStart => ({ runId: 'apercu', course: SAMPLE_COURSE, seed: CURRENT_COURSE.seed });
+
+export function sampleAscensionFinish(timeMs: number): AscensionFinishResult {
+  const bestMs = Math.min(timeMs, SAMPLE_ASCENSION_LEADERBOARD.me!.bestMs);
+  const rank = SAMPLE_ASCENSION_LEADERBOARD.top.filter(entry => entry.userId !== '0' && entry.bestMs < bestMs).length + 1;
+  return { ok: true, timeMs, bestMs, improved: timeMs < SAMPLE_ASCENSION_LEADERBOARD.me!.bestMs, rank, players: SAMPLE_ASCENSION_LEADERBOARD.players };
 }

@@ -16,8 +16,12 @@ import type {
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
+import type { AscensionFinishResult, AscensionLeaderboard, AscensionRunStart } from '../../../src/features/ascension/ascension.types';
 import { getJson, postJson } from './http';
 import {
+  SAMPLE_ASCENSION_LEADERBOARD,
+  sampleAscensionFinish,
+  sampleAscensionStart,
   SAMPLE_CHANGELOG,
   sampleBuyShopItem,
   sampleCollection,
@@ -127,4 +131,19 @@ export async function launchExpedition(
 ): Promise<LaunchExpeditionResult> {
   if (session.mode === 'preview') return sampleLaunchExpedition(tier, count);
   return postJson<LaunchExpeditionResult>('/api/activity/expeditions/launch', { tier, requestId, count }, session.accessToken);
+}
+
+export async function fetchAscensionLeaderboard(session: Session): Promise<AscensionLeaderboard> {
+  if (session.mode === 'preview') return SAMPLE_ASCENSION_LEADERBOARD;
+  return getJson<AscensionLeaderboard>('/api/activity/ascension/leaderboard', session.accessToken);
+}
+
+export async function startAscensionRun(session: Session): Promise<AscensionRunStart> {
+  if (session.mode === 'preview') return sampleAscensionStart();
+  return postJson<AscensionRunStart>('/api/activity/ascension/start', {}, session.accessToken);
+}
+
+export async function finishAscensionRun(session: Session, runId: string, run: { inputs: string; timeMs: number }): Promise<AscensionFinishResult> {
+  if (session.mode === 'preview') return sampleAscensionFinish(run.timeMs);
+  return postJson<AscensionFinishResult>('/api/activity/ascension/finish', { runId, inputs: run.inputs }, session.accessToken);
 }

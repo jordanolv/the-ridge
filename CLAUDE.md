@@ -520,6 +520,32 @@ la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Ad
 - Annonce publique dans le salon d'activité du Refuge (jamais le salon du panneau), une seule fois
   (`announcedAt`) ; un échec d'envoi est journalisé sans toucher au cadeau.
 
+## Ascension (`src/features/ascension/`)
+
+Vue `ascension` de l'Activity : platformer d'escalade en Phaser 3, chronométré, avec un
+classement par montagne. Front dans `activity/src/game/ascension/`, chargé à la demande :
+Phaser reste hors du bundle principal.
+
+- `game/` est le moteur, pur et déterministe, partagé tel quel par le front et le serveur :
+  niveau généré depuis une graine (`level.ts`), physique au pas fixe de 1/120 s (`player.ts`),
+  endurance, dangers (pierres, rafales, avalanches), chrono. Même graine + mêmes entrées =
+  même ascension : le serveur s'en sert pour valider les temps, et ce sera la base des fantômes.
+- Phaser ne fait que dessiner (`scene.ts`) ; clavier, tactile et HUD sont en React/DOM.
+- Le client n'envoie jamais son temps : il enregistre une entrée par pas de simulation
+  (`game/input-log.ts`, compressée en plages) et le serveur **rejoue la course** avec le même
+  moteur (`game/replay.ts`). Temps officiel = nombre de pas × 1/120 s, donc pauses exclues ; le
+  chrono du HUD est ce même temps simulé. Refus (`services/run-verdict.ts`) : journal illisible ou
+  > 30 min de jeu, journal plus long que le temps écoulé côté serveur (+2 s, vérifié *avant* le
+  rejeu pour borner le CPU), sommet pas atteint pile au dernier pas.
+- Une course = un ticket (`POST /api/activity/ascension/start`), à usage unique, en mémoire,
+  valable 2 h (une pause ne le fait pas expirer). Les trois routes exigent d'être membre de
+  `GUILD_ID` et répondent `no-store`. `finish` garde le meilleur temps par membre et par montagne
+  (`ascension_records`) ; un refus est journalisé au plus une fois par membre et par 10 min.
+  Aucune récompense en argent.
+- Le contrat d'API est `src/features/ascension/ascension.types.ts`.
+- Nouvelle montagne = une entrée dans `game/courses.ts` (id + graine) : les records sont
+  rangés par `courseId`, rien d'autre à migrer.
+
 ## TCG (`src/features/tcg/`)
 
 Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans

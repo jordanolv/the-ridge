@@ -13,6 +13,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     .sort();
 
   assert.deepEqual(routes, [
+    'get /api/activity/ascension/leaderboard',
     'get /api/activity/changelog',
     'get /api/activity/collection',
     'get /api/activity/daily',
@@ -40,6 +41,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/tcg/album',
     'get /api/activity/tcg/trades',
     'get /api/tcg/assets/:id',
+    'post /api/activity/ascension/finish',
+    'post /api/activity/ascension/start',
     'post /api/activity/daily/claim',
     'post /api/activity/expeditions/launch',
     'post /api/activity/inventory/color-role',
