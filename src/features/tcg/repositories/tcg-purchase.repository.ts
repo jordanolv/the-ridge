@@ -1,8 +1,7 @@
 import TcgBoosterPurchaseModel, { type TcgBoosterPurchaseDoc } from '../models/tcg-booster-purchase.model';
 import TcgShopWeekModel from '../models/tcg-shop-week.model';
 import type { TcgPurchaseRecord, TcgPurchaseStore } from '../services/tcg-purchase.service';
-
-const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 function toRecord(doc: TcgBoosterPurchaseDoc): TcgPurchaseRecord {
   return {
@@ -33,7 +32,7 @@ export const TcgPurchaseRepository: TcgPurchaseStore & {
       await TcgBoosterPurchaseModel.create({ ...purchase, state: 'pending' });
       return null;
     } catch (error) {
-      if (!isDuplicateKey(error)) throw error;
+      if (!isDuplicateKeyError(error)) throw error;
       const existing = await TcgBoosterPurchaseModel.findOne({ guildId: purchase.guildId, userId: purchase.userId, requestId: purchase.requestId }).lean<TcgBoosterPurchaseDoc>();
       if (!existing) throw error;
       return toRecord(existing);
@@ -78,7 +77,7 @@ export const TcgShopWeekRepository = {
     const { guildId, userId, weekKey, quantity, weeklyLimit } = purchase;
     if (weeklyLimit === null) return true;
     await TcgShopWeekModel.updateOne({ guildId, userId, weekKey }, { $setOnInsert: { guildId, userId, weekKey } }, { upsert: true }).catch(error => {
-      if (!isDuplicateKey(error)) throw error;
+      if (!isDuplicateKeyError(error)) throw error;
     });
     const res = await TcgShopWeekModel.updateOne(
       { guildId, userId, weekKey, receipts: { $ne: receipt }, bought: { $lte: weeklyLimit - quantity } },

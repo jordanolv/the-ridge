@@ -5,18 +5,17 @@ import TcgSetModel, { type TcgSetDoc } from '../models/tcg-set.model';
 import { TcgDuplicateError, type TcgCatalogStore } from '../services/tcg-catalog.service';
 import type { TcgOverlayFields } from '../services/tcg-catalog.rules';
 import { defaultFullArt, TCG_DEFAULT_FOCUS_Y, tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgOverlaySlot, type TcgSetView } from '../tcg.types';
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 type Stored<T> = T & { _id: unknown; createdAt?: Date; updatedAt?: Date };
 
 const iso = (date: Date | undefined) => (date ?? new Date(0)).toISOString();
 
-const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
-
 async function unique<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write();
   } catch (error) {
-    if (isDuplicateKey(error)) throw new TcgDuplicateError();
+    if (isDuplicateKeyError(error)) throw new TcgDuplicateError();
     throw error;
   }
 }

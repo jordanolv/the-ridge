@@ -1,5 +1,5 @@
 import { Coins, Gift, Layers, Minus, Plus, Puzzle, ShoppingBag, Sparkles } from 'lucide-react';
-import { useCallback, useState, type CSSProperties } from 'react';
+import { useCallback, useRef, useState, type CSSProperties } from 'react';
 import {
   TCG_BOOSTER_KIND_LABELS,
   TCG_RARITY_LABELS,
@@ -36,6 +36,7 @@ const OPEN_ERRORS: Record<TcgOpenFailure, string> = {
   disabled: 'Le TCG n’est pas encore ouvert.',
   booster: 'Ce booster ne peut pas être ouvert.',
   'no-booster': 'Tu n’as plus de booster de ce type.',
+  expired: 'Cette ouverture n’a pas pu être terminée à temps : préviens un admin.',
   conflict: 'Cette ouverture a déjà été envoyée pour un autre booster.',
   busy: 'Ouverture en cours de traitement, réessaie dans un instant.',
 };
@@ -93,10 +94,11 @@ function ShopBooster({
   onBuy: (quantity: number) => void;
 }) {
   const { currencySymbol } = useBranding();
-  const [quantity, setQuantity] = useState(1);
+  const [wanted, setQuantity] = useState(1);
   const [showOdds, setShowOdds] = useState(false);
   const remaining = summary.weeklyLimit === null ? summary.maxQuantity : Math.max(0, summary.weeklyLimit - summary.boughtThisWeek);
   const max = Math.min(summary.maxQuantity, remaining);
+  const quantity = Math.max(1, Math.min(wanted, max));
   const total = (booster.price ?? 0) * quantity;
   const disabled = busy || !summary.shopOpen || max === 0 || total > summary.balance;
 
@@ -121,11 +123,11 @@ function ShopBooster({
       {showOdds && <SlotOdds slots={booster.slots} />}
       <div className="mt-auto flex items-center gap-3">
         <div className="flex items-center rounded-xl border border-white/10">
-          <button aria-label="Un de moins" disabled={quantity <= 1} onClick={() => setQuantity(value => value - 1)} className="p-2 text-white/70 disabled:opacity-30">
+          <button aria-label="Un de moins" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)} className="p-2 text-white/70 disabled:opacity-30">
             <Minus size={14} />
           </button>
           <span className="w-6 text-center font-semibold">{quantity}</span>
-          <button aria-label="Un de plus" disabled={quantity >= max} onClick={() => setQuantity(value => value + 1)} className="p-2 text-white/70 disabled:opacity-30">
+          <button aria-label="Un de plus" disabled={quantity >= max} onClick={() => setQuantity(quantity + 1)} className="p-2 text-white/70 disabled:opacity-30">
             <Plus size={14} />
           </button>
         </div>
@@ -152,7 +154,7 @@ function OwnedBoosters({
   onOpen: (booster: TcgShopBooster, source: TcgBoosterSource) => void;
 }) {
   const owned = summary.boosters.filter(booster => booster.owned > 0);
-  const openable = summary.boosters;
+  const openable = summary.boosters.filter(booster => booster.openable);
   if (owned.length === 0 && summary.transitionBoosters === 0) {
     return <p className="text-sm text-white/50">Aucun booster pour l’instant : la boutique est juste en dessous.</p>;
   }
@@ -165,11 +167,12 @@ function OwnedBoosters({
             <p className="max-w-32 text-center text-sm font-semibold">{booster.name}</p>
             <button
               onClick={() => onOpen(booster, 'stock')}
-              disabled={busy}
+              disabled={busy || !booster.openable}
               className="rounded-xl bg-white px-5 py-2 text-sm font-semibold text-night-950 transition enabled:hover:brightness-110 disabled:opacity-40"
             >
               {busy ? 'Ouverture…' : 'Ouvrir'}
             </button>
+            {!booster.openable && <p className="max-w-32 text-center text-xs text-white/45">Aucune carte à tirer pour l’instant</p>}
           </div>
         ))}
       </div>
@@ -206,14 +209,34 @@ export function Tcg({ session }: { session: Session }) {
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const [opening, setOpening] = useState<TcgOpeningView | null>(null);
 
+  const pendingRequests = useRef(new Map<string, string>());
+
   const summary = override ?? (resource.status === 'ready' ? resource.data : null);
+
+  const requestIdFor = (key: string) => {
+    const existing = pendingRequests.current.get(key);
+    if (existing) return existing;
+    const created = crypto.randomUUID();
+    pendingRequests.current.set(key, created);
+    return created;
+  };
+
+  const settle = (key: string, result: { ok: boolean; summary: TcgPlayerSummary | null; reason?: string }) => {
+    if (result.ok || result.reason !== 'busy') pendingRequests.current.delete(key);
+    if (result.summary) setOverride(result.summary);
+    else if (result.ok) {
+      setOverride(null);
+      reload();
+    }
+  };
 
   const buy = async (booster: TcgShopBooster, quantity: number) => {
     setBusy(`buy:${booster.id}`);
     setNotice(null);
     try {
-      const result = await buyTcgBooster(session, { boosterId: booster.id, quantity, requestId: crypto.randomUUID() });
-      if (result.summary) setOverride(result.summary);
+      const key = `buy:${booster.id}:${quantity}`;
+      const result = await buyTcgBooster(session, { boosterId: booster.id, quantity, requestId: requestIdFor(key) });
+      settle(key, result);
       setNotice(
         result.ok
           ? { tone: 'success', text: `${plural(result.quantity, 'booster')} ${booster.name} ajouté${result.quantity > 1 ? 's' : ''} · −${formatNumber(result.total)} ${currencySymbol}` }
@@ -230,8 +253,9 @@ export function Tcg({ session }: { session: Session }) {
     setBusy(`open:${booster.id}`);
     setNotice(null);
     try {
-      const result = await openTcgBooster(session, { boosterId: booster.id, source, requestId: crypto.randomUUID() });
-      if (result.summary) setOverride(result.summary);
+      const key = `open:${booster.id}:${source}`;
+      const result = await openTcgBooster(session, { boosterId: booster.id, source, requestId: requestIdFor(key) });
+      settle(key, result);
       if (result.ok) setOpening(result.opening);
       else setNotice({ tone: 'error', text: OPEN_ERRORS[result.reason] });
     } catch {

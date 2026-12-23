@@ -31,13 +31,13 @@ export interface TcgPlayerDeps {
   now(): number;
 }
 
-const isShown = (booster: TcgBoosterView, owned: number) => booster.status !== 'draft' && (booster.status === 'active' || owned > 0);
+const isShown = (booster: TcgBoosterView, owned: number) => booster.status !== 'draft' && (owned > 0 || (booster.status === 'active' && booster.poolSize > 0));
 
 export function shopBoosters(boosters: readonly TcgBoosterView[], sets: readonly TcgSetView[], inventory: TcgInventoryView): TcgShopBooster[] {
   const owned = new Map(inventory.boosters.map(stock => [stock.boosterId, stock.count]));
   const setsById = new Map(sets.map(set => [set.id, set]));
   return boosters
-    .filter(booster => booster.poolSize > 0 && isShown(booster, owned.get(booster.id) ?? 0))
+    .filter(booster => isShown(booster, owned.get(booster.id) ?? 0))
     .map(booster => ({
       id: booster.id,
       name: booster.name,
@@ -46,7 +46,8 @@ export function shopBoosters(boosters: readonly TcgBoosterView[], sets: readonly
       accentColor: booster.accentColor,
       kind: booster.kind,
       featured: booster.featured,
-      forSale: booster.status === 'active' && booster.price !== null,
+      forSale: booster.status === 'active' && booster.price !== null && booster.poolSize > 0,
+      openable: booster.poolSize > 0,
       price: booster.price,
       slots: booster.slots,
       sets: booster.setIds.flatMap(id => {

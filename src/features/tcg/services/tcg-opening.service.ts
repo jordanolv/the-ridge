@@ -3,6 +3,7 @@ import type { TcgBoosterSlot, TcgRarity } from '../tcg.types';
 import { drawBooster, type TcgRandom } from './tcg-draw';
 import {
   reservedOpening,
+  TCG_OPENING_EXPIRY_MS,
   type TcgBoosterSource,
   type TcgInventoryCommitter,
   type TcgOpeningCard,
@@ -105,6 +106,10 @@ export class TcgOpeningService {
   }
 
   private async finish(record: TcgOpeningRecord, replayed: boolean): Promise<TcgOpeningResult> {
+    if (this.deps.now() - record.createdAt.getTime() > TCG_OPENING_EXPIRY_MS) {
+      await this.deps.store.settleRefused(record.openingId, 'expired');
+      return { status: 'refused', reason: 'expired' };
+    }
     const committed = await this.deps.inventory.commitOpening({
       guildId: record.guildId,
       userId: record.userId,

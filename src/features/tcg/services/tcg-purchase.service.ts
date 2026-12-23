@@ -155,11 +155,11 @@ export class TcgPurchaseService {
     const receipt = tcgPurchaseReceipt(purchase);
     try {
       if (purchase.weeklyLimit !== null && !(await this.deps.reserveWeekly(purchase, receipt))) {
-        return this.failWith(purchase, leaseUntil, 'limit');
+        return await this.failWith(purchase, leaseUntil, 'limit');
       }
       if ((await this.deps.debitOnce(purchase.userId, purchase.total, receipt)) === 'funds') {
         if (purchase.weeklyLimit !== null) await this.deps.releaseWeekly(purchase, receipt);
-        return this.failWith(purchase, leaseUntil, 'funds');
+        return await this.failWith(purchase, leaseUntil, 'funds');
       }
       await this.deps.grantOnce(purchase, receipt);
       await this.deps.logBurnOnce(purchase.userId, purchase.total, tcgPurchaseReason(purchase), receipt);

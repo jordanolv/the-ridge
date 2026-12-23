@@ -20,7 +20,6 @@ export const TcgActivityService = {
     const result = await tcgPurchases().buy({ guildId, userId, ...input });
     const summary = await summaryOrNull(guildId, userId);
     if ('reason' in result) return { ok: false, reason: result.reason, summary };
-    if (!summary) return { ok: false, reason: 'busy', summary: null };
     return { ok: true, replayed: result.replayed, quantity: result.purchase.quantity, total: result.purchase.total, summary };
   },
 
@@ -36,7 +35,6 @@ export const TcgActivityService = {
     if (result.status === 'refused') return { ok: false, reason: result.reason, summary };
     const { opening, replayed } = result;
     const [cards, booster] = await Promise.all([tcgPlayer().revealed(guildId, opening.cards), TcgBoosterRepository.find(guildId, opening.boosterId)]);
-    if (!summary) return { ok: false, reason: 'busy', summary: null };
     return {
       ok: true,
       opening: {

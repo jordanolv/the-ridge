@@ -17,8 +17,8 @@ import { TcgBoosterCatalogService } from './tcg-booster-catalog.service';
 import type { TcgOpeningRecord } from './tcg-opening.store';
 import { newTcgOpeningId, TcgOpeningService } from './tcg-opening.service';
 import { TcgPlayerService } from './tcg-player.service';
-import { TcgPublicationRefusedError, TcgPublicationService } from './tcg-publication.service';
-import { tcgPublicationMessage, type TcgPublishedCard } from './tcg-publication.view';
+import { TcgPublicationNotSentError, TcgPublicationRefusedError, TcgPublicationService } from './tcg-publication.service';
+import { TCG_GALLERY_MAX_ITEMS, tcgPublicationMessage, type TcgPublishedCard } from './tcg-publication.view';
 import { newTcgPurchaseId, TcgPurchaseService } from './tcg-purchase.service';
 
 const LOG = { feature: 'tcg', title: '🃏 Ouvertures de boosters' };
@@ -115,7 +115,7 @@ async function publishedCards(opening: TcgOpeningRecord): Promise<{ cards: TcgPu
     const card = cardsById.get(drawn.cardId);
     if (!card) continue;
     const set = setsById.get(card.setId);
-    const asset = card.imageAssetId ? await TcgAssetRepository.read(card.imageAssetId).catch(() => null) : null;
+    const asset = card.imageAssetId && files.length < TCG_GALLERY_MAX_ITEMS ? await TcgAssetRepository.read(card.imageAssetId).catch(() => null) : null;
     const extension = asset ? IMAGE_EXTENSIONS[asset.contentType] : undefined;
     const imageFile = asset && extension ? `tcg-${opening.openingId}-${index}.${extension}` : null;
     if (asset && imageFile) files.push(new AttachmentBuilder(asset.data, { name: imageFile }));
@@ -140,10 +140,17 @@ export function tcgPublications(client: Client): TcgPublicationService {
     channelId: activityPublicationChannel,
     gateway: {
       async send(channelId, opening) {
+        const { channel, booster, cards, files } = await Promise.all([
+          publicationChannel(client, channelId),
+          TcgBoosterRepository.find(opening.guildId, opening.boosterId),
+          publishedCards(opening),
+        ])
+          .then(([channel, booster, published]) => ({ channel, booster, ...published }))
+          .catch(error => {
+            if (error instanceof TcgPublicationRefusedError) throw error;
+            throw new TcgPublicationNotSentError((error as Error).message);
+          });
         try {
-          const channel = await publicationChannel(client, channelId);
-          const booster = await TcgBoosterRepository.find(opening.guildId, opening.boosterId);
-          const { cards, files } = await publishedCards(opening);
           const message = await channel.send({
             components: [tcgPublicationMessage({ userId: opening.userId, boosterName: booster?.name ?? 'Booster', boosterIcon: booster?.icon ?? '', cards })],
             files,

@@ -4,12 +4,11 @@ import { isTcgRequestId } from '../../../features/tcg/services/tcg-opening.servi
 import { TCG_MAX_PURCHASE_QUANTITY } from '../../../features/tcg/services/tcg-purchase.service';
 import { getGuildId } from '../../../shared/guild';
 import { activityUser, defineActivityEndpoints, requireActivityUser } from './activity-endpoints';
+import { isObjectIdString } from '../../../shared/utils/mongo';
 
-const OBJECT_ID = /^[0-9a-f]{24}$/;
 const OPENING_ID = /^[0-9a-f]{24}$/;
 const SOURCES = ['stock', 'transition'] as const;
 
-const isBoosterId = (value: unknown): value is string => typeof value === 'string' && OBJECT_ID.test(value);
 const isQuantity = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= TCG_MAX_PURCHASE_QUANTITY;
 const isSource = (value: unknown): value is (typeof SOURCES)[number] => SOURCES.includes(value as (typeof SOURCES)[number]);
 
@@ -20,7 +19,7 @@ export default defineActivityEndpoints((router, { client }) => {
 
   router.post('/api/activity/tcg/boosters/buy', requireActivityUser, async (req, res) => {
     const { boosterId, quantity, requestId } = req.body ?? {};
-    if (!isBoosterId(boosterId) || !isQuantity(quantity) || !isTcgRequestId(requestId)) {
+    if (!isObjectIdString(boosterId) || !isQuantity(quantity) || !isTcgRequestId(requestId)) {
       res.status(400).json({ error: 'Demande d’achat invalide' });
       return;
     }
@@ -29,7 +28,7 @@ export default defineActivityEndpoints((router, { client }) => {
 
   router.post('/api/activity/tcg/boosters/open', requireActivityUser, async (req, res) => {
     const { boosterId, source, requestId } = req.body ?? {};
-    if (!isBoosterId(boosterId) || !isSource(source) || !isTcgRequestId(requestId)) {
+    if (!isObjectIdString(boosterId) || !isSource(source) || !isTcgRequestId(requestId)) {
       res.status(400).json({ error: 'Demande d’ouverture invalide' });
       return;
     }

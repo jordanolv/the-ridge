@@ -1,14 +1,16 @@
 import TcgUserInventoryModel, { type TcgUserInventoryDoc } from '../models/tcg-user-inventory.model';
 import { addOpenedCards } from '../services/tcg-inventory.math';
-import type { TcgCommitResult, TcgInventoryCommitter, TcgOpeningCommit } from '../services/tcg-opening.store';
+import { TCG_OPENING_RECEIPT_RETENTION_MS, type TcgCommitResult, type TcgInventoryCommitter, type TcgOpeningCommit } from '../services/tcg-opening.store';
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
-const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
-
-/** Reçus d'ouverture gardés dans l'inventaire : bien plus que les ouvertures encore en reprise à un instant donné. */
-const OPENING_RECEIPTS = 50;
 const COMMIT_ATTEMPTS = 8;
 
 type InventoryRow = Partial<TcgUserInventoryDoc> & { _id: unknown };
+
+function pruneOpeningReceipts(id: unknown, now: Date): Promise<unknown> {
+  const before = new Date(now.getTime() - TCG_OPENING_RECEIPT_RETENTION_MS);
+  return TcgUserInventoryModel.updateOne({ _id: id }, { $pull: { openings: { openedAt: { $lt: before } } } }).catch(error => console.error('[TCG] purge des reçus d’ouverture :', error));
+}
 
 export interface TcgInventorySnapshot {
   boosters: { boosterId: string; count: number }[];
@@ -19,7 +21,7 @@ export interface TcgInventorySnapshot {
 
 async function ensureInventory(guildId: string, userId: string): Promise<void> {
   await TcgUserInventoryModel.updateOne({ guildId, userId }, { $setOnInsert: { guildId, userId } }, { upsert: true }).catch(error => {
-    if (!isDuplicateKey(error)) throw error;
+    if (!isDuplicateKeyError(error)) throw error;
   });
 }
 
@@ -104,11 +106,14 @@ export const TcgInventoryRepository: TcgInventoryCommitter & {
         {
           $set: { cards },
           $inc: { revision: 1, ...guard.inc },
-          $push: { openings: { $each: [receipt], $slice: -OPENING_RECEIPTS } },
+          $push: { openings: receipt },
         },
         guard.arrayFilters ? { arrayFilters: guard.arrayFilters } : {},
       );
-      if (result.matchedCount === 1) return { status: 'committed', isNew };
+      if (result.matchedCount === 1) {
+        await pruneOpeningReceipts(row._id, commit.openedAt);
+        return { status: 'committed', isNew };
+      }
     }
     throw new Error('ouverture TCG en conflit, réessayer');
   },

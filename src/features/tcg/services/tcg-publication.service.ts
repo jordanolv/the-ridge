@@ -9,6 +9,9 @@ const DUE_BATCH = 10;
 /** Le salon ou Discord a refusé : réessayer ne changera rien. */
 export class TcgPublicationRefusedError extends Error {}
 
+/** Échec avant tout appel d'envoi : Discord n'a rien reçu, la fenêtre du `nonce` ne s'applique pas. */
+export class TcgPublicationNotSentError extends Error {}
+
 export interface TcgPublicationGateway {
   send(channelId: string, opening: TcgOpeningRecord): Promise<string>;
 }
@@ -65,7 +68,8 @@ export class TcgPublicationService {
       return this.complete(opening, leaseUntil, { status: 'published', channelId, messageId });
     } catch (error) {
       if (error instanceof TcgPublicationRefusedError) return this.complete(opening, leaseUntil, { status: 'failed', channelId, error: error.message });
-      return this.complete(opening, leaseUntil, { status: 'pending', channelId, nextAttemptAt: new Date(this.deps.now() + RETRY_MS), error: errorText(error), reachedDiscord: true });
+      const reachedDiscord = !(error instanceof TcgPublicationNotSentError);
+      return this.complete(opening, leaseUntil, { status: 'pending', channelId, nextAttemptAt: new Date(this.deps.now() + RETRY_MS), error: errorText(error), reachedDiscord });
     }
   }
 

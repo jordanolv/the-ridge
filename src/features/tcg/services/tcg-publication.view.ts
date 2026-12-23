@@ -3,7 +3,7 @@ import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { isOutOfSet, TCG_RARITY_COLORS, TCG_RARITY_LABELS, TCG_RARITY_SYMBOLS, tcgRarityRank, type TcgRarity } from '../tcg.types';
 
 export const TCG_VIEW_ID = 'tcg';
-const MAX_GALLERY_ITEMS = 5;
+export const TCG_GALLERY_MAX_ITEMS = 5;
 
 export interface TcgPublishedCard {
   title: string;
@@ -46,7 +46,7 @@ export function tcgPublicationMessage(publication: TcgPublication): ContainerBui
     .setAccentColor(hexToInt(TCG_RARITY_COLORS[best]))
     .addTextDisplayComponents(text => text.setContent(`## ${icon} ${publication.boosterName}\n-# <@${publication.userId}> a ouvert un booster`));
 
-  const images = cards.flatMap(card => (card.imageFile ? [card] : [])).slice(0, MAX_GALLERY_ITEMS);
+  const images = cards.flatMap(card => (card.imageFile ? [card] : [])).slice(0, TCG_GALLERY_MAX_ITEMS);
   if (images.length > 0) {
     container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(

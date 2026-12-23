@@ -1,7 +1,6 @@
 import TcgStyleModel, { type TcgStyleDoc } from '../models/tcg-style.model';
 import type { TcgStyleStore } from '../services/tcg-catalog.service';
-
-const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 export const TcgStyleRepository: TcgStyleStore = {
   async list(guildId) {
@@ -25,7 +24,7 @@ export const TcgStyleRepository: TcgStyleStore = {
     try {
       await TcgStyleModel.updateOne(slot, { $set: { css } }, { upsert: true });
     } catch (error) {
-      if (!isDuplicateKey(error)) throw error;
+      if (!isDuplicateKeyError(error)) throw error;
       await TcgStyleModel.updateOne(slot, { $set: { css } });
     }
   },

@@ -281,7 +281,7 @@ export interface TcgConfigInput {
 }
 
 export type TcgPurchaseFailure = 'disabled' | 'closed' | 'booster' | 'quantity' | 'limit' | 'funds' | 'conflict' | 'busy';
-export type TcgOpenFailure = 'disabled' | 'booster' | 'no-booster' | 'conflict' | 'busy';
+export type TcgOpenFailure = 'disabled' | 'booster' | 'no-booster' | 'expired' | 'conflict' | 'busy';
 
 export interface TcgCardSetView {
   code: string;
@@ -310,6 +310,7 @@ export interface TcgShopBooster {
   kind: TcgBoosterKind;
   featured: boolean;
   forSale: boolean;
+  openable: boolean;
   price: number | null;
   slots: TcgBoosterSlot[];
   sets: { code: string; name: string }[];
@@ -330,7 +331,7 @@ export interface TcgPlayerSummary {
 }
 
 export type TcgBuyResult =
-  | { ok: true; replayed: boolean; quantity: number; total: number; summary: TcgPlayerSummary }
+  | { ok: true; replayed: boolean; quantity: number; total: number; summary: TcgPlayerSummary | null }
   | { ok: false; reason: TcgPurchaseFailure; summary: TcgPlayerSummary | null };
 
 export interface TcgOpeningView {
@@ -341,5 +342,5 @@ export interface TcgOpeningView {
 }
 
 export type TcgOpenResult =
-  | { ok: true; opening: TcgOpeningView; summary: TcgPlayerSummary }
+  | { ok: true; opening: TcgOpeningView; summary: TcgPlayerSummary | null }
   | { ok: false; reason: TcgOpenFailure; summary: TcgPlayerSummary | null };

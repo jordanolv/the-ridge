@@ -1,7 +1,12 @@
 import type { TcgRarity } from '../tcg.types';
 
 export type TcgBoosterSource = 'stock' | 'transition';
-export type TcgOpeningRefusal = 'no-booster';
+export type TcgOpeningRefusal = 'no-booster' | 'expired';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Une ouverture encore en reprise au-delà est refusée : son reçu dans l'inventaire ne vit qu'un jour de plus. */
+export const TCG_OPENING_EXPIRY_MS = 7 * DAY_MS;
+export const TCG_OPENING_RECEIPT_RETENTION_MS = TCG_OPENING_EXPIRY_MS + DAY_MS;
 export type TcgPublishStatus = 'pending' | 'publishing' | 'published' | 'skipped' | 'failed';
 
 export interface TcgOpeningCard {

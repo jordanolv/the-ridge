@@ -1,7 +1,6 @@
 import TcgBoosterOpeningModel, { type TcgBoosterOpeningDoc } from '../models/tcg-booster-opening.model';
 import type { TcgOpeningRecord, TcgOpeningStore } from '../services/tcg-opening.store';
-
-const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 function toRecord(doc: TcgBoosterOpeningDoc): TcgOpeningRecord {
   return {
@@ -48,7 +47,7 @@ export const TcgOpeningRepository: TcgOpeningStore = {
       await TcgBoosterOpeningModel.create({ ...opening, state: 'opening' });
       return null;
     } catch (error) {
-      if (!isDuplicateKey(error)) throw error;
+      if (!isDuplicateKeyError(error)) throw error;
       const existing = await TcgBoosterOpeningModel.findOne({ guildId: opening.guildId, userId: opening.userId, requestId: opening.requestId }).lean<TcgBoosterOpeningDoc>();
       if (!existing) throw error;
       return toRecord(existing);

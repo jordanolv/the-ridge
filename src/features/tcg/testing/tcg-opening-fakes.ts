@@ -6,6 +6,7 @@ import {
   type TcgInventoryCommitter,
   type TcgOpeningCommit,
   type TcgOpeningRecord,
+  type TcgOpeningRefusal,
   type TcgOpeningStore,
 } from '../services/tcg-opening.store';
 import type { NewTcgPurchase, TcgPurchaseRecord, TcgPurchaseStore } from '../services/tcg-purchase.service';
@@ -41,7 +42,7 @@ export class MemoryTcgOpeningStore implements TcgOpeningStore {
     if (record?.state === 'opening') Object.assign(record, { state: 'opened', cards: clone(cards), publishStatus: 'pending', publishDeadlineAt });
   }
 
-  async settleRefused(openingId: string, refusal: 'no-booster') {
+  async settleRefused(openingId: string, refusal: TcgOpeningRefusal) {
     const record = this.records.get(openingId);
     if (record?.state === 'opening') Object.assign(record, { state: 'refused', refusal });
   }

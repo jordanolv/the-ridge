@@ -77,7 +77,6 @@ export class TcgBoosterCatalogService {
     return { ok: true, data: await this.store.updateConfig(guildId, fields.value) };
   }
 
-  /** Un booster retiré de la vente s'ouvre encore : ceux qui l'ont acheté ne perdent rien. */
   async openable(guildId: string, boosterId: string): Promise<TcgOpenableBooster | null> {
     const booster = await this.store.find(guildId, boosterId);
     if (!booster || booster.status === 'draft') return null;

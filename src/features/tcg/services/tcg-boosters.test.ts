@@ -5,8 +5,10 @@ import { MemoryTcgInventory, MemoryTcgOpeningStore, MemoryTcgPurchaseStore, Memo
 import { tcgBoosterFields, tcgConfigFields } from './tcg-booster.rules';
 import { availableRarity, drawBooster } from './tcg-draw';
 import { addOpenedCards } from './tcg-inventory.math';
+import { TCG_OPENING_EXPIRY_MS } from './tcg-opening.store';
+import { shopBoosters } from './tcg-player.service';
 import { STALE_OPENING_MS, TcgOpeningService } from './tcg-opening.service';
-import { TcgPublicationRefusedError, TcgPublicationService, TCG_NONCE_WINDOW_MS } from './tcg-publication.service';
+import { TcgPublicationNotSentError, TcgPublicationRefusedError, TcgPublicationService, TCG_NONCE_WINDOW_MS } from './tcg-publication.service';
 import { STALE_PURCHASE_MS, TcgPurchaseService, tcgPurchaseReceipt } from './tcg-purchase.service';
 
 const GUILD = 'g';
@@ -157,6 +159,44 @@ test('ouverture : refusée tant que le TCG n’est pas activé', async () => {
   w.inventory.give('alice', BOOSTER, 1);
   assert.deepEqual(await w.service.open(openRequest('avant-bascule')), { status: 'refused', reason: 'disabled' });
   assert.equal(w.inventory.member('alice').boosters.get(BOOSTER), 1);
+});
+
+test('ouverture : une réservation restée en reprise au-delà de l’expiration est refusée sans écriture', async () => {
+  const w = openingWorld();
+  w.inventory.give('alice', BOOSTER, 1);
+  w.inventory.failNextCommit = true;
+  await assert.rejects(w.service.open(openRequest('oubliee')));
+  w.advance(TCG_OPENING_EXPIRY_MS + 1);
+  await w.service.recoverStale();
+  assert.equal([...w.store.records.values()][0].state, 'refused');
+  assert.deepEqual(await w.service.open(openRequest('oubliee')), { status: 'refused', reason: 'expired' });
+  assert.equal(w.inventory.member('alice').boosters.get(BOOSTER), 1);
+});
+
+test('boosters du joueur : un booster possédé reste visible sans carte à tirer, ni vendu ni ouvrable', () => {
+  const booster = {
+    id: BOOSTER,
+    name: 'Première ascension',
+    description: '',
+    icon: '',
+    accentColor: '#F5C451',
+    kind: 'standard' as const,
+    status: 'active' as const,
+    featured: false,
+    setIds: [],
+    price: 25,
+    sortOrder: 0,
+    slots: defaultTcgBoosterSlots(),
+    poolSize: 0,
+    createdAt: '',
+    updatedAt: '',
+  };
+  const empty = { boosters: [], transitionBoosters: 0, fragments: 0, cards: [] };
+  assert.deepEqual(shopBoosters([booster], [], empty), []);
+  const [owned] = shopBoosters([booster], [], { ...empty, boosters: [{ boosterId: BOOSTER, count: 2 }] });
+  assert.equal(owned.owned, 2);
+  assert.equal(owned.forSale, false);
+  assert.equal(owned.openable, false);
 });
 
 test('ouverture : une panne après la réservation est terminée par la reprise, avec les cartes tirées au départ', async () => {
@@ -347,6 +387,17 @@ test('publication : erreur passagère réessayée dans la fenêtre du nonce, pui
   assert.deepEqual(w.sent, []);
   assert.equal(w.store.records.get('o1')?.publishStatus, 'failed');
   assert.deepEqual(w.reports, ['o1:failed']);
+});
+
+test('publication : un échec avant l’envoi n’ouvre pas la fenêtre du nonce, la publication repart ensuite', async () => {
+  const w = publicationWorld();
+  w.gateway.fail = new TcgPublicationNotSentError('Mongo indisponible');
+  await w.service.reveal('o1');
+  w.advance(TCG_NONCE_WINDOW_MS + 60_000);
+  w.gateway.fail = null;
+  await w.service.publishDue();
+  assert.equal(w.sent.length, 1);
+  assert.equal(w.store.records.get('o1')?.publishStatus, 'published');
 });
 
 test('publication : salon refusé = échec journalisé ; aucun salon = ignorée', async () => {

@@ -17,6 +17,7 @@ const BOOSTER: TcgShopBooster = {
   kind: 'standard',
   featured: true,
   forSale: true,
+  openable: true,
   price: 25,
   slots: defaultTcgBoosterSlots(),
   sets: [{ code: SAMPLE_TCG_SET.code, name: SAMPLE_TCG_SET.name }],

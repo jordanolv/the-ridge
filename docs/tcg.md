@@ -61,7 +61,8 @@ vers le bas.
   emplacement ; `archive` : anciennes saisonnières, taux plus faibles.
 - Un booster en vente ou retiré ne repasse jamais en brouillon ; seul un brouillon se supprime. Un booster
   retiré n'est plus vendu mais ceux déjà possédés restent ouvrables.
-- Mise en vente refusée si aucune carte n'est tirable.
+- Mise en vente refusée si aucune carte n'est tirable. Un booster possédé dont les cartes ont disparu reste
+  affiché chez le joueur, non ouvrable tant qu'aucune carte n'est tirable.
 
 ### Achat (`POST /api/activity/tcg/boosters/buy`)
 
@@ -77,7 +78,10 @@ est la seule limite : aucune autre source de boosters n'est plafonnée.
 Clé `requestId` par clic. Les cartes sont tirées puis figées dans `tcg_booster_openings` avant toute
 écriture d'inventaire ; l'inventaire est écrit en une mise à jour gardée par `revision` (stock −1,
 cartes, reçu d'ouverture). Un rejeu rend la même ouverture, un crash est repris par le cron sans
-nouveau tirage. Un double reste un exemplaire de plus (`count`) : le recyclage en fragments vient
+nouveau tirage. Les reçus d'ouverture vivent 8 jours dans l'inventaire ; une ouverture encore en reprise
+au-delà de 7 jours est refusée (`expired`) plutôt que réécrite à l'aveugle. Un clic renvoyé après une
+réponse `busy` ou une coupure réseau garde la même clé : c'est un rejeu, jamais un second achat ou une
+seconde ouverture. Un double reste un exemplaire de plus (`count`) : le recyclage en fragments vient
 avec la PR 2. Le booster de transition s'ouvre dans le booster choisi par le membre.
 
 ### Annonce dans #📡・activité

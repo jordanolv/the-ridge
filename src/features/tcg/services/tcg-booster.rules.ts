@@ -11,6 +11,7 @@ import {
   type TcgConfigInput,
 } from '../tcg.types';
 import { color, fail, has, integer, oneOf, only, run, text, type TcgRuleResult } from './tcg-catalog.rules';
+import { isObjectIdString } from '../../../shared/utils/mongo';
 
 export interface TcgBoosterFields {
   name: string;
@@ -27,14 +28,13 @@ export interface TcgBoosterFields {
 }
 
 const BOOSTER_KEYS = ['name', 'description', 'icon', 'accentColor', 'kind', 'status', 'featured', 'setIds', 'price', 'sortOrder', 'slots'] as const;
-const OBJECT_ID = /^[0-9a-f]{24}$/;
 export const TCG_SHOP_LIMIT_MAX = 100;
 export const TCG_BOOSTER_PRICE_MAX = 1000;
 
 function setIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) fail('Séries : liste attendue');
   const ids = [...new Set(raw as unknown[])];
-  if (ids.some(id => typeof id !== 'string' || !OBJECT_ID.test(id))) fail('Séries : identifiant inconnu');
+  if (ids.some(id => !isObjectIdString(id))) fail('Séries : identifiant inconnu');
   if (ids.length > 20) fail('Séries : 20 au plus');
   return ids as string[];
 }
