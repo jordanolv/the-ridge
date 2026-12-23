@@ -1,23 +1,93 @@
 # tcg.md — Le TCG, successeur de Peak Hunters
 
 Suivi : issue #173. L'Étape 1 pose le socle : données, atelier dans ⚙️ Admin → TCG, composant
-`<TcgCard />` et bascule depuis Peak Hunters. Ouverture des boosters, boutique et vocal (Étape 2),
-échanges (Étape 3) viennent ensuite.
+`<TcgCard />` et bascule depuis Peak Hunters. L'Étape 2 est livrée en trois PR, sur les règles fixées
+le 2026-12-23 :
 
-**Tant que `tcg_config.enabled` est `false`, Peak Hunters tourne comme avant.** Rien dans l'Étape 1
-ne coupe les packs, expéditions ou spawns : ils sont retirés par l'Étape 2.
+1. raretés, types de boosters, boutique, ouverture dans l'Activity, annonce dans #📡・activité ;
+2. booster hebdomadaire, fragments vocaux, monnaie et boosters des jeux, recyclage des doubles,
+   coupure des sources Peak Hunters et ouverture de l'onglet à tous ;
+3. échanges asynchrones et album par série.
+
+**Tant que `tcg_config.enabled` est `false`, Peak Hunters tourne comme avant.** Les packs, expéditions
+et spawns ne sont coupés que par la PR 2. D'ici là l'onglet 🃏 Cartes reste réservé aux admins
+(`audience: 'admins'`).
 
 ## Données
 
 | Collection | Contenu |
 |---|---|
-| `tcg_config` | un document par `guildId` : `enabled`, `transitionDoneAt`, `boosterPrice` (15), `cardsPerBooster` (3), `weeklyTradeLimit` (2), `fragmentsPerBooster` (20), overlays globaux |
+| `tcg_config` | un document par `guildId` : `enabled`, `transitionDoneAt`, `boosterPrice` (25, prix proposé à la création d'un booster), `cardsPerBooster` (5), `shopWeeklyLimit` (`null` = sans limite), `weeklyTradeLimit` (2), `fragmentsPerBooster` (20), overlays globaux |
 | `tcg_sets` | séries (`code` unique par serveur, 2 à 5 caractères), statut `draft` → `active` → `archived`, overlays de la série |
 | `tcg_cards` | cartes, numéro unique par série, `fullArt`, `imageFocusY`, overlay propre à la carte |
 | `tcg_assets` | illustrations et overlays en binaire dans MongoDB (survivent aux redéploiements, pas de volume) |
-| `tcg_user_inventory` | cartes possédées, boosters par série, boosters de transition, fragments, reçus |
+| `tcg_user_inventory` | cartes possédées, boosters par type, boosters de transition, fragments, reçus, `revision`, 50 derniers reçus d'ouverture |
+| `tcg_boosters` | types de boosters : séries tirées, statut `draft` → `active` → `retired`, prix (`null` = hors boutique), emplacements |
+| `tcg_booster_purchases` | un achat par membre et `requestId`, bail de 30 s, étapes rejouables |
+| `tcg_shop_weeks` | achats de la semaine par membre (`weekKey` du lundi, Paris) quand la limite est active |
+| `tcg_booster_openings` | une ouverture par membre et `requestId`, cartes tirées avant l'écriture, état de publication |
 
-Le prix d'un booster (15) est celui d'un Pack Sentier : trois cartes à 5 (`shop.md` §4).
+Le prix par défaut d'un booster (25) est celui d'un Pack Falaise : cinq cartes à 5 (`shop.md` §4).
+
+## Raretés
+
+Les ids ne changent pas (pas de migration), seuls les libellés suivent l'échelle validée :
+
+| Id | Libellé | Symbole | Rendu | Chance dans le slot chance |
+|---|---|:---:|---|---:|
+| `common` | Commune | ● | classique | — |
+| `uncommon` | Peu commune | ◆ | classique | — |
+| `rare` | Rare | ★ | classique | ~54 % |
+| `holo` | Rare Holo | ★ | classique, illustration brillante | ~1/3 |
+| `epic` | Ultra Rare | ★★ | full art | ~1/15 |
+| `illustration` | Illustration Rare | ★★ | full art, scène sans cadre | ~1/25 |
+| `legendary` | Illustration Spéciale | ★★★ | full art premium (membre mis en scène) | ~1/80 |
+| `secret` | Secrète Or | 👑 | dorée, numéro hors série (`064/060`) | ~1/150 |
+
+`printedTotal` d'une série ne compte pas les Secrètes Or : leur numéro dépasse le total imprimé.
+Le mode par défaut d'une carte est full art à partir d'Ultra Rare ; l'atelier peut toujours le changer.
+
+## Boosters
+
+Un type de booster (⚙️ Admin → TCG → *Boosters et boutique*) tire dans les cartes des séries publiées
+qu'il liste. Chaque emplacement porte des poids relatifs par rareté (`TcgBoosterSlot`), affichés en
+chances dans l'atelier comme dans la boutique. Composition par défaut (`defaultTcgBoosterSlots`) :
+trois Commune / Peu commune (70 / 30), une Rare garantie, un slot chance (tableau ci-dessus). Aucune
+garantie de rareté hors de ces poids : un booster *exceptionnel* garantit en n'ayant que des raretés
+hautes dans un emplacement. Une rareté absente des séries tirées retombe sur la plus proche, d'abord
+vers le bas.
+
+- `standard` : booster d'une extension, reste en vente après la suivante ; `exceptional` : garanties par
+  emplacement ; `archive` : anciennes saisonnières, taux plus faibles.
+- Un booster en vente ou retiré ne repasse jamais en brouillon ; seul un brouillon se supprime. Un booster
+  retiré n'est plus vendu mais ceux déjà possédés restent ouvrables.
+- Mise en vente refusée si aucune carte n'est tirable.
+
+### Achat (`POST /api/activity/tcg/boosters/buy`)
+
+Clé `requestId` par clic, unique par membre en base. Étapes, chacune avec son reçu
+`tcg-shop:<purchaseId>` : réservation hebdomadaire (si `shopWeeklyLimit`), débit `debitOnce`
+(`users.debitReceipts`), crédit des boosters, journal `burn`. Fonds insuffisants : la réservation est
+rendue. Un rejeu ou un double clic retrouve le même achat ; une erreur au milieu est reprise par
+`TcgBoostersCron` (toutes les 5 s) après 10 s, sans double débit ni double crédit. La limite boutique
+est la seule limite : aucune autre source de boosters n'est plafonnée.
+
+### Ouverture (`POST /api/activity/tcg/boosters/open`)
+
+Clé `requestId` par clic. Les cartes sont tirées puis figées dans `tcg_booster_openings` avant toute
+écriture d'inventaire ; l'inventaire est écrit en une mise à jour gardée par `revision` (stock −1,
+cartes, reçu d'ouverture). Un rejeu rend la même ouverture, un crash est repris par le cron sans
+nouveau tirage. Un double reste un exemplaire de plus (`count`) : le recyclage en fragments vient
+avec la PR 2. Le booster de transition s'ouvre dans le booster choisi par le membre.
+
+### Annonce dans #📡・activité
+
+À la fin de la révélation, le front appelle `POST /api/activity/tcg/openings/:id/revealed` ; sinon
+le cron publie après l'échéance (2,5 s par carte + 15 s). Salon : salon activité du Refuge, sinon son
+repli, jamais le salon du panneau (`activityPublicationChannel`). Chaque tentative prend un bail et
+envoie avec `nonce` + `enforceNonce` ; passé la fenêtre de déduplication de Discord (2 min) sans
+confirmation, rien n'est renvoyé et l'échec est journalisé. Sans salon ou sans permission (*Voir*,
+*Envoyer*, *Joindre des fichiers*), l'ouverture réussit et l'annonce est abandonnée.
 
 ## Images
 
