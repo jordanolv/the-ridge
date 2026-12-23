@@ -96,7 +96,7 @@ function patchesFor(level: Level): Patch[] {
       const x = -50 + rng() * (level.width + 100);
       const r = 4 + rng() * 10;
       const kind: Patch['kind'] = z === 'forest' ? (rng() < 0.7 ? 'moss' : 'lichen') : z === 'rock' ? (rng() < 0.6 ? 'lichen' : 'moss') : rng() < 0.75 ? 'snow' : 'streak';
-      const size = kind === 'snow' ? 2.2 : 1;
+      const size = kind === 'snow' ? 1.3 : 1;
       patches.push({ x, y: y + rng() * 30, rx: r * size * (1.2 + rng()), ry: r * size * (0.5 + rng() * 0.4), kind });
     }
     if (z === 'forest' && rng() < 0.55) {
@@ -127,11 +127,9 @@ function pineShape(ctx: CanvasRenderingContext2D, x: number, y: number, h: numbe
   ctx.closePath();
 }
 
-/** Congère posée sur une aspérité : dessus arrondi, dessous plat, ombre portée. */
+/** Congère posée sur une aspérité : dessus arrondi, dessous plat. */
 function drift(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  ctx.fillStyle = 'rgba(20,30,60,0.22)';
-  ctx.fillRect(x - w * 0.9, y + 1, w * 1.8, Math.max(1.5, h * 0.35));
-  ctx.fillStyle = 'rgba(240,246,255,0.78)';
+  ctx.fillStyle = 'rgba(240,246,255,0.5)';
   ctx.beginPath();
   ctx.moveTo(x - w, y);
   ctx.quadraticCurveTo(x - w * 0.6, y - h * 1.1, x - w * 0.1, y - h);
