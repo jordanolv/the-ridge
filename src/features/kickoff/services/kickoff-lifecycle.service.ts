@@ -1,6 +1,6 @@
 import { placements } from '../bracket/bracket';
 import { parisDayAt, stepSchedule } from '../bracket/schedule';
-import { drawTournament, resolveStep, stepCount } from '../bracket/tournament';
+import { drawEdition, resolveStep, stepCount } from '../bracket/tournament';
 import { ENGINE_VERSION } from '../engine/match-engine';
 import type {
   KickoffAnnouncement,
@@ -120,7 +120,7 @@ export class KickoffLifecycleService {
       if (await this.deps.editions.save(cancelled)) await this.announce('cancelled', cancelled);
       return 'cancelled';
     }
-    const tournament = drawTournament(edition.id, edition.registrations, edition.config);
+    const tournament = drawEdition(edition.id, edition.registrations, edition.format, edition.config);
     const closesAt = now < edition.startsAt ? now : edition.startsAt;
     const schedule = stepSchedule(closesAt, edition.config.matchHours, stepCount(tournament.matches));
     const drawn: KickoffEditionRecord = {

@@ -7,7 +7,7 @@ import type {
   KickoffViewerStore,
   NewKickoffEdition,
 } from '../kickoff.ports';
-import { DEFAULT_FORMAT, DEFAULT_REWARDS, withFormatDefaults } from '../kickoff.rules';
+import { DEFAULT_FORMAT, DEFAULT_REWARDS, legacyFormatConfig, withFormatDefaults } from '../kickoff.rules';
 import type { KickoffAdminSettings, KickoffEditionStatus, KickoffPlayerProfile } from '../kickoff.types';
 import KickoffEditionModel, { type KickoffEditionDoc } from '../models/kickoff-edition.model';
 import KickoffGameModel from '../models/kickoff-game.model';
@@ -27,7 +27,7 @@ function toRecord(doc: EditionLean): KickoffEditionRecord {
     status: doc.status,
     startsAt: new Date(doc.startsAt),
     format: doc.format ?? 'single',
-    config: doc.config ?? withFormatDefaults({ bracketSize: doc.bracketSize, roundHour: doc.roundHour }),
+    config: doc.config ?? legacyFormatConfig({ bracketSize: doc.bracketSize, roundHour: doc.roundHour }),
     rewards: doc.rewards,
     registrations: doc.registrations ?? [],
     entrants: doc.entrants ?? [],

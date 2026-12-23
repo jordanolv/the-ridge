@@ -8,6 +8,7 @@ import {
   type KickoffAdminView,
   type KickoffBestOf,
   type KickoffBracketSize,
+  type KickoffFormat,
   type KickoffFormatConfig,
   type KickoffLaunchInput,
   type KickoffRewards,
@@ -48,10 +49,11 @@ const toLocalInput = (iso: string) => {
 const dateLabel = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const hoursLabel = (hours: readonly number[]) => hours.map(hour => `${hour} h`).join(', ');
 
-function formatSummary(config: KickoffFormatConfig): string {
+function formatSummary(config: KickoffFormatConfig, format: KickoffFormat = 'swiss'): string {
+  if (format === 'single') return `Élimination directe à ${config.bracketSize} (édition lancée avant le Swiss), BO3 puis finale en BO5.`;
   const steps = plannedSteps(config).length;
   const days = Math.ceil(steps / config.matchHours.length);
-  return `${steps} passages sur ${days} jour${days > 1 ? 's' : ''} : Swiss en BO${config.swissBestOf}, double élimination des ${config.bracketSize / 2} qualifiés en BO${config.bracketBestOf}${config.grandFinalReset ? ', reset de grande finale possible' : ''}.`;
+  return `${steps} passages sur ${days} jour${days > 1 ? 's' : ''} : Swiss en BO${config.swissBestOf}, double élimination des ${config.bracketSize / 2} qualifiés en BO${config.bracketBestOf}${config.grandFinalReset ? ', reset de grande finale possible' : ''}.${config.bracketSize === 8 ? ' À 8, environ une édition sur deux a un rematch au Swiss : le format ne permet pas de l’éviter.' : ''}`;
 }
 
 function HourPicker({ hours, onChange }: { hours: number[]; onChange: (hours: number[]) => void }) {
@@ -151,7 +153,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
           <p className="mt-3 text-sm text-white/60">
             {current.humans.length} inscrit{current.humans.length > 1 ? 's' : ''} : {current.humans.map(human => human.name).join(', ') || 'personne pour l’instant'}
           </p>
-          <p className="mt-1 text-xs text-white/50">{formatSummary(current.config)}</p>
+          <p className="mt-1 text-xs text-white/50">{formatSummary(current.config, current.format)}</p>
           {current.schedule.length > 0 && (
             <ol className="mt-3 flex flex-wrap gap-1.5" data-testid="kickoff-admin-schedule">
               {current.schedule.map(step => (

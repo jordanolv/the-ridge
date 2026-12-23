@@ -18,9 +18,11 @@ Format RLCS, sur 8 ou 16 pilotes (complétés par des bots) :
    plus, la moitié des pilotes passe. Tour 1 : tête de série *i* contre *i + N/2* (les inscrits,
    placés en tête, affrontent d'abord des bots). Ensuite, appariements à bilan égal, le mieux
    classé du groupe contre le moins bien classé (classement : bilan, différence de manches,
-   tête de série), **sans rematch**. Les tours 4 et 5 peuvent croiser deux groupes voisins pour
-   éviter un rematch : à ce stade tout appariement garde autant de qualifiés que d'éliminés. À 8
-   pilotes, le dernier tour oppose parfois forcément deux pilotes déjà croisés.
+   tête de série), **en évitant les rematchs**. Les tours 4 et 5 peuvent croiser deux groupes voisins pour
+   éviter un rematch : à ce stade tout appariement garde autant de qualifiés que d'éliminés. À 16,
+   aucun rematch. À 8, environ **une édition sur deux** en contient un (218 sur 400 tirages) : avec si
+   peu de pilotes par groupe de bilan, aucun appariement des derniers tours ne l'évite, c'est le
+   format et pas un bug. L'admin le signale quand on choisit 8.
 2. **Double élimination** (`bracket/playoffs.ts`) des qualifiés, têtes de série d'après le Swiss
    (3-0, puis 3-1, puis 3-2) : upper bracket, lower bracket où tombe chaque perdant de l'upper,
    puis grande finale (vainqueur upper contre vainqueur lower). Avec l'option *reset*, si le
@@ -39,7 +41,10 @@ calendrier, ni l'annonce Discord, ni le statut de l'édition ne trahissent l'iss
 Ids de matchs : `s<tour>m<n>` (Swiss), `u…` (upper), `l…` (lower), `gf` et `gf-reset`. Chaque place
 d'un match indique d'où vient son pilote (`from` : vainqueur, perdant ou suite d'un match joué) ;
 c'est ce lien que l'anti-spoiler suit. Les éditions d'avant le Swiss (élimination directe,
-`r<tour>m<n>`) restent lisibles : `withLegacyDefaults` leur rend ce lien.
+`r<tour>m<n>`) restent lisibles : `withLegacyDefaults` leur rend ce lien. Une telle édition encore en
+inscription au déploiement garde son format (`format` absent en base = `'single'`) et sa taille, 32
+comprise (`legacyFormatConfig`) : à la clôture, `drawEdition` la tire en élimination directe comme en V1
+(BO3, finale en BO5), jamais en Swiss.
 
 ## Déroulé d'une édition
 

@@ -157,6 +157,13 @@ export function withFormatDefaults(raw: Partial<KickoffFormatConfig> & { roundHo
   };
 }
 
+const LEGACY_BRACKET_SIZES: readonly KickoffBracketSize[] = [8, 16, 32];
+
+export function legacyFormatConfig(raw: { bracketSize?: KickoffBracketSize; roundHour?: number }): KickoffFormatConfig {
+  const bracketSize = LEGACY_BRACKET_SIZES.find(size => size === raw.bracketSize) ?? DEFAULT_FORMAT.bracketSize;
+  return { ...withFormatDefaults(raw), bracketSize };
+}
+
 export type LaunchInputError = 'startsAt' | 'bracketSize' | 'matchHours' | 'bestOf' | 'grandFinalReset' | 'rewards';
 
 export function parseLaunchInput(raw: unknown, now: Date): { ok: true; input: KickoffLaunchInput } | { ok: false; field: LaunchInputError } {

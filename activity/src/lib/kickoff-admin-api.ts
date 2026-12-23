@@ -26,6 +26,7 @@ function previewEdition({ startsAt, rewards, ...config }: KickoffLaunchInput): K
     number: 2,
     status: 'registration',
     startsAt,
+    format: 'swiss',
     config,
     rewards,
     humans: [

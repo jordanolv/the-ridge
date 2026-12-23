@@ -4,6 +4,7 @@ import type { KickoffFormat, KickoffFormatConfig, KickoffStage } from '../kickof
 import { isGrandFinalReset, loserOf, winnerOf, type KickoffEntrant, type KickoffMatch, type PlayedGame } from './bracket';
 import { makeBots } from './bots';
 import { buildPlayoffs, seedPlayoffs } from './playoffs';
+import { drawSingleElimination } from './single-elimination';
 import { rankSwiss, SWISS_ROUNDS, swissRound, swissStandings, swissStatus } from './swiss';
 
 export interface KickoffTournament {
@@ -23,6 +24,10 @@ export function drawTournament(editionId: string, humans: readonly KickoffEntran
       ...buildPlayoffs(size / 2, config.bracketBestOf, config.grandFinalReset, SWISS_ROUNDS),
     ],
   };
+}
+
+export function drawEdition(editionId: string, humans: readonly KickoffEntrant[], format: KickoffFormat, config: KickoffFormatConfig): KickoffTournament {
+  return format === 'single' ? drawSingleElimination(editionId, humans, config.bracketSize) : drawTournament(editionId, humans, config);
 }
 
 export function stepCount(matches: readonly KickoffMatch[]): number {

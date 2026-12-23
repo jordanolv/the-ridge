@@ -80,7 +80,7 @@ export function isGrandFinalReset(match: Pick<KickoffMatch, 'stage' | 'round'>):
 
 export function decisiveFinal(matches: readonly KickoffMatch[]): KickoffMatch | undefined {
   const reset = matches.find(isGrandFinalReset);
-  if (reset?.winner) return reset;
+  if (reset?.winner || reset?.a) return reset;
   const grandFinal = matches.find(match => match.stage === 'final' && match.round === 0);
   if (grandFinal) return grandFinal;
   const upper = matches.filter(match => match.stage === 'upper');

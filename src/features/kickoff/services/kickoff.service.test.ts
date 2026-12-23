@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARCHETYPES, DEFAULT_CAR, DEFAULT_FORMAT, DEFAULT_REWARDS } from '../kickoff.rules';
+import { ARCHETYPES, DEFAULT_CAR, DEFAULT_FORMAT, DEFAULT_REWARDS, legacyFormatConfig } from '../kickoff.rules';
 import type { KickoffLaunchInput, KickoffMatchView, KickoffSummary } from '../kickoff.types';
 import { kickoffHarness } from '../testing/kickoff-fakes';
 import { KickoffWeeklyLimitError } from './kickoff-lifecycle.service';
@@ -376,4 +376,36 @@ test('inscriptions en rafale : aucune erreur, le tableau ne déborde pas', async
   await harness.player.saveProfile(member('1'), { stats: ARCHETYPES[1].stats, car: DEFAULT_CAR });
   const entry = (await harness.editions.active())!.registrations.find(entrant => entrant.id === '1')!;
   assert.deepEqual(entry.stats, ARCHETYPES[1].stats);
+});
+
+test('une édition d’avant le Swiss encore en inscription se tire en élimination directe à sa taille', async () => {
+  const harness = kickoffHarness();
+  await harness.lifecycle.launch(launchInput());
+  const legacy = harness.editions.editions[0];
+  legacy.format = 'single';
+  legacy.config = legacyFormatConfig({ bracketSize: 32, roundHour: 20 });
+  legacy.registrations = Array.from({ length: 20 }, (_, index) => ({
+    id: String(index + 1),
+    name: `Membre ${index + 1}`,
+    isBot: false,
+    stats: ARCHETYPES[0].stats,
+    car: DEFAULT_CAR,
+  }));
+  assert.equal(legacy.config.bracketSize, 32);
+  assert.deepEqual(legacy.config.matchHours, [20]);
+
+  harness.setNow(new Date('2026-12-26T19:00:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), ['draw']);
+  const drawn = (await harness.editions.active())!;
+  assert.equal(drawn.format, 'single');
+  assert.equal(drawn.entrants.length, 32);
+  assert.equal(drawn.rounds.length, 5);
+
+  const summary = await harness.player.summary(member('1'));
+  assert.equal(summary.edition!.stages.swiss.length, 0);
+  assert.deepEqual(summary.edition!.stages.upper.map(round => round.name), ['Seizièmes de finale', 'Huitièmes de finale', 'Quarts de finale', 'Demi-finales', 'Finale']);
+
+  await runToEnd(harness);
+  assert.equal(harness.editions.editions[0].status, 'finished');
+  assert.ok(harness.prizes.awards.some(award => award.placement === 'champion'));
 });

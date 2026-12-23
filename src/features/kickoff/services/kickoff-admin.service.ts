@@ -30,6 +30,7 @@ function adminEdition(edition: KickoffEditionRecord): KickoffAdminEdition {
     number: edition.number,
     status: edition.status,
     startsAt: edition.startsAt.toISOString(),
+    format: edition.format,
     config: edition.config,
     rewards: edition.rewards,
     humans: edition.registrations.map(entrant => ({ id: entrant.id, name: entrant.name })),

@@ -5,7 +5,7 @@ import type { KickoffFormatConfig } from '../kickoff.types';
 import { decisiveFinal, isGrandFinalReset, loserOf, placements, seedOrder, winnerOf, withLegacyDefaults, type KickoffEntrant } from './bracket';
 import { parisDayAt, stepSchedule } from './schedule';
 import { SWISS_ROUNDS, swissStandings, swissStatus } from './swiss';
-import { drawTournament, plannedSteps, resolveStep, stepCount, type KickoffTournament } from './tournament';
+import { drawEdition, drawTournament, plannedSteps, resolveStep, stepCount, type KickoffTournament } from './tournament';
 
 const human = (id: string): KickoffEntrant => ({ id, name: `Joueur ${id}`, isBot: false, stats: ARCHETYPES[Number(id) % ARCHETYPES.length].stats, car: DEFAULT_CAR });
 const config = (overrides: Partial<KickoffFormatConfig> = {}): KickoffFormatConfig => ({ ...DEFAULT_FORMAT, ...overrides });
@@ -147,4 +147,31 @@ test('un match d’une ancienne édition (élimination directe) retrouve ses qua
     { match: 'r0m2', take: 'winner' },
     { match: 'r0m3', take: 'winner' },
   ]);
+});
+
+test('reset à jouer : ni champion ni finaliste tant qu’il n’a pas de vainqueur', () => {
+  for (let edition = 0; edition < 40; edition++) {
+    const id = `reset-${edition}`;
+    let current = drawTournament(id, [], config({ bracketSize: 8 }));
+    const resetStep = current.matches.find(isGrandFinalReset)!.step;
+    for (let step = 0; step < resetStep; step++) current = resolveStep(id, current, step).tournament;
+    if (current.matches.find(match => match.stage === 'final' && match.round === 0)!.winner !== 'b') continue;
+    assert.deepEqual([placements(current.matches).champion, placements(current.matches).finalist], [null, null]);
+    const done = resolveStep(id, current, resetStep).tournament;
+    assert.ok(placements(done.matches).champion);
+    return;
+  }
+  assert.fail('aucune grande finale gagnée par le lower sur 40 éditions');
+});
+
+test('édition d’avant le Swiss : élimination directe à sa taille d’origine, ids hérités', () => {
+  const humans = Array.from({ length: 20 }, (_, index) => human(String(index + 1)));
+  const tournament = drawEdition('legacy-32', humans, 'single', config({ bracketSize: 32 }));
+  assert.equal(tournament.entrants.length, 32);
+  assert.equal(stepCount(tournament.matches), 5);
+  assert.ok(tournament.matches.every(match => match.stage === 'upper' && /^r\d+m\d+$/.test(match.id)));
+  assert.deepEqual([...new Set(tournament.matches.map(match => match.bestOf))], [3, 5]);
+  const done = playAll('legacy-32', tournament);
+  const podium = placements(done.matches);
+  assert.equal(new Set([podium.champion, podium.finalist, ...podium.semifinalists]).size, 4);
 });

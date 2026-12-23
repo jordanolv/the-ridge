@@ -80,7 +80,8 @@ export interface KickoffGameSummary {
 }
 
 export type KickoffEditionStatus = 'registration' | 'running' | 'awards' | 'finished' | 'cancelled';
-export type KickoffBracketSize = 8 | 16;
+// 32 : éditions à élimination directe d'avant le Swiss, jamais proposé au lancement.
+export type KickoffBracketSize = 8 | 16 | 32;
 export const KICKOFF_BRACKET_SIZES: readonly KickoffBracketSize[] = [8, 16];
 export type KickoffBestOf = 3 | 5;
 export const KICKOFF_BEST_OFS: readonly KickoffBestOf[] = [3, 5];
@@ -283,6 +284,7 @@ export interface KickoffAdminEdition {
   number: number;
   status: KickoffEditionStatus;
   startsAt: string;
+  format: KickoffFormat;
   config: KickoffFormatConfig;
   rewards: KickoffRewards;
   humans: { id: string; name: string }[];

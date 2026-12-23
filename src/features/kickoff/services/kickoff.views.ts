@@ -53,7 +53,7 @@ function body(kind: KickoffAnnouncement, edition: KickoffEditionRecord): string[
       return [
         title,
         `Le tirage est fait : **${edition.registrations.length}** pilote${edition.registrations.length > 1 ? 's' : ''} du serveur sur la grille.`,
-        next ? `Premier tour du Swiss <t:${unix(next)}:R>. Les replays s’ouvrent dans l’Activity.` : '',
+        next ? `Premier tour${edition.format === 'swiss' ? ' du Swiss' : ''} <t:${unix(next)}:R>. Les replays s’ouvrent dans l’Activity.` : '',
       ];
     case 'round':
       return [
