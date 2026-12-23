@@ -73,6 +73,31 @@ export default defineActivityAdminEndpoints((router, { services: { tcg } }) => {
     if (guildId) sendAdminResult(res, await tcg.catalog.saveStyle(guildId, req.body));
   });
 
+  router.get('/tcg/boosters', async (_req, res) => {
+    const guildId = guildOf(res);
+    if (guildId) res.json(await tcg.boosters.list(guildId));
+  });
+
+  router.post('/tcg/boosters', async (req, res) => {
+    const guildId = guildOf(res);
+    if (guildId) sendAdminResult(res, await tcg.boosters.create(guildId, req.body));
+  });
+
+  router.put('/tcg/boosters/:boosterId', async (req, res) => {
+    const guildId = guildOf(res);
+    if (guildId) sendAdminResult(res, await tcg.boosters.update(guildId, req.params.boosterId, req.body));
+  });
+
+  router.delete('/tcg/boosters/:boosterId', async (req, res) => {
+    const guildId = guildOf(res);
+    if (guildId) sendAdminResult(res, await tcg.boosters.remove(guildId, req.params.boosterId));
+  });
+
+  router.put('/tcg/config', async (req, res) => {
+    const guildId = guildOf(res);
+    if (guildId) sendAdminResult(res, await tcg.boosters.updateConfig(guildId, req.body));
+  });
+
   router.get('/tcg/transition', async (_req, res) => {
     const guildId = guildOf(res);
     if (guildId) res.json(await tcg.transition.preview(guildId));

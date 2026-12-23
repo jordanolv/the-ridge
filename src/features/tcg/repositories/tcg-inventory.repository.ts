@@ -1,13 +1,115 @@
-import TcgUserInventoryModel from '../models/tcg-user-inventory.model';
+import TcgUserInventoryModel, { type TcgUserInventoryDoc } from '../models/tcg-user-inventory.model';
+import { addOpenedCards } from '../services/tcg-inventory.math';
+import type { TcgCommitResult, TcgInventoryCommitter, TcgOpeningCommit } from '../services/tcg-opening.store';
 
 const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
 
-export const TcgInventoryRepository = {
+/** Reçus d'ouverture gardés dans l'inventaire : bien plus que les ouvertures encore en reprise à un instant donné. */
+const OPENING_RECEIPTS = 50;
+const COMMIT_ATTEMPTS = 8;
+
+type InventoryRow = Partial<TcgUserInventoryDoc> & { _id: unknown };
+
+export interface TcgInventorySnapshot {
+  boosters: { boosterId: string; count: number }[];
+  transitionBoosters: number;
+  fragments: number;
+  cards: { cardId: string; count: number }[];
+}
+
+async function ensureInventory(guildId: string, userId: string): Promise<void> {
+  await TcgUserInventoryModel.updateOne({ guildId, userId }, { $setOnInsert: { guildId, userId } }, { upsert: true }).catch(error => {
+    if (!isDuplicateKey(error)) throw error;
+  });
+}
+
+const revisionFilter = (revision: number | undefined) => (revision === undefined ? { $exists: false } : revision);
+
+function receiptResult(row: InventoryRow, requestId: string): TcgCommitResult | null {
+  const receipt = row.openings?.find(opening => opening.requestId === requestId);
+  return receipt ? { status: 'committed', isNew: receipt.cards.map(card => card.isNew) } : null;
+}
+
+function stockGuard(commit: TcgOpeningCommit) {
+  return commit.source === 'transition'
+    ? { filter: { transitionBoosters: { $gte: 1 } }, inc: { transitionBoosters: -1 }, arrayFilters: undefined }
+    : {
+        filter: { boosters: { $elemMatch: { boosterId: commit.boosterId, count: { $gte: 1 } } } },
+        inc: { 'boosters.$[stock].count': -1 },
+        arrayFilters: [{ 'stock.boosterId': commit.boosterId }],
+      };
+}
+
+const hasStock = (row: InventoryRow, commit: TcgOpeningCommit) =>
+  commit.source === 'transition'
+    ? (row.transitionBoosters ?? 0) >= 1
+    : (row.boosters?.find(stock => stock.boosterId === commit.boosterId)?.count ?? 0) >= 1;
+
+export const TcgInventoryRepository: TcgInventoryCommitter & {
+  creditTransitionBooster(guildId: string, userId: string, receipt: string): Promise<void>;
+  grantBoostersOnce(guildId: string, userId: string, boosterId: string, quantity: number, receipt: string): Promise<void>;
+  hasReceipt(guildId: string, userId: string, receipt: string): Promise<boolean>;
+  snapshot(guildId: string, userId: string): Promise<TcgInventorySnapshot>;
+} = {
   /** Le reçu est écrit dans la même mise à jour que le booster : un rejeu ne crédite rien. */
-  async creditTransitionBooster(guildId: string, userId: string, receipt: string): Promise<void> {
-    await TcgUserInventoryModel.updateOne({ guildId, userId }, { $setOnInsert: { guildId, userId } }, { upsert: true }).catch(error => {
-      if (!isDuplicateKey(error)) throw error;
-    });
+  async creditTransitionBooster(guildId, userId, receipt) {
+    await ensureInventory(guildId, userId);
     await TcgUserInventoryModel.updateOne({ guildId, userId, receipts: { $ne: receipt } }, { $inc: { transitionBoosters: 1 }, $push: { receipts: receipt } });
+  },
+
+  async grantBoostersOnce(guildId, userId, boosterId, quantity, receipt) {
+    await ensureInventory(guildId, userId);
+    await TcgUserInventoryModel.updateOne({ guildId, userId, 'boosters.boosterId': { $ne: boosterId } }, { $push: { boosters: { boosterId, count: 0 } } });
+    await TcgUserInventoryModel.updateOne(
+      { guildId, userId, receipts: { $ne: receipt } },
+      { $inc: { 'boosters.$[stock].count': quantity }, $push: { receipts: receipt } },
+      { arrayFilters: [{ 'stock.boosterId': boosterId }] },
+    );
+  },
+
+  async hasReceipt(guildId, userId, receipt) {
+    return (await TcgUserInventoryModel.exists({ guildId, userId, receipts: receipt })) !== null;
+  },
+
+  async snapshot(guildId, userId) {
+    const row = await TcgUserInventoryModel.findOne({ guildId, userId }, { boosters: 1, transitionBoosters: 1, fragments: 1, cards: 1 }).lean<InventoryRow>();
+    return {
+      boosters: (row?.boosters ?? []).filter(stock => stock.count > 0).map(({ boosterId, count }) => ({ boosterId, count })),
+      transitionBoosters: row?.transitionBoosters ?? 0,
+      fragments: row?.fragments ?? 0,
+      cards: (row?.cards ?? []).map(({ cardId, count }) => ({ cardId, count })),
+    };
+  },
+
+  async commitOpening(commit) {
+    const { guildId, userId, requestId } = commit;
+    await ensureInventory(guildId, userId);
+    for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
+      const row = await TcgUserInventoryModel.findOne({ guildId, userId }).lean<InventoryRow>();
+      if (!row) throw new Error('inventaire TCG introuvable');
+      const already = receiptResult(row, requestId);
+      if (already) return already;
+      if (!hasStock(row, commit)) return { status: 'no-booster' };
+
+      const { cards, isNew } = addOpenedCards(row.cards ?? [], commit.cardIds, commit.openedAt);
+      const guard = stockGuard(commit);
+      const receipt = {
+        requestId,
+        openingId: commit.openingId,
+        cards: commit.cardIds.map((cardId, index) => ({ cardId, isNew: isNew[index] })),
+        openedAt: commit.openedAt,
+      };
+      const result = await TcgUserInventoryModel.updateOne(
+        { _id: row._id, revision: revisionFilter(row.revision), 'openings.requestId': { $ne: requestId }, ...guard.filter },
+        {
+          $set: { cards },
+          $inc: { revision: 1, ...guard.inc },
+          $push: { openings: { $each: [receipt], $slice: -OPENING_RECEIPTS } },
+        },
+        guard.arrayFilters ? { arrayFilters: guard.arrayFilters } : {},
+      );
+      if (result.matchedCount === 1) return { status: 'committed', isNew };
+    }
+    throw new Error('ouverture TCG en conflit, réessayer');
   },
 };

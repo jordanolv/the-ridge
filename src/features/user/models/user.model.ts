@@ -179,6 +179,10 @@ export class User {
   @prop({ type: () => [String], default: undefined })
   mintReceipts?: string[];
 
+  /** Clés des débits idempotents (achats du TCG), écrites dans la même mise à jour que le solde. */
+  @prop({ type: () => [String], default: undefined })
+  debitReceipts?: string[];
+
   /** Rattrapages du quiz déjà appliqués à `stats.quiz`, écrits dans la même mise à jour que la série. */
   @prop({ type: () => [String], default: undefined })
   quizCatchUpReceipts?: string[];

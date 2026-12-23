@@ -32,6 +32,11 @@ const TCG_ROUTES: [string, string][] = [
   ['POST', '/tcg/assets'],
   ['PUT', '/tcg/overlays'],
   ['PUT', '/tcg/styles'],
+  ['GET', '/tcg/boosters'],
+  ['POST', '/tcg/boosters'],
+  ['PUT', '/tcg/boosters/x'],
+  ['DELETE', '/tcg/boosters/x'],
+  ['PUT', '/tcg/config'],
   ['GET', '/tcg/transition'],
   ['POST', '/tcg/transition'],
 ];
@@ -169,6 +174,37 @@ test('atelier TCG : un admin enregistre, relit et retire un style CSS, refusé s
     assert.equal((await call('DELETE', `/tcg/cards/${card.body.id}`, 'jeton-ada')).status, 200);
     const left = await call('GET', '/tcg', 'jeton-ada');
     assert.deepEqual(left.body.styles.map((style: { scope: string }) => style.scope), ['set']);
+  } finally {
+    close();
+  }
+});
+
+test('atelier TCG : un admin crée un booster, le met en vente une fois la série remplie et règle la limite de la boutique', async () => {
+  const { call, close } = await server();
+  try {
+    const set = await call('POST', '/tcg/sets', 'jeton-ada', { code: 'ORI', name: 'Origines', accentColor: '#f5c451', status: 'active' });
+    const draft = await call('POST', '/tcg/boosters', 'jeton-ada', { name: 'Booster Origines', setIds: [set.body.id], price: 25 });
+    assert.equal(draft.status, 200);
+    assert.equal(draft.body.slots.length, 5);
+    assert.equal(draft.body.status, 'draft');
+
+    const empty = await call('PUT', `/tcg/boosters/${draft.body.id}`, 'jeton-ada', { status: 'active' });
+    assert.equal(empty.status, 409);
+
+    await call('POST', `/tcg/sets/${set.body.id}/cards`, 'jeton-ada', { number: 1, title: 'Le Feu de camp', categoryLabel: 'REF', rarity: 'common' });
+    const active = await call('PUT', `/tcg/boosters/${draft.body.id}`, 'jeton-ada', { status: 'active' });
+    assert.equal(active.status, 200);
+    assert.equal(active.body.poolSize, 1);
+    assert.equal((await call('PUT', `/tcg/boosters/${draft.body.id}`, 'jeton-ada', { status: 'draft' })).status, 409);
+    assert.equal((await call('DELETE', `/tcg/boosters/${draft.body.id}`, 'jeton-ada')).status, 409);
+
+    const listed = await call('GET', '/tcg/boosters', 'jeton-ada');
+    assert.equal(listed.body.length, 1);
+
+    const limit = await call('PUT', '/tcg/config', 'jeton-ada', { shopWeeklyLimit: 6 });
+    assert.equal(limit.status, 200);
+    assert.equal(limit.body.shopWeeklyLimit, 6);
+    assert.equal((await call('PUT', '/tcg/config', 'jeton-ada', { shopWeeklyLimit: -1 })).status, 400);
   } finally {
     close();
   }

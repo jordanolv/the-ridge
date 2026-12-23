@@ -6,9 +6,21 @@ export class TcgOwnedCard {
   @prop({ required: true }) firstObtainedAt!: Date;
 }
 
-export class TcgSetBoosters {
-  @prop({ required: true }) setId!: string;
+export class TcgBoosterStock {
+  @prop({ required: true }) boosterId!: string;
   @prop({ default: 0 }) count!: number;
+}
+
+export class TcgOpenedCardReceipt {
+  @prop({ required: true }) cardId!: string;
+  @prop({ required: true }) isNew!: boolean;
+}
+
+export class TcgOpeningReceipt {
+  @prop({ required: true }) requestId!: string;
+  @prop({ required: true }) openingId!: string;
+  @prop({ type: () => [TcgOpenedCardReceipt], _id: false, default: [] }) cards!: TcgOpenedCardReceipt[];
+  @prop({ required: true }) openedAt!: Date;
 }
 
 @index({ guildId: 1, userId: 1 }, { unique: true })
@@ -16,10 +28,13 @@ export class TcgUserInventoryDoc {
   @prop({ required: true }) guildId!: string;
   @prop({ required: true }) userId!: string;
   @prop({ type: () => [TcgOwnedCard], _id: false, default: [] }) cards!: TcgOwnedCard[];
-  @prop({ type: () => [TcgSetBoosters], _id: false, default: [] }) setBoosters!: TcgSetBoosters[];
+  @prop({ type: () => [TcgBoosterStock], _id: false, default: [] }) boosters!: TcgBoosterStock[];
   @prop({ default: 0 }) transitionBoosters!: number;
   @prop({ default: 0 }) fragments!: number;
   @prop({ type: () => [String], default: [] }) receipts!: string[];
+  /** Incrémenté à chaque écriture de `cards` : deux ouvertures simultanées ne s'écrasent pas. */
+  @prop({ default: 0 }) revision!: number;
+  @prop({ type: () => [TcgOpeningReceipt], _id: false, default: [] }) openings!: TcgOpeningReceipt[];
 }
 
 const TcgUserInventoryModel = getModelForClass(TcgUserInventoryDoc, {

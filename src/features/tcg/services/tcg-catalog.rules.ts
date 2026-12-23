@@ -48,11 +48,11 @@ const ASSET_ID = /^[0-9a-f]{24}$/;
 
 class RuleError extends Error {}
 
-const fail = (message: string): never => {
+export const fail = (message: string): never => {
   throw new RuleError(message);
 };
 
-function text(raw: unknown, label: string, max: number, { required = false } = {}): string {
+export function text(raw: unknown, label: string, max: number, { required = false } = {}): string {
   if (raw !== undefined && raw !== null && typeof raw !== 'string') fail(`${label} : texte attendu`);
   const value = String(raw ?? '').replace(/\s+/g, ' ').trim();
   if (required && !value) fail(`${label} obligatoire`);
@@ -62,13 +62,13 @@ function text(raw: unknown, label: string, max: number, { required = false } = {
 
 const optionalText = (raw: unknown, label: string, max: number): string | null => text(raw, label, max) || null;
 
-function integer(raw: unknown, label: string, min: number, max: number): number {
+export function integer(raw: unknown, label: string, min: number, max: number): number {
   const value = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) fail(`${label} : entier entre ${min} et ${max}`);
   return value as number;
 }
 
-function color(raw: unknown, label: string): string {
+export function color(raw: unknown, label: string): string {
   const value = text(raw, label, 7, { required: true }).toUpperCase();
   if (!HEX_COLOR.test(value)) fail(`${label} : couleur #RRGGBB attendue`);
   return value;
@@ -80,12 +80,12 @@ function assetId(raw: unknown, error: string): string | null {
   return raw as string;
 }
 
-function oneOf<T extends string>(raw: unknown, values: readonly T[], label: string): T {
+export function oneOf<T extends string>(raw: unknown, values: readonly T[], label: string): T {
   if (!values.includes(raw as T)) fail(`${label} inconnu`);
   return raw as T;
 }
 
-function run<T>(build: () => T): TcgRuleResult<T> {
+export function run<T>(build: () => T): TcgRuleResult<T> {
   try {
     return { ok: true, value: build() };
   } catch (error) {
@@ -94,9 +94,9 @@ function run<T>(build: () => T): TcgRuleResult<T> {
   }
 }
 
-const has = (input: object, key: string) => Object.prototype.hasOwnProperty.call(input, key);
+export const has = (input: object, key: string) => Object.prototype.hasOwnProperty.call(input, key);
 
-function only(input: unknown, keys: readonly string[]): Record<string, unknown> {
+export function only(input: unknown, keys: readonly string[]): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail('Corps de requête invalide');
   const unknownKey = Object.keys(input as object).find(key => !keys.includes(key));
   if (unknownKey) fail(`Champ inconnu : ${unknownKey}`);

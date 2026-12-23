@@ -1,0 +1,120 @@
+import { resolveTcgFrame, type TcgStyleView } from '../tcg-style';
+import type {
+  TcgBoosterView,
+  TcgCardView,
+  TcgConfigView,
+  TcgPlayerSummary,
+  TcgRevealedCard,
+  TcgSetView,
+  TcgShopBooster,
+} from '../tcg.types';
+import { TCG_MAX_PURCHASE_QUANTITY } from './tcg-purchase.service';
+
+export interface TcgInventoryView {
+  boosters: { boosterId: string; count: number }[];
+  transitionBoosters: number;
+  fragments: number;
+  cards: { cardId: string; count: number }[];
+}
+
+export interface TcgPlayerDeps {
+  config(guildId: string): Promise<TcgConfigView>;
+  boosters(guildId: string): Promise<TcgBoosterView[]>;
+  sets(guildId: string): Promise<TcgSetView[]>;
+  styles(guildId: string): Promise<TcgStyleView[]>;
+  cards(guildId: string, cardIds: readonly string[]): Promise<TcgCardView[]>;
+  inventory(guildId: string, userId: string): Promise<TcgInventoryView>;
+  balance(userId: string): Promise<number>;
+  shopOpen(): Promise<boolean>;
+  boughtThisWeek(guildId: string, userId: string, weekKey: string): Promise<number>;
+  weekKey(now: Date): string;
+  now(): number;
+}
+
+const isShown = (booster: TcgBoosterView, owned: number) => booster.status !== 'draft' && (booster.status === 'active' || owned > 0);
+
+export function shopBoosters(boosters: readonly TcgBoosterView[], sets: readonly TcgSetView[], inventory: TcgInventoryView): TcgShopBooster[] {
+  const owned = new Map(inventory.boosters.map(stock => [stock.boosterId, stock.count]));
+  const setsById = new Map(sets.map(set => [set.id, set]));
+  return boosters
+    .filter(booster => booster.poolSize > 0 && isShown(booster, owned.get(booster.id) ?? 0))
+    .map(booster => ({
+      id: booster.id,
+      name: booster.name,
+      description: booster.description,
+      icon: booster.icon,
+      accentColor: booster.accentColor,
+      kind: booster.kind,
+      featured: booster.featured,
+      forSale: booster.status === 'active' && booster.price !== null,
+      price: booster.price,
+      slots: booster.slots,
+      sets: booster.setIds.flatMap(id => {
+        const set = setsById.get(id);
+        return set && set.status !== 'draft' ? [{ code: set.code, name: set.name }] : [];
+      }),
+      owned: owned.get(booster.id) ?? 0,
+    }))
+    .sort((a, b) => Number(b.featured) - Number(a.featured));
+}
+
+export class TcgPlayerService {
+  constructor(private readonly deps: TcgPlayerDeps) {}
+
+  async summary(guildId: string, userId: string): Promise<TcgPlayerSummary> {
+    const weekKey = this.deps.weekKey(new Date(this.deps.now()));
+    const [config, boosters, sets, inventory, balance, shopOpen, boughtThisWeek] = await Promise.all([
+      this.deps.config(guildId),
+      this.deps.boosters(guildId),
+      this.deps.sets(guildId),
+      this.deps.inventory(guildId, userId),
+      this.deps.balance(userId),
+      this.deps.shopOpen(),
+      this.deps.boughtThisWeek(guildId, userId, weekKey),
+    ]);
+    const published = sets.filter(set => set.status !== 'draft');
+    const publishedIds = new Set(published.map(set => set.id));
+    const ownedCards = await this.deps.cards(guildId, inventory.cards.map(card => card.cardId));
+    return {
+      enabled: config.enabled,
+      shopOpen,
+      balance,
+      weeklyLimit: config.shopWeeklyLimit,
+      boughtThisWeek: config.shopWeeklyLimit === null ? 0 : boughtThisWeek,
+      maxQuantity: TCG_MAX_PURCHASE_QUANTITY,
+      boosters: shopBoosters(boosters, sets, inventory),
+      transitionBoosters: inventory.transitionBoosters,
+      fragments: inventory.fragments,
+      collection: {
+        owned: ownedCards.filter(card => publishedIds.has(card.setId)).length,
+        total: published.reduce((sum, set) => sum + set.cardCount, 0),
+      },
+    };
+  }
+
+  async revealed(guildId: string, drawn: readonly { cardId: string; isNew: boolean }[]): Promise<TcgRevealedCard[]> {
+    const [config, sets, styles, cards] = await Promise.all([
+      this.deps.config(guildId),
+      this.deps.sets(guildId),
+      this.deps.styles(guildId),
+      this.deps.cards(guildId, drawn.map(card => card.cardId)),
+    ]);
+    const cardsById = new Map(cards.map(card => [card.id, card]));
+    const setsById = new Map(sets.map(set => [set.id, set]));
+    return drawn.flatMap(({ cardId, isNew }) => {
+      const card = cardsById.get(cardId);
+      const set = card ? setsById.get(card.setId) : undefined;
+      if (!card || !set) return [];
+      const frame = resolveTcgFrame(card, set.overlays, config.overlays, styles);
+      return [
+        {
+          card,
+          set: { code: set.code, name: set.name, icon: set.icon, printedTotal: set.printedTotal },
+          overlay: frame.overlay,
+          css: frame.style?.css ?? null,
+          isNew,
+        },
+      ];
+    });
+  }
+}

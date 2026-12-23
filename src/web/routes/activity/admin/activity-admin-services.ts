@@ -87,6 +87,8 @@ import { quizReportsRouteDeps, type QuizReportsRouteDeps } from '../../quiz-repo
 import type { TcgCatalogService } from '../../../../features/tcg/services/tcg-catalog.service';
 import type { TcgTransitionService } from '../../../../features/tcg/services/tcg-transition.service';
 import { tcgCatalog, tcgTransition } from '../../../../features/tcg/services/tcg.runtime';
+import type { TcgBoosterCatalogService } from '../../../../features/tcg/services/tcg-booster-catalog.service';
+import { tcgBoosterCatalog } from '../../../../features/tcg/services/tcg-boosters.runtime';
 
 export interface GuildAdminDeps {
   meta: () => GuildMeta | null;
@@ -160,6 +162,7 @@ export interface TcgAdminDeps {
   guildId: () => string | null;
   catalog: Pick<TcgCatalogService, 'workshop' | 'setCards' | 'createSet' | 'updateSet' | 'createCard' | 'updateCard' | 'deleteCard' | 'uploadImage' | 'saveOverlay' | 'saveStyle'>;
   transition: Pick<TcgTransitionService, 'preview' | 'activate'>;
+  boosters: Pick<TcgBoosterCatalogService, 'list' | 'create' | 'update' | 'remove' | 'updateConfig'>;
 }
 
 export interface ActivityAdminServices {
@@ -245,6 +248,6 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       addJoinChannel: (channelId) => addVoiceJoinChannel(client, channelId),
       removeJoinChannel: removeVoiceJoinChannel,
     },
-    tcg: { guildId: () => process.env.GUILD_ID ?? null, catalog: tcgCatalog(), transition: tcgTransition(client) },
+    tcg: { guildId: () => process.env.GUILD_ID ?? null, catalog: tcgCatalog(), transition: tcgTransition(client), boosters: tcgBoosterCatalog() },
   };
 }

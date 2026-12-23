@@ -26,3 +26,19 @@ export async function ensurePlayerAccount(member: { id: string; username: string
     if (!(await UserService.getUserByDiscordId(member.id))) throw error;
   });
 }
+
+export type BurnOnceResult = 'debited' | 'funds';
+
+/**
+ * Débit rejouable : le reçu est écrit avec le débit, un rejeu ne débite rien de plus.
+ * Le `burn` est journalisé à part (`logBurnOnce`), une fois la livraison faite.
+ */
+export async function debitOnce(discordId: string, amount: number, receipt: string): Promise<BurnOnceResult> {
+  return (await UserService.debitOnce(discordId, amount, receipt)) === 'funds' ? 'funds' : 'debited';
+}
+
+export async function logBurnOnce(discordId: string, amount: number, reason: string, receipt: string, feature?: string): Promise<void> {
+  if (await LogService.hasEconomyRef(discordId, receipt, 'burn')) return;
+  await LogService.economy(discordId, -amount, reason, feature, 'burn', receipt);
+  if (!(await LogService.hasEconomyRef(discordId, receipt, 'burn'))) throw new Error('journal économie du débit non écrit');
+}
