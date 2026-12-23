@@ -55,9 +55,11 @@ export function ReplayPlayer({
     if (!ctx) return;
 
     let scale = 1;
+    let width = 0;
     const resize = () => {
+      if (frame.clientWidth === width) return;
+      width = frame.clientWidth;
       const ratio = window.devicePixelRatio || 1;
-      const width = frame.clientWidth;
       scale = (width / WORLD_WIDTH) * ratio;
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round((width * WORLD_HEIGHT * ratio) / WORLD_WIDTH);

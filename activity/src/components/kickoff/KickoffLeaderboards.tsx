@@ -1,5 +1,4 @@
 import { Crown, Lock } from 'lucide-react';
-import type { ReactNode } from 'react';
 import type { KickoffEntrantView, KickoffHallEntry, KickoffLeaderboards as Boards, KickoffLeaderRow } from '../../../../src/features/kickoff/kickoff.types';
 import { Card, CardTitle } from '../ui';
 import { CarSprite } from './CarSprite';
@@ -79,9 +78,6 @@ function HallOfFame({ entries, onRevealFinal }: { entries: KickoffHallEntry[]; o
 }
 
 export function KickoffLeaderboards({ boards, hallOfFame, onRevealFinal }: { boards: Boards | null; hallOfFame: KickoffHallEntry[]; onRevealFinal: (editionId: string) => void }) {
-  let scopeNote: ReactNode = null;
-  if (boards?.scope === 'revealed') scopeNote = <p className="text-xs text-white/45">Anti-spoiler : seuls les matchs que tu as vus comptent.</p>;
-
   return (
     <div className="flex flex-col gap-4" data-testid="kickoff-leaderboards">
       {boards && (
@@ -94,7 +90,7 @@ export function KickoffLeaderboards({ boards, hallOfFame, onRevealFinal }: { boa
               <PodiumStep entrant={boards.podium.semifinalists[0] ?? null} place="3" height="h-8" />
               {boards.podium.semifinalists[1] && <PodiumStep entrant={boards.podium.semifinalists[1]} place="3" height="h-8" />}
             </div>
-            <div className="mt-3">{scopeNote}</div>
+            {boards.scope === 'revealed' && <p className="mt-3 text-xs text-white/45">Anti-spoiler : seuls les matchs que tu as vus comptent.</p>}
           </Card>
           <div className="grid gap-4 md:grid-cols-3">
             <Ranking title="Meilleur buteur" emoji="⚽" rows={boards.scorers} unit="buts" />

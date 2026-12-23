@@ -207,7 +207,7 @@ export function MatchViewer({ session, matchId, roundName, revealed, onClose, on
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Replay du match">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm [scrollbar-gutter:stable] sm:p-6" role="dialog" aria-modal="true" aria-label="Replay du match">
       <div className="glass relative w-full max-w-3xl p-4 sm:p-5">
         <button type="button" onClick={onClose} aria-label="Fermer le replay" className="absolute right-3 top-3 rounded-lg p-1.5 text-white/60 transition hover:bg-white/10 hover:text-white">
           <X size={18} />
