@@ -112,7 +112,7 @@ export function ReplayPlayer({
           <span className="text-2xl font-black tabular-nums" data-testid="kickoff-scoreboard">
             {score[0]} <span className="text-white/35">–</span> {score[1]}
           </span>
-          <span className={`text-xs font-semibold tabular-nums ${t > replay.regulation ? 'text-amber-300' : 'text-white/55'}`}>{clockLabel(timeRef.current, replay.regulation)}</span>
+          <span className={`text-xs font-semibold tabular-nums ${replay.overtime && t > replay.regulation ? 'text-amber-300' : 'text-white/55'}`}>{clockLabel(timeRef.current, replay)}</span>
         </div>
         <PlayerTag player={players.b} align="right" />
       </div>
@@ -157,7 +157,7 @@ export function ReplayPlayer({
       <ol className="flex flex-col gap-1.5" aria-label="Commentaires" data-testid="kickoff-caster">
         {feed.map(event => (
           <li key={`${event.t}:${event.kind}:${event.text}`} className="flex items-start gap-2 rounded-xl bg-white/[0.04] px-3 py-1.5 text-sm animate-fade-in">
-            <span className="shrink-0 pt-0.5 text-[11px] font-semibold tabular-nums text-white/40">{clockLabel(event.t, replay.regulation)}</span>
+            <span className="shrink-0 pt-0.5 text-[11px] font-semibold tabular-nums text-white/40">{clockLabel(event.t, replay)}</span>
             <span className={event.kind === 'goal' ? 'font-bold text-white' : 'text-white/80'}>{event.text}</span>
           </li>
         ))}

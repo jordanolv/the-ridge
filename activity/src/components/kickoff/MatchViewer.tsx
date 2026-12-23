@@ -106,17 +106,17 @@ function MatchContent({ session, detail, roundName, alreadyRevealed, onRevealed 
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3 pr-8">
-        <Contender player={detail.a} align="left" />
-        <div className="flex flex-col items-center gap-0.5">
-          <span className="text-xs font-semibold uppercase tracking-wider text-white/45">
-            {roundName} · BO{detail.match.bestOf}
-          </span>
+      <div className="flex flex-col gap-2 pr-8">
+        <span className="text-xs font-semibold uppercase tracking-wider text-white/45">
+          {roundName} · BO{detail.match.bestOf}
+        </span>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <Contender player={detail.a} align="left" />
           <span className="text-3xl font-black tabular-nums" data-testid="kickoff-series">
             {wins[0]} – {wins[1]}
           </span>
+          <Contender player={detail.b} align="right" />
         </div>
-        <Contender player={detail.b} align="right" />
       </div>
 
       <div className="flex flex-wrap gap-1.5">
@@ -175,7 +175,7 @@ function MatchContent({ session, detail, roundName, alreadyRevealed, onRevealed 
 function Contender({ player, align }: { player: KickoffEntrantView; align: 'left' | 'right' }) {
   return (
     <div className={`flex min-w-0 flex-1 flex-col gap-1 ${align === 'right' ? 'items-end text-right' : 'items-start'}`}>
-      <CarSprite car={player.car} size={64} className={align === 'right' ? '-scale-x-100' : ''} />
+      <CarSprite car={player.car} size={52} className={align === 'right' ? '-scale-x-100' : ''} />
       <span className="max-w-full truncate font-bold">
         {player.isBot ? '🤖 ' : ''}
         {player.name}
@@ -208,7 +208,7 @@ export function MatchViewer({ session, matchId, roundName, revealed, onClose, on
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm [scrollbar-gutter:stable] sm:p-6" role="dialog" aria-modal="true" aria-label="Replay du match">
-      <div className="glass relative w-full max-w-3xl p-4 sm:p-5">
+      <div className="relative w-full max-w-3xl rounded-3xl border border-white/10 bg-night-900 p-4 shadow-2xl shadow-black/60 sm:p-5">
         <button type="button" onClick={onClose} aria-label="Fermer le replay" className="absolute right-3 top-3 z-10 rounded-lg p-1.5 text-white/60 transition hover:bg-white/10 hover:text-white">
           <X size={18} />
         </button>

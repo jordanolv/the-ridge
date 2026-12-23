@@ -111,7 +111,8 @@ export function scoreAt(events: readonly KickoffEvent[], t: number): [number, nu
   return score;
 }
 
-export function clockLabel(t: number, regulation: number): string {
+export function clockLabel(t: number, replay: Pick<KickoffGameReplay, 'regulation' | 'overtime'>): string {
   const format = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-  return t <= regulation ? format(Math.ceil(regulation - t)) : `+${format(t - regulation)}`;
+  if (t <= replay.regulation || !replay.overtime) return format(Math.max(0, Math.ceil(replay.regulation - t)));
+  return `+${format(t - replay.regulation)}`;
 }

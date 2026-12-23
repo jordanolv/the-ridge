@@ -9,8 +9,8 @@ const MARGIN_X = 6;
 const MARGIN_Y = 3;
 export const WORLD_WIDTH = FIELD.halfLength * 2 + MARGIN_X * 2;
 export const WORLD_HEIGHT = FIELD.halfWidth * 2 + MARGIN_Y * 2;
-const CAR_LENGTH = 5.2;
-const BALL_RADIUS = 1.5;
+const CAR_LENGTH = 7;
+const BALL_RADIUS = 1.8;
 const GOAL_DEPTH = 4;
 const TRAIL_STEPS = 5;
 
