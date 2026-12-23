@@ -102,7 +102,7 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
 
   if (method === 'GET' && path === '/tcg') {
     return {
-      config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 25, cardsPerBooster: 5, shopWeeklyLimit, weeklyTradeLimit: 2, fragmentsPerBooster: 20, overlays: globalOverlays },
+      config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 25, cardsPerBooster: 5, shopWeeklyLimit, weeklyTradeLimit: 0, fragmentsPerBooster: 20, overlays: globalOverlays },
       sets: sets.map(withCount),
       styles,
     };

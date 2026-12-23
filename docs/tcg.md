@@ -17,7 +17,7 @@ et spawns ne sont coupés que par la PR 2. D'ici là l'onglet 🃏 Cartes reste 
 
 | Collection | Contenu |
 |---|---|
-| `tcg_config` | un document par `guildId` : `enabled`, `transitionDoneAt`, `boosterPrice` (25, prix proposé à la création d'un booster), `cardsPerBooster` (5), `shopWeeklyLimit` (`null` = sans limite), `weeklyTradeLimit` (2), `fragmentsPerBooster` (20), overlays globaux |
+| `tcg_config` | un document par `guildId` : `enabled`, `transitionDoneAt`, `boosterPrice` (25, prix proposé à la création d'un booster), `cardsPerBooster` (5), `shopWeeklyLimit` (`null` = sans limite), `weeklyTradeLimit` (0 = sans plafond), `fragmentsPerBooster` (20), overlays globaux |
 | `tcg_sets` | séries (`code` unique par serveur, 2 à 5 caractères), statut `draft` → `active` → `archived`, overlays de la série |
 | `tcg_cards` | cartes, numéro unique par série, `fullArt`, `imageFocusY`, overlay propre à la carte |
 | `tcg_assets` | illustrations et overlays en binaire dans MongoDB (survivent aux redéploiements, pas de volume) |

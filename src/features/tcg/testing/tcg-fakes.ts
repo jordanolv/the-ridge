@@ -26,7 +26,7 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
 
   async config(guildId: string): Promise<TcgConfigView> {
     return structuredClone(
-      this.configs.get(guildId) ?? { enabled: false, transitionDoneAt: null, boosterPrice: 25, cardsPerBooster: 5, weeklyTradeLimit: 2, fragmentsPerBooster: 20, shopWeeklyLimit: null, overlays: [] },
+      this.configs.get(guildId) ?? { enabled: false, transitionDoneAt: null, boosterPrice: 25, cardsPerBooster: 5, weeklyTradeLimit: 0, fragmentsPerBooster: 20, shopWeeklyLimit: null, overlays: [] },
     );
   }
 
