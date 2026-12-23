@@ -317,7 +317,7 @@ export function TcgAlbum({
         </p>
       )}
       {composing && (
-        <div ref={composer} className="scroll-mt-24">
+        <div ref={composer} className="relative z-20 scroll-mt-24">
           <TradeComposer
             session={session}
             partner={composing.partner}
