@@ -1,17 +1,18 @@
 import type { KickoffEntrant } from '../../../src/features/kickoff/bracket/bracket';
-import type { KickoffEditionStore } from '../../../src/features/kickoff/kickoff.ports';
+import { drawTournament, resolveStep, stepCount } from '../../../src/features/kickoff/bracket/tournament';
+import { ENGINE_VERSION } from '../../../src/features/kickoff/engine/match-engine';
 import { revealKey } from '../../../src/features/kickoff/kickoff.ports';
 import { ARCHETYPES, DEFAULT_FORMAT, DEFAULT_REWARDS } from '../../../src/features/kickoff/kickoff.rules';
 import type { KickoffCar } from '../../../src/features/kickoff/kickoff.types';
-import { KickoffLifecycleService } from '../../../src/features/kickoff/services/kickoff-lifecycle.service';
 import { KickoffPlayerService } from '../../../src/features/kickoff/services/kickoff-player.service';
-import { MemoryEditionStore, MemoryPlayerStore, MemorySettingsStore, MemoryViewerStore } from '../../../src/features/kickoff/testing/kickoff-memory-stores';
+import { MemoryEditionStore, MemoryPlayerStore, MemoryViewerStore } from '../../../src/features/kickoff/testing/kickoff-memory-stores';
 import { SAMPLE_HOME } from './sample';
 
 export type KickoffPreviewVariant = 'inscriptions' | 'en-cours' | 'terminee';
 
 const DAY = 24 * 3600_000;
-const DRAW_SWISS_AND_TWO_PLAYOFF_STEPS = 8;
+const HOUR = 3600_000;
+const SWISS_AND_TWO_PLAYOFF_STEPS = 7;
 const ALL_STEPS = Number.POSITIVE_INFINITY;
 
 const SAMPLE_MEMBERS: { id: string; name: string; archetype: number; car: KickoffCar }[] = [
@@ -37,37 +38,69 @@ function sampleEntrants(): KickoffEntrant[] {
   ];
 }
 
-class PreviewClock {
-  constructor(public current: Date) {}
-  readonly now = () => this.current;
-}
+async function runEdition(editions: MemoryEditionStore, startsAt: Date, registrations: KickoffEntrant[], played: number, now: Date): Promise<string> {
+  const config = DEFAULT_FORMAT;
+  const created = await editions.create({
+    status: 'registration',
+    startsAt,
+    format: 'swiss',
+    config,
+    rewards: DEFAULT_REWARDS,
+    registrations,
+    entrants: [],
+    matches: [],
+    rounds: [],
+    awardsAt: null,
+    rewardsPaidAt: null,
+    finishedAt: null,
+    createdAt: new Date(startsAt.getTime() - 3 * DAY),
+    engineVersion: ENGINE_VERSION,
+  });
+  if (played === 0) return created.id;
 
-async function runEdition(lifecycle: KickoffLifecycleService, editions: KickoffEditionStore, clock: PreviewClock, startsAt: Date, entrants: readonly KickoffEntrant[], forced: number) {
-  const edition = await lifecycle.launch({ ...DEFAULT_FORMAT, startsAt: startsAt.toISOString(), rewards: DEFAULT_REWARDS });
-  for (const entrant of entrants) await editions.addRegistration(edition.id, entrant, DEFAULT_FORMAT.bracketSize);
-  clock.current = startsAt;
-  for (let step = 0; step < forced; step++) if ((await lifecycle.forceNext()) === 'idle') break;
-  return edition.id;
+  let tournament = drawTournament(created.id, registrations, config);
+  const steps = stepCount(tournament.matches);
+  const count = Math.min(played, steps);
+  for (let step = 0; step < count; step++) {
+    const result = resolveStep(created.id, tournament, step);
+    tournament = result.tournament;
+    await editions.saveGames(created.id, result.played);
+  }
+  const perDay = config.matchHours.length;
+  const rounds = Array.from({ length: steps }, (_, index) => ({
+    index,
+    resolvesAt: new Date(startsAt.getTime() + (1 + Math.floor(index / perDay)) * DAY + (index % perDay) * 3 * HOUR),
+    resolved: index < count,
+  }));
+  const finished = count === steps;
+  await editions.save({
+    ...created,
+    status: finished ? 'finished' : 'running',
+    entrants: tournament.entrants,
+    matches: tournament.matches,
+    rounds,
+    awardsAt: new Date(rounds[steps - 1].resolvesAt.getTime() + DAY),
+    rewardsPaidAt: finished ? now : null,
+    finishedAt: finished ? new Date(rounds[steps - 1].resolvesAt.getTime() + DAY) : null,
+  });
+  return created.id;
 }
 
 export async function createKickoffPreview(variant: KickoffPreviewVariant, now = new Date()): Promise<KickoffPlayerService> {
-  const clock = new PreviewClock(new Date(now.getTime() - 12 * DAY));
   const editions = new MemoryEditionStore();
   const players = new MemoryPlayerStore();
   const viewers = new MemoryViewerStore();
-  const lifecycle = new KickoffLifecycleService({ editions, settings: new MemorySettingsStore(), prizes: [], announcer: { announce: async () => undefined }, now: clock.now, onError: () => undefined });
   const registrations = sampleEntrants();
 
   await players.save(ME.id, { name: ME.displayName, stats: ARCHETYPES[0].stats, car: MY_CAR, updatedAt: now.toISOString() });
 
-  if (variant !== 'en-cours') await runEdition(lifecycle, editions, clock, new Date(now.getTime() - 11 * DAY), registrations, ALL_STEPS);
+  if (variant !== 'en-cours') await runEdition(editions, new Date(now.getTime() - 11 * DAY), registrations, ALL_STEPS, now);
 
-  clock.current = new Date(now.getTime() - 3 * DAY);
   if (variant === 'inscriptions') {
-    await runEdition(lifecycle, editions, clock, new Date(now.getTime() + 2 * DAY), registrations.slice(1), 0);
+    await runEdition(editions, new Date(now.getTime() + 2 * DAY), registrations.slice(1), 0, now);
   } else {
-    const steps = variant === 'terminee' ? ALL_STEPS : DRAW_SWISS_AND_TWO_PLAYOFF_STEPS;
-    const editionId = await runEdition(lifecycle, editions, clock, new Date(now.getTime() - 2.4 * DAY), registrations, steps);
+    const played = variant === 'terminee' ? ALL_STEPS : SWISS_AND_TWO_PLAYOFF_STEPS;
+    const editionId = await runEdition(editions, new Date(now.getTime() - 2.4 * DAY), registrations, played, now);
     const firstRound = (await editions.byId(editionId))!.matches.filter(match => match.stage === 'swiss' && match.round === 0);
     await viewers.reveal(ME.id, firstRound.slice(0, 3).map(match => revealKey(editionId, match.id)));
   }
