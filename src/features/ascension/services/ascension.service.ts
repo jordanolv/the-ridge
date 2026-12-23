@@ -1,14 +1,23 @@
 import { LogService } from '../../../shared/logs/logs.service';
 import type { AscensionFinishResult, AscensionLeaderboard, AscensionLeaderboardEntry, AscensionRunStart } from '../ascension.types';
 import { courseById, CURRENT_COURSE } from '../game/courses';
-import { levelForSeed, minimumRunMs } from '../game/level';
+import { levelForSeed } from '../game/level';
 import { AscensionRecordRepository } from '../repositories/ascension-record.repository';
 import { RunTickets } from './run-tickets';
-import { judgeRunTime, MAX_RUN_MS } from './run-verdict';
+import { judgeRun } from './run-verdict';
 
 const LEADERBOARD_SIZE = 10;
+const TICKET_TTL_MS = 2 * 60 * 60 * 1000;
+const REJECTION_LOG_INTERVAL_MS = 10 * 60 * 1000;
 
-const tickets = new RunTickets(MAX_RUN_MS);
+const tickets = new RunTickets(TICKET_TTL_MS);
+const lastRejectionLog = new Map<string, number>();
+
+async function logRejection(player: AscensionPlayer, reason: string, now: number): Promise<void> {
+  if (now - (lastRejectionLog.get(player.id) ?? 0) < REJECTION_LOG_INTERVAL_MS) return;
+  lastRejectionLog.set(player.id, now);
+  await LogService.warning(`Course refusée pour <@${player.id}> : ${reason}`, { feature: 'ascension', title: 'Ascension' });
+}
 
 /** Les ex aequo partagent la même place, comme le calcule `countFaster`. */
 export function rankRecords(records: { userId: string; displayName: string; bestMs?: number }[]): AscensionLeaderboardEntry[] {
@@ -32,15 +41,15 @@ export class AscensionService {
     return { runId: ticket.runId, course: { id: CURRENT_COURSE.id, name: CURRENT_COURSE.name }, seed: CURRENT_COURSE.seed };
   }
 
-  static async finish(player: AscensionPlayer, runId: unknown, claimedMs: unknown): Promise<AscensionFinishResult> {
+  static async finish(player: AscensionPlayer, runId: unknown, inputs: unknown): Promise<AscensionFinishResult> {
     const ticket = typeof runId === 'string' ? tickets.redeem(runId, player.id) : null;
     const course = ticket ? courseById(ticket.courseId) : null;
     if (!ticket || !course) return { ok: false, reason: 'unknown-run' };
 
     const now = Date.now();
-    const verdict = judgeRunTime(claimedMs, now - ticket.issuedAt, minimumRunMs(levelForSeed(course.seed)));
+    const verdict = judgeRun(inputs, levelForSeed(course.seed), now - ticket.issuedAt);
     if ('reason' in verdict) {
-      await LogService.warning(`Temps refusé pour <@${player.id}> (${verdict.reason}) : ${String(claimedMs)} ms`, { feature: 'ascension', title: 'Ascension' });
+      await logRejection(player, verdict.reason, now);
       return { ok: false, reason: verdict.reason };
     }
 

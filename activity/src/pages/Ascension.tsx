@@ -2,8 +2,9 @@ import { Keyboard, MountainSnow, Play, Smartphone, Timer, Trophy } from 'lucide-
 import { lazy, Suspense, useCallback, useState } from 'react';
 import type { ActivityUser } from '../../../src/features/activity/activity.types';
 import type { AscensionLeaderboard, AscensionLeaderboardEntry } from '../../../src/features/ascension/ascension.types';
-import { formatRunTime } from '../../../src/features/ascension/game/run-clock';
+import { formatRunTime } from '../../../src/features/ascension/game/run-time';
 import { Avatar } from '../components/Avatar';
+import { GameBoundary } from '../game/ascension/GameBoundary';
 import { Card, CardTitle, LoadFailure, PageHeader, Skeleton } from '../components/ui';
 import { fetchAscensionLeaderboard } from '../lib/api';
 import { formatNumber } from '../lib/format';
@@ -115,9 +116,11 @@ export function Ascension({ session, me }: { session: Session; me: ActivityUser 
       </div>
 
       {playing && (
-        <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-night-950 text-white/60">Préparation de la montagne…</div>}>
-          <AscensionGame session={session} me={me} onExit={() => setPlaying(false)} onRecorded={reload} />
-        </Suspense>
+        <GameBoundary onExit={() => setPlaying(false)}>
+          <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-night-950 text-white/60">Préparation de la montagne…</div>}>
+            <AscensionGame session={session} me={me} onExit={() => setPlaying(false)} onRecorded={reload} />
+          </Suspense>
+        </GameBoundary>
       )}
     </div>
   );

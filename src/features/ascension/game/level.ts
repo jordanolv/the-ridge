@@ -1,4 +1,4 @@
-import { PHYSICS, PLAYER_SIZE } from './constants';
+import { PLAYER_SIZE } from './constants';
 import type { Rect } from './geometry';
 import { between, createRng, type Rng } from './rng';
 
@@ -184,10 +184,4 @@ export function levelForSeed(seed: number): Level {
     levels.set(seed, level);
   }
   return level;
-}
-
-/** Aucune trajectoire ne monte plus vite que la phase ascendante d'un saut enchaîné sans jamais toucher le sol. */
-export function minimumRunMs(level: Level): number {
-  const climb = level.spawn.y - level.summit.y;
-  return Math.floor((climb / (PHYSICS.jumpVelocity / 2)) * 1000);
 }

@@ -37,10 +37,12 @@ export class Controls {
     Object.assign(this.touch, NO_INPUT);
   }
 
-  bindKeyboard(onPause: () => void): () => void {
+  /** Hors course, Espace et les flèches restent aux boutons des menus. */
+  bindKeyboard(onPause: () => void, isRunning: () => boolean): () => void {
     const press = (event: KeyboardEvent, down: boolean) => {
       const action = KEY_ACTIONS[event.code];
       if (action) {
+        if (!isRunning()) return;
         event.preventDefault();
         this.keyboard[action] = down;
       } else if (down && PAUSE_KEYS.has(event.code)) {

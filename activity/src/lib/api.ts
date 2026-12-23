@@ -143,7 +143,7 @@ export async function startAscensionRun(session: Session): Promise<AscensionRunS
   return postJson<AscensionRunStart>('/api/activity/ascension/start', {}, session.accessToken);
 }
 
-export async function finishAscensionRun(session: Session, runId: string, timeMs: number): Promise<AscensionFinishResult> {
-  if (session.mode === 'preview') return sampleAscensionFinish(timeMs);
-  return postJson<AscensionFinishResult>('/api/activity/ascension/finish', { runId, timeMs }, session.accessToken);
+export async function finishAscensionRun(session: Session, runId: string, run: { inputs: string; timeMs: number }): Promise<AscensionFinishResult> {
+  if (session.mode === 'preview') return sampleAscensionFinish(run.timeMs);
+  return postJson<AscensionFinishResult>('/api/activity/ascension/finish', { runId, inputs: run.inputs }, session.accessToken);
 }

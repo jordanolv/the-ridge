@@ -1,4 +1,5 @@
-export const STEP_SECONDS = 1 / 120;
+export const STEPS_PER_SECOND = 120;
+export const STEP_SECONDS = 1 / STEPS_PER_SECOND;
 
 export const PHYSICS = {
   gravity: 1400,

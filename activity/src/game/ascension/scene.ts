@@ -3,6 +3,8 @@ import { PLAYER_SIZE, STAMINA, STEP_SECONDS } from '../../../../src/features/asc
 import { avalancheSlab } from '../../../../src/features/ascension/game/hazards';
 import { zoneAt, type Block, type Level, type ZoneKind } from '../../../../src/features/ascension/game/level';
 import { createRng } from '../../../../src/features/ascension/game/rng';
+import { InputRecorder } from '../../../../src/features/ascension/game/input-log';
+import { stepsToMs } from '../../../../src/features/ascension/game/run-time';
 import { altitudeMeters, createWorld, stepWorld, type World } from '../../../../src/features/ascension/game/world';
 import type { Controls } from './controls';
 import { createTextures, TEXTURES } from './textures';
@@ -10,6 +12,7 @@ import { createTextures, TEXTURES } from './textures';
 export type HazardAlert = { kind: 'avalanche' } | { kind: 'gust'; dir: -1 | 1 } | null;
 
 export interface SceneHud {
+  timeMs: number;
   altitude: number;
   summitAltitude: number;
   stamina: number;
@@ -18,13 +21,18 @@ export interface SceneHud {
   alert: HazardAlert;
 }
 
+export interface FinishedRun {
+  inputs: string;
+  timeMs: number;
+}
+
 export interface SceneSetup {
   level: Level;
   controls: Controls;
   avatar: HTMLCanvasElement;
   name: string;
   onFrame: (hud: SceneHud) => void;
-  onSummit: () => void;
+  onSummit: (run: FinishedRun) => void;
   onReady: () => void;
 }
 
@@ -46,6 +54,7 @@ const randomZone = (w: number, h: number) => ({ type: 'random', source: new Phas
 
 export class AscensionScene extends Phaser.Scene {
   private world!: World;
+  private readonly recorder = new InputRecorder();
   private running = false;
   private accumulator = 0;
   private summitReported = false;
@@ -119,6 +128,7 @@ export class AscensionScene extends Phaser.Scene {
 
   reset(): void {
     this.world = createWorld(this.setup.level);
+    this.recorder.clear();
     this.accumulator = 0;
     this.summitReported = false;
     this.previous = { x: this.world.player.x, y: this.world.player.y };
@@ -144,6 +154,7 @@ export class AscensionScene extends Phaser.Scene {
     const input = this.setup.controls.read();
     while (this.accumulator >= STEP_SECONDS && !this.world.reachedSummit) {
       this.previous = { x: player.x, y: player.y };
+      this.recorder.record(input);
       stepWorld(this.world, input);
       this.accumulator -= STEP_SECONDS;
     }
@@ -151,7 +162,7 @@ export class AscensionScene extends Phaser.Scene {
     if (this.world.reachedSummit && !this.summitReported) {
       this.summitReported = true;
       this.dust.explode(30, player.x + PLAYER_SIZE.w / 2, player.y + PLAYER_SIZE.h);
-      this.setup.onSummit();
+      this.setup.onSummit({ inputs: this.recorder.encode(), timeMs: stepsToMs(this.world.steps) });
     }
   }
 
@@ -177,6 +188,7 @@ export class AscensionScene extends Phaser.Scene {
           ? { kind: 'gust', dir: hazards.wind.dir }
           : null;
     return {
+      timeMs: stepsToMs(this.world.steps),
       altitude: altitudeMeters(level, player.y),
       summitAltitude: altitudeMeters(level, level.summit.y - PLAYER_SIZE.h),
       stamina: player.stamina.value / STAMINA.max,

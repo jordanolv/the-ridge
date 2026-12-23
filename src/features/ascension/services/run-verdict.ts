@@ -1,19 +1,24 @@
 import type { AscensionRejection } from '../ascension.types';
+import { decodeInputLog } from '../game/input-log';
+import type { Level } from '../game/level';
+import { replayRun } from '../game/replay';
+import { stepsToMs } from '../game/run-time';
 
-export const MAX_RUN_MS = 30 * 60 * 1000;
 export const CLOCK_TOLERANCE_MS = 2_000;
 
-export type RunVerdict = { ok: true; timeMs: number } | { ok: false; reason: AscensionRejection };
+export type RunVerdict = { ok: true; timeMs: number; steps: number } | { ok: false; reason: AscensionRejection };
 
 /**
- * Le chrono vient du client : il doit rester plausible (au-dessus du minimum physique de la
- * montagne) et ne peut pas dépasser le temps réellement écoulé côté serveur depuis le départ.
+ * Le client n'envoie que ses entrées, arrêtées au pas où il touche le sommet : le temps est celui
+ * de la course rejouée ici. Le journal ne peut pas durer plus que le temps réellement écoulé depuis
+ * le départ, vérifié avant le rejeu pour que son coût reste borné par l'attente.
  */
-export function judgeRunTime(claimedMs: unknown, serverElapsedMs: number, minimumMs: number): RunVerdict {
-  if (typeof claimedMs !== 'number' || !Number.isFinite(claimedMs)) return { ok: false, reason: 'invalid-time' };
-  const timeMs = Math.round(claimedMs);
-  if (timeMs < minimumMs) return { ok: false, reason: 'too-fast' };
-  if (timeMs > MAX_RUN_MS) return { ok: false, reason: 'too-slow' };
-  if (timeMs > serverElapsedMs + CLOCK_TOLERANCE_MS) return { ok: false, reason: 'clock-mismatch' };
-  return { ok: true, timeMs };
+export function judgeRun(encodedInputs: unknown, level: Level, serverElapsedMs: number): RunVerdict {
+  const runs = decodeInputLog(encodedInputs);
+  if (!runs) return { ok: false, reason: 'invalid-run' };
+  const steps = runs.reduce((sum, run) => sum + run.steps, 0);
+  if (stepsToMs(steps) > serverElapsedMs + CLOCK_TOLERANCE_MS) return { ok: false, reason: 'clock-mismatch' };
+  const replay = replayRun(level, runs);
+  if (!replay.reachedSummit || replay.steps !== steps) return { ok: false, reason: 'summit-not-reached' };
+  return { ok: true, timeMs: stepsToMs(steps), steps };
 }

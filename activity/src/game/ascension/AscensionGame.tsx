@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { ActivityUser } from '../../../../src/features/activity/activity.types';
 import type { AscensionFinishResult, AscensionRejection, AscensionRunStart } from '../../../../src/features/ascension/ascension.types';
 import { levelForSeed } from '../../../../src/features/ascension/game/level';
-import { formatRunTime, RunClock } from '../../../../src/features/ascension/game/run-clock';
+import { formatRunTime } from '../../../../src/features/ascension/game/run-time';
 import { avatarUrl, finishAscensionRun, startAscensionRun } from '../../lib/api';
 import { formatNumber } from '../../lib/format';
 import type { Session } from '../../lib/session';
 import { Controls } from './controls';
-import { AscensionScene, type HazardAlert, type SceneHud } from './scene';
+import { AscensionScene, type FinishedRun, type HazardAlert, type SceneHud } from './scene';
 import { drawAvatarCanvas } from './textures';
 import { TouchControls } from './TouchControls';
 
@@ -22,10 +22,9 @@ const MAX_PIXEL_RATIO = 2;
 
 const REJECTIONS: Record<AscensionRejection, string> = {
   'unknown-run': 'Cette ascension a expiré ou a été relancée ailleurs. Relance une course pour être classé.',
-  'invalid-time': "Le chrono reçu n'est pas valide.",
-  'too-fast': 'Temps impossible : même un chamois ne monte pas aussi vite.',
-  'too-slow': 'Ascension trop longue pour être classée (30 minutes maximum).',
-  'clock-mismatch': 'Le chrono ne correspond pas au temps réellement écoulé.',
+  'invalid-run': "L'enregistrement de ta course est illisible ou trop long (30 minutes maximum).",
+  'summit-not-reached': "Le serveur a rejoué ta course sans atteindre le sommet : elle n'est pas classée.",
+  'clock-mismatch': 'Ta course dure plus longtemps que le temps réellement écoulé.',
 };
 
 function loadImage(url: string): Promise<HTMLImageElement | null> {
@@ -59,7 +58,7 @@ interface HudRefs {
   alert: HTMLDivElement | null;
 }
 
-function useHud(clock: RunClock) {
+function useHud() {
   const refs = useRef<HudRefs>({ chrono: null, altitude: null, zone: null, stamina: null, alert: null });
   const last = useRef({ chrono: '', altitude: '', zone: '', stamina: '', alert: '' });
 
@@ -72,7 +71,7 @@ function useHud(clock: RunClock) {
   const text = (el: HTMLElement, value: string) => (el.textContent = value);
 
   const update = useCallback((hud: SceneHud) => {
-    write('chrono', formatRunTime(clock.elapsed()), text);
+    write('chrono', formatRunTime(hud.timeMs), text);
     write('altitude', `${formatNumber(hud.altitude)} / ${formatNumber(hud.summitAltitude)} m`, text);
     write('zone', hud.zone, text);
     write('stamina', `${Math.round(hud.stamina * 100)}|${hud.exhausted}`, el => {
@@ -100,10 +99,9 @@ export default function AscensionGame({ session, me, onExit, onRecorded }: Ascen
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const controls = useMemo(() => new Controls(), []);
-  const clock = useMemo(() => new RunClock(() => performance.now()), []);
   const sceneRef = useRef<AscensionScene | null>(null);
   const runRef = useRef<AscensionRunStart | null>(null);
-  const clockStarted = useRef(false);
+  const started = useRef(false);
   const countdownTimer = useRef<number | null>(null);
   const [phase, setPhaseState] = useState<Phase>('loading');
   const phaseRef = useRef<Phase>('loading');
@@ -111,8 +109,8 @@ export default function AscensionGame({ session, me, onExit, onRecorded }: Ascen
   const [result, setResult] = useState<AscensionFinishResult | null>(null);
   const [touch, setTouch] = useState(prefersTouch);
   const [failure, setFailure] = useState<Failure>('start');
-  const pendingTime = useRef<number | null>(null);
-  const hud = useHud(clock);
+  const pendingRun = useRef<FinishedRun | null>(null);
+  const hud = useHud();
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -131,8 +129,7 @@ export default function AscensionGame({ session, me, onExit, onRecorded }: Ascen
 
   const beginCountdown = useCallback(() => {
     stopCountdown();
-    clock.reset();
-    clockStarted.current = false;
+    started.current = false;
     setCount(3);
     setPhase('countdown');
     let remaining = 3;
@@ -141,30 +138,27 @@ export default function AscensionGame({ session, me, onExit, onRecorded }: Ascen
       setCount(remaining);
       if (remaining > 0) return;
       stopCountdown();
-      clock.start();
-      clockStarted.current = true;
+      started.current = true;
       sceneRef.current?.setRunning(true);
       setPhase('playing');
     }, COUNTDOWN_STEP_MS);
-  }, [clock, setPhase]);
+  }, [setPhase]);
 
   const pause = useCallback(() => {
     if (phaseRef.current !== 'playing' && phaseRef.current !== 'countdown') return;
     stopCountdown();
-    clock.pause();
     sceneRef.current?.setRunning(false);
     controls.release();
     setPhase('paused');
-  }, [clock, controls, setPhase]);
+  }, [controls, setPhase]);
 
   const resume = useCallback(() => {
     if (phaseRef.current !== 'paused') return;
     focus();
-    if (!clockStarted.current) return beginCountdown();
-    clock.resume();
+    if (!started.current) return beginCountdown();
     sceneRef.current?.setRunning(true);
     setPhase('playing');
-  }, [beginCountdown, clock, focus, setPhase]);
+  }, [beginCountdown, focus, setPhase]);
 
   const restart = useCallback(async () => {
     stopCountdown();
@@ -185,15 +179,15 @@ export default function AscensionGame({ session, me, onExit, onRecorded }: Ascen
   }, [beginCountdown, controls, focus, session, setPhase]);
 
   const submit = useCallback(
-    async (timeMs: number) => {
+    async (finished: FinishedRun) => {
       const run = runRef.current;
       if (!run) return;
-      pendingTime.current = timeMs;
+      pendingRun.current = finished;
       setPhase('submitting');
       try {
-        const outcome = await finishAscensionRun(session, run.runId, timeMs);
+        const outcome = await finishAscensionRun(session, run.runId, finished);
         runRef.current = null;
-        pendingTime.current = null;
+        pendingRun.current = null;
         setResult(outcome);
         setPhase('result');
         if (outcome.ok) onRecorded();
@@ -225,9 +219,9 @@ export default function AscensionGame({ session, me, onExit, onRecorded }: Ascen
         avatar: drawAvatarCanvas(avatar, me.displayName),
         name: me.displayName,
         onFrame: hud.update,
-        onSummit: () => {
+        onSummit: finished => {
           sceneRef.current?.setRunning(false);
-          void submitRef.current(clock.stop());
+          void submitRef.current(finished);
         },
         onReady: () => {
           if (cancelled) return;
@@ -272,7 +266,10 @@ export default function AscensionGame({ session, me, onExit, onRecorded }: Ascen
   }, []);
 
   useEffect(() => {
-    const unbind = controls.bindKeyboard(() => (phaseRef.current === 'paused' ? resume() : pause()));
+    const unbind = controls.bindKeyboard(
+      () => (phaseRef.current === 'paused' ? resume() : pause()),
+      () => phaseRef.current === 'playing' || phaseRef.current === 'countdown',
+    );
     const onBlur = () => pause();
     const onVisibility = () => document.hidden && pause();
     const onTouch = () => setTouch(true);
@@ -383,8 +380,8 @@ export default function AscensionGame({ session, me, onExit, onRecorded }: Ascen
         <Overlay>
           <p className="font-semibold">{failure === 'submit' ? "Ton temps n'a pas pu être envoyé." : 'La connexion avec le camp de base a échoué.'}</p>
           <div className="mt-2 flex flex-col gap-2">
-            {failure === 'submit' && pendingTime.current !== null ? (
-              <PrimaryButton onClick={() => void submit(pendingTime.current!)} icon={<RotateCcw size={16} />}>
+            {failure === 'submit' && pendingRun.current !== null ? (
+              <PrimaryButton onClick={() => void submit(pendingRun.current!)} icon={<RotateCcw size={16} />}>
                 Renvoyer mon temps
               </PrimaryButton>
             ) : (
@@ -414,7 +411,7 @@ function Overlay({ children }: { children: ReactNode }) {
 
 function PrimaryButton({ onClick, icon, children }: { onClick: () => void; icon: ReactNode; children: ReactNode }) {
   return (
-    <button onClick={onClick} className="flex min-w-48 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-5 py-2.5 font-bold text-night-950 transition hover:brightness-110">
+    <button autoFocus onClick={onClick} className="flex min-w-48 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-5 py-2.5 font-bold text-night-950 transition hover:brightness-110">
       {icon}
       {children}
     </button>

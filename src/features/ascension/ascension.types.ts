@@ -11,7 +11,7 @@ export interface AscensionRunStart {
   seed: number;
 }
 
-export type AscensionRejection = 'unknown-run' | 'invalid-time' | 'too-fast' | 'too-slow' | 'clock-mismatch';
+export type AscensionRejection = 'unknown-run' | 'invalid-run' | 'summit-not-reached' | 'clock-mismatch';
 
 export type AscensionFinishResult =
   | { ok: true; timeMs: number; bestMs: number; improved: boolean; rank: number; players: number }
