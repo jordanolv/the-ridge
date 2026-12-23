@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { realFetch, stubDiscordIdentity } from '../../../features/activity/testing/activity-fakes';
-import { ARCHETYPES, DEFAULT_CAR, DEFAULT_REWARDS } from '../../../features/kickoff/kickoff.rules';
+import { ARCHETYPES, DEFAULT_CAR, DEFAULT_FORMAT, DEFAULT_REWARDS } from '../../../features/kickoff/kickoff.rules';
 import type { KickoffSummary } from '../../../features/kickoff/kickoff.types';
 import { kickoffHarness } from '../../../features/kickoff/testing/kickoff-fakes';
 import { registerKickoffEndpoints } from './kickoff.endpoints';
@@ -53,7 +53,7 @@ test('GET /api/activity/kickoff : 401 sans jeton, 403 hors serveur, 404 module c
 test('création, inscription et replay passent par l’API', async () => {
   const { harness, call, close } = await startServer();
   try {
-    await harness.lifecycle.launch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8, roundHour: 21, rewards: DEFAULT_REWARDS });
+    await harness.lifecycle.launch({ startsAt: '2026-12-26T19:00:00.000Z', ...DEFAULT_FORMAT, bracketSize: 8, rewards: DEFAULT_REWARDS });
     const cheat = await call('/api/activity/kickoff/profile', 'jeton-alice', { method: 'PUT', body: JSON.stringify({ stats: { shooting: 10, aerial: 10, demo: 10, defense: 10, speed: 10 }, car: DEFAULT_CAR }) });
     assert.equal(cheat.status, 400);
     const early = await call('/api/activity/kickoff/registration', 'jeton-alice', { method: 'POST', body: JSON.stringify({ action: 'join' }) });
@@ -67,15 +67,15 @@ test('création, inscription et replay passent par l’API', async () => {
     await harness.lifecycle.forceNext();
     await harness.lifecycle.forceNext();
     assert.equal((await call('/api/activity/kickoff/matches/nope', 'jeton-alice')).status, 400);
-    const detail = await call('/api/activity/kickoff/matches/r0m0', 'jeton-alice');
+    const detail = await call('/api/activity/kickoff/matches/s0m0', 'jeton-alice');
     assert.equal(detail.status, 200);
-    const revealed = await call('/api/activity/kickoff/reveal', 'jeton-alice', { method: 'POST', body: JSON.stringify({ matchId: 'r0m0' }) });
+    const revealed = await call('/api/activity/kickoff/reveal', 'jeton-alice', { method: 'POST', body: JSON.stringify({ matchId: 's0m0' }) });
     assert.deepEqual(await revealed.json(), { revealed: 1 });
-    assert.equal((await call('/api/activity/kickoff/matches/r0m0?edition=nope', 'jeton-alice')).status, 400);
+    assert.equal((await call('/api/activity/kickoff/matches/s0m0?edition=nope', 'jeton-alice')).status, 400);
     assert.equal((await call('/api/activity/kickoff/reveal', 'jeton-alice', { method: 'POST', body: JSON.stringify({ all: true, editionId: 'nope' }) })).status, 400);
 
     await harness.lifecycle.forceNext();
-    const hidden = await call('/api/activity/kickoff/matches/r1m1', 'jeton-alice');
+    const hidden = await call('/api/activity/kickoff/matches/s1m1', 'jeton-alice');
     assert.equal(hidden.status, 409);
     assert.equal(((await hidden.json()) as { reason: string }).reason, 'hidden');
     const spoiler = await call('/api/activity/kickoff/spoiler', 'jeton-alice', { method: 'PUT', body: JSON.stringify({ enabled: 'non' }) });

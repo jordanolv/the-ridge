@@ -80,8 +80,21 @@ export interface KickoffGameSummary {
 }
 
 export type KickoffEditionStatus = 'registration' | 'running' | 'awards' | 'finished' | 'cancelled';
-export type KickoffBracketSize = 8 | 16 | 32;
-export const KICKOFF_BRACKET_SIZES: readonly KickoffBracketSize[] = [8, 16, 32];
+export type KickoffBracketSize = 8 | 16;
+export const KICKOFF_BRACKET_SIZES: readonly KickoffBracketSize[] = [8, 16];
+export type KickoffBestOf = 3 | 5;
+export const KICKOFF_BEST_OFS: readonly KickoffBestOf[] = [3, 5];
+
+export type KickoffFormat = 'swiss' | 'single';
+export type KickoffStage = 'swiss' | 'upper' | 'lower' | 'final';
+
+export interface KickoffFormatConfig {
+  bracketSize: KickoffBracketSize;
+  matchHours: number[];
+  swissBestOf: KickoffBestOf;
+  bracketBestOf: KickoffBestOf;
+  grandFinalReset: boolean;
+}
 
 export interface KickoffRewards {
   champion: number;
@@ -103,13 +116,16 @@ export type KickoffSlotView =
   | { kind: 'pending'; from: string }
   | { kind: 'hidden'; from: string };
 
-export type KickoffMatchState = 'scheduled' | 'unseen' | 'revealed';
+export type KickoffMatchState = 'scheduled' | 'unseen' | 'revealed' | 'skipped';
 
 export interface KickoffMatchView {
   id: string;
+  code: string;
+  stage: KickoffStage;
   round: number;
   slot: number;
   bestOf: number;
+  pool?: string;
   a: KickoffSlotView;
   b: KickoffSlotView;
   state: KickoffMatchState;
@@ -121,18 +137,45 @@ export interface KickoffMatchView {
 }
 
 export interface KickoffRoundView {
+  stage: KickoffStage;
   index: number;
   name: string;
   bestOf: number;
-  resolvesAt: string;
+  resolvesAt: string | null;
   resolved: boolean;
   matches: KickoffMatchView[];
+  concealed: boolean;
+}
+
+export interface KickoffStagesView {
+  swiss: KickoffRoundView[];
+  upper: KickoffRoundView[];
+  lower: KickoffRoundView[];
+  final: KickoffRoundView[];
+}
+
+export type KickoffStandingStatus = 'active' | 'qualified' | 'eliminated';
+
+export interface KickoffStandingView {
+  entrant: KickoffEntrantView;
+  wins: number;
+  losses: number;
+  status: KickoffStandingStatus;
+  behind: boolean;
+}
+
+export interface KickoffStepView {
+  index: number;
+  name: string;
+  resolvesAt: string;
+  resolved: boolean;
 }
 
 export interface KickoffPodiumView {
   champion: KickoffEntrantView | null;
   finalist: KickoffEntrantView | null;
-  semifinalists: KickoffEntrantView[];
+  third: KickoffEntrantView | null;
+  fourth: KickoffEntrantView | null;
 }
 
 export interface KickoffLeaderRow {
@@ -153,11 +196,13 @@ export interface KickoffEditionView {
   number: number;
   status: KickoffEditionStatus;
   startsAt: string;
-  roundHour: number;
-  bracketSize: KickoffBracketSize;
+  format: KickoffFormat;
+  config: KickoffFormatConfig;
   rewards: KickoffRewards;
   entrants: KickoffEntrantView[];
-  rounds: KickoffRoundView[];
+  schedule: KickoffStepView[];
+  stages: KickoffStagesView;
+  standings: KickoffStandingView[];
   nextEventAt: string | null;
   awardsAt: string | null;
 }
@@ -187,6 +232,7 @@ export interface KickoffSummary {
 
 export interface KickoffMatchDetail {
   match: KickoffMatchView;
+  title: string;
   a: KickoffEntrantView;
   b: KickoffEntrantView;
   games: KickoffGameReplay[];
@@ -227,10 +273,8 @@ export interface KickoffAdminSettings {
   defaults: KickoffLaunchInput;
 }
 
-export interface KickoffLaunchInput {
+export interface KickoffLaunchInput extends KickoffFormatConfig {
   startsAt: string;
-  bracketSize: KickoffBracketSize;
-  roundHour: number;
   rewards: KickoffRewards;
 }
 
@@ -239,11 +283,10 @@ export interface KickoffAdminEdition {
   number: number;
   status: KickoffEditionStatus;
   startsAt: string;
-  roundHour: number;
-  bracketSize: KickoffBracketSize;
+  config: KickoffFormatConfig;
   rewards: KickoffRewards;
   humans: { id: string; name: string }[];
-  rounds: { index: number; name: string; resolvesAt: string; resolved: boolean }[];
+  schedule: KickoffStepView[];
   nextEventAt: string | null;
   rewardsPaid: boolean;
 }

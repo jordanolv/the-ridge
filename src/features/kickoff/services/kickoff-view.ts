@@ -1,6 +1,7 @@
-import { feederOf, placements, type KickoffEntrant, type KickoffMatch } from '../bracket/bracket';
+import { decisiveFinal, isGrandFinalReset, placements, semifinalMatches, sourceOf, loserOf, winnerOf, type KickoffEntrant, type KickoffMatch, type KickoffSlotSource } from '../bracket/bracket';
+import { SWISS_ROUNDS, swissStatus } from '../bracket/swiss';
+import { matchCode, matchRoundName, roundName, roundsByStage, stepNames } from '../bracket/tournament';
 import { revealKey, type KickoffEditionRecord, type KickoffGameStatsRow, type KickoffViewerState } from '../kickoff.ports';
-import { bestOfFor, roundCount, roundName } from '../kickoff.rules';
 import type {
   KickoffEditionView,
   KickoffEntrantView,
@@ -8,8 +9,13 @@ import type {
   KickoffLeaderboards,
   KickoffLeaderRow,
   KickoffMatchView,
-  KickoffSlotView,
+  KickoffRoundView,
   KickoffSide,
+  KickoffSlotView,
+  KickoffStage,
+  KickoffStagesView,
+  KickoffStandingView,
+  KickoffStepView,
 } from '../kickoff.types';
 
 export interface Viewer extends KickoffViewerState {
@@ -33,71 +39,170 @@ export function nextEventAt(edition: KickoffEditionRecord): Date | null {
   return null;
 }
 
-export function matchView(edition: KickoffEditionRecord, match: KickoffMatch, viewer: Viewer): KickoffMatchView {
-  const entrants = new Map(edition.entrants.map(entrant => [entrant.id, entrant]));
-  const byId = new Map(edition.matches.map(other => [other.id, other]));
+export function scheduleView(edition: KickoffEditionRecord): KickoffStepView[] {
+  const names = stepNames(edition.format, edition.matches, edition.rounds.length);
+  return edition.rounds.map(round => ({ index: round.index, name: names[round.index], resolvesAt: round.resolvesAt.toISOString(), resolved: round.resolved }));
+}
 
-  const slot = (side: KickoffSide): KickoffSlotView => {
+function sourceLabel(source: KickoffSlotSource | null, byId: Map<string, KickoffMatch>, match: KickoffMatch): string {
+  const feeder = source && byId.get(source.match);
+  if (!feeder) return match.stage === 'upper' && match.round === 0 ? 'Qualifié du Swiss' : 'À déterminer';
+  if (source.take === 'winner') return `Vainqueur ${matchCode(feeder)}`;
+  if (source.take === 'loser') return `Perdant ${matchCode(feeder)}`;
+  return 'À déterminer';
+}
+
+class EditionReader {
+  readonly entrants: Map<string, KickoffEntrant>;
+  readonly byId: Map<string, KickoffMatch>;
+
+  constructor(
+    readonly edition: KickoffEditionRecord,
+    readonly viewer: Viewer,
+  ) {
+    this.entrants = new Map(edition.entrants.map(entrant => [entrant.id, entrant]));
+    this.byId = new Map(edition.matches.map(match => [match.id, match]));
+  }
+
+  revealed(match: KickoffMatch | undefined): boolean {
+    return Boolean(match && isRevealed(this.edition, match, this.viewer));
+  }
+
+  entrant(id: string): KickoffEntrantView {
+    return entrantView(this.entrants.get(id)!, this.viewer.userId);
+  }
+
+  private feedersSeen(match: KickoffMatch): boolean {
+    return match.from.every(source => {
+      const feeder = source && this.byId.get(source.match);
+      return !feeder?.winner || this.revealed(feeder);
+    });
+  }
+
+  private slot(match: KickoffMatch, side: KickoffSide): KickoffSlotView {
+    const source = sourceOf(match, side);
+    const feeder = source ? this.byId.get(source.match) : undefined;
     const id = side === 'a' ? match.a : match.b;
-    const feeder = feederOf(match, side);
-    if (!id) return { kind: 'pending', from: feeder ?? '' };
-    if (feeder && !isRevealed(edition, byId.get(feeder)!, viewer)) return { kind: 'hidden', from: feeder };
-    return { kind: 'entrant', entrant: entrantView(entrants.get(id)!, viewer.userId) };
-  };
+    if (feeder?.winner && !this.revealed(feeder)) return { kind: 'hidden', from: sourceLabel(source, this.byId, match) };
+    if (!id) return { kind: 'pending', from: sourceLabel(source, this.byId, match) };
+    return { kind: 'entrant', entrant: this.entrant(id) };
+  }
 
-  const a = slot('a');
-  const b = slot('b');
-  const visible = a.kind === 'entrant' && b.kind === 'entrant';
-  const mine = [a, b].some(side => side.kind === 'entrant' && side.entrant.isMe);
-  const base = { id: match.id, round: match.round, slot: match.slot, bestOf: match.bestOf, a, b, mine };
+  match(match: KickoffMatch): KickoffMatchView {
+    const a = this.slot(match, 'a');
+    const b = this.slot(match, 'b');
+    const visible = a.kind === 'entrant' && b.kind === 'entrant';
+    const mine = [a, b].some(side => side.kind === 'entrant' && side.entrant.isMe);
+    const base = {
+      id: match.id,
+      code: matchCode(match),
+      stage: match.stage,
+      round: match.round,
+      slot: match.slot,
+      bestOf: match.bestOf,
+      ...(visible && match.pool ? { pool: match.pool } : {}),
+      a,
+      b,
+      mine,
+    };
+    if (isGrandFinalReset(match) && !this.feedersSeen(match)) return { ...base, state: 'scheduled', watchable: false };
+    if (match.skipped) return { ...base, state: 'skipped', watchable: false };
+    if (!match.winner) return { ...base, state: 'scheduled', watchable: false };
+    if (!this.revealed(match)) return { ...base, state: 'unseen', watchable: visible };
+    return { ...base, state: 'revealed', watchable: visible, wins: match.wins ?? undefined, winner: match.winner, games: match.games };
+  }
 
-  if (!match.winner) return { ...base, state: 'scheduled', watchable: false };
-  if (!isRevealed(edition, match, viewer)) return { ...base, state: 'unseen', watchable: visible };
-  return { ...base, state: 'revealed', watchable: visible, wins: match.wins ?? undefined, winner: match.winner, games: match.games };
+  private rounds(stage: KickoffStage): KickoffRoundView[] {
+    const { edition } = this;
+    const stageMatches = edition.matches.filter(match => match.stage === stage);
+    const total = stage === 'swiss' ? (edition.format === 'swiss' ? SWISS_ROUNDS : 0) : (roundsByStage(edition.matches).get(stage) ?? 0);
+    return Array.from({ length: total }, (_, round) => {
+      const matches = stageMatches.filter(match => match.round === round);
+      const views = matches.map(match => this.match(match));
+      const shown = stage === 'swiss' ? views.filter(view => view.a.kind === 'entrant' || view.b.kind === 'entrant') : views;
+      const step = stage === 'swiss' ? round : matches[0]?.step;
+      const scheduled = step === undefined ? undefined : edition.rounds[step];
+      return {
+        stage,
+        index: round,
+        name: roundName(edition.format, stage, round, total),
+        bestOf: matches[0]?.bestOf ?? edition.config.swissBestOf,
+        resolvesAt: scheduled?.resolvesAt.toISOString() ?? null,
+        resolved: scheduled?.resolved ?? false,
+        matches: shown,
+        concealed: shown.length < views.length,
+      };
+    });
+  }
+
+  stages(): KickoffStagesView {
+    return { swiss: this.rounds('swiss'), upper: this.rounds('upper'), lower: this.rounds('lower'), final: this.rounds('final') };
+  }
+
+  standings(): KickoffStandingView[] {
+    const { edition } = this;
+    if (edition.format !== 'swiss' || edition.matches.length === 0) return [];
+    const swiss = edition.matches.filter(match => match.stage === 'swiss' && match.winner).sort((left, right) => left.round - right.round);
+    return edition.entrants
+      .map(entrant => {
+        const own = swiss.filter(match => match.a === entrant.id || match.b === entrant.id);
+        const firstUnseen = own.findIndex(match => !this.revealed(match));
+        const seen = firstUnseen < 0 ? own : own.slice(0, firstUnseen);
+        const wins = seen.filter(match => winnerOf(match) === entrant.id).length;
+        const record = { wins, losses: seen.length - wins };
+        return { entrant: this.entrant(entrant.id), ...record, status: swissStatus(record), behind: seen.length < own.length };
+      })
+      .sort((left, right) => right.wins - left.wins || left.losses - right.losses || left.entrant.name.localeCompare(right.entrant.name));
+  }
+}
+
+export function matchView(edition: KickoffEditionRecord, match: KickoffMatch, viewer: Viewer): KickoffMatchView {
+  return new EditionReader(edition, viewer).match(match);
 }
 
 export function editionView(edition: KickoffEditionRecord, viewer: Viewer): KickoffEditionView {
-  const total = roundCount(edition.bracketSize);
+  const reader = new EditionReader(edition, viewer);
   const entrants = edition.entrants.length > 0 ? edition.entrants : edition.registrations;
   return {
     id: edition.id,
     number: edition.number,
     status: edition.status,
     startsAt: edition.startsAt.toISOString(),
-    roundHour: edition.roundHour,
-    bracketSize: edition.bracketSize,
+    format: edition.format,
+    config: edition.config,
     rewards: edition.rewards,
     entrants: entrants.map(entrant => entrantView(entrant, viewer.userId)),
-    rounds: edition.rounds.map(round => ({
-      index: round.index,
-      name: roundName(round.index, total),
-      bestOf: bestOfFor(round.index, total),
-      resolvesAt: round.resolvesAt.toISOString(),
-      resolved: round.resolved,
-      matches: edition.matches.filter(match => match.round === round.index).map(match => matchView(edition, match, viewer)),
-    })),
+    schedule: scheduleView(edition),
+    stages: reader.stages(),
+    standings: reader.standings(),
     nextEventAt: nextEventAt(edition)?.toISOString() ?? null,
     awardsAt: edition.awardsAt?.toISOString() ?? null,
   };
 }
 
-function topRows(totals: Map<string, number>, entrants: Map<string, KickoffEntrant>, userId: string): KickoffLeaderRow[] {
+export function allMatchViews(view: Pick<KickoffEditionView, 'stages'>): KickoffMatchView[] {
+  return [...view.stages.swiss, ...view.stages.upper, ...view.stages.lower, ...view.stages.final].flatMap(round => round.matches);
+}
+
+export function matchTitle(edition: KickoffEditionRecord, match: KickoffMatch): string {
+  return matchRoundName(edition.format, edition.matches, match);
+}
+
+function topRows(totals: Map<string, number>, reader: EditionReader): KickoffLeaderRow[] {
   return [...totals.entries()]
     .filter(([, value]) => value > 0)
-    .sort(([leftId, left], [rightId, right]) => right - left || entrants.get(leftId)!.name.localeCompare(entrants.get(rightId)!.name))
+    .sort(([leftId, left], [rightId, right]) => right - left || reader.entrants.get(leftId)!.name.localeCompare(reader.entrants.get(rightId)!.name))
     .slice(0, LEADERBOARD_SIZE)
-    .map(([id, value]) => ({ entrant: entrantView(entrants.get(id)!, userId), value }));
+    .map(([id, value]) => ({ entrant: reader.entrant(id), value }));
 }
 
 export function leaderboards(edition: KickoffEditionRecord, rows: readonly KickoffGameStatsRow[], viewer: Viewer): KickoffLeaderboards {
-  const entrants = new Map(edition.entrants.map(entrant => [entrant.id, entrant]));
-  const matches = new Map(edition.matches.map(match => [match.id, match]));
-  const visible = (match: KickoffMatch | undefined): match is KickoffMatch => Boolean(match && isRevealed(edition, match, viewer));
+  const reader = new EditionReader(edition, viewer);
   const totals = { goals: new Map<string, number>(), demos: new Map<string, number>(), saves: new Map<string, number>() };
 
   for (const row of rows) {
-    const match = matches.get(row.matchId);
-    if (!visible(match)) continue;
+    const match = reader.byId.get(row.matchId);
+    if (!match || !reader.revealed(match)) continue;
     for (const side of ['a', 'b'] as const) {
       const id = side === 'a' ? match.a : match.b;
       if (!id) continue;
@@ -108,41 +213,42 @@ export function leaderboards(edition: KickoffEditionRecord, rows: readonly Kicko
     }
   }
 
-  const total = roundCount(edition.bracketSize);
-  const final = finalOf(edition);
-  const semis = edition.matches.filter(match => match.round === total - 2 && visible(match));
-  const podium = placements([...(final && visible(final) ? [final] : []), ...semis]);
-  const finalShown = Boolean(final && visible(final));
-  const view = (id: string | null) => (id ? entrantView(entrants.get(id)!, viewer.userId) : null);
-  const semifinalists = semis
-    .map(match => (match.winner === 'a' ? match.b : match.a))
-    .filter((id): id is string => id !== null)
-    .map(id => entrantView(entrants.get(id)!, viewer.userId));
+  const final = decisiveFinal(edition.matches);
+  const finalShown = reader.revealed(final);
+  const podium = placements(edition.matches);
+  const [third, fourth] = semifinalMatches(edition.matches).map(match => {
+    const loser = loserOf(match);
+    return reader.revealed(match) && loser ? reader.entrant(loser) : null;
+  });
 
   return {
     scope: viewer.antiSpoiler ? 'revealed' : 'all',
     podium: {
-      champion: finalShown ? view(podium.champion) : null,
-      finalist: finalShown ? view(podium.finalist) : null,
-      semifinalists,
+      champion: finalShown && podium.champion ? reader.entrant(podium.champion) : null,
+      finalist: finalShown && podium.finalist ? reader.entrant(podium.finalist) : null,
+      third: third ?? null,
+      fourth: fourth ?? null,
     },
-    scorers: topRows(totals.goals, entrants, viewer.userId),
-    demos: topRows(totals.demos, entrants, viewer.userId),
-    saves: topRows(totals.saves, entrants, viewer.userId),
+    scorers: topRows(totals.goals, reader),
+    demos: topRows(totals.demos, reader),
+    saves: topRows(totals.saves, reader),
   };
 }
 
-export function finalOf(edition: Pick<KickoffEditionRecord, 'matches' | 'bracketSize'>): KickoffMatch | undefined {
-  return edition.matches.find(match => match.round === roundCount(edition.bracketSize) - 1);
+export function finalMatches(edition: Pick<KickoffEditionRecord, 'matches'>): KickoffMatch[] {
+  const final = decisiveFinal(edition.matches);
+  if (!final) return [];
+  const grandFinal = isGrandFinalReset(final) ? edition.matches.find(match => match.stage === 'final' && match.round === 0) : undefined;
+  return grandFinal ? [grandFinal, final] : [final];
 }
 
 export function hallEntry(edition: KickoffEditionRecord, viewer: Viewer): KickoffHallEntry | null {
-  const final = finalOf(edition);
+  const final = decisiveFinal(edition.matches);
   if (!final?.winner || !edition.finishedAt) return null;
-  const hidden = !isRevealed(edition, final, viewer);
-  const entrants = new Map(edition.entrants.map(entrant => [entrant.id, entrant]));
-  const { champion, finalist } = placements([final]);
-  const view = (id: string | null) => (id && !hidden ? entrantView(entrants.get(id)!, viewer.userId) : null);
+  const reader = new EditionReader(edition, viewer);
+  const hidden = !reader.revealed(final);
+  const { champion, finalist } = placements(edition.matches);
+  const view = (id: string | null) => (id && !hidden ? reader.entrant(id) : null);
   return {
     editionId: edition.id,
     number: edition.number,

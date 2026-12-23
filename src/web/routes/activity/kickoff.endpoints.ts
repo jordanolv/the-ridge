@@ -17,7 +17,7 @@ const FAILURE_STATUS: Record<KickoffFailureReason, number> = {
   hidden: 409,
 };
 
-const MATCH_ID = /^r\d{1,2}m\d{1,2}$/;
+const MATCH_ID = /^(?:[rsul]\d{1,2}m\d{1,2}|gf|gf-reset)$/;
 const EDITION_ID = /^[a-f0-9]{24}$/i;
 
 export interface KickoffEndpointDeps {

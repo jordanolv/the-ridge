@@ -1,9 +1,9 @@
 import { placements } from '../bracket/bracket';
 import type { KickoffEditionRecord, KickoffEditionStore, KickoffSettingsStore } from '../kickoff.ports';
-import { parseLaunchInput, roundCount, roundName, type LaunchInputError } from '../kickoff.rules';
+import { parseLaunchInput, type LaunchInputError } from '../kickoff.rules';
 import type { KickoffAdminEdition, KickoffAdminSettings, KickoffAdminView } from '../kickoff.types';
 import type { KickoffLifecycleService, LifecycleStep } from './kickoff-lifecycle.service';
-import { nextEventAt } from './kickoff-view';
+import { nextEventAt, scheduleView } from './kickoff-view';
 
 export interface KickoffAdminDeps {
   editions: KickoffEditionStore;
@@ -17,23 +17,23 @@ const SNOWFLAKE = /^\d{17,20}$/;
 
 export const LAUNCH_ERRORS: Record<LaunchInputError, string> = {
   startsAt: 'La clôture des inscriptions doit être une date future.',
-  bracketSize: 'Taille de tableau invalide (8, 16 ou 32).',
-  roundHour: 'Heure des tours invalide (0 à 23).',
+  bracketSize: 'Taille de tournoi invalide (8 ou 16).',
+  matchHours: 'Heures des passages invalides : 1 à 4 heures différentes, de 0 à 23.',
+  bestOf: 'Format des séries invalide (BO3 ou BO5).',
+  grandFinalReset: 'Choisis si la grande finale peut être rejouée (reset).',
   rewards: 'Récompenses invalides : 50 au plus par place, 150 au total par édition.',
 };
 
 function adminEdition(edition: KickoffEditionRecord): KickoffAdminEdition {
-  const total = roundCount(edition.bracketSize);
   return {
     id: edition.id,
     number: edition.number,
     status: edition.status,
     startsAt: edition.startsAt.toISOString(),
-    roundHour: edition.roundHour,
-    bracketSize: edition.bracketSize,
+    config: edition.config,
     rewards: edition.rewards,
     humans: edition.registrations.map(entrant => ({ id: entrant.id, name: entrant.name })),
-    rounds: edition.rounds.map(round => ({ index: round.index, name: roundName(round.index, total), resolvesAt: round.resolvesAt.toISOString(), resolved: round.resolved })),
+    schedule: scheduleView(edition),
     nextEventAt: nextEventAt(edition)?.toISOString() ?? null,
     rewardsPaid: Boolean(edition.rewardsPaidAt),
   };
