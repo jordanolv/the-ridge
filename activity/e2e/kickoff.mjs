@@ -153,7 +153,7 @@ async function admin(browser, problems) {
   await page.getByText('Récurrence automatique').waitFor();
   assert.equal(await page.getByRole('checkbox', { name: 'Activée' }).isChecked(), false, 'récurrence désactivée par défaut');
   assert.match(await page.getByTestId('kickoff-admin-format').innerText(), /12 passages sur 6 jours/);
-  await page.getByTestId('kickoff-admin-hours').getByRole('button', { name: '15h' }).click();
+  await page.getByTestId('kickoff-admin-hours').getByRole('button', { name: '15h', exact: true }).click();
   assert.match(await page.getByTestId('kickoff-admin-format').innerText(), /12 passages sur 4 jours/);
   await page.getByTestId('kickoff-admin-launch').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Lancer', exact: true }).click();
