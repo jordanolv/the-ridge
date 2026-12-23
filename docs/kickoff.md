@@ -10,20 +10,56 @@ pilote, l'inscrit, et le regarde jouer. Aucun compte Rocket League n'est nécess
   `src/web/routes/activity/admin/kickoff.admin.ts`, front dans `activity/src/components/kickoff/`.
 - Suit le module Rocket League : `FEATURE_ROCKET_LEAGUE=false` coupe aussi la Kickoff (onglet, admin, API, cron).
 
+## Format
+
+Format RLCS, sur 8 ou 16 pilotes (complétés par des bots) :
+
+1. **Phase suisse** (`bracket/swiss.ts`) : 3 victoires qualifient, 3 défaites éliminent, 5 tours au
+   plus, la moitié des pilotes passe. Tour 1 : tête de série *i* contre *i + N/2* (les inscrits,
+   placés en tête, affrontent d'abord des bots). Ensuite, appariements à bilan égal, le mieux
+   classé du groupe contre le moins bien classé (classement : bilan, différence de manches,
+   tête de série), **en évitant les rematchs**. Les tours 4 et 5 peuvent croiser deux groupes voisins pour
+   éviter un rematch : à ce stade tout appariement garde autant de qualifiés que d'éliminés. À 16,
+   aucun rematch. À 8, environ **une édition sur deux** en contient un (218 sur 400 tirages) : avec si
+   peu de pilotes par groupe de bilan, aucun appariement des derniers tours ne l'évite, c'est le
+   format et pas un bug. L'admin le signale quand on choisit 8.
+2. **Double élimination** (`bracket/playoffs.ts`) des qualifiés, têtes de série d'après le Swiss
+   (3-0, puis 3-1, puis 3-2) : upper bracket, lower bracket où tombe chaque perdant de l'upper,
+   puis grande finale (vainqueur upper contre vainqueur lower). Avec l'option *reset*, si le
+   vainqueur du lower gagne la grande finale, une seconde série décide.
+
+Séries réglables : Swiss en BO3 ou BO5, playoffs (et grande finale) en BO3 ou BO5.
+
+Les matchs sont regroupés en **passages** (`edition.rounds`, un par horaire) : chaque tour de Swiss,
+puis chaque groupe de matchs de playoffs jouables en même temps (ex. « Demies upper + Lower · tour 1 »).
+À 16 pilotes : 5 passages de Swiss et 7 de playoffs (reset compris), soit 6 jours à 2 passages par
+jour (18 h et 21 h par défaut, jusqu'à 4 heures réglables dans l'admin). À 8 : 10 passages.
+
+Le passage du reset est toujours planifié et se résout à son heure, joué ou non : ni le
+calendrier, ni l'annonce Discord, ni le statut de l'édition ne trahissent l'issue de la grande finale.
+
+Ids de matchs : `s<tour>m<n>` (Swiss), `u…` (upper), `l…` (lower), `gf` et `gf-reset`. Chaque place
+d'un match indique d'où vient son pilote (`from` : vainqueur, perdant ou suite d'un match joué) ;
+c'est ce lien que l'anti-spoiler suit. Les éditions d'avant le Swiss (élimination directe,
+`r<tour>m<n>`) restent lisibles : `withLegacyDefaults` leur rend ce lien. Une telle édition encore en
+inscription au déploiement garde son format (`format` absent en base = `'single'`) et sa taille, 32
+comprise (`legacyFormatConfig`) : à la clôture, `drawEdition` la tire en élimination directe comme en V1
+(BO3, finale en BO5), jamais en Swiss.
+
 ## Déroulé d'une édition
 
 | Étape | Quand | Ce qui se passe |
 |---|---|---|
 | `registration` | lancement depuis l'admin | inscriptions ouvertes, annonce Discord |
-| `running` | à la clôture choisie | tirage du tableau, complété par des bots |
-| tour *n* | lendemain de la clôture + *n* jours, à l'heure des tours (Paris) | tous les matchs du tour sont simulés |
-| `awards` | après la finale | 24 h pour regarder la finale avant la remise des prix |
-| `finished` | le lendemain de la finale, même heure | récompenses versées, champion annoncé |
+| `running` | à la clôture choisie | tirage du Swiss, complété par des bots, et squelette des playoffs |
+| passage *n* | à partir du lendemain de la clôture, aux heures des passages (Paris) | tous les matchs du passage sont simulés ; le tour de Swiss suivant est apparié, ou les playoffs remplies |
+| `awards` | après le dernier passage | 24 h pour regarder la finale avant la remise des prix |
+| `finished` | 24 h après le dernier passage | récompenses versées, champion annoncé |
 
-Le cron (`*/5 * * * *`) rattrape les étapes en retard : un bot arrêté deux jours joue les deux
-tours au redémarrage. Une finale jouée en retard repousse la remise des prix à 24 h après
+Le cron (`*/5 * * * *`) rattrape les passages en retard : un bot arrêté deux jours joue les passages
+manqués au redémarrage. Une finale jouée en retard repousse la remise des prix à 24 h après
 son passage réel : le champion n'est jamais annoncé dans la foulée. Les écritures d'édition sont optimistes (`revision`) : un clic admin
-« Forcer l'étape suivante » pendant un passage du cron ne joue pas un tour deux fois.
+« Forcer l'étape suivante » pendant un passage du cron ne joue pas un passage deux fois.
 
 Sans inscrit à la clôture, l'édition est annulée. Un seul inscrit suffit : il affronte des bots.
 
@@ -104,10 +140,16 @@ toute retouche des coefficients doit le laisser vert.
 ## Anti-spoiler
 
 Activé par défaut, réglable par membre (`kickoff_viewers`). Le masquage est fait **par l'API**,
-pas par le front : un match joué non vu n'expose ni score, ni vainqueur, ni manches, et son
-qualifié reste « caché » au tour suivant. `GET /matches/:id` et `POST /reveal` refusent
-(`hidden`, 409) un match dont un qualifié vient d'un match pas encore vu : les ids
-`r<tour>m<slot>` sont prévisibles. Réactiver l'anti-spoiler marque comme vus les matchs joués
+pas par le front : un match joué non vu n'expose ni score, ni vainqueur, ni manches, et la place
+qu'il alimente reste « cachée » au match suivant. `GET /matches/:id` et `POST /reveal` refusent
+(`hidden`, 409) un match dont un pilote vient d'un match pas encore vu : les ids sont prévisibles.
+
+Swiss : un tour n'est lisible qu'une fois vus les matchs précédents de ses pilotes. L'API omet
+les matchs dont les deux pilotes sont cachés (`concealed` sur le tour) et n'expose le bilan d'un
+match (`pool`) que si les deux pilotes sont visibles. Le classement du Swiss compte, pour chaque
+pilote, ses matchs vus d'affilée depuis le tour 1 (`behind` : il en reste à regarder). Le reset
+de grande finale reste « à venir » tant que la grande finale n'est pas vue : qu'il soit joué ou
+non, il se présente pareil. Réactiver l'anti-spoiler marque comme vus les matchs joués
 jusque-là (ils étaient affichés), pour ne pas remettre les classements à zéro. Les classements ne comptent que les matchs vus, le
 Hall of Fame cache le champion d'une finale non vue. Regarder un replay jusqu'au bout (ou
 « Révéler le résultat ») révèle le match.
@@ -118,7 +160,9 @@ champion, 24 h après la finale.
 ## Récompenses
 
 En monnaie du bot, par `mintOnce` (reçu `kickoff:<édition>:<place>:<membre>`) : un versement
-rejoué ne paie pas deux fois. Bornes dans [`economy.md`](economy.md) §6.
+rejoué ne paie pas deux fois. Champion (vainqueur de la grande finale, ou du reset), finaliste,
+puis 3e et 4e (perdants de la finale lower et du tour lower d'avant) ; la place `semifinalist`
+garde son nom pour les reçus déjà émis. Bornes dans [`economy.md`](economy.md) §6.
 
 Point d'extension pour d'autres lots (boosters TCG) : `KickoffPrizeGranter`. Chaque granter
 reçoit un `KickoffAward` (édition, membre, place, reçu) ; la liste est montée dans

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeInputLog, encodeInputLog, InputRecorder, inputOf, maskOf } from './input-log';
-import { NO_INPUT } from './player';
+import { NO_INPUT } from './climber';
 
 test('chaque combinaison de touches tient dans un masque et en revient identique', () => {
   for (let mask = 0; mask < 32; mask++) assert.equal(maskOf(inputOf(mask)), mask);

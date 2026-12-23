@@ -12,7 +12,7 @@ const when = (iso: string | null) =>
 function pitch(spotlight: Spotlight): { title: string; detail: string } {
   if (spotlight.status === 'registration') {
     return spotlight.registered
-      ? { title: 'Tu es inscrit à la Kickoff 1v1', detail: `Tirage du tableau ${when(spotlight.nextEventAt)} · ${spotlight.entrants}/${spotlight.bracketSize} pilotes` }
+      ? { title: 'Tu es inscrit à la Kickoff 1v1', detail: `Tirage du Swiss ${when(spotlight.nextEventAt)} · ${spotlight.entrants}/${spotlight.bracketSize} pilotes` }
       : { title: 'Kickoff 1v1 : inscriptions ouvertes', detail: `Crée ton pilote en 1 minute · ${spotlight.entrants}/${spotlight.bracketSize} inscrits · clôture ${when(spotlight.nextEventAt)}` };
   }
   const unseen = spotlight.unseenMatches > 0 ? `${spotlight.unseenMatches} match${spotlight.unseenMatches > 1 ? 's' : ''} à regarder` : 'Tout est vu';

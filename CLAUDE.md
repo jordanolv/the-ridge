@@ -454,7 +454,24 @@ place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/ap
   Supprime tout sauf le panneau (protégé par id) et les épinglés : `bulkDelete` par 100 sous 14 jours,
   unitaire au-delà ; 404 ignoré, permission ou salon manquant = arrêt journalisé, jamais d'exception.
   Puis le panneau est réédité (ou reposté en haut du salon vide). Interrupteur coupé : simple rafraîchissement.
-- Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon.
+- **Nom dynamique** (`dynamicNameEnabled`, `nameTemplate`, `idleName`) : le salon prend le jeu du midi en
+  cours ou à venir (`🕹️・bingo-12-sur-100`, `🕹️・énigme-à-12h`), sinon son nom d'origine (ou `idleName`
+  s'il est rempli). Pas le quiz : il tourne en même temps que les autres jeux. État lu par
+  `src/shared/games/games-hub-activity.ts` chaque minute et sur `signalHubActivityChanged()` (début/fin de
+  partie, à appeler depuis tout nouveau jeu du midi).
+  - Discord limite à ~2 renommages / 10 min par salon. `ChannelRenameQueue` (`src/shared/discord/`) ne
+    garde que le dernier nom et compte les renommages sur 10 min glissantes : la progression ne part que si
+    les 2 places sont libres (au plus toutes les 10 min), un changement de jeu ou de phase dès qu'il en
+    reste 1. 429 : attente du `retry_after` sans rien bloquer (REST dédié en `rejectOnRateLimit`). Autre
+    erreur (403 sans *Gérer le salon*, 404) : un avertissement, puis un essai par heure ou au prochain
+    changement de réglages.
+  - Le nom d'origine est mémorisé avant le premier renommage (`originalChannelName`) et rendu quand on
+    coupe l'option ou change de salon, `/jeux-panneau` compris : `GamesHubConfigService.onSettingsChanged`
+    voit tous les appelants.
+  - Noms normalisés comme Discord (minuscules, espaces et « / » → `-`, caractères de contrôle et bidi
+    retirés) pour ne jamais renommer en boucle.
+- Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon, plus
+  *Gérer le salon* pour le nom dynamique.
 
 ## Signalements du Quiz (`src/features/quiz/`)
 
@@ -522,29 +539,50 @@ la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Ad
 
 ## Ascension (`src/features/ascension/`)
 
-Vue `ascension` de l'Activity : platformer d'escalade en Phaser 3, chronométré, avec un
-classement par montagne. Front dans `activity/src/game/ascension/`, chargé à la demande :
-Phaser reste hors du bundle principal.
+Jeu d'escalade plein écran dans l'Activity (vue `ascension`, `fullscreen` dans `defineView` :
+l'Activity masque sa navigation, « Quitter » ramène à l'accueil). Lancement direct par
+`?view=ascension` (aussi lu dans Discord quand le serveur n'a pas de vue à ouvrir). Front dans
+`activity/src/game/ascension/`, chargé à la demande (~30 Ko gzip) : menus en React, rendu en
+Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
 
 - `game/` est le moteur, pur et déterministe, partagé tel quel par le front et le serveur :
-  niveau généré depuis une graine (`level.ts`), physique au pas fixe de 1/120 s (`player.ts`),
-  endurance, dangers (pierres, rafales, avalanches), chrono. Même graine + mêmes entrées =
-  même ascension : le serveur s'en sert pour valider les temps, et ce sera la base des fantômes.
-- Phaser ne fait que dessiner (`scene.ts`) ; clavier, tactile et HUD sont en React/DOM.
+  voie générée depuis une graine (`level.ts` : prises, vires et relais, cheminées, surplombs,
+  traversées, écarts à franchir en jeté, paliers forêt → roche → glace → arête), grimpeur
+  (`climber.ts`) au pas fixe de 1/120 s, rafales (`wind.ts`, fonction de la graine et du pas).
+  Choix de prise (`reach.ts`) : cône de ±52° autour de la direction, portée 80 px, opérations
+  exactes seulement (ni racine ni trigo) pour que Node et le navigateur choisissent pareil.
+- Souffle : fond selon la prise (réglette, plat, glace ; surplomb ×1,6, rafale ×1,6, cheminée
+  ×0,35), revient sur les grosses prises et les vires. Vide, on lâche ; une chute de plus de
+  150 px est retenue par la corde et ramène au dernier relais.
+- `game/autopilot.ts` cherche une suite d'entrées jusqu'au sommet en jouant le vrai moteur : les
+  tests prouvent ainsi que chaque montagne se grimpe et que son journal est accepté ; l'aperçu
+  de dev (Vite) s'en sert pour les captures (`?view=ascension&autoplay=12&course=meleze`). Il sort un
+  journal valide : **jamais dans le bundle de prod**. `run/autoplay.ts` ne le charge que sous
+  `import.meta.env.DEV`, et `vite.config.ts` fait échouer le build s'il y entre quand même.
+  **Changer une constante du moteur ou un `shape` de `courses.ts` peut rendre une voie
+  infranchissable** : `npm test` le dit, et les records existants ne sont plus comparables
+  (nouvel `id` de montagne dans ce cas).
 - Le client n'envoie jamais son temps : il enregistre une entrée par pas de simulation
   (`game/input-log.ts`, compressée en plages) et le serveur **rejoue la course** avec le même
   moteur (`game/replay.ts`). Temps officiel = nombre de pas × 1/120 s, donc pauses exclues ; le
   chrono du HUD est ce même temps simulé. Refus (`services/run-verdict.ts`) : journal illisible ou
   > 30 min de jeu, journal plus long que le temps écoulé côté serveur (+2 s, vérifié *avant* le
-  rejeu pour borner le CPU), sommet pas atteint pile au dernier pas.
-- Une course = un ticket (`POST /api/activity/ascension/start`), à usage unique, en mémoire,
-  valable 2 h (une pause ne le fait pas expirer). Les trois routes exigent d'être membre de
-  `GUILD_ID` et répondent `no-store`. `finish` garde le meilleur temps par membre et par montagne
-  (`ascension_records`) ; un refus est journalisé au plus une fois par membre et par 10 min.
-  Aucune récompense en argent.
+  rejeu pour borner le CPU, ~0,5 s au pire), sommet pas atteint pile au dernier pas.
+- Routes (`/api/activity/ascension/*`, membres de `GUILD_ID`, `no-store`) : `menu` (montagnes,
+  record et rang du joueur, personnage), `character` (choix gardé dans `ascension_profiles`),
+  `start` (ticket à usage unique, en mémoire, 2 h), `finish`, `leaderboard?course=`. `finish` se renvoie
+  sans risque (`run-settlements.ts`) : même verdict pendant 15 min, et ticket rendu si le jugement plante ;
+  le front réessaie seul puis propose « Renvoyer ». Meilleur temps
+  par membre et par montagne dans `ascension_records`, avec le personnage du record. Aucune
+  récompense en argent.
+- Personnages (`characters.ts`) purement cosmétiques : le classement reste équitable.
+- `?view=ascension&course=<id>` lance directement cette montagne. Pendant une course, un bouton Activity
+  cliqué dans Discord passe par `guardLeave` (`ViewContext`) : le jeu se met en pause et demande
+  confirmation avant de quitter. Le plein écran garde `PackTheater` monté ; un pack ouvert ailleurs met la course en pause.
 - Le contrat d'API est `src/features/ascension/ascension.types.ts`.
-- Nouvelle montagne = une entrée dans `game/courses.ts` (id + graine) : les records sont
-  rangés par `courseId`, rien d'autre à migrer.
+- Nouvelle montagne = une entrée dans `game/courses.ts` (id, graine, `shape`) : les records sont
+  rangés par `courseId`. E2E navigateur : `activity/e2e/ascension.mjs` (workflow
+  `e2e-ascension.yml`, captures en artefact).
 
 ## TCG (`src/features/tcg/`)
 

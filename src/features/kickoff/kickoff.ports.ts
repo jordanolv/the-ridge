@@ -1,8 +1,9 @@
 import type { KickoffEntrant, KickoffMatch, PlayedGame } from './bracket/bracket';
 import type {
   KickoffAdminSettings,
-  KickoffBracketSize,
   KickoffEditionStatus,
+  KickoffFormat,
+  KickoffFormatConfig,
   KickoffGameReplay,
   KickoffGameStats,
   KickoffPlayerProfile,
@@ -21,8 +22,8 @@ export interface KickoffEditionRecord {
   number: number;
   status: KickoffEditionStatus;
   startsAt: Date;
-  roundHour: number;
-  bracketSize: KickoffBracketSize;
+  format: KickoffFormat;
+  config: KickoffFormatConfig;
   rewards: KickoffRewards;
   registrations: KickoffEntrant[];
   entrants: KickoffEntrant[];

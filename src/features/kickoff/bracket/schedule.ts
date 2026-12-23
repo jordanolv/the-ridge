@@ -10,7 +10,9 @@ export function parisDayAt(reference: Date, addDays: number, hour: number): Date
   return fromZonedTime(wallClock, PARIS_TZ);
 }
 
-export function roundSchedule(startsAt: Date, roundHour: number, rounds: number): { rounds: Date[]; awardsAt: Date } {
-  const dates = Array.from({ length: rounds }, (_, index) => parisDayAt(startsAt, index + 1, roundHour));
-  return { rounds: dates, awardsAt: parisDayAt(startsAt, rounds + 1, roundHour) };
+export function stepSchedule(closesAt: Date, matchHours: readonly number[], steps: number): { steps: Date[]; awardsAt: Date } {
+  const perDay = matchHours.length;
+  const dates = Array.from({ length: steps }, (_, index) => parisDayAt(closesAt, 1 + Math.floor(index / perDay), matchHours[index % perDay]));
+  const lastDay = 1 + Math.floor((steps - 1) / perDay);
+  return { steps: dates, awardsAt: parisDayAt(closesAt, lastDay + 1, matchHours[(steps - 1) % perDay]) };
 }

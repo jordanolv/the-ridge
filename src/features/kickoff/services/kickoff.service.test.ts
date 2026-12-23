@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARCHETYPES, DEFAULT_CAR, DEFAULT_REWARDS } from '../kickoff.rules';
+import { ARCHETYPES, DEFAULT_CAR, DEFAULT_FORMAT, DEFAULT_REWARDS, legacyFormatConfig } from '../kickoff.rules';
 import type { KickoffLaunchInput, KickoffMatchView, KickoffSummary } from '../kickoff.types';
 import { kickoffHarness } from '../testing/kickoff-fakes';
 import { KickoffWeeklyLimitError } from './kickoff-lifecycle.service';
+import { allMatchViews } from './kickoff-view';
 
 const launchInput = (overrides: Partial<KickoffLaunchInput> = {}): KickoffLaunchInput => ({
   startsAt: '2026-12-26T19:00:00.000Z',
+  ...DEFAULT_FORMAT,
   bracketSize: 8,
-  roundHour: 21,
   rewards: DEFAULT_REWARDS,
   ...overrides,
 });
@@ -24,10 +25,14 @@ async function registered(harness: ReturnType<typeof kickoffHarness>, ids: strin
   }
 }
 
-const allMatches = (summary: KickoffSummary): KickoffMatchView[] => summary.edition!.rounds.flatMap(round => round.matches);
+const allMatches = (summary: KickoffSummary): KickoffMatchView[] => allMatchViews(summary.edition!);
 
 async function runToEnd(harness: ReturnType<typeof kickoffHarness>) {
-  for (let i = 0; i < 5; i++) await harness.lifecycle.forceNext();
+  for (let i = 0; i < 14; i++) await harness.lifecycle.forceNext();
+}
+
+async function runUntil(harness: ReturnType<typeof kickoffHarness>, status: string) {
+  for (let i = 0; i < 14 && (await harness.editions.active())?.status !== status; i++) await harness.lifecycle.forceNext();
 }
 
 test('création du joueur : le budget de points est vérifié côté serveur', async () => {
@@ -74,7 +79,7 @@ test('une seule édition à la fois ; l’annonce d’ouverture part au lancemen
   assert.deepEqual(harness.announcer.calls.map(call => call.kind), ['open']);
 });
 
-test('le cron tire le tableau à la clôture puis joue un tour par jour', async () => {
+test('le cron tire le Swiss à la clôture puis joue plusieurs passages par jour', async () => {
   const harness = kickoffHarness();
   await harness.lifecycle.launch(launchInput());
   await registered(harness, ['1', '2', '3']);
@@ -85,24 +90,32 @@ test('le cron tire le tableau à la clôture puis joue un tour par jour', async 
   const drawn = (await harness.editions.active())!;
   assert.equal(drawn.status, 'running');
   assert.equal(drawn.entrants.length, 8);
-  assert.deepEqual(drawn.rounds.map(round => round.resolvesAt.toISOString()), ['2026-12-27T20:00:00.000Z', '2026-12-28T20:00:00.000Z', '2026-12-29T20:00:00.000Z']);
+  assert.equal(drawn.rounds.length, 10);
+  assert.deepEqual(
+    drawn.rounds.slice(0, 3).map(round => round.resolvesAt.toISOString()),
+    ['2026-12-27T17:00:00.000Z', '2026-12-27T20:00:00.000Z', '2026-12-28T17:00:00.000Z'],
+  );
+  assert.equal(drawn.rounds[9].resolvesAt.toISOString(), '2026-12-31T20:00:00.000Z');
 
-  harness.setNow(new Date('2026-12-27T20:00:00Z'));
+  harness.setNow(new Date('2026-12-27T17:00:00Z'));
   assert.deepEqual(await harness.lifecycle.tick(), ['round']);
   assert.deepEqual(await harness.lifecycle.tick(), []);
 
-  harness.setNow(new Date('2026-12-30T08:00:00Z'));
-  assert.deepEqual(await harness.lifecycle.tick(), ['round', 'round']);
+  harness.setNow(new Date('2027-01-01T08:00:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), Array(9).fill('round'));
   const late = (await harness.editions.active())!;
   assert.equal(late.status, 'awards');
-  assert.equal(late.awardsAt!.toISOString(), '2026-12-31T08:00:00.000Z');
+  assert.equal(late.awardsAt!.toISOString(), '2027-01-02T08:00:00.000Z');
 
-  harness.setNow(new Date('2026-12-30T20:00:00Z'));
+  harness.setNow(new Date('2027-01-01T20:00:00Z'));
   assert.deepEqual(await harness.lifecycle.tick(), []);
-  harness.setNow(new Date('2026-12-31T08:00:00Z'));
+  harness.setNow(new Date('2027-01-02T08:00:00Z'));
   assert.deepEqual(await harness.lifecycle.tick(), ['awards']);
   assert.equal(await harness.editions.active(), null);
-  assert.deepEqual(harness.announcer.calls.map(call => call.kind), ['open', 'draw', 'round', 'round', 'round', 'awards']);
+  assert.deepEqual(
+    harness.announcer.calls.map(call => call.kind),
+    ['open', 'draw', ...Array(10).fill('round'), 'awards'],
+  );
 });
 
 test('sans inscrit, l’édition est annulée à la clôture', async () => {
@@ -117,7 +130,7 @@ test('récompenses : seuls les humains du podium sont payés, une seule fois, av
   const harness = kickoffHarness();
   await harness.lifecycle.launch(launchInput());
   await registered(harness, ['1', '2', '3', '4', '5', '6', '7', '8']);
-  for (let i = 0; i < 4; i++) await harness.lifecycle.forceNext();
+  await runUntil(harness, 'awards');
 
   harness.prizes.failNext = true;
   await assert.rejects(harness.lifecycle.forceNext());
@@ -142,7 +155,7 @@ test('les bots ne touchent rien', async () => {
   assert.ok(harness.prizes.awards.length <= 1);
 });
 
-test('anti-spoiler : un match joué cache score, vainqueur et qualifié tant qu’il n’est pas vu', async () => {
+test('anti-spoiler : un match joué cache score, vainqueur et appariements suivants tant qu’il n’est pas vu', async () => {
   const harness = kickoffHarness();
   await harness.lifecycle.launch(launchInput());
   await registered(harness, ['1', '2']);
@@ -151,19 +164,23 @@ test('anti-spoiler : un match joué cache score, vainqueur et qualifié tant qu�
 
   const hidden = await harness.player.summary(member('1'));
   assert.equal(hidden.me.antiSpoiler, true);
-  const firstRound = hidden.edition!.rounds[0].matches;
-  assert.ok(firstRound.every(match => match.state === 'unseen' && match.winner === undefined && match.games === undefined && match.watchable));
-  assert.ok(hidden.edition!.rounds[1].matches.every(match => match.a.kind === 'hidden' && match.b.kind === 'hidden' && !match.watchable));
+  const [firstRound, secondRound] = hidden.edition!.stages.swiss;
+  assert.ok(firstRound.matches.every(match => match.state === 'unseen' && match.winner === undefined && match.games === undefined && match.watchable));
+  assert.equal(secondRound.matches.length, 0);
+  assert.equal(secondRound.concealed, true);
+  assert.ok(hidden.edition!.standings.every(standing => standing.wins === 0 && standing.losses === 0 && standing.behind));
   assert.equal(hidden.leaderboards!.scorers.length, 0);
 
-  const target = firstRound[0];
+  const target = firstRound.matches[0];
   await harness.player.reveal('1', { matchId: target.id });
   const partly = await harness.player.summary(member('1'));
   const revealed = allMatches(partly).find(match => match.id === target.id)!;
   assert.equal(revealed.state, 'revealed');
   assert.ok(revealed.winner && revealed.wins && revealed.games!.length >= 2);
-  assert.equal(partly.edition!.rounds[1].matches[0].a.kind, 'entrant');
-  assert.equal(partly.edition!.rounds[1].matches[0].b.kind, 'hidden');
+  const nextRound = partly.edition!.stages.swiss[1].matches;
+  assert.equal(nextRound.length, 2);
+  assert.ok(nextRound.every(match => [match.a, match.b].filter(slot => slot.kind === 'entrant').length === 1 && match.pool === undefined && !match.watchable));
+  assert.equal(partly.edition!.standings.filter(standing => standing.wins + standing.losses === 1).length, 2);
   assert.ok(partly.leaderboards!.scorers.length > 0);
 
   const other = await harness.player.summary(member('2'));
@@ -177,10 +194,10 @@ test('anti-spoiler désactivé : tout est visible, le classement compte tous les
   await runToEnd(harness);
   await harness.player.setAntiSpoiler('1', false);
   const summary = await harness.player.summary(member('1'));
-  assert.ok(allMatches(summary).every(match => match.state === 'revealed'));
+  assert.ok(allMatches(summary).every(match => match.state === 'revealed' || (match.id === 'gf-reset' && match.state === 'skipped')));
   assert.equal(summary.leaderboards!.scope, 'all');
   assert.ok(summary.leaderboards!.podium.champion);
-  assert.equal(summary.leaderboards!.podium.semifinalists.length, 2);
+  assert.ok(summary.leaderboards!.podium.third && summary.leaderboards!.podium.fourth);
   assert.equal(summary.hallOfFame.length, 1);
   assert.equal(summary.hallOfFame[0].hidden, false);
 });
@@ -204,12 +221,13 @@ test('le replay d’un match est le même pour tous et correspond au score du ta
   await registered(harness, ['1', '2']);
   await harness.lifecycle.forceNext();
   await harness.lifecycle.forceNext();
-  const first = await harness.player.matchDetail('1', 'r0m0');
-  const second = await harness.player.matchDetail('2', 'r0m0');
+  const first = await harness.player.matchDetail('1', 's0m0');
+  const second = await harness.player.matchDetail('2', 's0m0');
   assert.ok(first.ok && second.ok);
   assert.deepEqual(first.data.games, second.data.games);
   assert.deepEqual(first.data.games.map(game => game.score), first.data.match.games!.map(game => game.score));
-  const pending = await harness.player.matchDetail('1', 'r1m0');
+  assert.equal(first.data.title, 'Swiss · tour 1');
+  const pending = await harness.player.matchDetail('1', 'u0m0');
   assert.equal(pending.ok === false && pending.reason, 'not-played');
 });
 
@@ -244,7 +262,7 @@ test('la récurrence relance 7 jours après le lancement précédent, même annu
   const next = (await harness.editions.active())!;
   assert.equal(next.number, 2);
   assert.equal(next.status, 'registration');
-  assert.equal(next.startsAt.toISOString(), '2027-01-02T20:00:00.000Z');
+  assert.equal(next.startsAt.toISOString(), '2027-01-02T17:00:00.000Z');
 
   await harness.lifecycle.cancel();
   harness.settings.settings.recurrence = { enabled: false, registrationDays: 2 };
@@ -267,7 +285,7 @@ test('quand la récurrence relance, l’édition terminée reste consultable', a
   assert.equal(summary.board!.id, finished.id);
   assert.ok(summary.leaderboards);
   assert.equal((await harness.player.reveal('1', 'all', finished.id)).ok, true);
-  const final = await harness.player.matchDetail('1', 'r2m0', finished.id);
+  const final = await harness.player.matchDetail('1', 'gf', finished.id);
   assert.equal(final.ok, true);
 });
 
@@ -292,20 +310,45 @@ test('annuler une édition la ferme et l’annonce', async () => {
   assert.deepEqual(harness.announcer.calls.map(call => call.kind), ['open', 'cancelled']);
 });
 
-test('anti-spoiler : un match dont les qualifiés ne sont pas vus reste fermé, même par l’API', async () => {
+test('anti-spoiler : un match dont les pilotes n’ont pas été vus au tour précédent reste fermé, même par l’API', async () => {
   const harness = kickoffHarness();
   await harness.lifecycle.launch(launchInput());
   await registered(harness, ['1', '2', '3']);
   for (let i = 0; i < 3; i++) await harness.lifecycle.forceNext();
 
-  const blocked = await harness.player.matchDetail('1', 'r1m0');
+  const blocked = await harness.player.matchDetail('1', 's1m0');
   assert.equal(blocked.ok, false);
   assert.equal('reason' in blocked && blocked.reason, 'hidden');
-  const forced = await harness.player.reveal('1', { matchId: 'r1m0' });
+  const forced = await harness.player.reveal('1', { matchId: 's1m0' });
   assert.equal('reason' in forced && forced.reason, 'hidden');
 
-  for (const matchId of ['r0m0', 'r0m1']) assert.equal((await harness.player.reveal('1', { matchId })).ok, true);
-  assert.equal((await harness.player.matchDetail('1', 'r1m0')).ok, true);
+  const feeders = (await harness.editions.active())!.matches.find(match => match.id === 's1m0')!.from.map(source => source!.match);
+  for (const matchId of feeders) assert.equal((await harness.player.reveal('1', { matchId })).ok, true);
+  assert.equal((await harness.player.matchDetail('1', 's1m0')).ok, true);
+});
+
+test('double élimination : le reset de grande finale reste masqué tant que la grande finale n’est pas vue', async () => {
+  const outcomes = new Set<string>();
+  for (let attempt = 0; attempt < 16 && outcomes.size < 2; attempt++) {
+    const harness = kickoffHarness();
+    for (let skip = 0; skip < attempt; skip++) await harness.lifecycle.launch(launchInput({ rewards: { champion: 0, finalist: 0, semifinalist: 0 } })).then(() => harness.lifecycle.cancel());
+    await harness.lifecycle.launch(launchInput({ rewards: { champion: 0, finalist: 0, semifinalist: 0 } }));
+    await registered(harness, ['1']);
+    await runUntil(harness, 'awards');
+    const edition = (await harness.editions.active())!;
+    const reset = edition.matches.find(match => match.id === 'gf-reset')!;
+    const summary = await harness.player.summary(member('1'));
+    const resetView = allMatches(summary).find(match => match.id === 'gf-reset')!;
+    assert.equal(resetView.state, 'scheduled');
+    assert.ok(resetView.a.kind === 'hidden' && resetView.b.kind === 'hidden');
+    assert.equal(summary.leaderboards!.podium.champion, null);
+
+    await harness.player.reveal('1', 'all');
+    const after = allMatches(await harness.player.summary(member('1'))).find(match => match.id === 'gf-reset')!;
+    assert.equal(after.state, reset.skipped ? 'skipped' : 'revealed');
+    outcomes.add(after.state);
+  }
+  assert.deepEqual(outcomes, new Set(['skipped', 'revealed']));
 });
 
 test('anti-spoiler coupé puis réactivé : les résultats déjà affichés restent vus', async () => {
@@ -316,7 +359,7 @@ test('anti-spoiler coupé puis réactivé : les résultats déjà affichés rest
   await harness.lifecycle.forceNext();
   await harness.player.setAntiSpoiler('1', false);
   await harness.player.setAntiSpoiler('1', true);
-  const states = allMatches(await harness.player.summary(member('1'))).filter(match => match.round === 0).map(match => match.state);
+  const states = allMatches(await harness.player.summary(member('1'))).filter(match => match.stage === 'swiss' && match.round === 0).map(match => match.state);
   assert.deepEqual(new Set(states), new Set(['revealed']));
 });
 
@@ -333,4 +376,36 @@ test('inscriptions en rafale : aucune erreur, le tableau ne déborde pas', async
   await harness.player.saveProfile(member('1'), { stats: ARCHETYPES[1].stats, car: DEFAULT_CAR });
   const entry = (await harness.editions.active())!.registrations.find(entrant => entrant.id === '1')!;
   assert.deepEqual(entry.stats, ARCHETYPES[1].stats);
+});
+
+test('une édition d’avant le Swiss encore en inscription se tire en élimination directe à sa taille', async () => {
+  const harness = kickoffHarness();
+  await harness.lifecycle.launch(launchInput());
+  const legacy = harness.editions.editions[0];
+  legacy.format = 'single';
+  legacy.config = legacyFormatConfig({ bracketSize: 32, roundHour: 20 });
+  legacy.registrations = Array.from({ length: 20 }, (_, index) => ({
+    id: String(index + 1),
+    name: `Membre ${index + 1}`,
+    isBot: false,
+    stats: ARCHETYPES[0].stats,
+    car: DEFAULT_CAR,
+  }));
+  assert.equal(legacy.config.bracketSize, 32);
+  assert.deepEqual(legacy.config.matchHours, [20]);
+
+  harness.setNow(new Date('2026-12-26T19:00:00Z'));
+  assert.deepEqual(await harness.lifecycle.tick(), ['draw']);
+  const drawn = (await harness.editions.active())!;
+  assert.equal(drawn.format, 'single');
+  assert.equal(drawn.entrants.length, 32);
+  assert.equal(drawn.rounds.length, 5);
+
+  const summary = await harness.player.summary(member('1'));
+  assert.equal(summary.edition!.stages.swiss.length, 0);
+  assert.deepEqual(summary.edition!.stages.upper.map(round => round.name), ['Seizièmes de finale', 'Huitièmes de finale', 'Quarts de finale', 'Demi-finales', 'Finale']);
+
+  await runToEnd(harness);
+  assert.equal(harness.editions.editions[0].status, 'finished');
+  assert.ok(harness.prizes.awards.some(award => award.placement === 'champion'));
 });

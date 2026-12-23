@@ -1,5 +1,6 @@
-import { drawBracket, placements, resolveRound } from '../bracket/bracket';
-import { parisDayAt, roundSchedule } from '../bracket/schedule';
+import { placements } from '../bracket/bracket';
+import { parisDayAt, stepSchedule } from '../bracket/schedule';
+import { drawEdition, resolveStep, stepCount } from '../bracket/tournament';
 import { ENGINE_VERSION } from '../engine/match-engine';
 import type {
   KickoffAnnouncement,
@@ -11,7 +12,7 @@ import type {
   KickoffPrizeGranter,
   KickoffSettingsStore,
 } from '../kickoff.ports';
-import { rewardsTotal, roundCount } from '../kickoff.rules';
+import { rewardsTotal } from '../kickoff.rules';
 import type { KickoffLaunchInput } from '../kickoff.types';
 
 export interface KickoffLifecycleDeps {
@@ -47,12 +48,13 @@ export class KickoffLifecycleService {
     }
     const settings = await this.deps.settings.get();
     await this.deps.settings.save({ ...settings, defaults: input });
+    const { startsAt, rewards, ...config } = input;
     const edition = await this.deps.editions.create({
       status: 'registration',
-      startsAt: new Date(input.startsAt),
-      roundHour: input.roundHour,
-      bracketSize: input.bracketSize,
-      rewards: input.rewards,
+      startsAt: new Date(startsAt),
+      format: 'swiss',
+      config,
+      rewards,
       registrations: [],
       entrants: [],
       matches: [],
@@ -69,7 +71,7 @@ export class KickoffLifecycleService {
 
   async tick(): Promise<LifecycleStep[]> {
     const steps: LifecycleStep[] = [];
-    for (let guard = 0; guard < 8; guard++) {
+    for (let guard = 0; guard < 24; guard++) {
       const step = await this.advance(false);
       if (step === 'idle') break;
       steps.push(step);
@@ -103,7 +105,7 @@ export class KickoffLifecycleService {
     if (edition.status === 'running') {
       const round = edition.rounds.find(candidate => !candidate.resolved);
       if (!round || (!force && now < round.resolvesAt)) return 'idle';
-      return this.playRound(edition, round.index, now);
+      return this.playStep(edition, round.index, now);
     }
     if (edition.status === 'awards') {
       if (!force && edition.awardsAt && now < edition.awardsAt) return 'idle';
@@ -118,31 +120,31 @@ export class KickoffLifecycleService {
       if (await this.deps.editions.save(cancelled)) await this.announce('cancelled', cancelled);
       return 'cancelled';
     }
-    const bracket = drawBracket(edition.id, edition.registrations, edition.bracketSize);
+    const tournament = drawEdition(edition.id, edition.registrations, edition.format, edition.config);
     const closesAt = now < edition.startsAt ? now : edition.startsAt;
-    const schedule = roundSchedule(closesAt, edition.roundHour, roundCount(edition.bracketSize));
+    const schedule = stepSchedule(closesAt, edition.config.matchHours, stepCount(tournament.matches));
     const drawn: KickoffEditionRecord = {
       ...edition,
       status: 'running',
       startsAt: closesAt,
-      entrants: bracket.entrants,
-      matches: bracket.matches,
-      rounds: schedule.rounds.map((resolvesAt, index) => ({ index, resolvesAt, resolved: false })),
+      entrants: tournament.entrants,
+      matches: tournament.matches,
+      rounds: schedule.steps.map((resolvesAt, index) => ({ index, resolvesAt, resolved: false })),
       awardsAt: schedule.awardsAt,
     };
     if (await this.deps.editions.save(drawn)) await this.announce('draw', drawn);
     return 'draw';
   }
 
-  private async playRound(edition: KickoffEditionRecord, index: number, now: Date): Promise<LifecycleStep> {
-    const { bracket, played } = resolveRound(edition.id, { entrants: edition.entrants, matches: edition.matches }, index, edition.engineVersion);
+  private async playStep(edition: KickoffEditionRecord, index: number, now: Date): Promise<LifecycleStep> {
+    const { tournament, played } = resolveStep(edition.id, { entrants: edition.entrants, matches: edition.matches }, index, edition.engineVersion);
     await this.deps.editions.saveGames(edition.id, played);
     const last = index === edition.rounds.length - 1;
     const next: KickoffEditionRecord = {
       ...edition,
       status: last ? 'awards' : 'running',
       awardsAt: last ? laterOf(edition.awardsAt, new Date(now.getTime() + FINAL_WATCH_DELAY_MS)) : edition.awardsAt,
-      matches: bracket.matches,
+      matches: tournament.matches,
       rounds: edition.rounds.map(round => (round.index === index ? { ...round, resolved: true } : round)),
     };
     if (await this.deps.editions.save(next)) await this.announce('round', next);
@@ -173,7 +175,7 @@ export class KickoffLifecycleService {
     const now = this.deps.now();
     if (!due || now < due || (await this.deps.editions.active())) return false;
     const { recurrence, defaults } = await this.deps.settings.get();
-    const startsAt = parisDayAt(now, recurrence.registrationDays, defaults.roundHour);
+    const startsAt = parisDayAt(now, recurrence.registrationDays, defaults.matchHours[0]);
     try {
       await this.launch({ ...defaults, startsAt: startsAt.toISOString() });
       return true;

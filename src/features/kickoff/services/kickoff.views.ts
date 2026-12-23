@@ -4,8 +4,7 @@ import { getBranding } from '../../../shared/config/branding';
 import { rc } from '../../../shared/economy/currency';
 import { placements } from '../bracket/bracket';
 import type { KickoffAnnouncement, KickoffEditionRecord } from '../kickoff.ports';
-import { roundCount, roundName } from '../kickoff.rules';
-import { nextEventAt } from './kickoff-view';
+import { nextEventAt, scheduleView } from './kickoff-view';
 
 const KICKOFF_ORANGE = 0xf97316;
 export const KICKOFF_ACTIVITY_TARGET = { view: 'rocket-league', params: { section: 'kickoff' } } as const;
@@ -16,13 +15,26 @@ const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 function rewardsLine(edition: KickoffEditionRecord): string {
   const { champion, finalist, semifinalist } = edition.rewards;
   const currency = `${rc()} ${getBranding().currencyName}`;
-  return `🏆 Champion **${champion}** · 🥈 Finaliste **${finalist}** · 🥉 Demi-finalistes **${semifinalist}** — en ${currency}`;
+  return `🏆 Champion **${champion}** · 🥈 Finaliste **${finalist}** · 🥉 3e et 4e **${semifinalist}** — en ${currency}`;
 }
 
-function lastPlayedRound(edition: KickoffEditionRecord): string {
-  const played = edition.rounds.filter(round => round.resolved);
-  const last = played[played.length - 1];
-  return last ? roundName(last.index, roundCount(edition.bracketSize)) : 'Tour';
+function lastPlayedStep(edition: KickoffEditionRecord): string {
+  const played = scheduleView(edition).filter(step => step.resolved);
+  return played[played.length - 1]?.name ?? 'Tour';
+}
+
+function hoursLine(hours: readonly number[]): string {
+  const labels = hours.map(hour => `${hour} h`);
+  return labels.length === 1 ? `chaque jour à ${labels[0]}` : `chaque jour à ${labels.slice(0, -1).join(', ')} et ${labels[labels.length - 1]}`;
+}
+
+function formatLine(edition: KickoffEditionRecord): string {
+  const { bracketSize, swissBestOf, bracketBestOf, grandFinalReset, matchHours } = edition.config;
+  return [
+    `**${bracketSize}** pilotes, complétés par des bots. Phase suisse en BO${swissBestOf} (3 victoires qualifient, 3 défaites éliminent),`,
+    `puis double élimination en BO${bracketBestOf} pour les ${bracketSize / 2} qualifiés${grandFinalReset ? ', grande finale avec reset' : ''}.`,
+    `Des matchs se jouent ${hoursLine(matchHours)}.`,
+  ].join(' ');
 }
 
 function body(kind: KickoffAnnouncement, edition: KickoffEditionRecord): string[] {
@@ -33,23 +45,24 @@ function body(kind: KickoffAnnouncement, edition: KickoffEditionRecord): string[
       return [
         title,
         'Les inscriptions sont ouvertes ! Crée ton pilote en 1 minute — 5 stats, une voiture, tes couleurs — et laisse-le jouer pour toi.',
-        `Tableau de **${edition.bracketSize}** pilotes, complété par des bots. Clôture <t:${unix(edition.startsAt)}:R>, puis un tour par jour à ${edition.roundHour} h.`,
+        formatLine(edition),
+        `Clôture des inscriptions <t:${unix(edition.startsAt)}:R>.`,
         rewardsLine(edition),
       ];
     case 'draw':
       return [
         title,
-        `Le tableau est tiré : **${edition.registrations.length}** pilote${edition.registrations.length > 1 ? 's' : ''} du serveur sur la grille.`,
-        next ? `Premier tour <t:${unix(next)}:R>. Les replays s’ouvrent dans l’Activity.` : '',
+        `Le tirage est fait : **${edition.registrations.length}** pilote${edition.registrations.length > 1 ? 's' : ''} du serveur sur la grille.`,
+        next ? `Premier tour${edition.format === 'swiss' ? ' du Swiss' : ''} <t:${unix(next)}:R>. Les replays s’ouvrent dans l’Activity.` : '',
       ];
     case 'round':
       return [
         title,
-        `**${lastPlayedRound(edition)}** : les matchs sont joués. Pas de score ici — regarde les replays avant de te faire spoiler.`,
+        `**${lastPlayedStep(edition)}** : les matchs sont joués. Pas de score ici — regarde les replays avant de te faire spoiler.`,
         edition.status === 'awards' && edition.awardsAt
           ? `Remise des prix <t:${unix(edition.awardsAt)}:R> : le temps de regarder la finale.`
           : next
-            ? `Tour suivant <t:${unix(next)}:R>.`
+            ? `Prochains matchs <t:${unix(next)}:R>.`
             : '',
       ];
     case 'awards': {

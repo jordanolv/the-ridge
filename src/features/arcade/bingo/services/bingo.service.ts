@@ -39,6 +39,7 @@ import {
 } from '../constants/bingo.constants';
 import { addFragmentsAndAward } from '../../../peak-hunters/services/expedition.service';
 import { rc } from '../../../../shared/economy/currency';
+import { signalHubActivityChanged } from '../../../../shared/games/games-hub-signal';
 
 const LOG_FEATURE = '🎯 Bingo';
 
@@ -248,6 +249,7 @@ export class BingoService {
         startedAt: new Date(),
         announceMessageId,
       });
+      signalHubActivityChanged();
 
       LogService.info(`Bingo lancé dans <#${post.id}>`, {
         feature: LOG_FEATURE,
@@ -294,6 +296,7 @@ export class BingoService {
       bonusNumbers,
       startedAt: new Date(),
     });
+    signalHubActivityChanged();
 
     LogService.info(`Bingo lancé dans <#${channel.id}>`, {
       feature: LOG_FEATURE,
@@ -406,6 +409,7 @@ export class BingoService {
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await BingoRepository.clearActive();
+    signalHubActivityChanged();
     LogService.info(`Bingo expiré à minuit sans gagnant (cible **${state.activeTarget}**, ${(state.activeGuesses ?? []).length} essai(s)).`, {
       feature: LOG_FEATURE,
       title: '⏰ Expiré',
@@ -451,6 +455,7 @@ export class BingoService {
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await BingoRepository.clearActive();
+    signalHubActivityChanged();
 
     LogService.success(
       `<@${user.id}> a gagné le bingo (cible **${target}**, **${guessCount}** coup${guessCount > 1 ? 's' : ''}) — +${BINGO_REWARD.money} 💰 · +${BINGO_REWARD.xp} XP · ${expeditions.summary}`,

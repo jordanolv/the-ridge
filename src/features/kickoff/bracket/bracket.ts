@@ -1,8 +1,4 @@
-import { ENGINE_VERSION, simulateSeries } from '../engine/match-engine';
-import { createRng, hashSeed, shuffled } from '../engine/rng';
-import { bestOfFor, roundCount } from '../kickoff.rules';
-import type { KickoffBracketSize, KickoffCar, KickoffGameReplay, KickoffGameSummary, KickoffSide, KickoffStats } from '../kickoff.types';
-import { makeBots } from './bots';
+import type { KickoffCar, KickoffGameReplay, KickoffGameSummary, KickoffSide, KickoffStage, KickoffStats } from '../kickoff.types';
 
 export interface KickoffEntrant {
   id: string;
@@ -12,56 +8,51 @@ export interface KickoffEntrant {
   car: KickoffCar;
 }
 
+export interface KickoffSlotSource {
+  match: string;
+  take: 'winner' | 'loser' | 'played';
+}
+
+export type KickoffSlotSources = [KickoffSlotSource | null, KickoffSlotSource | null];
+
 export interface KickoffMatch {
   id: string;
+  stage: KickoffStage;
   round: number;
   slot: number;
+  step: number;
   bestOf: number;
+  pool?: string;
   a: string | null;
   b: string | null;
+  from: KickoffSlotSources;
   wins: [number, number] | null;
   winner: KickoffSide | null;
   games: KickoffGameSummary[];
+  skipped?: boolean;
 }
 
-export interface KickoffBracket {
-  entrants: KickoffEntrant[];
-  matches: KickoffMatch[];
+export interface PlayedGame {
+  matchId: string;
+  replay: KickoffGameReplay;
 }
 
-export const matchId = (round: number, slot: number) => `r${round}m${slot}`;
+export const GRAND_FINAL_ID = 'gf';
+export const GRAND_FINAL_RESET_ID = 'gf-reset';
 
-export function feederOf(match: Pick<KickoffMatch, 'round' | 'slot'>, side: KickoffSide): string | null {
-  if (match.round === 0) return null;
-  return matchId(match.round - 1, match.slot * 2 + (side === 'a' ? 0 : 1));
+export function matchId(stage: KickoffStage, round: number, slot: number): string {
+  if (stage === 'final') return round === 0 ? GRAND_FINAL_ID : GRAND_FINAL_RESET_ID;
+  return `${stage[0]}${round}m${slot}`;
 }
 
-export function seedOrder(size: number): number[] {
-  let order = [1];
-  while (order.length < size) {
-    const next = order.length * 2 + 1;
-    order = order.flatMap(seed => [seed, next - seed]);
-  }
-  return order;
+export const legacyMatchId = (round: number, slot: number) => `r${round}m${slot}`;
+
+export function sideIndex(side: KickoffSide): 0 | 1 {
+  return side === 'a' ? 0 : 1;
 }
 
-export function drawBracket(editionId: string, humans: readonly KickoffEntrant[], size: KickoffBracketSize): KickoffBracket {
-  if (humans.length > size) throw new Error(`${humans.length} inscrits pour un tableau de ${size}`);
-  const rng = createRng(hashSeed(editionId, 'draw'));
-  const seeded = [...shuffled(humans, rng), ...makeBots(size - humans.length, rng)];
-  const order = seedOrder(size);
-  const rounds = roundCount(size);
-  const matches: KickoffMatch[] = [];
-
-  for (let round = 0; round < rounds; round++) {
-    const count = size / 2 ** (round + 1);
-    for (let slot = 0; slot < count; slot++) {
-      const first = round === 0 ? seeded[order[slot * 2] - 1].id : null;
-      const second = round === 0 ? seeded[order[slot * 2 + 1] - 1].id : null;
-      matches.push({ id: matchId(round, slot), round, slot, bestOf: bestOfFor(round, rounds), a: first, b: second, wins: null, winner: null, games: [] });
-    }
-  }
-  return { entrants: seeded, matches };
+export function sourceOf(match: Pick<KickoffMatch, 'from'>, side: KickoffSide): KickoffSlotSource | null {
+  return match.from[sideIndex(side)];
 }
 
 export function winnerOf(match: KickoffMatch): string | null {
@@ -74,39 +65,38 @@ export function loserOf(match: KickoffMatch): string | null {
   return match.winner === 'a' ? match.b : match.a;
 }
 
-export interface PlayedGame {
-  matchId: string;
-  replay: KickoffGameReplay;
+export function seedOrder(size: number): number[] {
+  let order = [1];
+  while (order.length < size) {
+    const next = order.length * 2 + 1;
+    order = order.flatMap(seed => [seed, next - seed]);
+  }
+  return order;
 }
 
-export function resolveRound(editionId: string, bracket: KickoffBracket, round: number, engineVersion = ENGINE_VERSION): { bracket: KickoffBracket; played: PlayedGame[] } {
-  const entrants = new Map(bracket.entrants.map(entrant => [entrant.id, entrant]));
-  const played: PlayedGame[] = [];
-  const resolved = bracket.matches.map(match => {
-    if (match.round !== round || match.winner) return match;
-    const a = match.a ? entrants.get(match.a) : undefined;
-    const b = match.b ? entrants.get(match.b) : undefined;
-    if (!a || !b) throw new Error(`Match ${match.id} incomplet`);
-    const series = simulateSeries(hashSeed(editionId, match.id), match.bestOf, a, b, engineVersion);
-    for (const replay of series.games) played.push({ matchId: match.id, replay });
-    return {
-      ...match,
-      wins: series.wins,
-      winner: series.winner,
-      games: series.games.map(game => ({ index: game.index, score: game.score, overtime: game.overtime })),
-    };
-  });
+export function isGrandFinalReset(match: Pick<KickoffMatch, 'stage' | 'round'>): boolean {
+  return match.stage === 'final' && match.round === 1;
+}
 
-  const byId = new Map(resolved.map(match => [match.id, match]));
-  const advanced = resolved.map(match => {
-    if (match.round !== round + 1) return match;
-    return {
-      ...match,
-      a: winnerOf(byId.get(feederOf(match, 'a')!)!),
-      b: winnerOf(byId.get(feederOf(match, 'b')!)!),
-    };
-  });
-  return { bracket: { ...bracket, matches: advanced }, played };
+export function decisiveFinal(matches: readonly KickoffMatch[]): KickoffMatch | undefined {
+  const reset = matches.find(isGrandFinalReset);
+  if (reset?.winner || reset?.a) return reset;
+  const grandFinal = matches.find(match => match.stage === 'final' && match.round === 0);
+  if (grandFinal) return grandFinal;
+  const upper = matches.filter(match => match.stage === 'upper');
+  const lastRound = Math.max(...upper.map(match => match.round));
+  return upper.find(match => match.round === lastRound);
+}
+
+export function semifinalMatches(matches: readonly KickoffMatch[]): KickoffMatch[] {
+  const lower = matches.filter(match => match.stage === 'lower');
+  if (lower.length > 0) {
+    const last = Math.max(...lower.map(match => match.round));
+    return lower.filter(match => match.round >= last - 1).sort((left, right) => right.round - left.round);
+  }
+  const upper = matches.filter(match => match.stage === 'upper');
+  const lastRound = Math.max(...upper.map(match => match.round));
+  return upper.filter(match => match.round === lastRound - 1);
 }
 
 export interface KickoffPlacements {
@@ -116,12 +106,20 @@ export interface KickoffPlacements {
 }
 
 export function placements(matches: readonly KickoffMatch[]): KickoffPlacements {
-  const lastRound = Math.max(...matches.map(match => match.round));
-  const final = matches.find(match => match.round === lastRound);
-  const semis = matches.filter(match => match.round === lastRound - 1);
+  const final = decisiveFinal(matches);
   return {
     champion: final ? winnerOf(final) : null,
     finalist: final ? loserOf(final) : null,
-    semifinalists: semis.map(loserOf).filter((id): id is string => id !== null),
+    semifinalists: semifinalMatches(matches)
+      .map(loserOf)
+      .filter((id): id is string => id !== null),
   };
+}
+
+type StoredMatch = Omit<KickoffMatch, 'stage' | 'step' | 'from'> & Partial<Pick<KickoffMatch, 'stage' | 'step' | 'from'>>;
+
+export function withLegacyDefaults(match: StoredMatch): KickoffMatch {
+  if (match.stage && match.from && match.step !== undefined) return match as KickoffMatch;
+  const feeder = (offset: number): KickoffSlotSource => ({ match: legacyMatchId(match.round - 1, match.slot * 2 + offset), take: 'winner' });
+  return { ...match, stage: 'upper', step: match.round, from: match.round === 0 ? [null, null] : [feeder(0), feeder(1)] };
 }

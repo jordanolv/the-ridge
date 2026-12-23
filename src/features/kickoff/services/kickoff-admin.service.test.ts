@@ -1,32 +1,37 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_REWARDS } from '../kickoff.rules';
+import { DEFAULT_FORMAT, DEFAULT_REWARDS } from '../kickoff.rules';
 import { defaultSettings, kickoffHarness } from '../testing/kickoff-fakes';
 import { KickoffAdminService, parseSettingsPatch } from './kickoff-admin.service';
 
 const service = (harness: ReturnType<typeof kickoffHarness>) =>
   new KickoffAdminService({ editions: harness.editions, settings: harness.settings, lifecycle: harness.lifecycle, now: () => new Date('2026-12-24T10:00:00Z') });
 
-const launch = { startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 16, roundHour: 21, rewards: DEFAULT_REWARDS };
+const launch = { startsAt: '2026-12-26T19:00:00.000Z', ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS };
 
-test('lancement : date future, taille, heure et plafonds de récompenses vérifiés', async () => {
+test('lancement : date future, taille, heures, séries et plafonds de récompenses vérifiés', async () => {
   const admin = service(kickoffHarness());
   assert.deepEqual(await admin.launch({ ...launch, startsAt: '2026-12-01T00:00:00Z' }), { ok: false, error: 'La clôture des inscriptions doit être une date future.' });
   assert.equal((await admin.launch({ ...launch, bracketSize: 12 })).ok, false);
-  assert.equal((await admin.launch({ ...launch, roundHour: 24 })).ok, false);
+  assert.equal((await admin.launch({ ...launch, bracketSize: 32 })).ok, false);
+  for (const matchHours of [[], [24], [18, 18], [9, 12, 15, 18, 21], '18']) assert.equal((await admin.launch({ ...launch, matchHours })).ok, false);
+  assert.equal((await admin.launch({ ...launch, swissBestOf: 7 })).ok, false);
+  assert.equal((await admin.launch({ ...launch, grandFinalReset: 'oui' })).ok, false);
   assert.equal((await admin.launch({ ...launch, rewards: { champion: 60, finalist: 0, semifinalist: 0 } })).ok, false);
   assert.equal((await admin.launch({ ...launch, rewards: { champion: 50, finalist: 50, semifinalist: 30 } })).ok, false);
   const ok = await admin.launch(launch);
-  assert.ok(ok.ok && ok.edition.status === 'registration' && ok.edition.bracketSize === 16);
+  assert.ok(ok.ok && ok.edition.status === 'registration' && ok.edition.config.bracketSize === 16);
 });
 
 test('les réglages du dernier lancement deviennent les valeurs par défaut', async () => {
   const harness = kickoffHarness();
-  await service(harness).launch({ ...launch, bracketSize: 32, roundHour: 20 });
+  await service(harness).launch({ ...launch, bracketSize: 8, matchHours: [21, 14, 17], swissBestOf: 5, grandFinalReset: false });
   const view = await service(harness).view();
-  assert.equal(view.settings.defaults.bracketSize, 32);
-  assert.equal(view.settings.defaults.roundHour, 20);
-  assert.equal(view.current!.rounds.length, 0);
+  assert.equal(view.settings.defaults.bracketSize, 8);
+  assert.deepEqual(view.settings.defaults.matchHours, [14, 17, 21]);
+  assert.equal(view.settings.defaults.swissBestOf, 5);
+  assert.equal(view.settings.defaults.grandFinalReset, false);
+  assert.equal(view.current!.schedule.length, 0);
 });
 
 test('réglages : salon d’annonce et récurrence validés, récurrence désactivée par défaut', () => {
@@ -47,9 +52,13 @@ test('forcer l’étape suivante fait avancer l’édition, l’historique garde
   await admin.launch({ ...launch, bracketSize: 8 });
   await harness.player.saveProfile({ id: '1', displayName: 'Un' }, { stats: { shooting: 6, aerial: 6, demo: 6, defense: 6, speed: 6 }, car: { body: 'fennec', primary: '#38bdf8', accent: '#f8fafc', decal: 'none' } });
   await harness.player.register({ id: '1', displayName: 'Un' }, 'join');
-  const steps = [];
-  for (let i = 0; i < 5; i++) steps.push(await admin.forceNext());
-  assert.deepEqual(steps, ['draw', 'round', 'round', 'round', 'awards']);
+  const steps = [await admin.forceNext()];
+  assert.deepEqual(
+    (await admin.view()).current!.schedule.map(step => step.name),
+    ['Swiss · tour 1', 'Swiss · tour 2', 'Swiss · tour 3', 'Swiss · tour 4', 'Swiss · tour 5', 'Demies upper', 'Finale upper + Lower · tour 1', 'Finale lower', 'Grande finale', 'Reset éventuel'],
+  );
+  for (let i = 0; i < 11; i++) steps.push(await admin.forceNext());
+  assert.deepEqual(steps, ['draw', ...Array(10).fill('round'), 'awards']);
   const view = await admin.view();
   assert.equal(view.current, null);
   assert.equal(view.history.length, 1);
