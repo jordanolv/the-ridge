@@ -16,19 +16,21 @@ export const REACH = {
   moveBaseSteps: 30,
   moveStepsPerPx2: 1 / 160,
   ledgeSlack: 10,
+  /** Une prise plus basse que la main de plus de ça ne s'allume pas : on ne désescalade pas. */
+  below: 24,
+  /** Une prise attrapée depuis une vire doit être au moins à cette hauteur au-dessus des pieds. */
+  aboveFeet: 8,
+} as const;
+
+export const JETE = {
+  radius: 136,
+  steps: 40,
 } as const;
 
 export const BODY = {
   gravity: 1500,
   maxFall: 760,
   walkSpeed: 96,
-  dynoSpeed: 560,
-  dynoSideSpeed: 330,
-  hopSpeed: 470,
-  hopSideSpeed: 140,
-  catchRadius: 30,
-  catchDelaySteps: 10,
-  dropCatchDelaySteps: 30,
   whipperDistance: 150,
   caughtSteps: 96,
 } as const;
@@ -43,6 +45,29 @@ export const STAMINA = {
   overhangMultiplier: 1.6,
   chimneyMultiplier: 0.35,
   gustMultiplier: 1.6,
+  /** Au sommet, l'effort sur les petites prises est multiplié par 1 + cette valeur. */
+  drainAtTop: 0.5,
+} as const;
+
+/** Mauvaise touche : on glisse, la main ne répond plus un instant et le souffle baisse. */
+export const SLIP = {
+  steps: 36,
+  cost: 8,
+  costAtTop: 8,
+} as const;
+
+/**
+ * Une bonne touche enchaînée dans la fenêtre fait monter le combo ; chaque palier de `tierSize`
+ * retire `bonusSteps` pas au chrono à chaque prise. La fenêtre se resserre avec l'altitude.
+ */
+export const COMBO = {
+  windowSteps: 120,
+  windowStepsAtTop: 54,
+  tierSize: 5,
+  maxTier: 4,
+  bonusSteps: 6,
+  /** Une touche frappée dans la fin d'un mouvement est gardée et jouée à l'arrivée. */
+  bufferSteps: 12,
 } as const;
 
 /** Effort par seconde suspendu à chaque type de prise ; négatif = on récupère. */

@@ -4,12 +4,13 @@ import type { ClimbEvent } from '../../../../../src/features/ascension/game/clim
 import { REACH, STAMINA, STEPS_PER_SECOND } from '../../../../../src/features/ascension/game/constants';
 import type { AscensionCourse } from '../../../../../src/features/ascension/game/courses';
 import type { Level, Zone } from '../../../../../src/features/ascension/game/level';
+import { comboTier } from '../../../../../src/features/ascension/game/pace';
 import { formatRunTime, stepsToMs } from '../../../../../src/features/ascension/game/run-time';
 import { metersClimbed, type World } from '../../../../../src/features/ascension/game/world';
 import { formatNumber } from '../../../lib/format';
-import { HINT_TEXT, type Hint } from './hints';
+import { hintText, type Hint } from './hints';
 
-type Slot = 'chrono' | 'altitude' | 'zone' | 'stamina' | 'staminaWrap' | 'progress' | 'toast' | 'banner' | 'hint' | 'wind';
+type Slot = 'chrono' | 'bonus' | 'combo' | 'altitude' | 'zone' | 'stamina' | 'staminaWrap' | 'progress' | 'toast' | 'banner' | 'hint' | 'wind';
 
 export type HudRefs = MutableRefObject<Partial<Record<Slot, HTMLElement | null>>>;
 
@@ -33,9 +34,10 @@ const TOAST_MS = 1800;
 const BANNER_MS = 2600;
 const CONTROLS_HINT_SECONDS = 7;
 const CONTROLS_TEXT = {
-  keyboard: '↑ ← → pour saisir les prises · Espace pour sauter · ↓ + Espace pour lâcher',
-  touch: 'Stick vers une prise pour la saisir · SAUT pour un jeté · stick ↓ + SAUT pour lâcher',
+  keyboard: 'Appuie sur la lettre affichée sur la prise · Espace sur les touches dorées',
+  touch: 'Touche le bouton de la lettre affichée sur la prise · Jeté sur les touches dorées',
 };
+const TIER_CLASSES = ['text-white/80', 'text-glow-cyan', 'text-glow-violet', 'text-glow-pink', 'text-amber-300'];
 
 export function useHudWriter() {
   const refs: HudRefs = useRef({});
@@ -84,6 +86,13 @@ export function useHudWriter() {
         const { climber } = world;
         const seconds = state.steps / STEPS_PER_SECOND;
         write('chrono', formatRunTime(stepsToMs(state.steps)), el => (el.textContent = formatRunTime(stepsToMs(state.steps))));
+        const bonus = climber.bonusSteps > 0 ? `combo −${(stepsToMs(climber.bonusSteps) / 1000).toFixed(2)} s` : '';
+        write('bonus', bonus, el => (el.textContent = bonus));
+        const combo = climber.slipSteps > 0 ? 'slip' : climber.combo >= 2 ? `${climber.combo}` : '';
+        write('combo', combo, el => {
+          el.textContent = combo === 'slip' ? 'Glissade !' : combo ? `×${combo}` : '';
+          el.className = `block text-sm font-black tabular-nums transition ${combo === 'slip' ? 'text-rose-300' : TIER_CLASSES[comboTier(climber.combo)]}`;
+        });
         const altitude = state.course.baseAltitude + metersClimbed(climber.y - REACH.standingHands);
         write('altitude', String(altitude), el => (el.textContent = `${formatNumber(altitude)} m`));
         write('zone', state.zone.id, el => (el.textContent = state.zone.name));
@@ -106,7 +115,7 @@ export function useHudWriter() {
         });
         const hint = seconds < CONTROLS_HINT_SECONDS && climber.mode === 'stand' ? (state.touch ? 'touch' : 'keyboard') : state.hint ?? '';
         write('hint', hint, el => {
-          el.textContent = hint === 'touch' || hint === 'keyboard' ? CONTROLS_TEXT[hint] : hint ? HINT_TEXT[hint as Exclude<Hint, null>] : '';
+          el.textContent = hint === 'touch' || hint === 'keyboard' ? CONTROLS_TEXT[hint] : hint ? hintText(hint as Exclude<Hint, null>, state.touch) : '';
           el.style.opacity = hint ? '1' : '0';
         });
         hide('toast', toastUntil);
@@ -145,6 +154,8 @@ export function Hud({ refs, character, avatar, course, level, touch }: HudProps)
 
       <div className="top-below-overlay-3 absolute left-1/2 -translate-x-1/2 rounded-xl border border-white/10 bg-night-950/55 px-3 py-1 text-center backdrop-blur">
         <span ref={set('chrono')} data-testid="ascension-chrono" className="block font-mono text-xl font-black tabular-nums">0:00.00</span>
+        <span ref={set('bonus')} data-testid="ascension-bonus" className="block font-mono text-[10px] font-bold text-amber-200/90" />
+        <span ref={set('combo')} data-testid="ascension-combo" className="block text-sm font-black" />
       </div>
 
       <div className="top-below-overlay-16 absolute right-3 text-right drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)] sm:top-below-overlay-3 sm:right-16">

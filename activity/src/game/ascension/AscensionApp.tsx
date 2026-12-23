@@ -118,6 +118,7 @@ export default function AscensionApp({ session, me, params, guardLeave, onQuit }
         character={character}
         avatar={avatar}
         options={options}
+        onOptions={setOptions}
         autoplay={demo}
         packShow={latestPackShow}
         guardLeave={guardLeave}

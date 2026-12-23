@@ -1,45 +1,51 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameAudio } from '../../../activity/src/game/ascension/audio';
-import { IDLE_STICK, STICK_THRESHOLDS, stickDirection, type StickDirection } from '../../../activity/src/game/ascension/stick';
+import { PressQueue } from '../../../activity/src/game/ascension/controls';
+import { KEY_LABELS, layoutFromKey, layoutFromLanguages } from '../../../activity/src/game/ascension/keyboard-layout';
 import { isTransientFailure, withRetries } from '../../../activity/src/game/ascension/run/retry';
 import { HttpError } from '../../../activity/src/lib/http';
 import { createLeaveGuard } from '../../../activity/src/lib/leave-guard';
-import { encodeInputLog, maskOf } from './game/input-log';
-import { NO_INPUT } from './game/climber';
+import { decodeInputLog, InputRecorder } from './game/input-log';
 
-function logOfThumb(path: [number, number][]): string {
-  let direction: StickDirection = IDLE_STICK;
-  const runs: { mask: number; steps: number }[] = [];
-  for (const [dx, dy] of path) {
-    direction = stickDirection(direction, dx, dy);
-    const mask = maskOf({ ...NO_INPUT, ...direction });
-    const last = runs.at(-1);
-    if (last?.mask === mask) last.steps++;
-    else runs.push({ mask, steps: 1 });
-  }
-  return encodeInputLog(runs);
-}
-
-test('le stick enclenche une direction au seuil d’entrée et la garde jusqu’au seuil de sortie', () => {
-  const { press, hold } = STICK_THRESHOLDS.horizontal;
-  assert.equal(stickDirection(IDLE_STICK, press - 1, 0).right, false);
-  const right = stickDirection(IDLE_STICK, press + 1, 0);
-  assert.equal(right.right, true);
-  assert.equal(stickDirection(right, hold + 1, 0).right, true);
-  assert.equal(stickDirection(right, hold - 1, 0).right, false);
+test('une frappe est rendue une seule fois, au pas suivant', () => {
+  const queue = new PressQueue();
+  queue.push('KeyD');
+  assert.equal(queue.read().press, 'KeyD');
+  assert.equal(queue.read().press, null);
 });
 
-test('un pouce qui tremble sur une diagonale ne fait pas clignoter la direction', () => {
-  const { press } = STICK_THRESHOLDS.vertical;
-  const jitter = Array.from({ length: 2_000 }, (_, i): [number, number] => [press + (i % 2 ? 3 : -3), -(press + (i % 3) - 1)]);
-  const runs = logOfThumb(jitter).split(',');
-  assert.ok(runs.length <= 2, `${runs.length} plages pour un pouce immobile`);
+test('deux frappes de la même touche ne tombent jamais sur deux pas de suite : le journal reste valide', () => {
+  const queue = new PressQueue();
+  const recorder = new InputRecorder();
+  queue.push('KeyW');
+  queue.push('KeyW');
+  const presses = Array.from({ length: 4 }, () => queue.read());
+  for (const input of presses) recorder.record(input);
+  assert.deepEqual(presses.map(input => input.press), ['KeyW', null, 'KeyW', null]);
+  assert.ok(decodeInputLog(recorder.encode()));
 });
 
-test('le stick relâché revient au repos', () => {
-  const held = stickDirection(IDLE_STICK, -40, 40);
-  assert.deepEqual(stickDirection(held, 0, 0), IDLE_STICK);
+test('marteler les touches ne remplit pas la file au-delà de deux frappes', () => {
+  const queue = new PressQueue();
+  for (const key of ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const) queue.push(key);
+  assert.deepEqual([queue.read().press, queue.read().press, queue.read().press], ['KeyW', 'KeyA', null]);
+});
+
+test('la disposition du clavier se lit sur une frappe de la touche physique W ou A', () => {
+  assert.equal(layoutFromKey('KeyW', 'z'), 'azerty');
+  assert.equal(layoutFromKey('KeyW', 'W'), 'qwerty');
+  assert.equal(layoutFromKey('KeyA', 'q'), 'azerty');
+  assert.equal(layoutFromKey('KeyA', 'a'), 'qwerty');
+  assert.equal(layoutFromKey('KeyS', 's'), null);
+  assert.equal(layoutFromKey('KeyW', 'ζ'), null);
+});
+
+test('sans frappe, la langue choisit la disposition, et chaque disposition affiche ses lettres', () => {
+  assert.equal(layoutFromLanguages(['fr-FR', 'en']), 'azerty');
+  assert.equal(layoutFromLanguages(['en-US']), 'qwerty');
+  assert.deepEqual(Object.values(KEY_LABELS.azerty), ['Z', 'Q', 'S', 'D']);
+  assert.deepEqual(Object.values(KEY_LABELS.qwerty), ['W', 'A', 'S', 'D']);
 });
 
 test('un envoi coupé par le réseau est réessayé puis réussit', async () => {

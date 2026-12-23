@@ -1,20 +1,12 @@
 import { gripDrain } from './climber';
 import { STAMINA, STEPS_PER_SECOND } from './constants';
-import type { InputRun } from './input-log';
+import { inputOf, maskOf, type InputRun } from './input-log';
+import type { HoldKey } from './keys';
 import type { Level } from './level';
+import { reachTargets } from './reach';
 import { cloneWorld, createWorld, stepWorld, type World } from './world';
 
-const LEFT = 1;
-const RIGHT = 2;
-const UP = 4;
-const DOWN = 8;
-const JUMP = 16;
-
-const REACH_MASKS = [UP, UP | LEFT, UP | RIGHT, LEFT, RIGHT, DOWN | LEFT, DOWN | RIGHT, DOWN];
-const DYNO_MASKS = [UP, UP | LEFT, UP | RIGHT, LEFT, RIGHT];
-const HOP_MASKS = [0, LEFT, RIGHT];
-const WALK_STEPS = 14;
-const MAX_ACTION_STEPS = 400;
+const MAX_ACTION_STEPS = 900;
 
 interface Node {
   world: World;
@@ -23,48 +15,53 @@ interface Node {
   priority: number;
 }
 
+type Outcome = { world: World; runs: InputRun[] };
+
 const restSteps = (stamina: number, regenPerSecond: number) => Math.ceil(((STAMINA.max - 4 - stamina) / regenPerSecond) * STEPS_PER_SECOND);
 
 const settled = (world: World) => world.reachedSummit || world.climber.mode === 'hang' || world.climber.mode === 'stand';
 
 function play(world: World, runs: InputRun[], mask: number, steps: number): void {
-  const input = { left: (mask & LEFT) !== 0, right: (mask & RIGHT) !== 0, up: (mask & UP) !== 0, down: (mask & DOWN) !== 0, jump: (mask & JUMP) !== 0 };
+  const input = inputOf(mask);
   for (let i = 0; i < steps; i++) stepWorld(world, input);
   const last = runs.at(-1);
-  if (last && last.mask === mask) last.steps += steps;
+  if (last && last.mask === mask && mask === 0) last.steps += steps;
   else runs.push({ mask, steps });
 }
 
-/** Joue une action jusqu'à se retrouver de nouveau accroché ou debout ; null si elle finit en chute. */
-function act(from: World, first: { mask: number; steps: number }, thenMask: number): { world: World; runs: InputRun[] } | null {
+/** Frappe une touche puis attend d'être de nouveau accroché ou debout ; null si ça finit en chute. */
+function reach(from: World, key: HoldKey): Outcome | null {
   const world = cloneWorld(from);
   const runs: InputRun[] = [];
-  play(world, runs, first.mask, first.steps);
+  play(world, runs, maskOf({ press: key }), 1);
   let guard = 0;
   while (!settled(world) && guard++ < MAX_ACTION_STEPS) {
     if (world.climber.mode === 'caught') return null;
-    play(world, runs, thenMask, 1);
+    play(world, runs, 0, 1);
   }
   if (!settled(world) || world.climber.falls > from.climber.falls) return null;
+  const { climber } = world;
+  if (climber.hold === from.climber.hold && climber.ledge === from.climber.ledge && !world.reachedSummit) return null;
   return { world, runs };
 }
 
-function actions(world: World): { world: World; runs: InputRun[] }[] {
-  const { climber, level } = world;
-  const results: ({ world: World; runs: InputRun[] } | null)[] = [];
-  const hanging = climber.mode === 'hang';
+function rest(from: World, steps: number): Outcome {
+  const world = cloneWorld(from);
+  const runs: InputRun[] = [];
+  play(world, runs, 0, steps);
+  return { world, runs };
+}
 
-  for (const mask of hanging ? REACH_MASKS : [UP, UP | LEFT, UP | RIGHT]) results.push(act(world, { mask, steps: 1 }, mask));
-  if (hanging) {
-    for (const mask of DYNO_MASKS) results.push(act(world, { mask: mask | JUMP, steps: 1 }, 0));
+function actions(world: World): Outcome[] {
+  const { climber, level } = world;
+  const results: (Outcome | null)[] = reachTargets(level, climber).map(target => reach(world, target.key));
+  if (climber.mode === 'hang') {
     const regen = -gripDrain(level, climber, false);
-    if (regen > 0 && climber.stamina < 85) results.push(act(world, { mask: 0, steps: restSteps(climber.stamina, regen) }, 0));
-  } else {
-    for (const mask of HOP_MASKS) results.push(act(world, { mask: mask | UP | JUMP, steps: 1 }, 0));
-    results.push(act(world, { mask: LEFT, steps: WALK_STEPS }, 0), act(world, { mask: RIGHT, steps: WALK_STEPS }, 0));
-    if (climber.stamina < STAMINA.max - 5) results.push(act(world, { mask: 0, steps: restSteps(climber.stamina, STAMINA.ledgeRegenPerSecond) }, 0));
+    if (regen > 0 && climber.stamina < 85) results.push(rest(world, restSteps(climber.stamina, regen)));
+  } else if (climber.stamina < STAMINA.max - 5) {
+    results.push(rest(world, restSteps(climber.stamina, STAMINA.ledgeRegenPerSecond)));
   }
-  return results.filter((result): result is { world: World; runs: InputRun[] } => result !== null && result.runs.length > 0);
+  return results.filter((result): result is Outcome => result !== null && result.runs.length > 0);
 }
 
 function stateKey(world: World): string {
@@ -119,7 +116,7 @@ function pathOf(node: Node): InputRun[] {
   for (const step of chain.reverse()) {
     for (const run of step.runs) {
       const last = runs.at(-1);
-      if (last && last.mask === run.mask) last.steps += run.steps;
+      if (last && last.mask === 0 && run.mask === 0) last.steps += run.steps;
       else runs.push({ ...run });
     }
   }

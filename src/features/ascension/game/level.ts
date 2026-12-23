@@ -1,5 +1,6 @@
 import { WALL_MARGIN, WALL_WIDTH, WIND, type HoldKind } from './constants';
 import type { AscensionCourse, CourseShape } from './courses';
+import { assignKeys, type HoldKey } from './keys';
 import { between, createRng, type Rng } from './rng';
 
 export type ZoneId = 'forest' | 'rock' | 'ice' | 'summit';
@@ -16,6 +17,7 @@ export interface Hold {
   x: number;
   y: number;
   kind: HoldKind;
+  key: HoldKey;
 }
 
 export interface Ledge {
@@ -26,6 +28,7 @@ export interface Ledge {
   /** Numéro du relais (point de reprise après une chute), -1 pour une simple vire. */
   relay: number;
   summit: boolean;
+  key: HoldKey;
 }
 
 export type FeatureKind = 'overhang' | 'chimney' | 'crack' | 'gap';
@@ -89,9 +92,12 @@ function pick<T>(rng: Rng, weighted: readonly (readonly [T, number])[]): T {
   return weighted[weighted.length - 1][0];
 }
 
+type DraftHold = Omit<Hold, 'key'> & { jete: boolean };
+type DraftLedge = Omit<Ledge, 'key'>;
+
 class Builder {
-  readonly holds: Hold[] = [];
-  readonly ledges: Ledge[] = [];
+  readonly holds: DraftHold[] = [];
+  readonly ledges: DraftLedge[] = [];
   readonly features: Feature[] = [];
   x = WALL_WIDTH / 2;
   y = 0;
@@ -104,15 +110,15 @@ class Builder {
     return (ZONES.find(zone => fraction < zone.until) ?? ZONES[ZONES.length - 1]).id;
   }
 
-  hold(x: number, y: number, kind: HoldKind = pick(this.rng, HOLD_MIX[this.zoneAt(y)])): Hold {
-    const hold = { id: this.holds.length, x, y, kind };
+  hold(x: number, y: number, kind: HoldKind = pick(this.rng, HOLD_MIX[this.zoneAt(y)])): DraftHold {
+    const hold = { id: this.holds.length, x, y, kind, jete: false };
     this.holds.push(hold);
     this.x = x;
     this.y = y;
     return hold;
   }
 
-  ledge(x1: number, x2: number, y: number, relay: boolean, summit = false): Ledge {
+  ledge(x1: number, x2: number, y: number, relay: boolean, summit = false): DraftLedge {
     const ledge = { id: this.ledges.length, x1, x2, y, relay: relay ? this.relays++ : -1, summit };
     this.ledges.push(ledge);
     this.y = y;
@@ -124,7 +130,7 @@ class Builder {
     return { dx: between(this.rng, -0.55, 0.55) * dy, dy };
   }
 
-  firstHoldFrom(ledge: Ledge): void {
+  firstHoldFrom(ledge: DraftLedge): void {
     const x = clampX(between(this.rng, Math.max(ledge.x1, MIN_X), Math.min(ledge.x2, MAX_X)));
     this.hold(x, ledge.y + between(this.rng, FIRST_HOLD_ABOVE_LEDGE[0], FIRST_HOLD_ABOVE_LEDGE[1]), 'jug');
   }
@@ -143,7 +149,7 @@ class Builder {
     const x = clampX(from.x + side * between(this.rng, 32, 52));
     if (Math.abs(x - from.x) < 28) return;
     const spine = { x: this.x, y: this.y };
-    this.holds.push({ id: this.holds.length, x, y: from.y + between(this.rng, -12, 20), kind: pick(this.rng, HOLD_MIX[this.zoneAt(from.y)]) });
+    this.holds.push({ id: this.holds.length, x, y: from.y + between(this.rng, -12, 20), kind: pick(this.rng, HOLD_MIX[this.zoneAt(from.y)]), jete: false });
     this.x = spine.x;
     this.y = spine.y;
   }
@@ -176,7 +182,7 @@ class Builder {
   gap(): void {
     this.restBefore();
     const y1 = this.y;
-    this.hold(clampX(this.x + between(this.rng, -18, 18)), this.y + between(this.rng, GAP[0], GAP[1]), 'jug');
+    this.hold(clampX(this.x + between(this.rng, -18, 18)), this.y + between(this.rng, GAP[0], GAP[1]), 'jug').jete = true;
     this.features.push({ kind: 'gap', x1: this.x - 20, x2: this.x + 20, y1, y2: this.y });
   }
 
@@ -215,7 +221,7 @@ class Builder {
     else this.plain(3 + Math.floor(this.rng() * 4));
   }
 
-  ledgeAbove(relay: boolean, summit = false): Ledge {
+  ledgeAbove(relay: boolean, summit = false): DraftLedge {
     const y = this.y + between(this.rng, LEDGE_ABOVE_LAST_HOLD[0], LEDGE_ABOVE_LAST_HOLD[1]);
     const half = summit ? 70 : between(this.rng, 40, 84);
     const x1 = Math.max(WALL_MARGIN, this.x - half);
@@ -247,7 +253,8 @@ export function generateLevel(seed: number, shape: CourseShape): Level {
   const summit = builder.ledgeAbove(false, true);
   const height = summit.y;
 
-  const holds = [...builder.holds].sort((a, b) => a.y - b.y || a.x - b.x).map((hold, id) => ({ ...hold, id }));
+  const drafts = [...builder.holds].sort((a, b) => a.y - b.y || a.x - b.x);
+  const { holds, ledges } = withKeys(seed, drafts, builder.ledges);
   const zones = ZONES.map((zone, i) => ({ id: zone.id, name: zone.name, from: i === 0 ? -Infinity : ZONES[i - 1].until * height, to: zone.until === 1 ? Infinity : zone.until * height }));
 
   return {
@@ -255,12 +262,22 @@ export function generateLevel(seed: number, shape: CourseShape): Level {
     width: WALL_WIDTH,
     height,
     holds,
-    ledges: builder.ledges,
+    ledges,
     features: builder.features,
     zones,
     relays: builder.relays,
     windFrom: WIND.fromHeight * height,
-    summit,
+    summit: ledges[summit.id],
+  };
+}
+
+/** `holds` doit être trié par hauteur : l'indice devient l'identifiant. */
+export function withKeys(seed: number, holds: readonly (Omit<Hold, 'id' | 'key'> & { jete?: boolean })[], ledges: readonly DraftLedge[]): { holds: Hold[]; ledges: Ledge[] } {
+  const spots = [...holds.map(hold => ({ x1: hold.x, x2: hold.x, y: hold.y, jete: hold.jete === true })), ...ledges.map(ledge => ({ x1: ledge.x1, x2: ledge.x2, y: ledge.y, jete: false }))];
+  const keys = assignKeys(seed, spots);
+  return {
+    holds: holds.map((hold, id) => ({ id, x: hold.x, y: hold.y, kind: hold.kind, key: keys[id] })),
+    ledges: ledges.map((ledge, i) => ({ ...ledge, key: keys[holds.length + i] })),
   };
 }
 

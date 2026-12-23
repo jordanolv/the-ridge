@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import type { LayoutChoice } from './keyboard-layout';
 
 export type TouchMode = 'auto' | 'always' | 'never';
 
@@ -8,11 +9,13 @@ export interface GameOptions {
   ambience: boolean;
   showReach: boolean;
   touch: TouchMode;
+  keyboard: LayoutChoice;
+  tutorialSeen: boolean;
 }
 
 const KEY = 'the-ridge:ascension:options';
 
-export const DEFAULT_OPTIONS: GameOptions = { sound: true, volume: 0.7, ambience: true, showReach: true, touch: 'auto' };
+export const DEFAULT_OPTIONS: GameOptions = { sound: true, volume: 0.7, ambience: true, showReach: true, touch: 'auto', keyboard: 'auto', tutorialSeen: false };
 
 export function loadOptions(): GameOptions {
   try {

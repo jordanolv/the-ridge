@@ -1,20 +1,29 @@
-import { BODY, HOLD_DRAIN, REACH, STAMINA, WALL_MARGIN } from './constants';
+import { BODY, COMBO, HOLD_DRAIN, JETE, REACH, SLIP, STAMINA, WALL_MARGIN } from './constants';
+import { JETE_KEY, type HoldKey } from './keys';
 import { featureAt, type Ledge, type Level } from './level';
-import { catchHold, reachTarget, type ReachTarget } from './reach';
+import { comboBonusSteps, comboTier, comboWindowSteps, drainFactor, slipCost } from './pace';
+import { targetForKey, walkSteps, type ReachTarget } from './reach';
 
+/** Une touche frappée pendant ce pas, null sinon : maintenir une touche ne compte qu'une fois. */
 export interface PlayerInput {
-  left: boolean;
-  right: boolean;
-  up: boolean;
-  down: boolean;
-  jump: boolean;
+  press: HoldKey | null;
 }
 
-export const NO_INPUT: PlayerInput = { left: false, right: false, up: false, down: false, jump: false };
+export const NO_INPUT: PlayerInput = { press: null };
 
 export type ClimberMode = 'stand' | 'hang' | 'move' | 'air' | 'caught' | 'summit';
 
-export type ClimbEvent = 'grab' | 'mantle' | 'dyno' | 'hop' | 'land' | 'drop' | 'exhausted' | 'whipper' | 'respawn' | 'relay' | 'summit';
+export type ClimbEvent = 'grab' | 'mantle' | 'dyno' | 'slip' | 'combo' | 'land' | 'exhausted' | 'whipper' | 'respawn' | 'relay' | 'summit';
+
+export interface Move {
+  fromX: number;
+  fromY: number;
+  target: ReachTarget;
+  walkSteps: number;
+  step: number;
+  steps: number;
+  jete: boolean;
+}
 
 /**
  * (x, y) est toujours le point de prise des mains ; debout, les pieds sont `REACH.standingHands`
@@ -31,11 +40,19 @@ export interface Climber {
   checkpoint: number;
   stamina: number;
   facing: -1 | 1;
-  jumpHeld: boolean;
-  move: { fromX: number; fromY: number; target: ReachTarget; step: number; steps: number } | null;
-  air: { steps: number; catchDelay: number; canCatch: boolean; apexY: number; leftHold: number } | null;
+  move: Move | null;
+  air: { apexY: number } | null;
   caughtStep: number;
   falls: number;
+  /** Pas restants pendant lesquels la main glisse et ne répond plus. */
+  slipSteps: number;
+  /** Pas passés accroché ou debout depuis la dernière arrivée : mesure la vitesse d'enchaînement. */
+  settledSteps: number;
+  queued: HoldKey | null;
+  combo: number;
+  bestCombo: number;
+  bonusSteps: number;
+  slips: number;
 }
 
 export interface Weather {
@@ -43,8 +60,6 @@ export interface Weather {
 }
 
 const STAND_HANDS = REACH.standingHands;
-const DIAGONAL_DYNO = { x: 280, y: 500 };
-const SIDE_DYNO = { x: BODY.dynoSideSpeed, y: 240 };
 
 export function createClimber(level: Level): Climber {
   const ground = level.ledges[0];
@@ -60,11 +75,17 @@ export function createClimber(level: Level): Climber {
     checkpoint: ground.id,
     stamina: STAMINA.max,
     facing: 1,
-    jumpHeld: false,
     move: null,
     air: null,
     caughtStep: 0,
     falls: 0,
+    slipSteps: 0,
+    settledSteps: 0,
+    queued: null,
+    combo: 0,
+    bestCombo: 0,
+    bonusSteps: 0,
+    slips: 0,
   };
 }
 
@@ -78,10 +99,20 @@ export function gripDrain(level: Level, climber: Climber, gusting: boolean): num
     if (featureAt(level, 'overhang', climber.x, climber.y)) drain *= STAMINA.overhangMultiplier;
     if (featureAt(level, 'chimney', climber.x, climber.y)) drain *= STAMINA.chimneyMultiplier;
     if (gusting) drain *= STAMINA.gustMultiplier;
+    drain *= drainFactor(level, climber.y);
   } else if (featureAt(level, 'overhang', climber.x, climber.y)) {
     drain *= 0.5;
   }
   return drain;
+}
+
+function arrive(climber: Climber): void {
+  climber.vx = 0;
+  climber.vy = 0;
+  climber.air = null;
+  climber.move = null;
+  climber.settledSteps = 0;
+  climber.slipSteps = 0;
 }
 
 function standOn(climber: Climber, level: Level, ledge: Ledge, events: ClimbEvent[]): void {
@@ -90,10 +121,7 @@ function standOn(climber: Climber, level: Level, ledge: Ledge, events: ClimbEven
   climber.hold = -1;
   climber.y = ledge.y + STAND_HANDS;
   climber.x = Math.max(ledge.x1 + 4, Math.min(ledge.x2 - 4, climber.x));
-  climber.vx = 0;
-  climber.vy = 0;
-  climber.air = null;
-  climber.move = null;
+  arrive(climber);
   if (ledge.summit) {
     events.push('summit');
     return;
@@ -111,32 +139,21 @@ function grab(climber: Climber, level: Level, holdId: number): void {
   climber.ledge = -1;
   climber.x = hold.x;
   climber.y = hold.y;
-  climber.vx = 0;
-  climber.vy = 0;
-  climber.air = null;
-  climber.move = null;
+  arrive(climber);
 }
 
-function launch(climber: Climber, vx: number, vy: number, catchDelay: number, canCatch: boolean): void {
-  climber.air = { steps: 0, catchDelay, canCatch, apexY: climber.y, leftHold: climber.hold };
+function fall(climber: Climber, events: ClimbEvent[]): void {
+  climber.air = { apexY: climber.y };
   climber.mode = 'air';
-  climber.vx = vx;
-  climber.vy = vy;
+  climber.vx = 0;
+  climber.vy = 0;
   climber.hold = -1;
   climber.ledge = -1;
   climber.move = null;
-}
-
-function dynoVelocity(dx: number, dy: number): { vx: number; vy: number } {
-  if (dx === 0) return { vx: 0, vy: BODY.dynoSpeed };
-  if (dy > 0) return { vx: dx * DIAGONAL_DYNO.x, vy: DIAGONAL_DYNO.y };
-  return { vx: dx * SIDE_DYNO.x, vy: SIDE_DYNO.y };
-}
-
-function startMove(climber: Climber, target: ReachTarget): void {
-  climber.mode = 'move';
-  climber.move = { fromX: climber.x, fromY: climber.y, target, step: 0, steps: REACH.moveBaseSteps + Math.floor(target.d2 * REACH.moveStepsPerPx2) };
-  climber.stamina = clampStamina(climber.stamina - STAMINA.moveCost);
+  climber.queued = null;
+  climber.slipSteps = 0;
+  climber.combo = 0;
+  events.push('exhausted');
 }
 
 function respawn(climber: Climber, level: Level, events: ClimbEvent[]): void {
@@ -147,19 +164,83 @@ function respawn(climber: Climber, level: Level, events: ClimbEvent[]): void {
   events.push('respawn');
 }
 
-function landingLedge(level: Level, x: number, fromFeet: number, toFeet: number): Ledge | null {
-  for (const ledge of level.ledges) {
-    if (ledge.y <= fromFeet && ledge.y >= toFeet && x >= ledge.x1 && x <= ledge.x2) return ledge;
+function slip(climber: Climber, level: Level, events: ClimbEvent[]): void {
+  climber.slipSteps = SLIP.steps;
+  climber.combo = 0;
+  climber.slips++;
+  if (climber.mode === 'hang') climber.stamina = clampStamina(climber.stamina - slipCost(level, climber.y));
+  events.push('slip');
+}
+
+function countCombo(climber: Climber, level: Level, events: ClimbEvent[]): void {
+  const tierBefore = comboTier(climber.combo);
+  climber.combo = climber.settledSteps <= comboWindowSteps(level, climber.y) ? climber.combo + 1 : 1;
+  climber.bestCombo = Math.max(climber.bestCombo, climber.combo);
+  climber.bonusSteps += comboBonusSteps(climber.combo);
+  if (comboTier(climber.combo) > tierBefore) events.push('combo');
+}
+
+function startMove(climber: Climber, target: ReachTarget, jete: boolean): void {
+  const walk = walkSteps(climber.x, target.walkX);
+  climber.move = {
+    fromX: climber.x,
+    fromY: climber.y,
+    target,
+    walkSteps: walk,
+    step: 0,
+    steps: walk + (jete ? JETE.steps : REACH.moveBaseSteps + Math.floor(target.d2 * REACH.moveStepsPerPx2)),
+    jete,
+  };
+  climber.mode = 'move';
+  if (target.x !== climber.x) climber.facing = target.x > climber.x ? 1 : -1;
+  climber.stamina = clampStamina(climber.stamina - (jete ? STAMINA.dynoCost : STAMINA.moveCost));
+}
+
+/** Un jeté sans le souffle pour le tenter ne fait rien : ce n'est pas une erreur de touche. */
+function press(climber: Climber, level: Level, key: HoldKey, events: ClimbEvent[]): void {
+  const target = targetForKey(level, climber, key);
+  if (!target) {
+    slip(climber, level, events);
+    return;
   }
-  return null;
+  const jete = key === JETE_KEY;
+  if (jete && climber.stamina < STAMINA.dynoCost) return;
+  countCombo(climber, level, events);
+  startMove(climber, target, jete);
+  if (jete) events.push('dyno');
+}
+
+function advanceMove(climber: Climber, level: Level, events: ClimbEvent[]): void {
+  const move = climber.move!;
+  move.step++;
+  const { target } = move;
+  if (move.step <= move.walkSteps) {
+    climber.x = move.fromX + (target.walkX - move.fromX) * (move.step / move.walkSteps);
+  } else {
+    const t = (move.step - move.walkSteps) / (move.steps - move.walkSteps);
+    climber.x = target.walkX + (target.x - target.walkX) * t;
+    climber.y = move.fromY + (target.y - move.fromY) * t;
+  }
+  if (move.step < move.steps) return;
+  if (target.kind === 'hold') {
+    grab(climber, level, target.id);
+    events.push('grab');
+  } else {
+    standOn(climber, level, level.ledges[target.id], events);
+    events.push('mantle');
+  }
+}
+
+function settle(climber: Climber, level: Level, key: HoldKey | null, events: ClimbEvent[]): void {
+  if (climber.slipSteps > 0) {
+    climber.slipSteps--;
+    return;
+  }
+  if (key) press(climber, level, key, events);
+  else climber.settledSteps++;
 }
 
 export function stepClimber(climber: Climber, input: PlayerInput, level: Level, weather: Weather, dt: number, events: ClimbEvent[]): void {
-  const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const dy = (input.up ? 1 : 0) - (input.down ? 1 : 0);
-  const jumpPressed = input.jump && !climber.jumpHeld;
-  climber.jumpHeld = input.jump;
-  if (dx !== 0) climber.facing = dx as -1 | 1;
   const gusting = weather.gustAccel !== 0;
 
   switch (climber.mode) {
@@ -171,77 +252,39 @@ export function stepClimber(climber: Climber, input: PlayerInput, level: Level, 
       if (climber.caughtStep >= BODY.caughtSteps) respawn(climber, level, events);
       return;
 
-    case 'stand': {
-      const ledge = level.ledges[climber.ledge];
+    case 'stand':
       climber.stamina = clampStamina(climber.stamina + STAMINA.ledgeRegenPerSecond * dt);
-      if (jumpPressed) {
-        launch(climber, dx * BODY.hopSideSpeed, BODY.hopSpeed, BODY.catchDelaySteps, climber.stamina > 0);
-        events.push('hop');
-        return;
-      }
-      if (dy > 0) {
-        const target = reachTarget(level, climber.x, climber.y, dx, 1, -1, ledge.id);
-        if (target) {
-          startMove(climber, target);
-          return;
-        }
-      }
-      if (dx !== 0) climber.x = Math.max(ledge.x1 + 4, Math.min(ledge.x2 - 4, climber.x + dx * BODY.walkSpeed * dt));
+      settle(climber, level, input.press, events);
       return;
-    }
 
-    case 'hang': {
+    case 'hang':
       climber.stamina = clampStamina(climber.stamina - gripDrain(level, climber, gusting) * dt);
       if (climber.stamina <= 0) {
-        launch(climber, 0, 0, 0, false);
-        events.push('exhausted');
+        fall(climber, events);
         return;
       }
-      if (jumpPressed) {
-        if (dy < 0 && dx === 0) {
-          launch(climber, 0, 0, BODY.dropCatchDelaySteps, true);
-          events.push('drop');
-        } else if (climber.stamina >= STAMINA.dynoCost) {
-          const { vx, vy } = dynoVelocity(dx, dy);
-          climber.stamina -= STAMINA.dynoCost;
-          launch(climber, vx, vy, BODY.catchDelaySteps, true);
-          events.push('dyno');
-        }
-        return;
-      }
-      if (dx !== 0 || dy !== 0) {
-        const target = reachTarget(level, climber.x, climber.y, dx, dy, climber.hold, -1);
-        if (target) startMove(climber, target);
-      }
+      settle(climber, level, input.press, events);
       return;
-    }
 
     case 'move': {
       const move = climber.move!;
       climber.stamina = clampStamina(climber.stamina - gripDrain(level, climber, gusting) * dt);
       if (climber.stamina <= 0 && climber.hold >= 0) {
-        launch(climber, 0, 0, 0, false);
-        events.push('exhausted');
+        fall(climber, events);
         return;
       }
-      move.step++;
-      const t = move.step / move.steps;
-      climber.x = move.fromX + (move.target.x - move.fromX) * t;
-      climber.y = move.fromY + (move.target.y - move.fromY) * t;
-      if (move.step < move.steps) return;
-      if (move.target.kind === 'hold') {
-        grab(climber, level, move.target.id);
-        events.push('grab');
-      } else {
-        standOn(climber, level, level.ledges[move.target.id], events);
-        events.push('mantle');
+      if (input.press && move.steps - move.step <= COMBO.bufferSteps) climber.queued = input.press;
+      advanceMove(climber, level, events);
+      if (climber.mode !== 'move' && climber.queued) {
+        const queued = climber.queued;
+        climber.queued = null;
+        if (climber.mode === 'hang' || climber.mode === 'stand') press(climber, level, queued, events);
       }
       return;
     }
 
     case 'air': {
       const air = climber.air!;
-      air.steps++;
       climber.vy = Math.max(-BODY.maxFall, climber.vy - BODY.gravity * dt);
       climber.vx += weather.gustAccel * dt;
       const feetBefore = climber.y - STAND_HANDS;
@@ -251,23 +294,11 @@ export function stepClimber(climber: Climber, input: PlayerInput, level: Level, 
         climber.x = Math.max(WALL_MARGIN, Math.min(level.width - WALL_MARGIN, climber.x));
         climber.vx = 0;
       }
-      if (climber.y > air.apexY) air.apexY = climber.y;
-
-      if (climber.vy <= 0) {
-        const ledge = landingLedge(level, climber.x, feetBefore, climber.y - STAND_HANDS);
-        if (ledge) {
-          standOn(climber, level, ledge, events);
-          events.push('land');
-          return;
-        }
-      }
-      if (air.canCatch && air.steps >= air.catchDelay && !input.down) {
-        const hold = catchHold(level, climber.x, climber.y, BODY.catchRadius, air.steps < air.catchDelay * 3 ? air.leftHold : -1);
-        if (hold >= 0) {
-          grab(climber, level, hold);
-          events.push('grab');
-          return;
-        }
+      const ledge = landingLedge(level, climber.x, feetBefore, climber.y - STAND_HANDS);
+      if (ledge) {
+        standOn(climber, level, ledge, events);
+        events.push('land');
+        return;
       }
       if (air.apexY - climber.y > BODY.whipperDistance) {
         climber.mode = 'caught';
@@ -278,4 +309,11 @@ export function stepClimber(climber: Climber, input: PlayerInput, level: Level, 
       return;
     }
   }
+}
+
+function landingLedge(level: Level, x: number, fromFeet: number, toFeet: number): Ledge | null {
+  for (const ledge of level.ledges) {
+    if (ledge.y <= fromFeet && ledge.y >= toFeet && x >= ledge.x1 && x <= ledge.x2) return ledge;
+  }
+  return null;
 }

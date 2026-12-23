@@ -46,6 +46,27 @@ async function canvasColors(page) {
 
 const altitude = async page => Number((await page.getByTestId('ascension-altitude').innerText()).replace(/\D/g, ''));
 
+const GRIP_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+
+/** Les touches allumées sur les prises, exposées par la course pour qu'on puisse jouer à l'aveugle. */
+const litKeys = async page => ((await page.getByTestId('ascension-run').getAttribute('data-keys')) ?? '').split(' ').filter(Boolean);
+
+/** Frappe la touche de la prise la plus haute allumée, puis laisse le mouvement se faire. */
+async function climb(page, seconds, press) {
+  const until = Date.now() + seconds * 1000;
+  let moves = 0;
+  while (Date.now() < until) {
+    const keys = await litKeys(page);
+    const key = keys.find(k => k !== 'Space') ?? keys[0];
+    if (key) {
+      await press(key);
+      moves++;
+    }
+    await page.waitForTimeout(260);
+  }
+  return moves;
+}
+
 async function menus(browser, problems) {
   const { context, page } = await open(browser, problems, GAME);
   await page.getByTestId('ascension-title').waitFor();
@@ -78,39 +99,50 @@ async function menus(browser, problems) {
   await page.getByTestId('ascension-options').waitFor();
   await page.getByTestId('option-sound').click();
   assert.equal(await page.getByTestId('option-sound').getAttribute('aria-checked'), 'false');
+  await page.getByTestId('option-keyboard').getByRole('button', { name: 'AZERTY' }).click();
+  assert.equal(await page.getByTestId('option-keyboard').getByRole('button', { name: 'AZERTY' }).getAttribute('aria-pressed'), 'true');
   await settle(page);
   await page.screenshot({ path: `${OUT}/04-options.png` });
   await page.getByRole('button', { name: '← Menu' }).click();
-  step('4. options (son, commandes)');
+  step('4. options (son, disposition AZERTY, commandes)');
 
   await page.getByTestId('menu-solo').click();
   await page.getByTestId('course-meleze').waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/05-choix-montagne.png` });
   await page.getByTestId('course-meleze').click();
-  const run = page.getByTestId('ascension-run');
-  await run.waitFor();
+  await page.getByTestId('ascension-tutorial').waitFor();
+  await settle(page);
+  await page.screenshot({ path: `${OUT}/06-tutoriel.png` });
+  await page.getByTestId('ascension-tutorial-go').click();
   await page.waitForSelector('[data-testid="ascension-run"][data-phase="playing"]');
   await settle(page, 300);
-  await page.screenshot({ path: `${OUT}/06-depart.png` });
+  await page.screenshot({ path: `${OUT}/07-depart-touches.png` });
+  step('5. tutoriel au premier départ, puis touches affichées sur les prises');
 
   const start = await altitude(page);
-  await page.keyboard.down('ArrowUp');
-  await page.waitForTimeout(2500);
-  await page.keyboard.up('ArrowUp');
+  const moves = await climb(page, 4, key => page.keyboard.press(key));
   const climbed = await altitude(page);
-  assert.ok(climbed > start + 20, `on grimpe au clavier (${start} → ${climbed} m)`);
-  await page.screenshot({ path: `${OUT}/07-premieres-prises.png` });
-  step(`5. course lancée, ↑ fait grimper de prise en prise (${start} → ${climbed} m)`);
+  assert.ok(moves >= 4 && climbed > start + 20, `on grimpe en frappant les touches affichées (${start} → ${climbed} m, ${moves} frappes)`);
+  await page.screenshot({ path: `${OUT}/08-premieres-prises.png` });
+  step(`6. la bonne touche fait grimper de prise en prise (${start} → ${climbed} m)`);
+
+  await page.waitForFunction(() => document.querySelector('[data-testid="ascension-run"]')?.getAttribute('data-keys'));
+  const lit = await litKeys(page);
+  const wrong = GRIP_KEYS.find(key => !lit.includes(key));
+  await page.keyboard.press(wrong);
+  await page.getByTestId('ascension-combo').getByText('Glissade !').waitFor({ timeout: 2_000 });
+  await page.screenshot({ path: `${OUT}/09-mauvaise-touche.png` });
+  step(`7. une mauvaise touche (${wrong}) fait glisser sans faire tomber`);
 
   await page.keyboard.press('Escape');
   await page.getByTestId('ascension-pause').waitFor();
-  await page.screenshot({ path: `${OUT}/08-pause.png` });
+  await page.screenshot({ path: `${OUT}/10-pause.png` });
   await page.getByRole('button', { name: 'Abandonner' }).click();
   await page.getByTestId('ascension-title').waitFor();
   await page.getByTestId('menu-quit').click();
   await page.getByTestId('top-bar').waitFor();
-  step('6. pause, abandon, puis Quitter ramène à l’Activity');
+  step('8. pause, abandon, puis Quitter ramène à l’Activity');
   await context.close();
 }
 
@@ -118,20 +150,21 @@ async function autoplay(browser, problems) {
   const { context, page } = await open(browser, problems, `${GAME}&autoplay=12&course=meleze`);
   await page.waitForSelector('[data-testid="ascension-run"][data-phase="playing"]', { timeout: 30_000 });
   for (const [zone, file] of [
-    ['rock', '09-palier-roche'],
-    ['ice', '10-palier-glace'],
-    ['summit', '11-arete-sommitale'],
+    ['rock', '11-palier-roche'],
+    ['ice', '12-palier-glace'],
+    ['summit', '13-arete-sommitale'],
   ]) {
     await page.waitForSelector(`[data-testid="ascension-run"][data-zone="${zone}"]`, { timeout: 90_000 });
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${OUT}/${file}.png` });
-    step(`7. pilote automatique : palier ${zone}`);
+    step(`9. pilote automatique : palier ${zone}`);
   }
   await page.getByTestId('ascension-final-time').waitFor({ timeout: 90_000 });
   assert.match(await page.getByTestId('ascension-final-time').innerText(), /^\d+:\d{2}\.\d{2}$/);
   await settle(page, 800);
-  await page.screenshot({ path: `${OUT}/12-sommet-fin.png` });
-  step('8. sommet, drapeau et écran de fin (temps, record, rang)');
+  await page.getByTestId('ascension-bonus-detail').waitFor();
+  await page.screenshot({ path: `${OUT}/14-sommet-fin.png` });
+  step('10. sommet et écran de fin (temps moins le bonus des combos, combo max, rang)');
   await context.close();
 }
 
@@ -142,36 +175,22 @@ async function mobile(browser, problems) {
   await page.screenshot({ path: `${OUT}/m1-titre-mobile.png` });
   await page.getByTestId('menu-solo').tap();
   await page.getByTestId('course-ridge').tap();
+  await page.getByTestId('ascension-tutorial').waitFor();
+  await settle(page);
+  await page.screenshot({ path: `${OUT}/m2-tutoriel-mobile.png` });
+  await page.getByTestId('ascension-tutorial-go').tap();
   await page.waitForSelector('[data-testid="ascension-run"][data-phase="playing"]');
   await page.getByTestId('ascension-touch').waitFor();
+  for (const key of [...GRIP_KEYS, 'Space']) await page.getByTestId(`ascension-touch-${key}`).waitFor();
   await settle(page, 300);
-  await page.screenshot({ path: `${OUT}/m2-jeu-tactile.png` });
+  await page.screenshot({ path: `${OUT}/m3-jeu-tactile.png` });
 
-  const cdp = await context.newCDPSession(page);
-  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 90, y, id: 1 }] });
   const start = await altitude(page);
-  await touch('touchStart', 640);
-  await touch('touchMove', 610);
-  await touch('touchMove', 570);
-  await page.waitForTimeout(2500);
-  await page.screenshot({ path: `${OUT}/m3-stick-tactile.png` });
-  await touch('touchEnd');
+  const moves = await climb(page, 4, key => page.getByTestId(`ascension-touch-${key}`).tap());
   const climbed = await altitude(page);
-  assert.ok(climbed > start + 20, `le stick tactile fait grimper (${start} → ${climbed} m)`);
-  step(`9. mobile : menu, stick tactile qui fait grimper (${start} → ${climbed} m)`);
-
-  const thumb = { x: 90, y: 640, id: 1 };
-  const palm = { x: 160, y: 520, id: 2 };
-  const idleStick = page.getByTestId('ascension-touch').getByText('bouger');
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...thumb, y: 590 }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...thumb, y: 590 }, palm] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...thumb, y: 590 }] });
-  await page.waitForTimeout(300);
-  assert.equal(await idleStick.count(), 0, 'un second doigt levé ne relâche pas le stick du pouce');
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await idleStick.waitFor();
-  step('10. mobile : un second doigt posé puis levé ne détourne pas le stick');
+  assert.ok(moves >= 4 && climbed > start + 20, `les boutons à l’écran font grimper (${start} → ${climbed} m, ${moves} frappes)`);
+  await page.screenshot({ path: `${OUT}/m4-boutons-tactiles.png` });
+  step(`11. mobile : tutoriel, boutons des touches qui font grimper (${start} → ${climbed} m)`);
   await context.close();
 }
 
