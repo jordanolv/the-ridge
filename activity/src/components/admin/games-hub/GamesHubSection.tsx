@@ -7,6 +7,7 @@ import type { Session } from '../../../lib/session';
 import { Card, CardTitle, LoadFailure, Skeleton } from '../../ui';
 import { ActionButton, CheckRow, Field, NoticeBanner, Select, StatusPill, useNotice } from '../shared/AdminControls';
 import { ConfirmDialog, type ConfirmState } from '../shared/AdminDialogs';
+import { ChannelNameSettings } from './ChannelNameSettings';
 
 const PUBLISH_MESSAGES = {
   created: 'Panneau publié.',
@@ -51,7 +52,7 @@ export function GamesHubSection({ session }: { session: Session }) {
   };
 
   const isDirty = Boolean(
-    snapshot && draft && (snapshot.config.channelId !== draft.channelId || snapshot.config.midnightCleanupEnabled !== draft.midnightCleanupEnabled),
+    snapshot && draft && (Object.keys(draft) as (keyof GamesHubSettings)[]).some(key => snapshot.config[key] !== draft[key]),
   );
 
   const save = async () => {
@@ -168,6 +169,8 @@ export function GamesHubSection({ session }: { session: Session }) {
               </span>
               <span className="text-white/30">·</span>
               <span>{config.midnightCleanupEnabled ? 'Nettoyage à minuit activé' : 'Nettoyage à minuit désactivé'}</span>
+              <span className="text-white/30">·</span>
+              <span>{config.dynamicNameEnabled ? 'Nom dynamique' : 'Nom fixe'}</span>
             </div>
           )}
         </div>
@@ -197,6 +200,8 @@ export function GamesHubSection({ session }: { session: Session }) {
             </CheckRow>
           </div>
         </div>
+
+        <ChannelNameSettings value={draft} onChange={patch => setDraft(current => (current ? { ...current, ...patch } : current))} />
 
         <div className="mt-5 flex flex-wrap gap-2">
           <ActionButton variant="primary" busy={busy === 'save'} disabled={busy !== null} icon={<Save size={15} />} onClick={() => void save()}>

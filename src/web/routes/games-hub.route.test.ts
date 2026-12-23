@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
 import gamesHubRoute, { type GamesHubChannelOption, type GamesHubRouteDeps } from './games-hub.route';
+import { DEFAULT_GAMES_HUB_SETTINGS } from '../../features/games-hub/games-hub.types';
 import { GamesHubConfigService } from '../../features/games-hub/services/games-hub-config.service';
 import { GamesHubCleanupService } from '../../features/games-hub/services/games-hub-cleanup.service';
 import { GamesHubPanelService } from '../../features/games-hub/services/games-hub-panel.service';
@@ -103,7 +104,7 @@ test('sans GUILD_ID : 503', async () => {
 test('GET renvoie la config par défaut, l’état du panneau et les salons textuels', async () => {
   const { status, body } = await call('GET', '/api/games-hub/config');
   assert.equal(status, 200);
-  assert.deepEqual(body.config, { channelId: null, midnightCleanupEnabled: true });
+  assert.deepEqual(body.config, DEFAULT_GAMES_HUB_SETTINGS);
   assert.equal(body.panel.published, false);
   assert.deepEqual(body.channels, CHANNELS);
 });
@@ -111,7 +112,7 @@ test('GET renvoie la config par défaut, l’état du panneau et les salons text
 test('PUT règle le salon et l’interrupteur de minuit', async () => {
   const { status, body } = await call('PUT', '/api/games-hub/config', { channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
   assert.equal(status, 200);
-  assert.deepEqual(body.config, { channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
+  assert.deepEqual(body.config, { ...DEFAULT_GAMES_HUB_SETTINGS, channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
   assert.deepEqual(body.panelSync, { outcome: 'none' });
 });
 

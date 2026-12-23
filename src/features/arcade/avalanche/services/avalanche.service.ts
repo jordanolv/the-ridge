@@ -27,6 +27,7 @@ import {
 } from '../constants/avalanche.constants';
 import { buildAvalanchePanel, panelViewFromState, survivorsOf, type AvalanchePanelView, type AvalanchePlayer } from './avalanche-panel';
 import { AvalancheLivePanel } from './avalanche-live-panel';
+import { signalHubActivityChanged } from '../../../../shared/games/games-hub-signal';
 
 const TZ = 'Europe/Paris';
 const LOG_FEATURE = '🏔️ Avalanche';
@@ -170,6 +171,7 @@ export class AvalancheService {
       registrationEndsAt,
       announceMessageId,
     });
+    signalHubActivityChanged();
     this.livePanel = null;
     this.panelFor(client, post.id, message.id);
     this.scheduleTimer(registrationEndsAt, () => this.closeRegistration(client));
@@ -218,6 +220,7 @@ export class AvalancheService {
       await this.lockThread(client, state.activeThreadId);
       await GamesForumService.deleteAnnounce(client, state.announceMessageId);
       await AvalancheRepository.clearActive();
+      signalHubActivityChanged();
       LogService.info(`Avalanche annulée : ${players.length} inscrit(s) seulement.`, {
         feature: LOG_FEATURE,
         title: '🌫️ Annulée',
@@ -232,6 +235,7 @@ export class AvalancheService {
       ? [new Date(start)]
       : Array.from({ length: n }, (_, i) => new Date(start + (i * (end - start)) / (n - 1)));
     await AvalancheRepository.setEliminationTimes(times);
+    signalHubActivityChanged();
     void this.refreshFromState(client, state);
 
     const fresh = await AvalancheRepository.get();
@@ -300,5 +304,6 @@ export class AvalancheService {
     await this.lockThread(client, state.activeThreadId);
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await AvalancheRepository.clearActive();
+    signalHubActivityChanged();
   }
 }
