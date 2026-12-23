@@ -1,13 +1,8 @@
 import {
-  ActionRowBuilder,
   ButtonInteraction,
   Message,
   MessageFlags,
-  ModalBuilder,
-  ModalSubmitInteraction,
   TextChannel,
-  TextInputBuilder,
-  TextInputStyle,
   ThreadChannel,
   type GuildTextBasedChannel,
 } from 'discord.js';
@@ -34,8 +29,7 @@ import {
   BINGO_NUMBER_MAX,
   BINGO_NUMBER_MIN,
   BINGO_PARTICIPATION_FRAGMENTS,
-  BINGO_PLAY_INPUT_ID,
-  BINGO_PLAY_MODAL_ID,
+  BINGO_RANDOM_PICK_ATTEMPTS,
   BINGO_REWARD,
   BINGO_SPAWN_HOUR,
   BINGO_THREAD_AUTO_ARCHIVE_MINUTES,
@@ -53,9 +47,9 @@ import {
   cooldownSecondsOf,
   isPlayable,
   parseEntry,
+  pickRemainingNumber,
   rejectionOf,
   rejectionText,
-  turnBlocker,
   type BingoRejection,
 } from './bingo-rules';
 
@@ -95,24 +89,6 @@ function openView(state: IBingoStateDoc, cooldownSeconds: number, now: Date): Bi
     cooldownSeconds,
     now,
   };
-}
-
-function playModal(): ModalBuilder {
-  return new ModalBuilder()
-    .setCustomId(BINGO_PLAY_MODAL_ID)
-    .setTitle('🎯 Jouer un numéro')
-    .addComponents(
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder()
-          .setCustomId(BINGO_PLAY_INPUT_ID)
-          .setLabel(`Ton numéro (${BINGO_NUMBER_MIN} à ${BINGO_NUMBER_MAX})`)
-          .setStyle(TextInputStyle.Short)
-          .setPlaceholder('42')
-          .setMinLength(1)
-          .setMaxLength(String(BINGO_NUMBER_MAX).length)
-          .setRequired(true),
-      ),
-    );
 }
 
 export class BingoService {
@@ -407,7 +383,23 @@ export class BingoService {
   static async play(client: BotClient, userId: string, num: number): Promise<BingoPlayOutcome> {
     const state = await BingoRepository.get();
     if (!isActive(state)) return { kind: 'inactive' };
+    return this.playOn(client, state, userId, num);
+  }
 
+  /** Deux clics simultanés peuvent tirer le même numéro : le perdant retire parmi ceux qui restent. */
+  static async playRandom(client: BotClient, userId: string): Promise<BingoPlayOutcome> {
+    for (let attempt = 1; ; attempt++) {
+      const state = await BingoRepository.get();
+      if (!isActive(state)) return { kind: 'inactive' };
+      const num = pickRemainingNumber(state.activeGuesses ?? []);
+      if (num === null) return { kind: 'inactive' };
+      const outcome = await this.playOn(client, state, userId, num);
+      const lostRace = outcome.kind === 'rejected' && outcome.rejection === 'already-played';
+      if (!lostRace || attempt >= BINGO_RANDOM_PICK_ATTEMPTS) return outcome;
+    }
+  }
+
+  private static async playOn(client: BotClient, state: IBingoStateDoc, userId: string, num: number): Promise<BingoPlayOutcome> {
     const now = new Date();
     const rejection = rejectionOf(state, userId, num, now);
     if (rejection) return { kind: 'rejected', rejection, num, cooldownUntil: cooldownOf(state, userId, now) };
@@ -492,51 +484,33 @@ export class BingoService {
   }
 
   static async handleButton(interaction: ButtonInteraction): Promise<void> {
-    const state = await BingoRepository.get();
-    if (!isActive(state)) {
-      await interaction.reply({ content: 'Le bingo est terminé.', flags: MessageFlags.Ephemeral });
-      return;
-    }
-    const now = new Date();
-    const blocker = turnBlocker(state, interaction.user.id, now);
-    if (blocker) {
-      await interaction.reply({ content: rejectionText(blocker, 0, cooldownOf(state, interaction.user.id, now)), flags: MessageFlags.Ephemeral });
-      return;
-    }
-    await interaction.showModal(playModal());
-  }
-
-  static async handleModal(interaction: ModalSubmitInteraction): Promise<void> {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const num = parseEntry(interaction.fields.getTextInputValue(BINGO_PLAY_INPUT_ID));
-    if (num === null) {
-      await interaction.editReply({ content: rejectionText('out-of-range', 0, null) });
-      return;
-    }
     try {
-      const outcome = await this.play(interaction.client as BotClient, interaction.user.id, num);
-      await interaction.editReply({ content: this.privateAnswer(outcome) });
+      const outcome = await this.playRandom(interaction.client as BotClient, interaction.user.id);
+      await interaction.editReply({ content: this.randomPlayAnswer(outcome) });
     } catch (err) {
-      LogService.error(`Coup du bingo par le formulaire en échec : ${err instanceof Error ? err.message : String(err)}`, {
+      LogService.error(`Coup aléatoire du bingo en échec : ${err instanceof Error ? err.message : String(err)}`, {
         feature: LOG_FEATURE,
-        title: '⚠️ Formulaire',
+        title: '⚠️ Aléatoire',
       }).catch(() => {});
       await interaction.editReply({ content: '⚠️ Une erreur m’a empêché de traiter ton coup : vérifie le tableau avant de rejouer.' }).catch(() => {});
     }
   }
 
-  private static privateAnswer(outcome: BingoPlayOutcome): string {
+  private static randomPlayAnswer(outcome: BingoPlayOutcome): string {
     switch (outcome.kind) {
       case 'inactive':
         return 'Le bingo est terminé.';
       case 'rejected':
-        return rejectionText(outcome.rejection, outcome.num, outcome.cooldownUntil);
+        return outcome.rejection === 'already-played'
+          ? '🎲 Trop de monde en même temps : tous mes tirages ont été pris, reclique !'
+          : rejectionText(outcome.rejection, outcome.num, outcome.cooldownUntil);
       case 'miss':
-        return `❌ Le **${outcome.num}** n’est pas le nombre mystère. ${nextTurnText(outcome.cooldownUntil)}`;
+        return `🎲 Tu as joué le **${outcome.num}** : ce n’est pas le nombre mystère. ${nextTurnText(outcome.cooldownUntil)}`;
       case 'bonus':
-        return `🎁 **Numéro bonus !** Le **${outcome.num}** te rapporte ${BINGO_BONUS_EXPEDITIONS} pack ${outcome.summary}, le bingo continue. ${nextTurnText(outcome.cooldownUntil)}`;
+        return `🎲 Tu as joué le **${outcome.num}** : 🎁 **numéro bonus !** Il te rapporte ${BINGO_BONUS_EXPEDITIONS} pack ${outcome.summary}, le bingo continue. ${nextTurnText(outcome.cooldownUntil)}`;
       case 'won':
-        return `🎉 **BINGO !** Le **${outcome.num}** était le nombre mystère : ${outcome.summary}`;
+        return `🎲 Tu as joué le **${outcome.num}** : 🎉 **BINGO !** C’était le nombre mystère : ${outcome.summary}`;
     }
   }
 

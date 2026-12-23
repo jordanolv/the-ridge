@@ -11,8 +11,7 @@ export const BINGO_BOARD_MIN_EDIT_INTERVAL_MS = 1500;
 export const BINGO_NOTICE_MS = 5000;
 
 export const BINGO_PLAY_BUTTON_ID = 'bingo:play';
-export const BINGO_PLAY_MODAL_ID = 'bingo:play-modal';
-export const BINGO_PLAY_INPUT_ID = 'number';
+export const BINGO_RANDOM_PICK_ATTEMPTS = 3;
 
 export const BINGO_REWARD = {
   money: 40,
