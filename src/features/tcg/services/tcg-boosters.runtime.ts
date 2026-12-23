@@ -84,6 +84,8 @@ export function tcgPlayer(): TcgPlayerService {
     shopOpen: () => shopGateway.isOpen(),
     boughtThisWeek: (guildId, userId, weekKey) => TcgPurchaseRepository.boughtThisWeek(guildId, userId, weekKey),
     weekKey: parisWeekKey,
+    hasReceipt: TcgInventoryRepository.hasReceipt,
+    reservedCards: async () => new Map(),
     now: Date.now,
   });
   return player;

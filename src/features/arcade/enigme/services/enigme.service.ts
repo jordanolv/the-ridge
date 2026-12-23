@@ -396,7 +396,7 @@ export class EnigmeService {
       const reward = ENIGME_PODIUM_REWARDS[i];
       await UserService.updateUserMoney(solver.userId, reward.money, 'Énigme — gain');
       await LevelingService.giveXpDirectly(client, solver.userId, reward.xp);
-      const expeditions = await awardExpeditions(solver.userId, reward.expeditions);
+      const expeditions = await awardExpeditions(solver.userId, reward.expeditions, { gameWin: true, reason: 'Énigme — podium' });
       await GameResultRepository.record('enigme', solver.userId, i + 1, { timeMs: solver.durationMs, type: state.riddle.type, players: triedCount });
       podiumRewardSummaries.push(expeditions.summary);
     }

@@ -19,6 +19,7 @@ import { addFragmentsAndAward } from './expedition.service';
 import type { MountainRarity } from '../types/peak-hunters.types';
 import { LogService } from '../../../shared/logs/logs.service';
 import { DailyMountainService } from './daily-mountain.service';
+import { tcgGateway } from '../../../shared/tcg';
 
 const LOG_FEATURE = '⛰️ Mountain';
 export const VOICE_CHECK_BUTTON_PREFIX = 'mountain:voice:check';
@@ -72,7 +73,7 @@ export class PeakHuntersPlugin implements VoicePlugin {
 
   private async handleChannelCreated(event: VoiceChannelCreatedEvent, client: BotClient): Promise<void> {
     const mountainId = event.metadata.mountainId as string | null;
-    if (!mountainId) return;
+    if (!mountainId || (await tcgGateway.peakHuntersRetired())) return;
 
     const mountain = MountainService.getById(mountainId);
     if (!mountain) return;
@@ -97,7 +98,7 @@ export class PeakHuntersPlugin implements VoicePlugin {
 
   private async handleTick(event: VoiceTickEvent, client: BotClient): Promise<void> {
     const mountain = DailyMountainService.getTodayMountain();
-    if (!mountain) return;
+    if (!mountain || (await tcgGateway.peakHuntersRetired())) return;
 
     const today = toParisDayYMD(event.tickAt);
     const rarity = MountainService.getRarity(mountain);
@@ -131,6 +132,16 @@ export class PeakHuntersPlugin implements VoicePlugin {
 
   private async handleSessionEnded(event: VoiceSessionEndedEvent): Promise<void> {
     if (event.activeSeconds <= 0) return;
+    const tcg = await tcgGateway.addVoiceFragments(event.userId, event.activeSeconds);
+    if (tcg) {
+      if (tcg.earned <= 0) return;
+      const boosters = tcg.boosters > 0 ? ` → **${tcg.boosters}** booster${tcg.boosters > 1 ? 's' : ''} au choix 🎴` : '';
+      LogService.info(`<@${event.userId}> a gagné **${tcg.earned}** fragment${tcg.earned > 1 ? 's' : ''} TCG 🧩 (\`${tcg.fragments}\`)${boosters}`, {
+        feature: 'tcg',
+        title: '🧩 Fragments de voc',
+      });
+      return;
+    }
 
     const fragments = Math.floor((event.activeSeconds / 3600) * FRAGMENTS_PER_HOUR);
     if (fragments <= 0) return;

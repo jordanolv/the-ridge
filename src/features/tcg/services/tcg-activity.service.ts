@@ -1,4 +1,5 @@
-import type { TcgBuyResult, TcgOpenResult, TcgPlayerSummary } from '../tcg.types';
+import type { TcgBuyResult, TcgOpenResult, TcgPlayerSummary, TcgRecycleView, TcgWeeklyResult } from '../tcg.types';
+import { tcgRewards } from './tcg-rewards.runtime';
 import { TcgBoosterRepository } from '../repositories/tcg-booster.repository';
 import { tcgOpenings, tcgPlayer, tcgPurchases } from './tcg-boosters.runtime';
 import type { TcgBoosterSource } from './tcg-opening.store';
@@ -45,6 +46,19 @@ export const TcgActivityService = {
       },
       summary,
     };
+  },
+
+  async claimWeekly(guildId: string, userId: string): Promise<TcgWeeklyResult> {
+    const result = await tcgRewards().claimWeekly(guildId, userId);
+    const summary = await summaryOrNull(guildId, userId);
+    return 'reason' in result ? { ok: false, reason: result.reason, summary } : { ok: true, boosters: result.boosters, summary };
+  },
+
+  async recycle(guildId: string, userId: string): Promise<TcgRecycleView> {
+    const result = await tcgRewards().recycle(guildId, userId);
+    const summary = await summaryOrNull(guildId, userId);
+    if ('reason' in result) return { ok: false, reason: result.reason, summary };
+    return { ok: true, cards: result.cards, fragmentsGained: result.fragmentsGained, boostersGained: result.gain.boosters, summary };
   },
 
   async ownOpening(openingId: string, userId: string): Promise<boolean> {

@@ -46,6 +46,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/shop/buy',
     'post /api/activity/tcg/boosters/buy',
     'post /api/activity/tcg/boosters/open',
+    'post /api/activity/tcg/duplicates/recycle',
     'post /api/activity/tcg/openings/:openingId/revealed',
+    'post /api/activity/tcg/weekly/claim',
   ]);
 });

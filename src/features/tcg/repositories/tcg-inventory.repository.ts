@@ -1,6 +1,8 @@
 import TcgUserInventoryModel, { type TcgUserInventoryDoc } from '../models/tcg-user-inventory.model';
 import { addOpenedCards } from '../services/tcg-inventory.math';
 import { TCG_OPENING_RECEIPT_RETENTION_MS, type TcgCommitResult, type TcgInventoryCommitter, type TcgOpeningCommit } from '../services/tcg-opening.store';
+import { fragmentGain, type TcgFragmentGain, type TcgRecyclePlan } from '../services/tcg-rewards.rules';
+import type { TcgRecycleOutcome } from '../services/tcg-rewards.service';
 import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 const COMMIT_ATTEMPTS = 8;
@@ -47,8 +49,23 @@ const hasStock = (row: InventoryRow, commit: TcgOpeningCommit) =>
     ? (row.transitionBoosters ?? 0) >= 1
     : (row.boosters?.find(stock => stock.boosterId === commit.boosterId)?.count ?? 0) >= 1;
 
+function fragmentStages(amount: number, perBooster: number) {
+  return [
+    { $set: { fragments: { $add: [{ $ifNull: ['$fragments', 0] }, amount] } } },
+    {
+      $set: {
+        transitionBoosters: { $add: [{ $ifNull: ['$transitionBoosters', 0] }, { $floor: { $divide: ['$fragments', perBooster] } }] },
+        fragments: { $mod: ['$fragments', perBooster] },
+      },
+    },
+  ];
+}
+
 export const TcgInventoryRepository: TcgInventoryCommitter & {
   creditTransitionBooster(guildId: string, userId: string, receipt: string): Promise<void>;
+  creditFreeBoosters(guildId: string, userId: string, count: number, receipt?: string): Promise<boolean>;
+  addFragments(guildId: string, userId: string, amount: number, perBooster: number): Promise<TcgFragmentGain>;
+  recycleDuplicates(guildId: string, userId: string, plan: (owned: readonly { cardId: string; count: number }[]) => TcgRecyclePlan, perBooster: number): Promise<TcgRecycleOutcome>;
   grantBoostersOnce(guildId: string, userId: string, boosterId: string, quantity: number, receipt: string): Promise<void>;
   hasReceipt(guildId: string, userId: string, receipt: string): Promise<boolean>;
   snapshot(guildId: string, userId: string): Promise<TcgInventorySnapshot>;
@@ -57,6 +74,36 @@ export const TcgInventoryRepository: TcgInventoryCommitter & {
   async creditTransitionBooster(guildId, userId, receipt) {
     await ensureInventory(guildId, userId);
     await TcgUserInventoryModel.updateOne({ guildId, userId, receipts: { $ne: receipt } }, { $inc: { transitionBoosters: 1 }, $push: { receipts: receipt } });
+  },
+
+  async creditFreeBoosters(guildId, userId, count, receipt) {
+    await ensureInventory(guildId, userId);
+    const result = await TcgUserInventoryModel.updateOne(
+      receipt ? { guildId, userId, receipts: { $ne: receipt } } : { guildId, userId },
+      receipt ? { $inc: { transitionBoosters: count }, $push: { receipts: receipt } } : { $inc: { transitionBoosters: count } },
+    );
+    return result.modifiedCount === 1;
+  },
+
+  async addFragments(guildId, userId, amount, perBooster) {
+    await ensureInventory(guildId, userId);
+    const before = await TcgUserInventoryModel.findOneAndUpdate({ guildId, userId }, fragmentStages(amount, perBooster), { new: false }).lean<InventoryRow>();
+    return fragmentGain(before?.fragments ?? 0, amount, perBooster);
+  },
+
+  async recycleDuplicates(guildId, userId, plan, perBooster) {
+    for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
+      const row = await TcgUserInventoryModel.findOne({ guildId, userId }).lean<InventoryRow>();
+      const recycle = plan(row?.cards ?? []);
+      if (!row || recycle.cards === 0) return { cards: 0, fragmentsGained: 0, gain: { fragments: row?.fragments ?? 0, boosters: 0 } };
+      const cards = (row.cards ?? []).map(card => ({ cardId: card.cardId, count: card.count - (recycle.spares.get(card.cardId) ?? 0), firstObtainedAt: card.firstObtainedAt }));
+      const result = await TcgUserInventoryModel.updateOne({ _id: row._id, revision: revisionFilter(row.revision) }, [
+        { $set: { cards: { $literal: cards }, revision: { $add: [{ $ifNull: ['$revision', 0] }, 1] } } },
+        ...fragmentStages(recycle.fragments, perBooster),
+      ]);
+      if (result.matchedCount === 1) return { cards: recycle.cards, fragmentsGained: recycle.fragments, gain: fragmentGain(row.fragments ?? 0, recycle.fragments, perBooster) };
+    }
+    throw new Error('recyclage TCG en conflit, réessayer');
   },
 
   async grantBoostersOnce(guildId, userId, boosterId, quantity, receipt) {

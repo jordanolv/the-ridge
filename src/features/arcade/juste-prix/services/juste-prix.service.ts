@@ -221,7 +221,7 @@ export class JustePrixService {
       const packs = JP_REWARD_CLOSEST.expeditions + (exact ? JP_EXACT_BONUS_EXPEDITIONS : 0);
       await UserService.updateUserMoney(winner.userId, JP_REWARD_CLOSEST.money, 'Juste Prix — gain');
       await LevelingService.giveXpDirectly(client, winner.userId, JP_REWARD_CLOSEST.xp);
-      const expeditions = await awardExpeditions(winner.userId, packs);
+      const expeditions = await awardExpeditions(winner.userId, packs, { gameWin: true, reason: 'Juste prix — victoire' });
       rewardSummary = expeditions.summary;
       await UserService.recordArcadeWin(winner.userId, 'justePrix' as any);
       await GameResultRepository.record('justePrix', winner.userId, 1, { exact, diff: winner.diff, players: ranking.length });

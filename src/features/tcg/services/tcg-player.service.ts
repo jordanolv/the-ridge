@@ -7,9 +7,11 @@ import type {
   TcgPlayerSummary,
   TcgRevealedCard,
   TcgSetView,
+  TcgRarity,
   TcgShopBooster,
 } from '../tcg.types';
 import { TCG_MAX_PURCHASE_QUANTITY } from './tcg-purchase.service';
+import { planRecycle, tcgWeeklyReceipt } from './tcg-rewards.rules';
 
 export interface TcgInventoryView {
   boosters: { boosterId: string; count: number }[];
@@ -29,6 +31,8 @@ export interface TcgPlayerDeps {
   shopOpen(): Promise<boolean>;
   boughtThisWeek(guildId: string, userId: string, weekKey: string): Promise<number>;
   weekKey(now: Date): string;
+  hasReceipt(guildId: string, userId: string, receipt: string): Promise<boolean>;
+  reservedCards(guildId: string, userId: string): Promise<Map<string, number>>;
   now(): number;
 }
 
@@ -61,12 +65,23 @@ export function shopBoosters(boosters: readonly TcgBoosterView[], sets: readonly
     .sort((a, b) => Number(b.featured) - Number(a.featured));
 }
 
+export function duplicatesOf(
+  owned: readonly { cardId: string; count: number }[],
+  cards: readonly TcgCardView[],
+  reserved: ReadonlyMap<string, number>,
+  values: Record<TcgRarity, number>,
+): { cards: number; fragments: number } {
+  const rarities = new Map(cards.map(card => [card.id, card.rarity]));
+  const { cards: count, fragments } = planRecycle(owned, cardId => rarities.get(cardId), reserved, values);
+  return { cards: count, fragments };
+}
+
 export class TcgPlayerService {
   constructor(private readonly deps: TcgPlayerDeps) {}
 
   async summary(guildId: string, userId: string): Promise<TcgPlayerSummary> {
     const weekKey = this.deps.weekKey(new Date(this.deps.now()));
-    const [config, boosters, sets, inventory, balance, shopOpen, boughtThisWeek] = await Promise.all([
+    const [config, boosters, sets, inventory, balance, shopOpen, boughtThisWeek, weeklyClaimed, reserved] = await Promise.all([
       this.deps.config(guildId),
       this.deps.boosters(guildId),
       this.deps.sets(guildId),
@@ -74,6 +89,8 @@ export class TcgPlayerService {
       this.deps.balance(userId),
       this.deps.shopOpen(),
       this.deps.boughtThisWeek(guildId, userId, weekKey),
+      this.deps.hasReceipt(guildId, userId, tcgWeeklyReceipt(weekKey)),
+      this.deps.reservedCards(guildId, userId),
     ]);
     const published = sets.filter(set => set.status !== 'draft');
     const publishedIds = new Set(published.map(set => set.id));
@@ -88,6 +105,9 @@ export class TcgPlayerService {
       boosters: shopBoosters(boosters, sets, inventory),
       transitionBoosters: inventory.transitionBoosters,
       fragments: inventory.fragments,
+      fragmentsPerBooster: config.fragmentsPerBooster,
+      weekly: { boosters: config.weeklyFreeBoosters, claimable: config.enabled && config.weeklyFreeBoosters > 0 && !weeklyClaimed },
+      duplicates: duplicatesOf(inventory.cards, ownedCards, reserved, config.duplicateFragments),
       collection: {
         owned: ownedCards.filter(card => publishedIds.has(card.setId)).length,
         total: published.reduce((sum, set) => sum + set.cardCount, 0),

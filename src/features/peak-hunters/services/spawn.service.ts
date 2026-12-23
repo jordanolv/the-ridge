@@ -15,6 +15,7 @@ import { UserMountainsRepository } from '../repositories/user-mountains.reposito
 import { RARITY_CONFIG } from '../constants/peak-hunters.constants';
 import { LogService } from '../../../shared/logs/logs.service';
 import { awardExpeditions } from './expedition.service';
+import { tcgGateway } from '../../../shared/tcg';
 
 const LOG_FEATURE = '⛰️ Mountain Spawn';
 export const SPAWN_BUTTON_PREFIX = 'mountain:spawn:claim';
@@ -48,6 +49,7 @@ export class SpawnService {
   }
 
   static async doSpawn(client: BotClient): Promise<void> {
+    if (await tcgGateway.peakHuntersRetired()) return;
     const config = await PeakHuntersConfigRepository.get();
     if (!config?.spawnChannelId) return;
 

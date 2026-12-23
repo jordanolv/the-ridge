@@ -17,6 +17,9 @@ import { BotClient } from '../../../bot/client';
 import { UserMountainsRepository } from '../repositories/user-mountains.repository';
 import { EXPEDITION_TIER_CONFIG } from '../constants/peak-hunters.constants';
 import type { ExpeditionTier } from '../types/peak-hunters.types';
+import { tcgGateway } from '../../../shared/tcg';
+
+const PEAK_HUNTERS_DISABLED = 'Peak Hunters est désactivé depuis la bascule vers le TCG : aucune expédition ne peut plus être donnée.';
 
 export const GIVE_EXPEDITION_BUTTON_PREFIX = 'give_expe:';
 export const GIVE_EXPEDITION_MODAL_PREFIX = 'give_expe_modal:';
@@ -28,6 +31,10 @@ export default {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
   async execute(interaction: UserContextMenuCommandInteraction, _client: BotClient) {
+    if (await tcgGateway.peakHuntersRetired()) {
+      await interaction.reply({ content: PEAK_HUNTERS_DISABLED, flags: MessageFlags.Ephemeral });
+      return;
+    }
     const target = interaction.targetUser;
 
     await interaction.reply({
@@ -53,6 +60,10 @@ export default {
   },
 
   async handleButton(interaction: ButtonInteraction, _client: BotClient): Promise<void> {
+    if (await tcgGateway.peakHuntersRetired()) {
+      await interaction.reply({ content: PEAK_HUNTERS_DISABLED, flags: MessageFlags.Ephemeral });
+      return;
+    }
     const withoutPrefix = interaction.customId.slice(GIVE_EXPEDITION_BUTTON_PREFIX.length);
     const colonIdx = withoutPrefix.lastIndexOf(':');
     const targetId = withoutPrefix.slice(0, colonIdx);
@@ -79,6 +90,10 @@ export default {
   },
 
   async handleModalSubmit(interaction: ModalSubmitInteraction, _client: BotClient): Promise<void> {
+    if (await tcgGateway.peakHuntersRetired()) {
+      await interaction.reply({ content: PEAK_HUNTERS_DISABLED, flags: MessageFlags.Ephemeral });
+      return;
+    }
     const withoutPrefix = interaction.customId.slice(GIVE_EXPEDITION_MODAL_PREFIX.length);
     const colonIdx = withoutPrefix.lastIndexOf(':');
     const targetId = withoutPrefix.slice(0, colonIdx);

@@ -525,12 +525,16 @@ la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Ad
 Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans
 [`docs/tcg.md`](docs/tcg.md).** Atelier dans ⚙️ Admin → TCG (`/api/activity/admin/tcg/*`) : séries,
 cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis par
-`GET /api/tcg/assets/:id`. Peak Hunters reste actif tant que `tcg_config.enabled` est `false` ; la
-bascule passe par `src/shared/peak-hunters/` (`memberStocks`, `convertStocksOnce`) et `mintOnce`.
+`GET /api/tcg/assets/:id`. La bascule passe par `src/shared/peak-hunters/` (`memberStocks`,
+`convertStocksOnce`) et `mintOnce` ; elle marque d'abord `transitionStartedAt`, qui coupe Peak Hunters.
+**Toute nouvelle source de packs, expéditions ou fragments Peak Hunters doit vérifier
+`tcgGateway.peakHuntersRetired()` (`src/shared/tcg/`)** et convertir sa part en monnaie, sinon elle crédite
+un stock que plus personne ne peut dépenser.
 Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
 Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idempotents par `requestId`
-(`/api/activity/tcg/*`, onglet 🃏 Cartes réservé aux admins jusqu'à la coupure de Peak Hunters), reprises
-et annonces dans #📡・activité par `TcgBoostersCron` toutes les 5 s.
+(`/api/activity/tcg/*`, onglet 🃏 Cartes ouvert à tous), reprises et annonces dans #📡・activité par
+`TcgBoostersCron` toutes les 5 s. Gains (booster du lundi, fragments vocaux, jeux, recyclage des doubles)
+réglés dans l'atelier, via `src/shared/tcg/` pour les autres features.
 
 ## Peak Hunters (montagnes)
 

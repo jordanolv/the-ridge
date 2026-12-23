@@ -3,8 +3,7 @@ import { tcgPublications } from '../../../features/tcg/services/tcg-boosters.run
 import { isTcgRequestId } from '../../../features/tcg/services/tcg-opening.service';
 import { TCG_MAX_PURCHASE_QUANTITY } from '../../../features/tcg/services/tcg-purchase.service';
 import { getGuildId } from '../../../shared/guild';
-import tcgView from '../../../features/activity/views/tcg.view';
-import { activityUser, defineActivityEndpoints, requireActivityAdmin, requireActivityUser } from './activity-endpoints';
+import { activityUser, defineActivityEndpoints, requireActivityUser } from './activity-endpoints';
 import { isObjectIdString } from '../../../shared/utils/mongo';
 
 const OPENING_ID = /^[0-9a-f]{24}$/;
@@ -14,13 +13,19 @@ const isQuantity = (value: unknown): value is number => typeof value === 'number
 const isSource = (value: unknown): value is (typeof SOURCES)[number] => SOURCES.includes(value as (typeof SOURCES)[number]);
 
 export default defineActivityEndpoints((router, { client }) => {
-  const player = tcgView.audience === 'admins' ? [requireActivityUser, requireActivityAdmin(client)] : [requireActivityUser];
-
-  router.get('/api/activity/tcg', ...player, async (_req, res) => {
+  router.get('/api/activity/tcg', requireActivityUser, async (_req, res) => {
     res.json(await TcgActivityService.summary(getGuildId(), activityUser(res).id));
   });
 
-  router.post('/api/activity/tcg/boosters/buy', ...player, async (req, res) => {
+  router.post('/api/activity/tcg/weekly/claim', requireActivityUser, async (_req, res) => {
+    res.json(await TcgActivityService.claimWeekly(getGuildId(), activityUser(res).id));
+  });
+
+  router.post('/api/activity/tcg/duplicates/recycle', requireActivityUser, async (_req, res) => {
+    res.json(await TcgActivityService.recycle(getGuildId(), activityUser(res).id));
+  });
+
+  router.post('/api/activity/tcg/boosters/buy', requireActivityUser, async (req, res) => {
     const { boosterId, quantity, requestId } = req.body ?? {};
     if (!isObjectIdString(boosterId) || !isQuantity(quantity) || !isTcgRequestId(requestId)) {
       res.status(400).json({ error: 'Demande d’achat invalide' });
@@ -29,7 +34,7 @@ export default defineActivityEndpoints((router, { client }) => {
     res.json(await TcgActivityService.buy(getGuildId(), activityUser(res).id, { boosterId, quantity, requestId }));
   });
 
-  router.post('/api/activity/tcg/boosters/open', ...player, async (req, res) => {
+  router.post('/api/activity/tcg/boosters/open', requireActivityUser, async (req, res) => {
     const { boosterId, source, requestId } = req.body ?? {};
     if (!isObjectIdString(boosterId) || !isSource(source) || !isTcgRequestId(requestId)) {
       res.status(400).json({ error: 'Demande d’ouverture invalide' });
@@ -38,7 +43,7 @@ export default defineActivityEndpoints((router, { client }) => {
     res.json(await TcgActivityService.open(getGuildId(), activityUser(res).id, { boosterId, source, requestId }));
   });
 
-  router.post('/api/activity/tcg/openings/:openingId/revealed', ...player, async (req, res) => {
+  router.post('/api/activity/tcg/openings/:openingId/revealed', requireActivityUser, async (req, res) => {
     const openingId = String(req.params.openingId);
     if (!OPENING_ID.test(openingId) || !(await TcgActivityService.ownOpening(openingId, activityUser(res).id))) {
       res.status(404).json({ error: 'Ouverture inconnue' });

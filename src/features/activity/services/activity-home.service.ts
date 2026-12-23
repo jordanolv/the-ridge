@@ -23,6 +23,7 @@ import type {
 import { ActivityPartiesService } from './activity-parties.service';
 import { rarityInfo } from './rarities';
 import { resolveAvailableView } from './view-resolver';
+import { tcgGateway } from '../../../shared/tcg';
 
 const MAX_ACTIONS = 4;
 
@@ -389,6 +390,7 @@ export interface BuildHomeInput {
   latestVersion: string | null;
   registeredViews: readonly string[];
   isAdmin?: boolean;
+  tcgEnabled?: boolean;
 }
 
 export function buildHomeSummary({
@@ -398,6 +400,7 @@ export function buildHomeSummary({
   latestVersion,
   registeredViews,
   isAdmin = false,
+  tcgEnabled = false,
 }: BuildHomeInput): HomeSummary {
   const viewSet = new Set(registeredViews);
   const visibleParty = signals.partyVisible ? nextParty : null;
@@ -407,6 +410,7 @@ export function buildHomeSummary({
   return {
     user,
     isAdmin,
+    tcgEnabled,
     profile: signals.user.hasProfile
       ? {
           level: signals.user.level,
@@ -440,11 +444,12 @@ export function buildHomeSummary({
 
 export class ActivityHomeService {
   static async summary(user: ActivityUser, client?: BotClient): Promise<HomeSummary> {
-    const [signals, nextParty, patchnotes, isAdmin] = await Promise.all([
+    const [signals, nextParty, patchnotes, isAdmin, tcgEnabled] = await Promise.all([
       loadActivitySignals(user.id, client),
       ActivityPartiesService.next(user.id),
       loadPatchnotes().catch(() => []),
       client ? isActivityAdmin(client, user.id).catch(() => false) : false,
+      tcgGateway.peakHuntersRetired().catch(() => false),
     ]);
     const latestVersion = patchnotes.length > 0 ? patchnotes[patchnotes.length - 1].version : null;
 
@@ -455,6 +460,7 @@ export class ActivityHomeService {
       latestVersion,
       registeredViews: launchableViewIds(activityViews()),
       isAdmin,
+      tcgEnabled,
     });
   }
 }

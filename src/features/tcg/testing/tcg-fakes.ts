@@ -5,7 +5,7 @@ import type { TcgCardFields, TcgOverlayFields, TcgSetFields, TcgStyleFields } fr
 import type { TcgStyleView } from '../tcg-style';
 import { tcgConversionRates } from '../services/tcg-transition.rates';
 import { TcgTransitionService, type TcgFrozenStock, type TcgMemberStock, type TcgTransitionDeps } from '../services/tcg-transition.service';
-import { tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgImageType, type TcgOverlaySlot, type TcgSetView, type TcgTransitionResult } from '../tcg.types';
+import { TCG_DEFAULT_DUPLICATE_FRAGMENTS, tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgImageType, type TcgOverlaySlot, type TcgSetView, type TcgTransitionResult } from '../tcg.types';
 
 export const TCG_GUILD = 'guild-tcg';
 
@@ -26,8 +26,27 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
 
   async config(guildId: string): Promise<TcgConfigView> {
     return structuredClone(
-      this.configs.get(guildId) ?? { enabled: false, transitionDoneAt: null, boosterPrice: 25, cardsPerBooster: 5, weeklyTradeLimit: 2, fragmentsPerBooster: 20, shopWeeklyLimit: null, overlays: [] },
+      this.configs.get(guildId) ?? {
+        enabled: false,
+        transitionDoneAt: null,
+        boosterPrice: 25,
+        cardsPerBooster: 5,
+        weeklyTradeLimit: 2,
+        fragmentsPerBooster: 20,
+        shopWeeklyLimit: null,
+        weeklyFreeBoosters: 1,
+        voiceFragmentsPerHour: 4,
+        gameBoosterChance: 10,
+        duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS },
+        overlays: [],
+      },
     );
+  }
+
+  readonly started = new Map<string, Date>();
+
+  async markStarted(guildId: string, at: Date): Promise<void> {
+    if (!this.started.has(guildId)) this.started.set(guildId, at);
   }
 
   async markEnabled(guildId: string, at: Date): Promise<void> {
@@ -226,7 +245,12 @@ export class MemoryTcgTransitionWorld {
 
   deps(): TcgTransitionDeps {
     return {
-      config: { get: guildId => this.catalog.config(guildId), markEnabled: (guildId, at) => this.catalog.markEnabled(guildId, at) },
+      config: {
+        get: guildId => this.catalog.config(guildId),
+        markEnabled: (guildId, at) => this.catalog.markEnabled(guildId, at),
+        markStarted: (guildId, at) => this.catalog.markStarted(guildId, at),
+      },
+      waitForPeakHuntersCutoff: async () => {},
       playable: guildId => this.catalog.playable(guildId),
       rates: () => SHOP_RATES,
       stocks: {

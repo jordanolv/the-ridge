@@ -12,6 +12,7 @@ import { RARITY_CONFIG, RAID_RARITY_CONFIG, RAID_COOLDOWN_MS, RAID_AVG_POINTS_FL
 import { awardExpeditions } from './expedition.service';
 import type { MountainRarity, ExpeditionTier } from '../types/peak-hunters.types';
 import type { IRaidDoc } from '../models/raid.model';
+import { tcgGateway } from '../../../shared/tcg';
 
 const LOG_FEATURE = '⚔️ Raid';
 const RAID_RARITY_WEIGHTS: { rarity: Exclude<MountainRarity, 'common'>; weight: number }[] = [
@@ -24,6 +25,7 @@ export class RaidService {
   // ─── Spawn ────────────────────────────────────────────────────────────────
 
   static async trySpawnRaid(client: BotClient): Promise<void> {
+    if (await tcgGateway.peakHuntersRetired()) return;
     const active = await RaidRepository.getActive();
     if (active) return;
 

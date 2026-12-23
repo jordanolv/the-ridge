@@ -12,6 +12,7 @@ import {
   type TcgBoosterSlot,
   type TcgBoosterStatus,
   type TcgConfigInput,
+  type TcgRarity,
 } from '../tcg.types';
 import { color, fail, has, integer, oneOf, only, run, text, type TcgRuleResult } from './tcg-catalog.rules';
 import { isObjectIdString } from '../../../shared/utils/mongo';
@@ -32,6 +33,7 @@ export interface TcgBoosterFields {
 
 const BOOSTER_KEYS = ['name', 'description', 'icon', 'accentColor', 'kind', 'status', 'featured', 'setIds', 'price', 'sortOrder', 'slots'] as const;
 export const TCG_SHOP_LIMIT_MAX = 100;
+const TCG_FRAGMENTS_MAX = 10_000;
 export const TCG_BOOSTER_PRICE_MAX = 1000;
 
 function setIds(raw: unknown): string[] {
@@ -97,11 +99,29 @@ export function tcgBoosterFields(input: unknown, current?: TcgBoosterFields): Tc
   });
 }
 
-export function tcgConfigFields(input: unknown): TcgRuleResult<Required<TcgConfigInput>> {
+const CONFIG_KEYS = ['shopWeeklyLimit', 'weeklyFreeBoosters', 'voiceFragmentsPerHour', 'fragmentsPerBooster', 'gameBoosterChance', 'duplicateFragments'] as const;
+
+function duplicateFragments(raw: unknown): Partial<Record<TcgRarity, number>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('Fragments des doubles : objet attendu');
+  const values = raw as Record<string, unknown>;
+  if (Object.keys(values).some(key => !TCG_RARITIES.includes(key as TcgRarity))) fail('Fragments des doubles : rareté inconnue');
+  return Object.fromEntries(Object.entries(values).map(([rarity, value]) => [rarity, integer(value, `Fragments ${TCG_RARITY_LABELS[rarity as TcgRarity]}`, 0, TCG_FRAGMENTS_MAX)]));
+}
+
+export function tcgConfigFields(input: unknown): TcgRuleResult<TcgConfigInput> {
   return run(() => {
-    const raw = only(input, ['shopWeeklyLimit']);
-    if (!has(raw, 'shopWeeklyLimit')) fail('Rien à modifier');
-    const limit = raw.shopWeeklyLimit;
-    return { shopWeeklyLimit: limit === null || limit === '' ? null : integer(limit, 'Limite hebdomadaire', 1, TCG_SHOP_LIMIT_MAX) };
+    const raw = only(input, CONFIG_KEYS);
+    if (!CONFIG_KEYS.some(key => has(raw, key))) fail('Rien à modifier');
+    const fields: TcgConfigInput = {};
+    if (has(raw, 'shopWeeklyLimit')) {
+      const limit = raw.shopWeeklyLimit;
+      fields.shopWeeklyLimit = limit === null || limit === '' ? null : integer(limit, 'Limite hebdomadaire', 1, TCG_SHOP_LIMIT_MAX);
+    }
+    if (has(raw, 'weeklyFreeBoosters')) fields.weeklyFreeBoosters = integer(raw.weeklyFreeBoosters, 'Boosters de la semaine', 0, 10);
+    if (has(raw, 'voiceFragmentsPerHour')) fields.voiceFragmentsPerHour = integer(raw.voiceFragmentsPerHour, 'Fragments par heure de vocal', 0, 100);
+    if (has(raw, 'fragmentsPerBooster')) fields.fragmentsPerBooster = integer(raw.fragmentsPerBooster, 'Fragments par booster', 1, TCG_FRAGMENTS_MAX);
+    if (has(raw, 'gameBoosterChance')) fields.gameBoosterChance = integer(raw.gameBoosterChance, 'Chance de booster aux jeux', 0, 100);
+    if (has(raw, 'duplicateFragments')) fields.duplicateFragments = duplicateFragments(raw.duplicateFragments);
+    return fields;
   });
 }

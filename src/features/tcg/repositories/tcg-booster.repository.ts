@@ -88,7 +88,9 @@ export const TcgBoosterRepository: TcgBoosterStore = {
   },
 
   async updateConfig(guildId, patch) {
-    await TcgConfigModel.updateOne({ guildId }, { $set: patch }, { upsert: true });
+    const { duplicateFragments, ...fields } = patch;
+    const perRarity = Object.fromEntries(Object.entries(duplicateFragments ?? {}).map(([rarity, value]) => [`duplicateFragments.${rarity}`, value]));
+    await TcgConfigModel.updateOne({ guildId }, { $set: { ...fields, ...perRarity } }, { upsert: true });
     return TcgCatalogRepository.config(guildId);
   },
 };

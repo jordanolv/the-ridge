@@ -245,17 +245,44 @@ function BoosterForm({
   );
 }
 
-function ShopLimitForm({ config, api, notify, onSaved }: { config: TcgConfigView; api: Api; notify: Notify; onSaved: (config: TcgConfigView) => void }) {
-  const [limit, setLimit] = useState(config.shopWeeklyLimit === null ? '' : String(config.shopWeeklyLimit));
+type GainsDraft = Record<'shopWeeklyLimit' | 'weeklyFreeBoosters' | 'voiceFragmentsPerHour' | 'fragmentsPerBooster' | 'gameBoosterChance', string> & {
+  duplicateFragments: Record<TcgRarity, string>;
+};
+
+const gainsDraftOf = (config: TcgConfigView): GainsDraft => ({
+  shopWeeklyLimit: config.shopWeeklyLimit === null ? '' : String(config.shopWeeklyLimit),
+  weeklyFreeBoosters: String(config.weeklyFreeBoosters),
+  voiceFragmentsPerHour: String(config.voiceFragmentsPerHour),
+  fragmentsPerBooster: String(config.fragmentsPerBooster),
+  gameBoosterChance: String(config.gameBoosterChance),
+  duplicateFragments: Object.fromEntries(TCG_RARITIES.map(rarity => [rarity, String(config.duplicateFragments[rarity])])) as Record<TcgRarity, string>,
+});
+
+const GAIN_FIELDS = [
+  { key: 'weeklyFreeBoosters', label: 'Booster du lundi', hint: 'Boosters au choix offerts chaque semaine. 0 : coupé.', max: 10 },
+  { key: 'voiceFragmentsPerHour', label: 'Fragments par heure de vocal', hint: 'Calculé à la minute, à la fin de chaque session. 0 : coupé.', max: 100 },
+  { key: 'fragmentsPerBooster', label: 'Fragments pour un booster', hint: 'Atteint : un booster au choix, le reste est gardé.', max: 10000 },
+  { key: 'gameBoosterChance', label: 'Chance de booster sur une victoire (%)', hint: 'En plus de l’argent des jeux du midi.', max: 100 },
+] as const;
+
+function GainsForm({ config, api, notify, onSaved }: { config: TcgConfigView; api: Api; notify: Notify; onSaved: (config: TcgConfigView) => void }) {
+  const [draft, setDraft] = useState(() => gainsDraftOf(config));
   const [busy, setBusy] = useState(false);
-  useEffect(() => setLimit(config.shopWeeklyLimit === null ? '' : String(config.shopWeeklyLimit)), [config.shopWeeklyLimit]);
+  useEffect(() => setDraft(gainsDraftOf(config)), [config]);
 
   const save = async () => {
     setBusy(true);
     try {
-      const saved = await api.saveConfig({ shopWeeklyLimit: limit ? Number(limit) : null });
+      const saved = await api.saveConfig({
+        shopWeeklyLimit: draft.shopWeeklyLimit ? Number(draft.shopWeeklyLimit) : null,
+        weeklyFreeBoosters: Number(draft.weeklyFreeBoosters),
+        voiceFragmentsPerHour: Number(draft.voiceFragmentsPerHour),
+        fragmentsPerBooster: Number(draft.fragmentsPerBooster),
+        gameBoosterChance: Number(draft.gameBoosterChance),
+        duplicateFragments: Object.fromEntries(TCG_RARITIES.map(rarity => [rarity, Number(draft.duplicateFragments[rarity])])) as Record<TcgRarity, number>,
+      });
       onSaved(saved);
-      notify('success', saved.shopWeeklyLimit === null ? 'Boutique sans limite hebdomadaire.' : `Limite : ${saved.shopWeeklyLimit} booster(s) par semaine et par membre.`);
+      notify('success', 'Gains et boutique enregistrés.');
     } catch (error) {
       notify('error', errorText(error));
     } finally {
@@ -264,10 +291,31 @@ function ShopLimitForm({ config, api, notify, onSaved }: { config: TcgConfigView
   };
 
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <Field label="Achats par semaine" hint="Vide : aucune limite. Seule la boutique est limitée, jamais les autres sources.">
-        <Input type="number" min={1} value={limit} placeholder="Sans limite" onChange={event => setLimit(event.target.value)} />
-      </Field>
+    <div className="flex flex-col gap-3 rounded-xl border border-white/10 p-3">
+      <p className="text-sm font-semibold">Gains et boutique</p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label="Achats par semaine" hint="Vide : aucune limite. Seule la boutique est limitée, jamais les autres sources.">
+          <Input type="number" min={1} value={draft.shopWeeklyLimit} placeholder="Sans limite" onChange={event => setDraft({ ...draft, shopWeeklyLimit: event.target.value })} />
+        </Field>
+        {GAIN_FIELDS.map(field => (
+          <Field key={field.key} label={field.label} hint={field.hint}>
+            <Input type="number" min={0} max={field.max} value={draft[field.key]} onChange={event => setDraft({ ...draft, [field.key]: event.target.value })} />
+          </Field>
+        ))}
+      </div>
+      <p className="text-xs text-white/55">Fragments rendus par double recyclé (un exemplaire de chaque carte est toujours gardé)</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {TCG_RARITIES.map(rarity => (
+          <Field key={rarity} label={TCG_RARITY_LABELS[rarity]}>
+            <Input
+              type="number"
+              min={0}
+              value={draft.duplicateFragments[rarity]}
+              onChange={event => setDraft({ ...draft, duplicateFragments: { ...draft.duplicateFragments, [rarity]: event.target.value } })}
+            />
+          </Field>
+        ))}
+      </div>
       <ActionButton busy={busy} size="sm" icon={<Save size={13} />} onClick={() => void save()}>
         Enregistrer
       </ActionButton>
@@ -335,7 +383,7 @@ export function TcgBoostersPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <ShopLimitForm config={config} api={api} notify={notify} onSaved={onConfigSaved} />
+      <GainsForm config={config} api={api} notify={notify} onSaved={onConfigSaved} />
       <div className="flex flex-wrap gap-2">
         {boosters.map(candidate => (
           <button

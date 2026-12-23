@@ -56,6 +56,18 @@ async function player(browser, problems) {
   await openAndReveal(page, 'b2-revelation.png');
   step('3. ouverture : 5 cartes, révélation une par une puis tout d’un coup');
 
+  await page.getByRole('button', { name: 'Récupérer' }).click();
+  await page.getByRole('status').filter({ hasText: /de la semaine ajouté/ }).waitFor();
+  await page.getByRole('button', { name: 'Déjà récupéré cette semaine' }).waitFor();
+  step('3b. booster de la semaine récupéré une seule fois');
+
+  await page.getByRole('button', { name: /^Recycler 4 doubles/ }).click();
+  await page.getByRole('status').filter({ hasText: /4 doubles recyclés · \+9 fragments · 1 booster au choix/ }).waitFor();
+  await page.getByRole('button', { name: 'Aucun double à recycler' }).waitFor();
+  await page.getByText('1/20 fragments').waitFor();
+  await page.screenshot({ path: `${OUT}/b2b-gains.png`, fullPage: true });
+  step('3c. doubles recyclés en fragments, booster au choix à 20 fragments');
+
   await context.close();
 }
 
@@ -90,6 +102,7 @@ async function workshop(browser, problems) {
   await page.getByRole('button', { name: 'Créer le booster' }).click();
   await page.getByText(/Booster e2e enregistré \(brouillon/).waitFor();
   await page.getByRole('button', { name: /Booster e2e/ }).waitFor();
+  await page.getByText('Gains et boutique').first().waitFor();
   await page.getByText('Boosters et boutique').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/b5-atelier-boosters.png`, fullPage: true });
   step('5. atelier : booster créé, chances affichées par emplacement');

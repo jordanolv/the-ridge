@@ -86,9 +86,11 @@ function buildQuantityRow(label: string, qty: number, idFor: (qty: number) => st
   );
 }
 
-function buildCategoryRow(active: ShopCategoryId, qty: number): ActionRowBuilder<ButtonBuilder> {
+const shownItems = (category: ShopCategoryId, packsRetired: boolean) => itemsOf(category).filter(item => !(packsRetired && packTierOf(item)));
+
+function buildCategoryRow(active: ShopCategoryId, qty: number, packsRetired: boolean): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    SHOP_CATEGORIES.map(category =>
+    SHOP_CATEGORIES.filter(category => shownItems(category.id, packsRetired).length > 0).map(category =>
       new ButtonBuilder()
         .setCustomId(homeId(category.id, category.id === active ? qty : 1))
         .setLabel(category.label)
@@ -119,7 +121,9 @@ function catalogButtonLabel(item: ShopItem, qty: number): string {
   return `×${qty} — ${item.price * qty}`;
 }
 
-export function buildCatalogContainer(user: User, wallet: ShopWallet, category: ShopCategoryId, qty: number): ContainerBuilder {
+export function buildCatalogContainer(user: User, wallet: ShopWallet, wanted: ShopCategoryId, qty: number, packsRetired = false): ContainerBuilder {
+  const category =
+    shownItems(wanted, packsRetired).length > 0 ? wanted : (SHOP_CATEGORIES.find(candidate => shownItems(candidate.id, packsRetired).length > 0)?.id ?? wanted);
   const header = [
     '## 🛒 Boutique',
     `-# **${user.displayName}** · solde **${wallet.balance}** ${rc()}`,
@@ -133,7 +137,7 @@ export function buildCatalogContainer(user: User, wallet: ShopWallet, category: 
         .setThumbnailAccessory(new ThumbnailBuilder().setURL(user.displayAvatarURL({ size: 64 }))),
     );
 
-  const items = itemsOf(category);
+  const items = shownItems(category, packsRetired);
   for (const item of items) {
     const button = new ButtonBuilder()
       .setCustomId(catalogButtonId(item, qty))
@@ -166,7 +170,7 @@ export function buildCatalogContainer(user: User, wallet: ShopWallet, category: 
 
   return container
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-    .addActionRowComponents(buildCategoryRow(category, qty));
+    .addActionRowComponents(buildCategoryRow(category, qty, packsRetired));
 }
 
 function colorLine(variant: ShopVariant): string {
