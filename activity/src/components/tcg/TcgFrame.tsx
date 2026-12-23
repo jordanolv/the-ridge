@@ -1,4 +1,4 @@
-import type { TcgRarity } from '../../../../src/features/tcg/tcg.types';
+import { tcgRarityRank, type TcgRarity } from '../../../../src/features/tcg/tcg.types';
 
 const W = 500;
 const H = 700;
@@ -17,12 +17,13 @@ function SideMarks({ chevrons }: { chevrons: boolean }) {
 }
 
 export function TcgFullArtFrame({ rarity, color }: { rarity: TcgRarity; color: string }) {
+  const rank = tcgRarityRank(rarity);
   return (
     <svg className="tcg-card__frame" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" stroke={color}>
       <path d={bevelled(12, 22)} fill="none" strokeWidth={1.6} />
-      {rarity !== 'common' && <path d={bevelled(19, 20)} fill="none" strokeWidth={0.7} opacity={0.55} />}
-      {rarity === 'legendary' && <path d={bevelled(25, 18)} fill="none" strokeWidth={0.6} opacity={0.45} />}
-      {(rarity === 'epic' || rarity === 'legendary') && <SideMarks chevrons={rarity === 'legendary'} />}
+      {rank >= tcgRarityRank('uncommon') && <path d={bevelled(19, 20)} fill="none" strokeWidth={0.7} opacity={0.55} />}
+      {rank >= tcgRarityRank('legendary') && <path d={bevelled(25, 18)} fill="none" strokeWidth={0.6} opacity={0.45} />}
+      {rank >= tcgRarityRank('epic') && <SideMarks chevrons={rank >= tcgRarityRank('legendary')} />}
       <path d={`M44 ${H - 46}H${W / 2 - 24}M${W / 2 + 24} ${H - 46}H${W - 44}`} strokeWidth={1} opacity={0.85} />
     </svg>
   );
@@ -30,9 +31,13 @@ export function TcgFullArtFrame({ rarity, color }: { rarity: TcgRarity; color: s
 
 const GEM_FACETS: Record<TcgRarity, string> = {
   common: 'M12 6 18 12 12 18 6 12Z',
+  uncommon: 'M12 6 18 12 12 18 6 12Z M9 12H15',
   rare: 'M12 6 18 12 12 18 6 12Z M6 12H18',
+  holo: 'M12 6 18 12 12 18 6 12Z M6 12H18 M9 9 15 15',
   epic: 'M12 6 18 12 12 18 6 12Z M6 12H18 M12 6V18',
+  illustration: 'M12 6 18 12 12 18 6 12Z M6 12H18 M12 6V18 M9 9 15 15',
   legendary: 'M12 3 21 12 12 21 3 12Z M12 6 18 12 12 18 6 12Z M6 12H18 M12 6V18',
+  secret: 'M12 3 21 12 12 21 3 12Z M12 6 18 12 12 18 6 12Z M6 12H18 M12 6V18 M9 9 15 15 M15 9 9 15',
 };
 
 export function TcgGem({ rarity, color }: { rarity: TcgRarity; color: string }) {
