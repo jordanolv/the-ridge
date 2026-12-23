@@ -1,76 +1,54 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PHYSICS, STAMINA } from './constants';
-import { overlaps } from './geometry';
-import { generateLevel, LEDGE_THICKNESS, STEP_LIMITS, zoneAt, type Block } from './level';
+import { findAscent } from './autopilot';
+import { REACH } from './constants';
+import { COURSES } from './courses';
+import { generateLevel, levelFor } from './level';
+import { replayRun } from './replay';
+import { windAt } from './wind';
 
-const SEEDS = [1, 7, 42, 1337, 20261223, 987654321];
-
-function edgeGap(a: Block, b: Block): number {
-  return b.x >= a.x + a.w ? b.x - (a.x + a.w) : a.x - (b.x + b.w);
-}
-
-test('une même graine donne toujours la même montagne', () => {
-  assert.deepEqual(generateLevel(42), generateLevel(42));
-  assert.notDeepEqual(generateLevel(42).blocks, generateLevel(43).blocks);
+test('une graine donne toujours la même voie', () => {
+  const course = COURSES[0];
+  assert.deepEqual(generateLevel(course.seed, course.shape), generateLevel(course.seed, course.shape));
+  assert.notDeepEqual(generateLevel(course.seed + 1, course.shape).holds, generateLevel(course.seed, course.shape).holds);
 });
 
-for (const seed of SEEDS) {
-  test(`graine ${seed} : chaque prise reste atteignable depuis la précédente`, () => {
-    const level = generateLevel(seed);
-    const [ground, first, ...path] = level.blocks;
-    assert.ok(ground.y - first.y <= STEP_LIMITS.maxRise + 1);
-    let previous = first;
-    for (const block of path) {
-      if (block.kind === 'pillar') {
-        assert.equal(block.y + block.h, previous.y + LEDGE_THICKNESS, 'un pilier repose au niveau de la prise de départ');
-        assert.equal(edgeGap(previous, block), 0, 'un pilier touche la prise de départ');
-      } else {
-        const rise = previous.y - block.y;
-        assert.ok(rise >= STEP_LIMITS.minRise - 1 && rise <= STEP_LIMITS.maxRise + 1, `montée ${rise}`);
-        const gap = edgeGap(previous, block);
-        assert.ok(gap >= STEP_LIMITS.minGap - 1 && gap <= STEP_LIMITS.maxGap + 1, `écart ${gap}`);
-      }
-      previous = block;
-    }
+for (const course of COURSES) {
+  test(`${course.name} : prises triées, paliers dans l’ordre, sommet en haut`, () => {
+    const level = levelFor(course);
+    level.holds.forEach((hold, i) => {
+      assert.equal(hold.id, i);
+      if (i > 0) assert.ok(hold.y >= level.holds[i - 1].y);
+      assert.ok(hold.x > 0 && hold.x < level.width);
+    });
+    assert.deepEqual(level.zones.map(zone => zone.id), ['forest', 'rock', 'ice', 'summit']);
+    assert.equal(level.summit.y, level.height);
+    assert.ok(level.holds.every(hold => hold.y < level.height));
+    assert.ok(level.relays >= 4, 'des relais jalonnent la voie');
+    for (const kind of ['chimney', 'overhang', 'crack', 'gap'] as const) assert.ok(level.features.some(f => f.kind === kind), `au moins un passage ${kind}`);
   });
 
-  test(`graine ${seed} : aucun bloc ne déborde ni n'en chevauche un autre`, () => {
-    const level = generateLevel(seed);
-    for (const [i, block] of level.blocks.entries()) {
-      assert.ok(block.x >= 0 && block.x + block.w <= level.width, `bloc ${i} hors champ`);
-      for (const other of level.blocks.slice(i + 1)) assert.equal(overlaps(block, other), false);
-    }
-  });
-
-  test(`graine ${seed} : chaque paroi se grimpe d'une traite, même dans le vent`, () => {
-    const level = generateLevel(seed);
-    for (const pillar of level.blocks.filter(b => b.kind === 'pillar')) {
-      const windy = zoneAt(level, pillar.y).kind === 'ridge' ? 2 : 1;
-      const cost = (pillar.h / PHYSICS.climbUpSpeed) * STAMINA.climbDrainPerSecond * windy;
-      assert.ok(cost < STAMINA.max, `paroi de ${pillar.h} px : ${cost.toFixed(0)} d'endurance`);
-    }
-  });
-
-  test(`graine ${seed} : la montagne se termine par le sommet, tout en haut`, () => {
-    const level = generateLevel(seed);
-    assert.equal(level.blocks.at(-1), level.summit);
-    assert.equal(level.summit.kind, 'summit');
-    assert.ok(level.summit.y < 400);
-    assert.equal(zoneAt(level, level.summit.y).kind, 'summit');
+  test(`${course.name} : la voie se grimpe de bout en bout avec le vrai moteur`, () => {
+    const level = levelFor(course);
+    const runs = findAscent(level);
+    assert.ok(runs, 'une suite d’entrées mène au sommet');
+    const replay = replayRun(level, runs);
+    assert.equal(replay.reachedSummit, true);
+    assert.ok(replay.steps / 120 > 20, 'une ascension prend du temps');
   });
 }
 
-test('les zones se succèdent sans trou du pied au sommet', () => {
-  const { zones, height } = generateLevel(1);
-  assert.equal(zones[0].bottom, height);
-  assert.equal(zones.at(-1)!.top, 0);
-  zones.slice(1).forEach((zone, i) => assert.equal(zone.bottom, zones[i].top));
+test('les écarts à franchir en jeté sont hors de portée du bras', () => {
+  const level = levelFor(COURSES[1]);
+  const gaps = level.features.filter(f => f.kind === 'gap');
+  assert.ok(gaps.length > 0);
+  for (const gap of gaps) assert.ok(gap.y2 - gap.y1 > REACH.radius);
 });
 
-test('le couloir laisse toujours des zones hors avalanche', () => {
-  const { avalancheLanes, width } = generateLevel(1);
-  const covered = avalancheLanes.reduce((sum, lane) => sum + lane.w, 0);
-  assert.ok(covered < width * 0.8);
-  avalancheLanes.slice(1).forEach((lane, i) => assert.ok(lane.x >= avalancheLanes[i].x + avalancheLanes[i].w));
+test('les rafales ne dépendent que de la graine et du moment', () => {
+  const level = levelFor(COURSES[2]);
+  const sample = Array.from({ length: 4000 }, (_, step) => windAt(level, step * 7));
+  assert.deepEqual(sample, Array.from({ length: 4000 }, (_, step) => windAt(level, step * 7)));
+  assert.ok(sample.some(state => state.gust !== 0));
+  assert.ok(sample.some(state => state.warning !== 0));
 });

@@ -1,16 +1,29 @@
 import { LogService } from '../../../shared/logs/logs.service';
-import type { AscensionFinishResult, AscensionLeaderboard, AscensionLeaderboardEntry, AscensionRunStart } from '../ascension.types';
-import { courseById, CURRENT_COURSE } from '../game/courses';
-import { levelForSeed } from '../game/level';
+import type {
+  AscensionCourseSummary,
+  AscensionFinishResult,
+  AscensionLeaderboard,
+  AscensionLeaderboardEntry,
+  AscensionMenu,
+  AscensionRunStart,
+} from '../ascension.types';
+import { characterById, DEFAULT_CHARACTER_ID } from '../characters';
+import { PIXELS_PER_METER } from '../game/constants';
+import { courseById, COURSES, type AscensionCourse } from '../game/courses';
+import { levelFor } from '../game/level';
+import { AscensionProfileRepository } from '../repositories/ascension-profile.repository';
 import { AscensionRecordRepository } from '../repositories/ascension-record.repository';
-import { RunTickets } from './run-tickets';
+import { RunSettlements } from './run-settlements';
+import { RunTickets, type RunTicket } from './run-tickets';
 import { judgeRun } from './run-verdict';
 
 const LEADERBOARD_SIZE = 10;
 const TICKET_TTL_MS = 2 * 60 * 60 * 1000;
+const SETTLEMENT_KEEP_MS = 15 * 60 * 1000;
 const REJECTION_LOG_INTERVAL_MS = 10 * 60 * 1000;
 
 const tickets = new RunTickets(TICKET_TTL_MS);
+const settlements = new RunSettlements<AscensionFinishResult>(tickets, SETTLEMENT_KEEP_MS);
 const lastRejectionLog = new Map<string, number>();
 
 async function logRejection(player: AscensionPlayer, reason: string, now: number): Promise<void> {
@@ -20,15 +33,17 @@ async function logRejection(player: AscensionPlayer, reason: string, now: number
 }
 
 /** Les ex aequo partagent la même place, comme le calcule `countFaster`. */
-export function rankRecords(records: { userId: string; displayName: string; bestMs?: number }[]): AscensionLeaderboardEntry[] {
+export function rankRecords(records: { userId: string; displayName: string; bestMs?: number; characterId?: string }[]): AscensionLeaderboardEntry[] {
   const entries: AscensionLeaderboardEntry[] = [];
   records.forEach((record, i) => {
     const previous = entries[i - 1];
     const rank = previous && previous.bestMs === record.bestMs ? previous.rank : i + 1;
-    entries.push({ rank, userId: record.userId, displayName: record.displayName, bestMs: record.bestMs! });
+    entries.push({ rank, userId: record.userId, displayName: record.displayName, bestMs: record.bestMs!, characterId: record.characterId ?? DEFAULT_CHARACTER_ID });
   });
   return entries;
 }
+
+export const summitAltitude = (course: AscensionCourse) => course.baseAltitude + Math.round(levelFor(course).height / PIXELS_PER_METER);
 
 export interface AscensionPlayer {
   id: string;
@@ -36,40 +51,81 @@ export interface AscensionPlayer {
 }
 
 export class AscensionService {
-  static start(player: AscensionPlayer): AscensionRunStart {
-    const ticket = tickets.issue(player.id, CURRENT_COURSE.id);
-    return { runId: ticket.runId, course: { id: CURRENT_COURSE.id, name: CURRENT_COURSE.name }, seed: CURRENT_COURSE.seed };
+  static async menu(player: AscensionPlayer): Promise<AscensionMenu> {
+    const [characterId, courses] = await Promise.all([AscensionProfileRepository.characterOf(player.id), Promise.all(COURSES.map(course => this.summary(player.id, course)))]);
+    return { characterId: characterById(characterId)?.id ?? DEFAULT_CHARACTER_ID, courses };
+  }
+
+  private static async summary(userId: string, course: AscensionCourse): Promise<AscensionCourseSummary> {
+    const [mine, players] = await Promise.all([AscensionRecordRepository.find(userId, course.id), AscensionRecordRepository.countRanked(course.id)]);
+    const bestMs = mine?.bestMs ?? null;
+    const rank = bestMs === null ? null : (await AscensionRecordRepository.countFaster(course.id, bestMs)) + 1;
+    return {
+      id: course.id,
+      name: course.name,
+      tagline: course.tagline,
+      difficulty: course.difficulty,
+      baseAltitude: course.baseAltitude,
+      summitAltitude: summitAltitude(course),
+      players,
+      bestMs,
+      rank,
+    };
+  }
+
+  static async setCharacter(player: AscensionPlayer, characterId: unknown): Promise<boolean> {
+    const character = characterById(characterId);
+    if (!character) return false;
+    await AscensionProfileRepository.setCharacter(player.id, character.id);
+    return true;
+  }
+
+  static start(player: AscensionPlayer, courseId: unknown): AscensionRunStart | null {
+    const course = courseById(courseId);
+    if (!course) return null;
+    const ticket = tickets.issue(player.id, course.id);
+    return { runId: ticket.runId, course: { id: course.id, name: course.name } };
   }
 
   static async finish(player: AscensionPlayer, runId: unknown, inputs: unknown): Promise<AscensionFinishResult> {
-    const ticket = typeof runId === 'string' ? tickets.redeem(runId, player.id) : null;
-    const course = ticket ? courseById(ticket.courseId) : null;
-    if (!ticket || !course) return { ok: false, reason: 'unknown-run' };
+    const settled = typeof runId === 'string' ? settlements.settle(runId, player.id, ticket => this.judge(player, ticket, inputs)) : null;
+    return settled ?? { ok: false, reason: 'unknown-run' };
+  }
+
+  private static async judge(player: AscensionPlayer, ticket: RunTicket, inputs: unknown): Promise<AscensionFinishResult> {
+    const course = courseById(ticket.courseId);
+    if (!course) return { ok: false, reason: 'unknown-run' };
 
     const now = Date.now();
-    const verdict = judgeRun(inputs, levelForSeed(course.seed), now - ticket.issuedAt);
+    const verdict = judgeRun(inputs, levelFor(course), now - ticket.issuedAt);
     if ('reason' in verdict) {
       await logRejection(player, verdict.reason, now);
       return { ok: false, reason: verdict.reason };
     }
 
-    const { bestMs, improved } = await AscensionRecordRepository.recordFinish(player.id, course.id, player.displayName, verdict.timeMs, new Date(now));
+    const characterId = (await AscensionProfileRepository.characterOf(player.id)) ?? DEFAULT_CHARACTER_ID;
+    const { bestMs, improved } = await AscensionRecordRepository.recordFinish(player.id, course.id, player.displayName, characterId, verdict.timeMs, new Date(now));
     const [faster, players] = await Promise.all([AscensionRecordRepository.countFaster(course.id, bestMs), AscensionRecordRepository.countRanked(course.id)]);
     return { ok: true, timeMs: verdict.timeMs, bestMs, improved, rank: faster + 1, players };
   }
 
-  static async leaderboard(userId: string): Promise<AscensionLeaderboard> {
-    const courseId = CURRENT_COURSE.id;
+  static async leaderboard(userId: string, courseId: unknown): Promise<AscensionLeaderboard | null> {
+    const course = courseById(courseId);
+    if (!course) return null;
     const [top, mine, players] = await Promise.all([
-      AscensionRecordRepository.top(courseId, LEADERBOARD_SIZE),
-      AscensionRecordRepository.find(userId, courseId),
-      AscensionRecordRepository.countRanked(courseId),
+      AscensionRecordRepository.top(course.id, LEADERBOARD_SIZE),
+      AscensionRecordRepository.find(userId, course.id),
+      AscensionRecordRepository.countRanked(course.id),
     ]);
 
     const entries = rankRecords(top);
     const listed = entries.find(entry => entry.userId === userId) ?? null;
-    const me = listed ?? (mine?.bestMs != null ? { rank: (await AscensionRecordRepository.countFaster(courseId, mine.bestMs)) + 1, userId, displayName: mine.displayName, bestMs: mine.bestMs } : null);
+    const me =
+      listed ??
+      (mine?.bestMs != null
+        ? { rank: (await AscensionRecordRepository.countFaster(course.id, mine.bestMs)) + 1, userId, displayName: mine.displayName, bestMs: mine.bestMs, characterId: mine.characterId ?? DEFAULT_CHARACTER_ID }
+        : null);
 
-    return { course: { id: courseId, name: CURRENT_COURSE.name }, players, top: entries, me };
+    return { course: { id: course.id, name: course.name }, players, top: entries, me };
   }
 }

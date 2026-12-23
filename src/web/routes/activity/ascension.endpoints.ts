@@ -22,8 +22,23 @@ export const ascensionEndpoints = (membersFor: (client: BotClient) => ActivityMe
   defineActivityEndpoints((router, { client }) => {
     const guard = [requireActivityUser, requireGuildMember(membersFor(client))];
 
-    router.post('/api/activity/ascension/start', ...guard, (_req, res) => {
-      res.json(AscensionService.start(player(res)));
+    router.get('/api/activity/ascension/menu', ...guard, async (_req, res) => {
+      res.json(await AscensionService.menu(player(res)));
+    });
+    router.post('/api/activity/ascension/character', ...guard, async (req, res) => {
+      if (!(await AscensionService.setCharacter(player(res), req.body?.characterId))) {
+        res.status(400).json({ error: 'Personnage inconnu' });
+        return;
+      }
+      res.json({ ok: true });
+    });
+    router.post('/api/activity/ascension/start', ...guard, (req, res) => {
+      const run = AscensionService.start(player(res), req.body?.courseId);
+      if (!run) {
+        res.status(400).json({ error: 'Montagne inconnue' });
+        return;
+      }
+      res.json(run);
     });
 
     router.post('/api/activity/ascension/finish', ...guard, async (req, res) => {
@@ -31,8 +46,13 @@ export const ascensionEndpoints = (membersFor: (client: BotClient) => ActivityMe
       res.json(await AscensionService.finish(player(res), runId, inputs));
     });
 
-    router.get('/api/activity/ascension/leaderboard', ...guard, async (_req, res) => {
-      res.json(await AscensionService.leaderboard(player(res).id));
+    router.get('/api/activity/ascension/leaderboard', ...guard, async (req, res) => {
+      const board = await AscensionService.leaderboard(player(res).id, req.query.course);
+      if (!board) {
+        res.status(400).json({ error: 'Montagne inconnue' });
+        return;
+      }
+      res.json(board);
     });
   });
 

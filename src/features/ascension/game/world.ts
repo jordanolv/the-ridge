@@ -1,45 +1,46 @@
-import { PIXELS_PER_METER, STEP_SECONDS } from './constants';
-import { createHazards, stepHazards, windForce, type HazardEvent, type HazardState } from './hazards';
+import { PIXELS_PER_METER, STEP_SECONDS, WIND } from './constants';
+import { createClimber, stepClimber, type ClimbEvent, type Climber, type PlayerInput } from './climber';
 import type { Level } from './level';
-import { createPlayer, stepPlayer, type Player, type PlayerInput } from './player';
-import { createRng, type Rng } from './rng';
+import { isWindy, windAt } from './wind';
 
 export interface World {
   level: Level;
-  player: Player;
-  hazards: HazardState;
-  rng: Rng;
+  climber: Climber;
   steps: number;
   reachedSummit: boolean;
-  events: HazardEvent[];
+  events: ClimbEvent[];
 }
 
-/**
- * Le monde est entièrement déterminé par la graine et la suite d'entrées : rejouer les
- * mêmes entrées redonne la même ascension (base des futurs fantômes et d'un contrôle serveur).
- */
+/** Le monde ne dépend que du niveau et de la suite d'entrées : le serveur rejoue la course à l'identique. */
 export function createWorld(level: Level): World {
+  return { level, climber: createClimber(level), steps: 0, reachedSummit: false, events: [] };
+}
+
+export function cloneWorld(world: World): World {
+  const climber = world.climber;
   return {
-    level,
-    player: createPlayer(level.spawn.x, level.spawn.y),
-    hazards: createHazards(),
-    rng: createRng(level.seed ^ 0x9e3779b9),
-    steps: 0,
-    reachedSummit: false,
+    level: world.level,
+    climber: {
+      ...climber,
+      move: climber.move && { ...climber.move, target: { ...climber.move.target } },
+      air: climber.air && { ...climber.air },
+    },
+    steps: world.steps,
+    reachedSummit: world.reachedSummit,
     events: [],
   };
 }
 
-export function stepWorld(world: World, input: PlayerInput, dt = STEP_SECONDS): void {
-  if (world.reachedSummit) return;
-  const { level, player } = world;
-  const wind = windForce(world.hazards, level, player);
-  stepPlayer(player, input, { blocks: level.blocks, width: level.width, ...wind }, dt);
-  stepHazards(world.hazards, level, player, world.rng, dt, world.events);
-  world.steps++;
-  if (player.mode === 'ground' && player.support === level.summit) world.reachedSummit = true;
+export function gustAccel(world: World): number {
+  if (!isWindy(world.level, world.climber.y)) return 0;
+  return windAt(world.level, world.steps).gust * WIND.accel;
 }
 
-export function altitudeMeters(level: Level, y: number): number {
-  return Math.max(0, Math.round((level.spawn.y - y) / PIXELS_PER_METER));
+export function stepWorld(world: World, input: PlayerInput): void {
+  if (world.reachedSummit) return;
+  stepClimber(world.climber, input, world.level, { gustAccel: gustAccel(world) }, STEP_SECONDS, world.events);
+  world.steps++;
+  if (world.climber.mode === 'summit') world.reachedSummit = true;
 }
+
+export const metersClimbed = (y: number) => Math.max(0, Math.round(y / PIXELS_PER_METER));

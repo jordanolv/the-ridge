@@ -16,12 +16,8 @@ import type {
   StatsSummary,
 } from '../../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
-import type { AscensionFinishResult, AscensionLeaderboard, AscensionRunStart } from '../../../src/features/ascension/ascension.types';
 import { getJson, postJson } from './http';
 import {
-  SAMPLE_ASCENSION_LEADERBOARD,
-  sampleAscensionFinish,
-  sampleAscensionStart,
   SAMPLE_CHANGELOG,
   sampleBuyShopItem,
   sampleCollection,
@@ -56,12 +52,18 @@ function previewLaunchTarget(): ActivityLaunchTarget | null {
   return view ? { view, params } : null;
 }
 
+/** Dans Discord, seul `?view=` compte : un lancement dédié (`?view=ascension`) ouvre directement sa vue. */
+function urlViewTarget(): ActivityLaunchTarget | null {
+  const view = new URLSearchParams(window.location.search).get('view');
+  return view ? { view, params: {} } : null;
+}
+
 /** Consomme la vue demandée par le bouton Discord de ce membre ; chaque appel la retire du serveur. */
 export async function fetchLaunchTarget(session: Session): Promise<ActivityLaunchTarget | null> {
   if (session.mode === 'preview') return previewLaunchTarget();
   const query = new URLSearchParams({ instanceId: session.instanceId, guildId: session.guildId ?? '', channelId: session.channelId ?? '' });
   const { target } = await getJson<ActivityLaunchContext>(`/api/activity/launch-context?${query}`, session.accessToken);
-  return target;
+  return target ?? urlViewTarget();
 }
 
 export async function fetchPacks(session: Session): Promise<PackTierInfo[]> {
@@ -131,19 +133,4 @@ export async function launchExpedition(
 ): Promise<LaunchExpeditionResult> {
   if (session.mode === 'preview') return sampleLaunchExpedition(tier, count);
   return postJson<LaunchExpeditionResult>('/api/activity/expeditions/launch', { tier, requestId, count }, session.accessToken);
-}
-
-export async function fetchAscensionLeaderboard(session: Session): Promise<AscensionLeaderboard> {
-  if (session.mode === 'preview') return SAMPLE_ASCENSION_LEADERBOARD;
-  return getJson<AscensionLeaderboard>('/api/activity/ascension/leaderboard', session.accessToken);
-}
-
-export async function startAscensionRun(session: Session): Promise<AscensionRunStart> {
-  if (session.mode === 'preview') return sampleAscensionStart();
-  return postJson<AscensionRunStart>('/api/activity/ascension/start', {}, session.accessToken);
-}
-
-export async function finishAscensionRun(session: Session, runId: string, run: { inputs: string; timeMs: number }): Promise<AscensionFinishResult> {
-  if (session.mode === 'preview') return sampleAscensionFinish(run.timeMs);
-  return postJson<AscensionFinishResult>('/api/activity/ascension/finish', { runId, inputs: run.inputs }, session.accessToken);
 }
