@@ -20,6 +20,8 @@ function watch(page, problems) {
   });
 }
 
+const tab = (page, name) => page.getByTestId('kickoff-section').getByRole('button', { name, exact: true });
+
 async function settle(page) {
   await page.mouse.move(0, 0);
   await page.evaluate(() => document.fonts.ready);
@@ -86,14 +88,14 @@ async function bracketAndReplay(browser, problems) {
   await page.screenshot({ path: `${OUT}/5-tableau-tout-visible.png`, fullPage: true });
   step('4. anti-spoiler coupé : tout le tableau est visible');
 
-  await page.getByRole('button', { name: 'Classements' }).click();
+  await tab(page, 'Classements').click();
   await page.getByTestId('kickoff-leaderboards').waitFor();
   for (const title of ['Meilleur buteur', 'Roi des démos', 'Muraille', 'Hall of Fame']) await page.getByText(title).first().waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/6-classements.png`, fullPage: true });
   step('5. classements : podium, buteurs, démos, arrêts, Hall of Fame');
 
-  await page.getByRole('button', { name: 'Mon pilote' }).click();
+  await tab(page, 'Mon pilote').click();
   await page.getByRole('button', { name: /Démolisseur/ }).click();
   assert.match(await page.getByTestId('kickoff-budget').innerText(), /^0 pt/);
   await page.getByRole('button', { name: 'Ajouter un point en Tir' }).isDisabled().then(disabled => assert.ok(disabled, 'budget épuisé : + bloqué'));
@@ -118,7 +120,7 @@ async function registration(browser, problems) {
   await page.getByTestId('kickoff-join').click();
   await page.getByText('✅ Tu es inscrit.').waitFor();
   assert.equal(await page.getByTestId('kickoff-registration').innerText(), 'Me désinscrire');
-  await page.getByRole('button', { name: 'Tableau' }).click();
+  await tab(page, 'Tableau').click();
   await page.getByText('Inscrits pour l’instant').waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/8-inscriptions.png`, fullPage: true });
