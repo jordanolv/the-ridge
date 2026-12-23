@@ -16,10 +16,13 @@ export interface ViewContext {
 export interface ActivityView extends ActivityViewDefinition {
   icon: LucideIcon;
   render: (context: ViewContext) => ReactNode;
+  /** Un jeu plein écran : ni barre latérale, ni barre du bas, ni bandeau des packs. */
+  fullscreen?: boolean;
 }
 
-export const defineView = (definition: ActivityViewDefinition, icon: LucideIcon, render: ActivityView['render']): ActivityView => ({
+export const defineView = (definition: ActivityViewDefinition, icon: LucideIcon, render: ActivityView['render'], options: { fullscreen?: boolean } = {}): ActivityView => ({
   ...definition,
   icon,
   render,
+  ...options,
 });

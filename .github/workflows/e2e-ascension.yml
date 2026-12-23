@@ -1,0 +1,55 @@
+name: 🧗 E2E Ascension
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'activity/src/game/ascension/**'
+      - 'activity/src/pages/Ascension.tsx'
+      - 'activity/src/views/**'
+      - 'activity/src/App.tsx'
+      - 'activity/src/lib/ascension-*.ts'
+      - 'activity/e2e/ascension.mjs'
+      - 'src/features/ascension/**'
+      - '.github/workflows/e2e-ascension.yml'
+  workflow_dispatch:
+
+jobs:
+  ascension:
+    name: Ascension (menus, course, sommet, mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: activity
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: activity/package-lock.json
+
+      - run: npm ci
+
+      - name: Playwright + Chromium
+        run: npm install --no-save playwright@1.66.1 && npx playwright install --with-deps chromium
+
+      - name: Vite
+        run: |
+          nohup npx vite --host 127.0.0.1 --port 5173 --strictPort > vite.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:5173/ && exit 0; sleep 1; done
+          cat vite.log
+          exit 1
+
+      - name: Contrôles navigateur
+        run: node e2e/ascension.mjs
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ascension-captures
+          path: activity/e2e-shots/
+          if-no-files-found: ignore

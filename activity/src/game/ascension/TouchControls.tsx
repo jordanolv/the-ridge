@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent } from 'react';
-import type { PlayerInput } from '../../../../src/features/ascension/game/player';
+import type { PlayerInput } from '../../../../src/features/ascension/game/climber';
 
 const DEAD_ZONE = 16;
 const KNOB_RANGE = 44;
@@ -61,7 +61,7 @@ export function TouchControls({ touch }: { touch: PlayerInput }) {
   const knob = stick ? { x: Math.max(-KNOB_RANGE, Math.min(KNOB_RANGE, stick.dx)), y: Math.max(-KNOB_RANGE, Math.min(KNOB_RANGE, stick.dy)) } : null;
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 top-16 flex select-none">
+    <div data-testid="ascension-touch" className="pointer-events-none absolute inset-x-0 bottom-0 top-16 z-10 flex select-none">
       <div className="pointer-events-auto relative h-full flex-1 touch-none" onPointerDown={startStick} onPointerMove={moveStick} onPointerUp={endStick} onPointerCancel={endStick}>
         {stick && knob ? (
           <div className="absolute size-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/25 bg-white/5" style={{ left: stick.originX, top: stick.originY - 64 }}>

@@ -93,7 +93,8 @@ export function App() {
       <Backdrop />
       {state.status === 'loading' && <SplashScreen />}
       {state.status === 'error' && <ErrorScreen message={state.message} detail={state.detail} onRetry={start} />}
-      {state.status === 'ready' && (
+      {state.status === 'ready' && view.fullscreen && <div key={view.id}>{view.render({ session: state.session, home: state.home, params, navigate })}</div>}
+      {state.status === 'ready' && !view.fullscreen && (
         <DailyProvider session={state.session} onClaimed={refreshHome}>
           <div className="flex h-full">
             <Sidebar views={views} active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />

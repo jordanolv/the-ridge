@@ -1,4 +1,4 @@
-import { NO_INPUT, type PlayerInput } from '../../../../src/features/ascension/game/player';
+import { NO_INPUT, type PlayerInput } from '../../../../src/features/ascension/game/climber';
 
 type Action = keyof PlayerInput;
 
