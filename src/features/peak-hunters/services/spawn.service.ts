@@ -103,6 +103,11 @@ export class SpawnService {
       return;
     }
 
+    if (await tcgGateway.peakHuntersRetired()) {
+      await interaction.reply({ content: '🃏 Peak Hunters a laissé place au TCG : ce spawn ne se revendique plus.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      return;
+    }
+
     const mountainId = interaction.customId.split(':')[3];
     const mountain = MountainService.getById(mountainId);
     if (!mountain) {
