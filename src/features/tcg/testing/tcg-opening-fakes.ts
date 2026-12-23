@@ -166,6 +166,10 @@ export class MemoryTcgInventory implements TcgInventoryCommitter {
     return new Map(this.member(userId).cards.filter(card => card.count > 0).map(card => [card.cardId, card.count]));
   }
 
+  async hasReceipt(_guildId: string, userId: string, receipt: string) {
+    return this.member(userId).receipts.has(receipt);
+  }
+
   async apply(_guildId: string, userId: string, receipt: string, remove: readonly string[], add: readonly string[], at: Date) {
     const inventory = this.member(userId);
     if (inventory.receipts.has(receipt)) return 'already' as const;

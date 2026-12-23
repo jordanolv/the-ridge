@@ -92,6 +92,7 @@ function Picked({ ids, cards, onRemove }: { ids: string[]; cards: Map<string, Pi
 export function TradeComposer({
   session,
   partner,
+  counterTradeId,
   submitLabel,
   onSubmit,
   onDone,
@@ -99,12 +100,16 @@ export function TradeComposer({
 }: {
   session: Session;
   partner: TcgTradeMember;
+  counterTradeId?: string;
   submitLabel: string;
   onSubmit: (cards: TcgTradeCards) => Promise<TcgTradeResult>;
   onDone: (message: string) => void;
   onCancel: () => void;
 }) {
-  const load = useCallback(() => Promise.all([fetchTcgAlbum(session), fetchTcgAlbum(session, partner.id)]), [session, partner.id]);
+  const load = useCallback(
+    () => Promise.all([fetchTcgAlbum(session), fetchTcgAlbum(session, partner.id, counterTradeId)]),
+    [session, partner.id, counterTradeId],
+  );
   const { resource, reload } = useResource(load);
   const [selection, setSelection] = useState<Record<Side, string[]>>({ offered: [], requested: [] });
   const [error, setError] = useState<string | null>(null);

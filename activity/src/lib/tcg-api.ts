@@ -53,9 +53,12 @@ export interface TcgTradeCards {
   requested: string[];
 }
 
-export async function fetchTcgAlbum(session: Session, userId?: string): Promise<TcgAlbumView> {
+export async function fetchTcgAlbum(session: Session, userId?: string, counterTradeId?: string): Promise<TcgAlbumView> {
   if (session.mode === 'preview') return sampleTcgAlbum(userId);
-  const query = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+  const params = new URLSearchParams();
+  if (userId) params.set('userId', userId);
+  if (counterTradeId) params.set('counter', counterTradeId);
+  const query = params.toString() ? `?${params}` : '';
   return getJson<TcgAlbumView>(`/api/activity/tcg/album${query}`, session.accessToken);
 }
 

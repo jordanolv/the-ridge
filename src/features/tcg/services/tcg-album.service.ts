@@ -1,6 +1,7 @@
 import type { TcgStyleView } from '../tcg-style';
 import { isTcgTradeable, type TcgAlbumSet, type TcgCardView, type TcgConfigView, type TcgSetView } from '../tcg.types';
 import { displayCards } from './tcg-player.service';
+import type { TcgTradeRelease } from './tcg-trade.rules';
 
 export interface TcgAlbumDeps {
   config(guildId: string): Promise<TcgConfigView>;
@@ -8,19 +9,19 @@ export interface TcgAlbumDeps {
   cards(guildId: string, setId: string): Promise<TcgCardView[]>;
   styles(guildId: string): Promise<TcgStyleView[]>;
   owned(guildId: string, userId: string): Promise<Map<string, number>>;
-  reserved(guildId: string, userId: string): Promise<Map<string, number>>;
+  reserved(guildId: string, userId: string, release: TcgTradeRelease | null): Promise<Map<string, number>>;
 }
 
 export class TcgAlbumService {
   constructor(private readonly deps: TcgAlbumDeps) {}
 
-  async sets(guildId: string, ownerId: string): Promise<TcgAlbumSet[]> {
+  async sets(guildId: string, ownerId: string, release: TcgTradeRelease | null = null): Promise<TcgAlbumSet[]> {
     const [config, allSets, styles, owned, reserved] = await Promise.all([
       this.deps.config(guildId),
       this.deps.sets(guildId),
       this.deps.styles(guildId),
       this.deps.owned(guildId, ownerId),
-      this.deps.reserved(guildId, ownerId),
+      this.deps.reserved(guildId, ownerId, release),
     ]);
     const published = allSets.filter(set => set.status !== 'draft').sort((a, b) => a.sortOrder - b.sortOrder);
     const cardsBySet = await Promise.all(published.map(set => this.deps.cards(guildId, set.id)));

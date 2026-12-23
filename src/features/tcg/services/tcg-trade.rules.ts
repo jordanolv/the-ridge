@@ -67,6 +67,19 @@ export function reservedCopies(trades: readonly { offered: readonly string[] }[]
   return copiesOf(trades.flatMap(trade => trade.offered));
 }
 
+export interface TcgTradeRelease {
+  tradeId: string;
+  toUserId: string;
+}
+
+export function reservedExcept(
+  trades: readonly { tradeId: string; toUserId: string; status: string; offered: readonly string[] }[],
+  release: TcgTradeRelease | null,
+): Map<string, number> {
+  if (!release) return reservedCopies(trades);
+  return reservedCopies(trades.filter(trade => !(trade.tradeId === release.tradeId && trade.toUserId === release.toUserId && trade.status === 'pending')));
+}
+
 export function overbooked(owned: ReadonlyMap<string, number>, openOffersInOrder: readonly { tradeId: string; offered: readonly string[] }[], tradeId: string): boolean {
   const used = new Map<string, number>();
   for (const trade of openOffersInOrder) {

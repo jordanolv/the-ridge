@@ -57,7 +57,9 @@ export default defineActivityEndpoints((router, { client }) => {
     }
     const member = await findVisibleMember(members, viewer, requested);
     const owner = member ? { id: member.id, displayName: member.displayName, self: false } : self;
-    res.set('Cache-Control', 'no-store').json(await TcgActivityService.album(getGuildId(), owner, member ? null : 'member-unavailable'));
+    const counter = String(req.query.counter ?? '');
+    const release = member && TRADE_ID.test(counter) ? { tradeId: counter, toUserId: viewer.id } : null;
+    res.set('Cache-Control', 'no-store').json(await TcgActivityService.album(getGuildId(), owner, member ? null : 'member-unavailable', release));
   });
 
   router.get('/api/activity/tcg/trades', ...player, async (_req, res) => {

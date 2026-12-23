@@ -139,20 +139,25 @@ de monnaie.
   déjà offertes ailleurs ne comptent pas.
 - **Garde-fous anti double compte** (`tradeGuard`), vérifiés à l'offre et à l'acceptation, pour les deux
   membres : présents sur le serveur, arrivés depuis `tradeMinServerDays` (14 j), compte Discord de plus de
-  `tradeMinAccountDays` (30 j). Une offre bloquée est enregistrée (`blocked`) et journalisée en `warning` ;
-  le journal de l'atelier (⚙️ Admin → TCG → *Journal des échanges*) les liste avec les 100 derniers échanges.
-- **Limites** : 5 offres en attente par membre ; `weeklyTradeLimit` échanges conclus par semaine (2, des
-  deux côtés, 0 = sans limite), comptés sur `weekKey` (lundi, Paris).
+  `tradeMinAccountDays` (30 j). Une offre bloquée est enregistrée (`blocked`) et journalisée en `warning`,
+  une fois par heure au plus pour un même auteur et un même destinataire ; le journal de l'atelier (⚙️ Admin → TCG → *Journal des échanges*) les liste avec les 100 derniers échanges.
+- **Limites** : 5 offres en attente par membre. Pas de plafond hebdomadaire : `weeklyTradeLimit` vaut 0
+  (illimité) ; s'il est réglé dans l'atelier, il compte les échanges conclus des deux côtés sur `weekKey`
+  (lundi, Paris).
 - **Expiration** : 72 h (`TCG_TRADE_TTL_MS`). Refusée à l'acceptation passé ce délai, puis passée en
   `expired` par `TcgBoostersCron`, ce qui libère les cartes.
 - **Contre-offre** : le destinataire propose ses cartes contre d'autres ; l'offre d'origine passe en
-  `countered` dans la même requête (si elle n'est plus ouverte, la contre-offre est annulée).
-- **Règlement** : `pending → accepting` (bail de 30 s renouvelé avant chaque étape), puis trois écritures
+  `countered` dans la même requête (si elle n'est plus ouverte, la contre-offre est annulée). Les cartes de
+  l'offre d'origine restent réservées pour tout le monde sauf pour ce destinataire : sa contre-offre peut les
+  redemander (`reservedExcept`), et l'album de l'auteur ouvert avec `?counter=<id>` les compte échangeables.
+- **Règlement** : `pending → accepting` (bail de 30 s renouvelé après chaque étape ; chaque changement de
+  statut exige le bail en cours, un règlement qui l'a perdu s'arrête), puis trois écritures
   idempotentes par reçu dans `tcg_user_inventory.receipts` : retrait des cartes demandées chez le
   destinataire (`tcg-trade:<id>:out`), échange chez l'auteur (`:swap`), dépôt des cartes offertes chez le
   destinataire (`:in`). Une carte demandée absente : `failed`, rien n'a bougé. Une carte offerte absente
   (recyclée entre-temps, par exemple) : `failing` est écrit **avant** de rendre les cartes au destinataire
-  (`:back`), puis `failed` ; une reprise ne peut plus conclure l'échange. Une panne au milieu est reprise
+  (`:back`), puis `failed`. Une reprise de `failing` vérifie d'abord le reçu `:swap` chez l'auteur : s'il est
+  passé, elle termine l'échange (`:in`, `completed`) au lieu de rendre les cartes. Une panne au milieu est reprise
   par le cron à l'expiration du bail, les reçus empêchent tout double mouvement.
 - **Notifications** : offre et contre-offre au destinataire, acceptation et refus à l'auteur, échec aux
   deux. En MP d'abord ; MP fermés : message dans le salon d'activité du Refuge (jamais le panneau) avec la

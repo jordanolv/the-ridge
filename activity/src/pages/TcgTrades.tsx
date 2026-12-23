@@ -101,6 +101,7 @@ export function TcgTrades({ session, myId, onNotice }: { session: Session; myId:
         <TradeComposer
           session={session}
           partner={countering.from}
+          counterTradeId={countering.id}
           submitLabel="Envoyer la contre-offre"
           onSubmit={cards => counterTcgTrade(session, countering.id, cards)}
           onDone={message => {

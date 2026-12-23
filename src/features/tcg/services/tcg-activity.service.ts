@@ -16,6 +16,7 @@ import {
 } from '../tcg.types';
 import { TcgCatalogRepository } from '../repositories/tcg-catalog.repository';
 import type { TcgTradeOutcome, TcgTradeProposal, TcgTradeRecord } from './tcg-trade.service';
+import type { TcgTradeRelease } from './tcg-trade.rules';
 import { tcgTrades } from './tcg-trades.runtime';
 import { tcgRewards } from './tcg-rewards.runtime';
 import { TcgBoosterRepository } from '../repositories/tcg-booster.repository';
@@ -111,14 +112,14 @@ export const TcgActivityService = {
     return { ok: true, cards: result.cards, fragmentsGained: result.fragmentsGained, boostersGained: result.gain.boosters, summary };
   },
 
-  async album(guildId: string, owner: TcgAlbumView['owner'], notice: TcgAlbumView['notice']): Promise<TcgAlbumView> {
+  async album(guildId: string, owner: TcgAlbumView['owner'], notice: TcgAlbumView['notice'], release: TcgTradeRelease | null = null): Promise<TcgAlbumView> {
     const config = await TcgCatalogRepository.config(guildId);
     return {
       enabled: config.enabled,
       owner,
       notice,
       trade: { tolerance: config.tradeRarityTolerance, maxCards: TCG_TRADE_MAX_CARDS },
-      sets: await tcgAlbum().sets(guildId, owner.id),
+      sets: await tcgAlbum().sets(guildId, owner.id, release),
     };
   },
 

@@ -6,9 +6,10 @@ import {
   type TcgTradeGuard,
   type TcgTradeStatus,
 } from '../tcg.types';
-import { checkTradeCards, copiesOf, hasCopies, overbooked, reservedCopies, tradeGuard, type TcgMemberAges, type TcgTradeCard } from './tcg-trade.rules';
+import { checkTradeCards, copiesOf, hasCopies, overbooked, reservedCopies, reservedExcept, tradeGuard, type TcgMemberAges, type TcgTradeCard } from './tcg-trade.rules';
 
 const LEASE_MS = 30_000;
+const BLOCKED_LOG_MS = 3_600_000;
 
 export interface TcgTradeRecord {
   tradeId: string;
@@ -37,7 +38,8 @@ export interface TcgTradeStore {
   find(guildId: string, tradeId: string): Promise<TcgTradeRecord | null>;
   openOffers(guildId: string, userId: string): Promise<TcgTradeRecord[]>;
   involving(guildId: string, userId: string, limit: number): Promise<TcgTradeRecord[]>;
-  transition(guildId: string, tradeId: string, from: readonly TcgTradeStatus[], patch: TcgTradePatch): Promise<TcgTradeRecord | null>;
+  blockedSince(guildId: string, fromUserId: string, toUserId: string, since: Date): Promise<boolean>;
+  transition(guildId: string, tradeId: string, from: readonly TcgTradeStatus[], patch: TcgTradePatch, lease?: Date): Promise<TcgTradeRecord | null>;
   renew(tradeId: string, leaseUntil: Date, nextLeaseUntil: Date): Promise<boolean>;
   completedThisWeek(guildId: string, userId: string, weekKey: string): Promise<number>;
   expireDue(now: Date): Promise<TcgTradeRecord[]>;
@@ -49,6 +51,7 @@ export type TcgTradeApply = 'applied' | 'already' | 'missing';
 
 export interface TcgTradeInventory {
   owned(guildId: string, userId: string): Promise<Map<string, number>>;
+  hasReceipt(guildId: string, userId: string, receipt: string): Promise<boolean>;
   apply(guildId: string, userId: string, receipt: string, remove: readonly string[], add: readonly string[], at: Date): Promise<TcgTradeApply>;
 }
 
@@ -116,6 +119,7 @@ export class TcgTradeService {
 
     const guard = await this.guard(config, fromUserId, toUserId);
     if (guard) {
+      if (await this.deps.store.blockedSince(guildId, fromUserId, toUserId, new Date(now - BLOCKED_LOG_MS))) return refused('guard', guard);
       const { trade, created } = await this.deps.store.insert({ ...draft, status: 'blocked', failure: guard });
       if (created) await this.deps.blocked(trade, guard);
       return refused('guard', guard);
@@ -133,7 +137,8 @@ export class TcgTradeService {
     if (config.weeklyTradeLimit > 0 && completed >= config.weeklyTradeLimit) return refused('limit');
     const owned = await this.deps.inventory.owned(guildId, fromUserId);
     if (!hasCopies(owned, reservedCopies(mine), copiesOf(draft.offered))) return refused('missing');
-    if (!hasCopies(theirs, reservedCopies(theirOffers), copiesOf(draft.requested))) return refused('unavailable');
+    const released = parentTradeId ? { tradeId: parentTradeId, toUserId: fromUserId } : null;
+    if (!hasCopies(theirs, reservedExcept(theirOffers, released), copiesOf(draft.requested))) return refused('unavailable');
 
     const { trade, created } = await this.deps.store.insert(draft);
     if (!created) return trade.status === 'blocked' ? refused('guard', trade.failure as TcgTradeGuard) : { ok: true, trade, replayed: true };
@@ -243,10 +248,18 @@ export class TcgTradeService {
     };
     const { guildId, tradeId, fromUserId, toUserId, offered, requested } = trade;
     const at = new Date(this.deps.now());
-    const finish = async (from: TcgTradeStatus, patch: TcgTradePatch) => {
-      const done = await this.deps.store.transition(guildId, tradeId, [from], { ...patch, leaseUntil: null, resolvedAt: new Date(this.deps.now()) });
-      if (!done) throw new Error('échange modifié pendant le règlement');
-      return done;
+    const move = async (from: TcgTradeStatus, patch: TcgTradePatch) => {
+      const moved = await this.deps.store.transition(guildId, tradeId, [from], patch, leaseUntil);
+      if (!moved) throw new Error('échange modifié pendant le règlement');
+      return moved;
+    };
+    const finish = (from: TcgTradeStatus, patch: TcgTradePatch) => move(from, { ...patch, leaseUntil: null, resolvedAt: new Date(this.deps.now()) });
+    const complete = async (from: TcgTradeStatus) => {
+      await this.deps.inventory.apply(guildId, toUserId, tcgTradeReceipt(tradeId, 'in'), [], offered, at);
+      await hold();
+      const completed = await finish(from, { status: 'completed', failure: null, weekKey: this.deps.weekKey(at) });
+      await this.deps.notify('accepted', completed);
+      return completed;
     };
 
     if (trade.status === 'accepting') {
@@ -258,20 +271,13 @@ export class TcgTradeService {
       }
       await hold();
       const swapped = await this.deps.inventory.apply(guildId, fromUserId, tcgTradeReceipt(tradeId, 'swap'), offered, requested, at);
-      if (swapped === 'missing') {
-        const failing = await this.deps.store.transition(guildId, tradeId, ['accepting'], { status: 'failing', failure: 'missing' });
-        if (!failing) throw new Error('échange modifié pendant le règlement');
-        return this.settle(failing);
-      }
       await hold();
-      await this.deps.inventory.apply(guildId, toUserId, tcgTradeReceipt(tradeId, 'in'), [], offered, at);
-      await hold();
-      const completed = await finish('accepting', { status: 'completed', weekKey: this.deps.weekKey(at) });
-      await this.deps.notify('accepted', completed);
-      return completed;
+      if (swapped === 'missing') return this.settle(await move('accepting', { status: 'failing', failure: 'missing' }));
+      return complete('accepting');
     }
 
     if (trade.status === 'failing') {
+      if (await this.deps.inventory.hasReceipt(guildId, fromUserId, tcgTradeReceipt(tradeId, 'swap'))) return complete('failing');
       await this.deps.inventory.apply(guildId, toUserId, tcgTradeReceipt(tradeId, 'back'), [], requested, at);
       await hold();
       const failed = await finish('failing', { status: 'failed' });

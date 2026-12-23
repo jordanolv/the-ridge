@@ -31,6 +31,12 @@ export class MemoryTcgTradeStore implements TcgTradeStore {
       .map(clone);
   }
 
+  async blockedSince(guildId: string, fromUserId: string, toUserId: string, since: Date) {
+    return this.all().some(
+      trade => trade.guildId === guildId && trade.fromUserId === fromUserId && trade.toUserId === toUserId && trade.status === 'blocked' && trade.createdAt > since,
+    );
+  }
+
   async involving(guildId: string, userId: string, limit: number) {
     return this.all()
       .filter(trade => trade.guildId === guildId && trade.status !== 'blocked' && (trade.fromUserId === userId || trade.toUserId === userId))
@@ -39,9 +45,10 @@ export class MemoryTcgTradeStore implements TcgTradeStore {
       .map(clone);
   }
 
-  async transition(guildId: string, tradeId: string, from: readonly TcgTradeRecord['status'][], patch: Partial<TcgTradeRecord>) {
+  async transition(guildId: string, tradeId: string, from: readonly TcgTradeRecord['status'][], patch: Partial<TcgTradeRecord>, lease?: Date) {
     const trade = this.trades.get(tradeId);
     if (!trade || trade.guildId !== guildId || !from.includes(trade.status)) return null;
+    if (lease && trade.leaseUntil?.getTime() !== lease.getTime()) return null;
     Object.assign(trade, structuredClone(patch));
     return clone(trade);
   }

@@ -1,7 +1,7 @@
 import TcgTradeModel, { type TcgTradeDoc } from '../models/tcg-trade.model';
 import { TCG_OPEN_TRADE_STATUSES } from '../tcg.types';
 import type { TcgTradeRecord, TcgTradeStore } from '../services/tcg-trade.service';
-import { reservedCopies } from '../services/tcg-trade.rules';
+import { reservedExcept, type TcgTradeRelease } from '../services/tcg-trade.rules';
 import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 const SETTLING = ['accepting', 'failing'];
@@ -56,6 +56,10 @@ export const TcgTradeRepository: TcgTradeStore & {
     );
   },
 
+  async blockedSince(guildId, fromUserId, toUserId, since) {
+    return (await TcgTradeModel.exists({ guildId, fromUserId, status: 'blocked', createdAt: { $gt: since }, toUserId })) !== null;
+  },
+
   async involving(guildId, userId, limit) {
     return records(
       await TcgTradeModel.find({ guildId, status: { $ne: 'blocked' }, $or: [{ fromUserId: userId }, { toUserId: userId }] })
@@ -65,8 +69,9 @@ export const TcgTradeRepository: TcgTradeStore & {
     );
   },
 
-  async transition(guildId, tradeId, from, patch) {
-    const doc = await TcgTradeModel.findOneAndUpdate({ guildId, tradeId, status: { $in: from } }, { $set: patch }, { new: true }).lean<TcgTradeDoc>();
+  async transition(guildId, tradeId, from, patch, lease) {
+    const filter = { guildId, tradeId, status: { $in: from }, ...(lease ? { leaseUntil: lease } : {}) };
+    const doc = await TcgTradeModel.findOneAndUpdate(filter, { $set: patch }, { new: true }).lean<TcgTradeDoc>();
     return doc ? toRecord(doc) : null;
   },
 
@@ -100,4 +105,5 @@ export const TcgTradeRepository: TcgTradeStore & {
   },
 };
 
-export const tcgReservedCards = async (guildId: string, userId: string) => reservedCopies(await TcgTradeRepository.openOffers(guildId, userId));
+export const tcgReservedCards = async (guildId: string, userId: string, release: TcgTradeRelease | null = null) =>
+  reservedExcept(await TcgTradeRepository.openOffers(guildId, userId), release);
