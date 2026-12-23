@@ -539,7 +539,9 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
   150 px est retenue par la corde et ramène au dernier relais.
 - `game/autopilot.ts` cherche une suite d'entrées jusqu'au sommet en jouant le vrai moteur : les
   tests prouvent ainsi que chaque montagne se grimpe et que son journal est accepté ; l'aperçu
-  s'en sert pour les captures (`?view=ascension&autoplay=12&course=meleze`, ignoré dans Discord).
+  de dev (Vite) s'en sert pour les captures (`?view=ascension&autoplay=12&course=meleze`). Il sort un
+  journal valide : **jamais dans le bundle de prod**. `run/autoplay.ts` ne le charge que sous
+  `import.meta.env.DEV`, et `vite.config.ts` fait échouer le build s'il y entre quand même.
   **Changer une constante du moteur ou un `shape` de `courses.ts` peut rendre une voie
   infranchissable** : `npm test` le dit, et les records existants ne sont plus comparables
   (nouvel `id` de montagne dans ce cas).
@@ -551,10 +553,15 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
   rejeu pour borner le CPU, ~0,5 s au pire), sommet pas atteint pile au dernier pas.
 - Routes (`/api/activity/ascension/*`, membres de `GUILD_ID`, `no-store`) : `menu` (montagnes,
   record et rang du joueur, personnage), `character` (choix gardé dans `ascension_profiles`),
-  `start` (ticket à usage unique, en mémoire, 2 h), `finish`, `leaderboard?course=`. Meilleur temps
+  `start` (ticket à usage unique, en mémoire, 2 h), `finish`, `leaderboard?course=`. `finish` se renvoie
+  sans risque (`run-settlements.ts`) : même verdict pendant 15 min, et ticket rendu si le jugement plante ;
+  le front réessaie seul puis propose « Renvoyer ». Meilleur temps
   par membre et par montagne dans `ascension_records`, avec le personnage du record. Aucune
   récompense en argent.
 - Personnages (`characters.ts`) purement cosmétiques : le classement reste équitable.
+- `?view=ascension&course=<id>` lance directement cette montagne. Pendant une course, un bouton Activity
+  cliqué dans Discord passe par `guardLeave` (`ViewContext`) : le jeu se met en pause et demande
+  confirmation avant de quitter. Le plein écran garde `PackTheater` monté ; un pack ouvert ailleurs met la course en pause.
 - Le contrat d'API est `src/features/ascension/ascension.types.ts`.
 - Nouvelle montagne = une entrée dans `game/courses.ts` (id, graine, `shape`) : les records sont
   rangés par `courseId`. E2E navigateur : `activity/e2e/ascension.mjs` (workflow

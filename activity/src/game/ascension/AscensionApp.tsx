@@ -6,9 +6,12 @@ import { courseById, DEFAULT_COURSE } from '../../../../src/features/ascension/g
 import { levelFor } from '../../../../src/features/ascension/game/level';
 import { avatarUrl } from '../../lib/api';
 import { fetchAscensionMenu, saveAscensionCharacter } from '../../lib/ascension-api';
+import type { GuardLeave } from '../../lib/leave-guard';
+import { useLive } from '../../lib/live';
 import type { Session } from '../../lib/session';
 import { gameAudio } from './audio';
 import { MenuBackdrop } from './render/MenuBackdrop';
+import { autoplayAvailable } from './run/autoplay';
 import { RunView, type Autoplay } from './run/RunView';
 import { CharacterScreen } from './screens/CharacterScreen';
 import { LeaderboardScreen } from './screens/LeaderboardScreen';
@@ -23,6 +26,7 @@ interface AscensionAppProps {
   session: Session;
   me: ActivityUser;
   params: Record<string, string>;
+  guardLeave: GuardLeave;
   onQuit: () => void;
 }
 
@@ -42,16 +46,23 @@ function loadAvatar(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
-/** En aperçu seulement, `?view=ascension&autoplay=8&course=meleze` fait grimper le pilote automatique : sert aux captures de la CI. */
-function previewAutoplay(session: Session, params: Record<string, string>): { autoplay: Autoplay; courseId: string } | null {
+/** En aperçu de dev seulement, `?view=ascension&autoplay=8&course=meleze` fait grimper le pilote automatique : sert aux captures de la CI. */
+function previewAutoplay(session: Session, params: Record<string, string>): Autoplay | null {
   const speed = Number(params.autoplay);
-  if (session.mode !== 'preview' || !speed) return null;
-  return { autoplay: { speed: Math.min(16, Math.max(1, speed)) }, courseId: courseById(params.course)?.id ?? DEFAULT_COURSE.id };
+  if (!autoplayAvailable || session.mode !== 'preview' || !speed) return null;
+  return { speed: Math.min(16, Math.max(1, speed)) };
 }
 
-export default function AscensionApp({ session, me, params, onQuit }: AscensionAppProps) {
+function initialScreen(params: Record<string, string>, demo: Autoplay | null): Screen {
+  const course = courseById(params.course);
+  if (course) return { kind: 'run', courseId: course.id, attempt: 0 };
+  return demo ? { kind: 'run', courseId: DEFAULT_COURSE.id, attempt: 0 } : { kind: 'title' };
+}
+
+export default function AscensionApp({ session, me, params, guardLeave, onQuit }: AscensionAppProps) {
   const demo = useMemo(() => previewAutoplay(session, params), [session, params]);
-  const [screen, setScreen] = useState<Screen>(demo ? { kind: 'run', courseId: demo.courseId, attempt: 0 } : { kind: 'title' });
+  const [screen, setScreen] = useState<Screen>(() => initialScreen(params, demo));
+  const latestPackShow = useLive().shows.filter(show => show.opener.id === me.id).at(-1)?.id ?? null;
   const [menu, setMenu] = useState<AscensionMenu | null>(null);
   const [menuFailed, setMenuFailed] = useState(false);
   const [characterId, setCharacterId] = useState(CHARACTERS[0].id);
@@ -81,7 +92,7 @@ export default function AscensionApp({ session, me, params, onQuit }: AscensionA
   }, [me.id]);
 
   useEffect(() => gameAudio.configure(options), [options]);
-  useEffect(() => () => gameAudio.setWind(0), []);
+  useEffect(() => () => gameAudio.close(), []);
 
   const pickCharacter = (id: string) => {
     const previous = characterId;
@@ -107,7 +118,9 @@ export default function AscensionApp({ session, me, params, onQuit }: AscensionA
         character={character}
         avatar={avatar}
         options={options}
-        autoplay={demo?.autoplay ?? null}
+        autoplay={demo}
+        packShow={latestPackShow}
+        guardLeave={guardLeave}
         onMenu={title}
         onLeaderboard={() => setScreen({ kind: 'leaderboard', courseId: course.id })}
         onRecorded={refreshMenu}

@@ -1,7 +1,7 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import type { PlayerInput } from '../../../../src/features/ascension/game/climber';
+import { IDLE_STICK, stickDirection } from './stick';
 
-const DEAD_ZONE = 16;
 const KNOB_RANGE = 44;
 
 interface Stick {
@@ -12,39 +12,41 @@ interface Stick {
   dy: number;
 }
 
-function applyStick(touch: PlayerInput, dx: number, dy: number) {
-  touch.left = dx < -DEAD_ZONE;
-  touch.right = dx > DEAD_ZONE;
-  touch.up = dy < -DEAD_ZONE * 1.4;
-  touch.down = dy > DEAD_ZONE * 1.4;
-}
-
-/** Pouce gauche : stick qui apparaît là où on pose le doigt. Pouce droit : saut. */
+/** Pouce gauche : stick qui apparaît là où on pose le doigt. Pouce droit : saut. Chaque côté suit un seul doigt. */
 export function TouchControls({ touch }: { touch: PlayerInput }) {
   const [stick, setStick] = useState<Stick | null>(null);
   const [jumping, setJumping] = useState(false);
+  const stickRef = useRef<Stick | null>(null);
   const jumpPointer = useRef<number | null>(null);
 
+  const updateStick = (next: Stick | null) => {
+    stickRef.current = next;
+    setStick(next);
+  };
+
   const startStick = (event: PointerEvent<HTMLDivElement>) => {
+    if (stickRef.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    setStick({ pointerId: event.pointerId, originX: event.clientX, originY: event.clientY, dx: 0, dy: 0 });
+    updateStick({ pointerId: event.pointerId, originX: event.clientX, originY: event.clientY, dx: 0, dy: 0 });
   };
 
   const moveStick = (event: PointerEvent<HTMLDivElement>) => {
-    if (!stick || stick.pointerId !== event.pointerId) return;
-    const dx = event.clientX - stick.originX;
-    const dy = event.clientY - stick.originY;
-    applyStick(touch, dx, dy);
-    setStick({ ...stick, dx, dy });
+    const current = stickRef.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    const dx = event.clientX - current.originX;
+    const dy = event.clientY - current.originY;
+    Object.assign(touch, stickDirection(touch, dx, dy));
+    updateStick({ ...current, dx, dy });
   };
 
   const endStick = (event: PointerEvent<HTMLDivElement>) => {
-    if (stick && stick.pointerId !== event.pointerId) return;
-    applyStick(touch, 0, 0);
-    setStick(null);
+    if (stickRef.current?.pointerId !== event.pointerId) return;
+    Object.assign(touch, IDLE_STICK);
+    updateStick(null);
   };
 
   const startJump = (event: PointerEvent<HTMLDivElement>) => {
+    if (jumpPointer.current !== null) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     jumpPointer.current = event.pointerId;
     touch.jump = true;

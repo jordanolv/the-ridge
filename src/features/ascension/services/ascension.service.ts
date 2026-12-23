@@ -13,14 +13,17 @@ import { courseById, COURSES, type AscensionCourse } from '../game/courses';
 import { levelFor } from '../game/level';
 import { AscensionProfileRepository } from '../repositories/ascension-profile.repository';
 import { AscensionRecordRepository } from '../repositories/ascension-record.repository';
-import { RunTickets } from './run-tickets';
+import { RunSettlements } from './run-settlements';
+import { RunTickets, type RunTicket } from './run-tickets';
 import { judgeRun } from './run-verdict';
 
 const LEADERBOARD_SIZE = 10;
 const TICKET_TTL_MS = 2 * 60 * 60 * 1000;
+const SETTLEMENT_KEEP_MS = 15 * 60 * 1000;
 const REJECTION_LOG_INTERVAL_MS = 10 * 60 * 1000;
 
 const tickets = new RunTickets(TICKET_TTL_MS);
+const settlements = new RunSettlements<AscensionFinishResult>(tickets, SETTLEMENT_KEEP_MS);
 const lastRejectionLog = new Map<string, number>();
 
 async function logRejection(player: AscensionPlayer, reason: string, now: number): Promise<void> {
@@ -85,9 +88,13 @@ export class AscensionService {
   }
 
   static async finish(player: AscensionPlayer, runId: unknown, inputs: unknown): Promise<AscensionFinishResult> {
-    const ticket = typeof runId === 'string' ? tickets.redeem(runId, player.id) : null;
-    const course = ticket ? courseById(ticket.courseId) : null;
-    if (!ticket || !course) return { ok: false, reason: 'unknown-run' };
+    const settled = typeof runId === 'string' ? settlements.settle(runId, player.id, ticket => this.judge(player, ticket, inputs)) : null;
+    return settled ?? { ok: false, reason: 'unknown-run' };
+  }
+
+  private static async judge(player: AscensionPlayer, ticket: RunTicket, inputs: unknown): Promise<AscensionFinishResult> {
+    const course = courseById(ticket.courseId);
+    if (!course) return { ok: false, reason: 'unknown-run' };
 
     const now = Date.now();
     const verdict = judgeRun(inputs, levelFor(course), now - ticket.issuedAt);

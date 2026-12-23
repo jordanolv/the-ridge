@@ -2,16 +2,16 @@ import { Pause } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AscensionFinishResult } from '../../../../../src/features/ascension/ascension.types';
 import type { AscensionCharacter } from '../../../../../src/features/ascension/characters';
-import { findAscent } from '../../../../../src/features/ascension/game/autopilot';
-import { NO_INPUT, type ClimbEvent, type PlayerInput } from '../../../../../src/features/ascension/game/climber';
+import type { ClimbEvent } from '../../../../../src/features/ascension/game/climber';
 import { STEP_SECONDS } from '../../../../../src/features/ascension/game/constants';
 import type { AscensionCourse } from '../../../../../src/features/ascension/game/courses';
-import { inputOf, InputRecorder } from '../../../../../src/features/ascension/game/input-log';
+import { InputRecorder } from '../../../../../src/features/ascension/game/input-log';
 import { levelFor, zoneAt } from '../../../../../src/features/ascension/game/level';
 import { stepsToMs } from '../../../../../src/features/ascension/game/run-time';
 import { windAt } from '../../../../../src/features/ascension/game/wind';
 import { createWorld, gustAccel, stepWorld, type World } from '../../../../../src/features/ascension/game/world';
 import { finishAscensionRun, startAscensionRun } from '../../../lib/ascension-api';
+import type { GuardLeave } from '../../../lib/leave-guard';
 import type { Session } from '../../../lib/session';
 import { gameAudio } from '../audio';
 import { Controls } from '../controls';
@@ -19,12 +19,18 @@ import { AscensionRenderer } from '../render/renderer';
 import type { GameOptions } from '../settings';
 import { usesTouch } from '../settings';
 import { TouchControls } from '../TouchControls';
+import { loadAutoplayScript, type AutoplayScript } from './autoplay';
 import { hintFor } from './hints';
 import { Hud, useHudWriter } from './Hud';
+import { LeaveConfirm } from './LeaveConfirm';
 import { PauseMenu } from './PauseMenu';
 import { ResultPanel } from './ResultPanel';
+import { withRetries } from './retry';
+import { StartFailure } from './StartFailure';
 
-type Phase = 'starting' | 'countdown' | 'playing' | 'paused' | 'summit' | 'submitting' | 'result' | 'error';
+type Phase = 'starting' | 'start-error' | 'countdown' | 'playing' | 'paused' | 'summit' | 'submitting' | 'result' | 'error';
+
+const RUN_IN_PROGRESS: readonly Phase[] = ['countdown', 'playing', 'paused', 'summit', 'submitting'];
 
 const COUNTDOWN_STEP_MS = 700;
 const MAX_STEPS_PER_FRAME = 24;
@@ -41,28 +47,14 @@ interface RunViewProps {
   avatar: HTMLImageElement | null;
   options: GameOptions;
   autoplay: Autoplay | null;
+  packShow: string | null;
+  guardLeave: GuardLeave;
   onMenu: () => void;
   onLeaderboard: () => void;
   onRecorded: () => void;
 }
 
-function autoplayScript(world: World): (() => PlayerInput) | null {
-  const runs = findAscent(world.level);
-  if (!runs) return null;
-  let index = 0;
-  let used = 0;
-  return () => {
-    while (index < runs.length && used >= runs[index].steps) {
-      index++;
-      used = 0;
-    }
-    if (index >= runs.length) return NO_INPUT;
-    used++;
-    return inputOf(runs[index].mask);
-  };
-}
-
-export function RunView({ session, course, character, avatar, options, autoplay, onMenu, onLeaderboard, onRecorded }: RunViewProps) {
+export function RunView({ session, course, character, avatar, options, autoplay, packShow, guardLeave, onMenu, onLeaderboard, onRecorded }: RunViewProps) {
   const level = useMemo(() => levelFor(course), [course]);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -76,6 +68,8 @@ export function RunView({ session, course, character, avatar, options, autoplay,
   const worldRef = useRef<World>(createWorld(level));
   const recorderRef = useRef(new InputRecorder());
   const finishedSteps = useRef(0);
+  const scriptRef = useRef<AutoplayScript | null>(null);
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
   const hud = useHudWriter();
   const touch = usesTouch(options.touch);
   const showReach = useRef(options.showReach);
@@ -111,10 +105,11 @@ export function RunView({ session, course, character, avatar, options, autoplay,
     recorderRef.current = new InputRecorder();
     setResult(null);
     setPhase('starting');
-    startAscensionRun(session, course.id)
-      .then(run => {
+    Promise.all([startAscensionRun(session, course.id), autoplay ? loadAutoplayScript(level) : null])
+      .then(([run, script]) => {
         if (cancelled) return;
         runIdRef.current = run.runId;
+        scriptRef.current = script;
         setPhase('countdown');
         setCount(3);
         gameAudio.play('countdown');
@@ -133,12 +128,12 @@ export function RunView({ session, course, character, avatar, options, autoplay,
           focus();
         }, COUNTDOWN_STEP_MS);
       })
-      .catch(() => !cancelled && setPhase('error'));
+      .catch(() => !cancelled && setPhase('start-error'));
     return () => {
       cancelled = true;
       if (timer !== null) window.clearInterval(timer);
     };
-  }, [attempt, course.id, focus, level, session, setPhase]);
+  }, [attempt, autoplay, course.id, focus, level, session, setPhase]);
 
   useEffect(() => controls.bindKeyboard(() => (phaseRef.current === 'paused' ? resume() : pause()), () => phaseRef.current === 'playing'), [controls, pause, resume]);
 
@@ -157,7 +152,8 @@ export function RunView({ session, course, character, avatar, options, autoplay,
     if (!runId) return;
     setPhase('submitting');
     try {
-      const outcome = await finishAscensionRun(session, course.id, runId, { inputs: recorderRef.current.encode(), timeMs: stepsToMs(finishedSteps.current) });
+      const run = { inputs: recorderRef.current.encode(), timeMs: stepsToMs(finishedSteps.current) };
+      const outcome = await withRetries(() => finishAscensionRun(session, course.id, runId, run));
       setResult(outcome);
       setPhase('result');
       if (outcome.ok) onRecorded();
@@ -171,7 +167,6 @@ export function RunView({ session, course, character, avatar, options, autoplay,
     const ctx = canvas.getContext('2d')!;
     const renderer = new AscensionRenderer(level, character.look, ctx);
     renderer.avatar = avatar;
-    const script = autoplay && session.mode === 'preview' ? autoplayScript(worldRef.current) : null;
     let frame = 0;
     let last = performance.now();
     let accumulator = 0;
@@ -203,6 +198,7 @@ export function RunView({ session, course, character, avatar, options, autoplay,
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const world = worldRef.current;
+      const script = scriptRef.current;
       if (phaseRef.current === 'playing') {
         accumulator += dt * (script ? (autoplay?.speed ?? 1) : 1);
         let budget = script ? MAX_STEPS_PER_FRAME * Math.max(1, autoplay?.speed ?? 1) : MAX_STEPS_PER_FRAME;
@@ -242,7 +238,24 @@ export function RunView({ session, course, character, avatar, options, autoplay,
       observer.disconnect();
       gameAudio.setWind(0);
     };
-  }, [attempt, autoplay, avatar, character.look, controls, course, hud, level, session.mode, setPhase, submit, touch]);
+  }, [attempt, autoplay, avatar, character.look, controls, course, hud, level, setPhase, submit, touch]);
+
+  useEffect(() => {
+    if (packShow) pause();
+  }, [packShow, pause]);
+
+  const inProgress = RUN_IN_PROGRESS.includes(phase);
+  useEffect(() => {
+    if (!inProgress) return;
+    return guardLeave(leave => {
+      pause();
+      setPendingLeave(() => leave);
+    });
+  }, [guardLeave, inProgress, pause]);
+
+  useEffect(() => {
+    if (pendingLeave && phase === 'playing') pause();
+  }, [pendingLeave, phase, pause]);
 
   const restart = () => {
     controls.release();
@@ -264,6 +277,7 @@ export function RunView({ session, course, character, avatar, options, autoplay,
           <span key={count} className="animate-rise text-8xl font-black text-white drop-shadow-[0_4px_24px_rgba(103,232,249,0.6)]">{count > 0 ? count : 'Grimpe !'}</span>
         </div>
       )}
+      {phase === 'start-error' && <StartFailure onRetry={restart} onMenu={onMenu} />}
       {phase === 'starting' && <p className="absolute inset-x-0 top-1/2 text-center text-sm font-semibold text-white/70">Préparation de la cordée…</p>}
       {phase === 'paused' && <PauseMenu onResume={resume} onRestart={restart} onQuit={onMenu} />}
       {(phase === 'submitting' || phase === 'result' || phase === 'error') && (
@@ -273,10 +287,12 @@ export function RunView({ session, course, character, avatar, options, autoplay,
           course={course}
           falls={worldRef.current.climber.falls}
           onRetry={restart}
+          onResend={() => void submit()}
           onLeaderboard={onLeaderboard}
           onMenu={onMenu}
         />
       )}
+      {pendingLeave && <LeaveConfirm onStay={() => setPendingLeave(null)} onLeave={pendingLeave} />}
     </div>
   );
 }

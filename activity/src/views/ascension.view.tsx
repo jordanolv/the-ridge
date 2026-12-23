@@ -4,4 +4,9 @@ import meta from '../../../src/features/activity/views/ascension.view';
 import { Ascension } from '../pages/Ascension';
 import { defineView } from './view';
 
-export default defineView(meta, MountainSnow, ({ session, home, params, navigate }) => <Ascension session={session} me={home.user} params={params} onQuit={() => navigate(HOME_VIEW_ID)} />, { fullscreen: true });
+export default defineView(
+  meta,
+  MountainSnow,
+  ({ session, home, params, navigate, guardLeave }) => <Ascension session={session} me={home.user} params={params} guardLeave={guardLeave} onQuit={() => navigate(HOME_VIEW_ID)} />,
+  { fullscreen: true },
+);

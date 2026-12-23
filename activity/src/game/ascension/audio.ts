@@ -55,13 +55,13 @@ export class GameAudio {
     this.windGain.gain.setTargetAtTime(target, this.context.currentTime, 0.4);
   }
 
-  suspend(): void {
-    void this.context?.suspend();
-  }
-
+  /** En quittant le jeu : le bruit du vent tourne en boucle et garderait la session audio du téléphone ouverte. Le prochain `unlock` repart de zéro. */
   close(): void {
-    void this.context?.close();
+    void this.context?.close().catch(() => undefined);
     this.context = null;
+    this.master = null;
+    this.windGain = null;
+    this.noise = null;
   }
 
   private tone(freq: number, duration: number, type: OscillatorType, gain: number, delay = 0, slideTo?: number): void {

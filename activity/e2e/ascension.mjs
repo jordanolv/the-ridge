@@ -159,6 +159,19 @@ async function mobile(browser, problems) {
   const climbed = await altitude(page);
   assert.ok(climbed > start + 20, `le stick tactile fait grimper (${start} → ${climbed} m)`);
   step(`9. mobile : menu, stick tactile qui fait grimper (${start} → ${climbed} m)`);
+
+  const thumb = { x: 90, y: 640, id: 1 };
+  const palm = { x: 160, y: 520, id: 2 };
+  const idleStick = page.getByTestId('ascension-touch').getByText('bouger');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...thumb, y: 590 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...thumb, y: 590 }, palm] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...thumb, y: 590 }] });
+  await page.waitForTimeout(300);
+  assert.equal(await idleStick.count(), 0, 'un second doigt levé ne relâche pas le stick du pouce');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await idleStick.waitFor();
+  step('10. mobile : un second doigt posé puis levé ne détourne pas le stick');
   await context.close();
 }
 

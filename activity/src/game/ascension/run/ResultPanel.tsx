@@ -1,4 +1,4 @@
-import { Home, RotateCcw, Trophy } from 'lucide-react';
+import { Home, RotateCcw, Send, Trophy } from 'lucide-react';
 import type { AscensionFinishResult, AscensionRejection } from '../../../../../src/features/ascension/ascension.types';
 import type { AscensionCourse } from '../../../../../src/features/ascension/game/courses';
 import { levelFor } from '../../../../../src/features/ascension/game/level';
@@ -20,11 +20,12 @@ interface ResultPanelProps {
   course: AscensionCourse;
   falls: number;
   onRetry: () => void;
+  onResend: () => void;
   onLeaderboard: () => void;
   onMenu: () => void;
 }
 
-export function ResultPanel({ phase, result, course, falls, onRetry, onLeaderboard, onMenu }: ResultPanelProps) {
+export function ResultPanel({ phase, result, course, falls, onRetry, onResend, onLeaderboard, onMenu }: ResultPanelProps) {
   const summit = course.baseAltitude + metersClimbed(levelFor(course).height);
   const ok = result?.ok ? result : null;
   return (
@@ -35,7 +36,7 @@ export function ResultPanel({ phase, result, course, falls, onRetry, onLeaderboa
         <p className="text-sm text-white/60">{formatNumber(summit)} m</p>
 
         {phase === 'submitting' && <p className="mt-6 text-sm font-semibold text-white/70">Le serveur rejoue ton ascension…</p>}
-        {phase === 'error' && <p className="mt-6 text-sm font-semibold text-rose-200">Connexion perdue : ton temps n’a pas pu être envoyé.</p>}
+        {phase === 'error' && <p className="mt-6 text-sm font-semibold text-rose-200">Connexion perdue : ton temps n’a pas encore été envoyé. Ta course est gardée, renvoie-la.</p>}
         {phase === 'result' && result && !result.ok && <p className="mt-6 text-sm font-semibold text-rose-200">{REJECTIONS[result.reason]}</p>}
         {ok && (
           <>
@@ -55,7 +56,12 @@ export function ResultPanel({ phase, result, course, falls, onRetry, onLeaderboa
           </>
         )}
         <div className="mt-6 flex flex-col gap-2">
-          <MenuButton primary autoFocus icon={<RotateCcw size={18} />} onClick={onRetry}>
+          {phase === 'error' && (
+            <MenuButton primary autoFocus testId="ascension-resend" icon={<Send size={18} />} onClick={onResend}>
+              Renvoyer
+            </MenuButton>
+          )}
+          <MenuButton primary={phase !== 'error'} autoFocus={phase !== 'error'} icon={<RotateCcw size={18} />} onClick={onRetry}>
             Rejouer
           </MenuButton>
           <MenuButton icon={<Trophy size={18} />} onClick={onLeaderboard}>

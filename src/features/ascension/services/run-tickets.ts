@@ -36,6 +36,13 @@ export class RunTickets {
     return this.expired(ticket) ? null : ticket;
   }
 
+  /** Rend un ticket dont le jugement a échoué, sauf si le joueur a relancé une course entre-temps. */
+  reinstate(ticket: RunTicket): void {
+    if (this.expired(ticket) || this.openRunByUser.has(ticket.userId)) return;
+    this.tickets.set(ticket.runId, ticket);
+    this.openRunByUser.set(ticket.userId, ticket.runId);
+  }
+
   private expired(ticket: RunTicket): boolean {
     return this.now() - ticket.issuedAt > this.ttlMs;
   }

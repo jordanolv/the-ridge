@@ -10,6 +10,7 @@ import { fetchHome, fetchLaunchTarget } from './lib/api';
 import { DEFAULT_ACTIVITY_BRANDING, DEFAULT_ACTIVITY_FEATURES, InstanceConfigProvider } from './lib/branding';
 import { useHasUnreadChangelog } from './lib/changelog-seen';
 import { DailyProvider } from './lib/daily';
+import { createLeaveGuard } from './lib/leave-guard';
 import { onLaunchRequest, startLive } from './lib/live';
 import { connect, describeError, type Session } from './lib/session';
 import { HOME_TARGET, resolveTarget, viewOf, viewsFor } from './views/registry';
@@ -32,6 +33,7 @@ function initialTarget(session: Session): Promise<ActivityLaunchTarget | null> {
 export function App() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [route, setRoute] = useState<ActivityLaunchTarget>(HOME_TARGET);
+  const [leaveGuard] = useState(createLeaveGuard);
 
   const isAdmin = state.status === 'ready' && state.home.isAdmin;
   const branding = state.status === 'ready' ? state.session.config.branding : DEFAULT_ACTIVITY_BRANDING;
@@ -73,8 +75,14 @@ export function App() {
 
   useEffect(() => {
     if (!session) return;
-    return onLaunchRequest(() => void fetchLaunchTarget(session).then(target => goTo(target, isAdmin, session.config.features), () => undefined));
-  }, [session, goTo, isAdmin]);
+    return onLaunchRequest(
+      () =>
+        void fetchLaunchTarget(session).then(
+          target => target && leaveGuard.leave(() => goTo(target, isAdmin, session.config.features)),
+          () => undefined,
+        ),
+    );
+  }, [session, goTo, isAdmin, leaveGuard]);
 
   const refreshHome = useCallback(() => {
     if (!session) return;
@@ -88,31 +96,36 @@ export function App() {
   const hasUnreadChangelog = useHasUnreadChangelog(latestVersion);
   const unreadViews = useMemo(() => (hasUnreadChangelog ? new Set([HOME_TARGET.view]) : undefined), [hasUnreadChangelog]);
 
+  const page = state.status === 'ready' && <div key={view.id}>{view.render({ session: state.session, home: state.home, params, navigate, guardLeave: leaveGuard.set })}</div>;
+
   return (
     <InstanceConfigProvider branding={branding} features={features}>
       <Backdrop />
       {state.status === 'loading' && <SplashScreen />}
       {state.status === 'error' && <ErrorScreen message={state.message} detail={state.detail} onRetry={start} />}
-      {state.status === 'ready' && view.fullscreen && <div key={view.id}>{view.render({ session: state.session, home: state.home, params, navigate })}</div>}
-      {state.status === 'ready' && !view.fullscreen && (
+      {state.status === 'ready' && (
         <DailyProvider session={state.session} onClaimed={refreshHome}>
-          <div className="flex h-full">
-            <Sidebar views={views} active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />
-            <main className="min-w-0 flex-1 overflow-y-auto pt-below-overlay-5 px-4 pb-28 md:px-8 md:pb-8">
-              <div className="mx-auto max-w-6xl">
-                <TopBar user={state.home.user} />
-                {state.session.mode === 'preview' && (
-                  <p className="mb-4 inline-block rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">
-                    Aperçu hors Discord — données d'exemple
-                  </p>
-                )}
-                <div key={view.id}>{view.render({ session: state.session, home: state.home, params, navigate })}</div>
-              </div>
-            </main>
-            <BottomNav views={views} active={view.id} onSelect={navigate} unreadViews={unreadViews} />
-            <PackTheater session={state.session} me={state.home.user} mapboxToken={state.session.config.mapboxToken} onOwnShowEnd={refreshHome} />
-            <DailyNoticeToast />
-          </div>
+          {view.fullscreen ? (
+            page
+          ) : (
+            <div className="flex h-full">
+              <Sidebar views={views} active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />
+              <main className="min-w-0 flex-1 overflow-y-auto pt-below-overlay-5 px-4 pb-28 md:px-8 md:pb-8">
+                <div className="mx-auto max-w-6xl">
+                  <TopBar user={state.home.user} />
+                  {state.session.mode === 'preview' && (
+                    <p className="mb-4 inline-block rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">
+                      Aperçu hors Discord — données d'exemple
+                    </p>
+                  )}
+                  {page}
+                </div>
+              </main>
+              <BottomNav views={views} active={view.id} onSelect={navigate} unreadViews={unreadViews} />
+            </div>
+          )}
+          <PackTheater session={state.session} me={state.home.user} mapboxToken={state.session.config.mapboxToken} onOwnShowEnd={refreshHome} />
+          <DailyNoticeToast />
         </DailyProvider>
       )}
     </InstanceConfigProvider>
