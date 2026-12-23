@@ -36,6 +36,9 @@ function toConfig(doc: Partial<TcgConfigDoc> | null): TcgConfigView {
     voiceFragmentsPerHour: doc?.voiceFragmentsPerHour ?? TCG_CONFIG_DEFAULTS.voiceFragmentsPerHour,
     gameBoosterChance: doc?.gameBoosterChance ?? TCG_CONFIG_DEFAULTS.gameBoosterChance,
     duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS, ...(doc?.duplicateFragments ?? {}) },
+    tradeRarityTolerance: doc?.tradeRarityTolerance ?? TCG_CONFIG_DEFAULTS.tradeRarityTolerance,
+    tradeMinServerDays: doc?.tradeMinServerDays ?? TCG_CONFIG_DEFAULTS.tradeMinServerDays,
+    tradeMinAccountDays: doc?.tradeMinAccountDays ?? TCG_CONFIG_DEFAULTS.tradeMinAccountDays,
     overlays: toSlots(doc?.overlays),
   };
 }

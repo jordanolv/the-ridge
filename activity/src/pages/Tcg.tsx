@@ -13,6 +13,7 @@ import {
   type TcgRarity,
   type TcgShopBooster,
 } from '../../../src/features/tcg/tcg.types';
+import { SectionTabs, type SectionTab } from '../components/SectionTabs';
 import { BoosterReveal } from '../components/tcg/BoosterReveal';
 import { Badge, Card, CardTitle, LoadFailure, PageHeader, Skeleton } from '../components/ui';
 import { useBranding } from '../lib/branding';
@@ -20,6 +21,10 @@ import { formatNumber, plural } from '../lib/format';
 import type { Session } from '../lib/session';
 import { buyTcgBooster, claimTcgWeekly, fetchTcg, openTcgBooster, recycleTcgDuplicates, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
 import { useResource } from '../lib/use-resource';
+import tcgView from '../../../src/features/activity/views/tcg.view';
+import type { Navigate } from '../views/view';
+import { TcgAlbum } from './TcgAlbum';
+import { TcgTrades } from './TcgTrades';
 
 const PURCHASE_ERRORS: Record<TcgPurchaseFailure, string> = {
   disabled: 'Le TCG n’est pas encore ouvert.',
@@ -244,7 +249,7 @@ function OwnedBoosters({
   );
 }
 
-export function Tcg({ session }: { session: Session }) {
+function TcgBoosters({ session }: { session: Session }) {
   const { currencySymbol } = useBranding();
   const load = useCallback(() => fetchTcg(session), [session]);
   const { resource, reload } = useResource(load);
@@ -338,23 +343,17 @@ export function Tcg({ session }: { session: Session }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        title="Cartes"
-        subtitle="Ouvre des boosters et complète tes séries."
-        aside={
-          <div className="flex flex-wrap gap-2">
-            <Badge className="text-amber-200">
-              <Coins size={12} /> {formatNumber(summary.balance)} {currencySymbol}
-            </Badge>
-            <Badge className="text-cyan-200">
-              <Puzzle size={12} /> {formatNumber(summary.fragments)}/{formatNumber(summary.fragmentsPerBooster)} fragments
-            </Badge>
-            <Badge className="text-white/75">
-              <Sparkles size={12} /> {formatNumber(summary.collection.owned)}/{formatNumber(summary.collection.total)} cartes
-            </Badge>
-          </div>
-        }
-      />
+      <div className="flex flex-wrap gap-2">
+        <Badge className="text-amber-200">
+          <Coins size={12} /> {formatNumber(summary.balance)} {currencySymbol}
+        </Badge>
+        <Badge className="text-cyan-200">
+          <Puzzle size={12} /> {formatNumber(summary.fragments)}/{formatNumber(summary.fragmentsPerBooster)} fragments
+        </Badge>
+        <Badge className="text-white/75">
+          <Sparkles size={12} /> {formatNumber(summary.collection.owned)}/{formatNumber(summary.collection.total)} cartes
+        </Badge>
+      </div>
 
       {!summary.enabled && (
         <Card>
@@ -408,6 +407,49 @@ export function Tcg({ session }: { session: Session }) {
       </section>
 
       {opening && <BoosterReveal opening={opening} onRevealed={revealed} onClose={() => setOpening(null)} />}
+    </div>
+  );
+}
+
+type TcgSection = 'boosters' | 'album' | 'trades';
+
+const SECTIONS: readonly SectionTab<TcgSection>[] = [
+  { id: 'boosters', emoji: '🎁', label: 'Boosters' },
+  { id: 'album', emoji: '📖', label: 'Album' },
+  { id: 'trades', emoji: '🔁', label: 'Échanges' },
+];
+
+const tcgSection = (value: string | undefined): TcgSection => SECTIONS.find(section => section.id === value)?.id ?? 'boosters';
+
+export function Tcg({ session, myId, params, navigate }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate }) {
+  const section = tcgSection(params.section);
+  const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const go = (next: TcgSection, extra: Record<string, string> = {}) => {
+    setNotice(null);
+    navigate(tcgView.id, { section: next, ...extra });
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Cartes" subtitle="Ouvre des boosters, complète tes séries et échange tes doubles." />
+      <SectionTabs label="Cartes" tabs={SECTIONS} active={section} onSelect={next => go(next)} />
+      {notice && (
+        <p role="status" className={`rounded-xl px-4 py-2 text-sm ${notice.tone === 'error' ? 'bg-rose-500/15 text-rose-200' : 'bg-emerald-500/15 text-emerald-200'}`}>
+          {notice.text}
+        </p>
+      )}
+      <div key={`${section}:${params.user ?? ''}`} className="animate-fade-in">
+        {section === 'boosters' && <TcgBoosters session={session} />}
+        {section === 'album' && (
+          <TcgAlbum
+            session={session}
+            myId={myId}
+            userId={params.user}
+            onSelectMember={userId => go('album', userId === myId ? {} : { user: userId })}
+            onTradeSent={text => setNotice({ tone: 'success', text })}
+          />
+        )}
+        {section === 'trades' && <TcgTrades session={session} myId={myId} onNotice={(tone, text) => setNotice({ tone, text })} />}
+      </div>
     </div>
   );
 }

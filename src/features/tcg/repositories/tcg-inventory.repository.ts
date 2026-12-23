@@ -1,8 +1,9 @@
 import TcgUserInventoryModel, { type TcgUserInventoryDoc } from '../models/tcg-user-inventory.model';
-import { addOpenedCards } from '../services/tcg-inventory.math';
+import { addOpenedCards, exchangeCards } from '../services/tcg-inventory.math';
 import { TCG_OPENING_RECEIPT_RETENTION_MS, type TcgCommitResult, type TcgInventoryCommitter, type TcgOpeningCommit } from '../services/tcg-opening.store';
 import { fragmentGain, type TcgFragmentGain, type TcgRecyclePlan } from '../services/tcg-rewards.rules';
 import type { TcgRecycleOutcome } from '../services/tcg-rewards.service';
+import type { TcgTradeInventory } from '../services/tcg-trade.service';
 import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 const COMMIT_ATTEMPTS = 8;
@@ -69,7 +70,7 @@ export const TcgInventoryRepository: TcgInventoryCommitter & {
   grantBoostersOnce(guildId: string, userId: string, boosterId: string, quantity: number, receipt: string): Promise<void>;
   hasReceipt(guildId: string, userId: string, receipt: string): Promise<boolean>;
   snapshot(guildId: string, userId: string): Promise<TcgInventorySnapshot>;
-} = {
+} & TcgTradeInventory = {
   /** Le reçu est écrit dans la même mise à jour que le booster : un rejeu ne crédite rien. */
   async creditTransitionBooster(guildId, userId, receipt) {
     await ensureInventory(guildId, userId);
@@ -126,8 +127,38 @@ export const TcgInventoryRepository: TcgInventoryCommitter & {
       boosters: (row?.boosters ?? []).filter(stock => stock.count > 0).map(({ boosterId, count }) => ({ boosterId, count })),
       transitionBoosters: row?.transitionBoosters ?? 0,
       fragments: row?.fragments ?? 0,
-      cards: (row?.cards ?? []).map(({ cardId, count }) => ({ cardId, count })),
+      cards: (row?.cards ?? []).filter(card => card.count > 0).map(({ cardId, count }) => ({ cardId, count })),
     };
+  },
+
+  async owned(guildId, userId) {
+    const row = await TcgUserInventoryModel.findOne({ guildId, userId }, { cards: 1 }).lean<InventoryRow>();
+    return new Map((row?.cards ?? []).filter(card => card.count > 0).map(card => [card.cardId, card.count]));
+  },
+
+  async apply(guildId, userId, receipt, remove, add, at) {
+    await ensureInventory(guildId, userId);
+    for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
+      const row = await TcgUserInventoryModel.findOne({ guildId, userId }).lean<InventoryRow>();
+      if (!row) throw new Error('inventaire TCG introuvable');
+      if (row.receipts?.includes(receipt)) return 'already';
+      const cards = exchangeCards(row.cards ?? [], remove, add, at);
+      if (!cards) return 'missing';
+      const result = await TcgUserInventoryModel.updateOne(
+        { _id: row._id, revision: revisionFilter(row.revision), receipts: { $ne: receipt } },
+        [
+          {
+            $set: {
+              cards: { $literal: cards },
+              revision: { $add: [{ $ifNull: ['$revision', 0] }, 1] },
+              receipts: { $concatArrays: [{ $ifNull: ['$receipts', []] }, [receipt]] },
+            },
+          },
+        ],
+      );
+      if (result.matchedCount === 1) return 'applied';
+    }
+    throw new Error('échange TCG en conflit, réessayer');
   },
 
   async commitOpening(commit) {

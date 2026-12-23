@@ -99,6 +99,9 @@ export interface TcgConfigView {
   voiceFragmentsPerHour: number;
   gameBoosterChance: number;
   duplicateFragments: Record<TcgRarity, number>;
+  tradeRarityTolerance: number;
+  tradeMinServerDays: number;
+  tradeMinAccountDays: number;
   overlays: TcgOverlaySlot[];
 }
 
@@ -325,6 +328,10 @@ export interface TcgConfigInput {
   fragmentsPerBooster?: number;
   gameBoosterChance?: number;
   duplicateFragments?: Partial<Record<TcgRarity, number>>;
+  weeklyTradeLimit?: number;
+  tradeRarityTolerance?: number;
+  tradeMinServerDays?: number;
+  tradeMinAccountDays?: number;
 }
 
 export type TcgPurchaseFailure = 'disabled' | 'closed' | 'booster' | 'quantity' | 'limit' | 'funds' | 'conflict' | 'busy';
@@ -403,3 +410,117 @@ export interface TcgOpeningView {
 export type TcgOpenResult =
   | { ok: true; opening: TcgOpeningView; summary: TcgPlayerSummary | null }
   | { ok: false; reason: TcgOpenFailure; summary: TcgPlayerSummary | null };
+
+export const TCG_UNTRADEABLE_RARITIES: readonly TcgRarity[] = ['secret'];
+export const TCG_TRADE_MAX_CARDS = 3;
+export const TCG_TRADE_MAX_PENDING = 5;
+export const TCG_TRADE_TTL_MS = 72 * 3_600_000;
+
+export const isTcgTradeable = (rarity: TcgRarity) => !TCG_UNTRADEABLE_RARITIES.includes(rarity);
+
+export type TcgTradeStatus = 'pending' | 'accepting' | 'failing' | 'completed' | 'refused' | 'cancelled' | 'countered' | 'expired' | 'failed' | 'blocked';
+
+export const TCG_OPEN_TRADE_STATUSES: readonly TcgTradeStatus[] = ['pending', 'accepting', 'failing'];
+
+export type TcgTradeGuard =
+  | 'proposer-not-member'
+  | 'target-not-member'
+  | 'proposer-new-member'
+  | 'target-new-member'
+  | 'proposer-new-account'
+  | 'target-new-account';
+
+export type TcgTradeFailure =
+  | 'disabled'
+  | 'self'
+  | 'cards'
+  | 'untradeable'
+  | 'unequal'
+  | 'guard'
+  | 'missing'
+  | 'unavailable'
+  | 'too-many'
+  | 'limit'
+  | 'trade'
+  | 'expired'
+  | 'busy';
+
+export interface TcgTradeMember {
+  id: string;
+  displayName: string;
+}
+
+export interface TcgTradeView {
+  id: string;
+  from: TcgTradeMember;
+  to: TcgTradeMember;
+  offered: TcgDisplayCard[];
+  requested: TcgDisplayCard[];
+  status: TcgTradeStatus;
+  failure: string | null;
+  parentTradeId: string | null;
+  createdAt: string;
+  expiresAt: string;
+  resolvedAt: string | null;
+}
+
+export interface TcgTradeRulesView {
+  tolerance: number;
+  maxCards: number;
+  weeklyLimit: number;
+  completedThisWeek: number;
+  minServerDays: number;
+  minAccountDays: number;
+}
+
+export interface TcgTradesView {
+  enabled: boolean;
+  incoming: TcgTradeView[];
+  outgoing: TcgTradeView[];
+  history: TcgTradeView[];
+  rules: TcgTradeRulesView;
+}
+
+export type TcgTradeResult =
+  | { ok: true; trade: TcgTradeView; replayed: boolean }
+  | { ok: false; reason: TcgTradeFailure; guard?: TcgTradeGuard };
+
+export interface TcgAlbumCard {
+  id: string;
+  number: number;
+  rarity: TcgRarity;
+  count: number;
+  tradeable: number;
+  display: TcgDisplayCard | null;
+}
+
+export interface TcgAlbumSet {
+  id: string;
+  code: string;
+  name: string;
+  icon: string;
+  printedTotal: number;
+  owned: number;
+  total: number;
+  cards: TcgAlbumCard[];
+}
+
+export interface TcgAlbumView {
+  enabled: boolean;
+  owner: TcgTradeMember & { self: boolean };
+  notice: 'member-unavailable' | null;
+  trade: { tolerance: number; maxCards: number };
+  sets: TcgAlbumSet[];
+}
+
+export interface TcgTradeLogEntry {
+  id: string;
+  from: TcgTradeMember;
+  to: TcgTradeMember;
+  offered: { title: string; rarity: TcgRarity; label: string }[];
+  requested: { title: string; rarity: TcgRarity; label: string }[];
+  status: TcgTradeStatus;
+  failure: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}

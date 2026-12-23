@@ -34,6 +34,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/stats',
     'get /api/activity/stats/members',
     'get /api/activity/tcg',
+    'get /api/activity/tcg/album',
+    'get /api/activity/tcg/trades',
     'get /api/tcg/assets/:id',
     'post /api/activity/daily/claim',
     'post /api/activity/expeditions/launch',
@@ -48,6 +50,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/tcg/boosters/open',
     'post /api/activity/tcg/duplicates/recycle',
     'post /api/activity/tcg/openings/:openingId/revealed',
+    'post /api/activity/tcg/trades',
+    'post /api/activity/tcg/trades/:tradeId/:action',
     'post /api/activity/tcg/weekly/claim',
   ]);
 });

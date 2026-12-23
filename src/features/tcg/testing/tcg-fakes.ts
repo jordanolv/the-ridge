@@ -38,6 +38,9 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
         voiceFragmentsPerHour: 4,
         gameBoosterChance: 10,
         duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS },
+        tradeRarityTolerance: 0,
+        tradeMinServerDays: 14,
+        tradeMinAccountDays: 30,
         overlays: [],
       },
     );
@@ -341,6 +344,7 @@ export function fakeTcgAdminServices(guildId: string | null = TCG_GUILD) {
       catalog: new TcgCatalogService({ catalog: world.catalog, assets: new MemoryTcgAssets(), styles: world.styles }),
       transition: world.service(),
       boosters: new TcgBoosterCatalogService(new MemoryTcgBoosters(world.catalog)),
+      tradeLog: async () => [],
     },
   };
 }

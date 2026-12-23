@@ -4,6 +4,7 @@ import type {
   TcgBoosterView,
   TcgCardView,
   TcgConfigView,
+  TcgDisplayCard,
   TcgPlayerSummary,
   TcgRevealedCard,
   TcgSetView,
@@ -76,6 +77,23 @@ export function duplicatesOf(
   return { cards: count, fragments };
 }
 
+export function displayCards(cards: readonly TcgCardView[], sets: readonly TcgSetView[], config: TcgConfigView, styles: readonly TcgStyleView[]): Map<string, TcgDisplayCard> {
+  const setsById = new Map(sets.map(set => [set.id, set]));
+  const displays = new Map<string, TcgDisplayCard>();
+  for (const card of cards) {
+    const set = setsById.get(card.setId);
+    if (!set) continue;
+    const frame = resolveTcgFrame(card, set.overlays, config.overlays, [...styles]);
+    displays.set(card.id, {
+      card,
+      set: { code: set.code, name: set.name, icon: set.icon, printedTotal: set.printedTotal },
+      overlay: frame.overlay,
+      css: frame.style?.css ?? null,
+    });
+  }
+  return displays;
+}
+
 export class TcgPlayerService {
   constructor(private readonly deps: TcgPlayerDeps) {}
 
@@ -116,28 +134,20 @@ export class TcgPlayerService {
   }
 
   async revealed(guildId: string, drawn: readonly { cardId: string; isNew: boolean }[]): Promise<TcgRevealedCard[]> {
+    const displays = await this.displays(guildId, drawn.map(card => card.cardId));
+    return drawn.flatMap(({ cardId, isNew }) => {
+      const display = displays.get(cardId);
+      return display ? [{ ...display, isNew }] : [];
+    });
+  }
+
+  async displays(guildId: string, cardIds: readonly string[]): Promise<Map<string, TcgDisplayCard>> {
     const [config, sets, styles, cards] = await Promise.all([
       this.deps.config(guildId),
       this.deps.sets(guildId),
       this.deps.styles(guildId),
-      this.deps.cards(guildId, drawn.map(card => card.cardId)),
+      this.deps.cards(guildId, [...new Set(cardIds)]),
     ]);
-    const cardsById = new Map(cards.map(card => [card.id, card]));
-    const setsById = new Map(sets.map(set => [set.id, set]));
-    return drawn.flatMap(({ cardId, isNew }) => {
-      const card = cardsById.get(cardId);
-      const set = card ? setsById.get(card.setId) : undefined;
-      if (!card || !set) return [];
-      const frame = resolveTcgFrame(card, set.overlays, config.overlays, styles);
-      return [
-        {
-          card,
-          set: { code: set.code, name: set.name, icon: set.icon, printedTotal: set.printedTotal },
-          overlay: frame.overlay,
-          css: frame.style?.css ?? null,
-          isNew,
-        },
-      ];
-    });
+    return displayCards(cards, sets, config, styles);
   }
 }

@@ -26,6 +26,7 @@ achats et ouvertures (`disabled`).
 | `tcg_booster_purchases` | un achat par membre et `requestId`, bail de 30 s, étapes rejouables |
 | `tcg_shop_weeks` | achats de la semaine par membre (`weekKey` du lundi, Paris) quand la limite est active |
 | `tcg_booster_openings` | une ouverture par membre et `requestId`, cartes tirées avant l'écriture, état de publication |
+| `tcg_trades` | une offre d'échange par membre et `requestId` : cartes offertes et demandées, statut, bail de règlement, `weekKey` une fois conclue ; les tentatives bloquées par les garde-fous y restent (`blocked`) |
 
 Le prix par défaut d'un booster (25) est celui d'un Pack Falaise : cinq cartes à 5 (`shop.md` §4).
 
@@ -111,7 +112,7 @@ Les valeurs par défaut sont à valider en jeu.
 - **Fragments → booster** : conversion dans la même écriture que l'ajout (pipeline `$mod` / `$floor`), donc
   jamais de fragments perdus ni de booster en double sur deux sessions simultanées.
 - **Recyclage** (`POST /api/activity/tcg/duplicates/recycle`) : garde toujours un exemplaire de chaque
-  carte, plus ceux réservés par un échange en cours (PR 3). Une seule écriture gardée par `revision`
+  carte, plus ceux réservés par un échange en cours (§ Échanges). Une seule écriture gardée par `revision`
   (cartes, fragments, boosters) ; relancer ne recycle rien de plus. L'aperçu de l'onglet et le recyclage
   partagent le même calcul (`planRecycle`). Les fragments par rareté s'enregistrent rareté par rareté :
   modifier l'une ne remet pas les autres à zéro.
@@ -120,6 +121,56 @@ Les valeurs par défaut sont à valider en jeu.
   La participation ne tire rien.
 - **Routes joueur** (`/api/activity/tcg/*`) : jeton Activity valide **et** membre de `GUILD_ID`
   (`requireActivityMember`), sinon 403. Un membre parti ne récupère plus le booster du lundi.
+
+## Échanges
+
+Onglet 🃏 Cartes → *Échanges* (`section=trades`) et *Album* d'un membre (`section=album&user=<id>`) pour
+proposer. Routes `GET /api/activity/tcg/trades`, `POST /api/activity/tcg/trades`,
+`POST /api/activity/tcg/trades/:id/accept|refuse|cancel|counter`. Cartes seulement, jamais de fragments ni
+de monnaie.
+
+- **Équivalence** (`checkTradeCards`) : 1 à 3 cartes de chaque côté, autant des deux côtés ; triées par
+  rareté, chaque paire diffère au plus de `tradeRarityTolerance` (0 par défaut : même rareté). Une carte
+  d'une série non publiée est refusée, une **Secrète Or** n'est jamais échangeable.
+- **Réservation** : les cartes offertes d'une offre ouverte (`pending`, `accepting`, `failing`) sont
+  réservées pour son auteur ; recyclage, aperçu des doubles et nouvelles offres les comptent. Deux offres
+  simultanées sur la même copie : l'offre insérée en second se voit refuser (`overbooked`, ordre de
+  création). Les cartes demandées ne sont pas réservées ; à l'acceptation, celles que le destinataire a
+  déjà offertes ailleurs ne comptent pas.
+- **Garde-fous anti double compte** (`tradeGuard`), vérifiés à l'offre et à l'acceptation, pour les deux
+  membres : présents sur le serveur, arrivés depuis `tradeMinServerDays` (14 j), compte Discord de plus de
+  `tradeMinAccountDays` (30 j). Une offre bloquée est enregistrée (`blocked`) et journalisée en `warning`,
+  une fois par heure au plus pour un même auteur et un même destinataire ; le journal de l'atelier (⚙️ Admin → TCG → *Journal des échanges*) les liste avec les 100 derniers échanges.
+- **Limites** : 5 offres en attente par membre. Pas de plafond hebdomadaire : `weeklyTradeLimit` vaut 0
+  (illimité) ; s'il est réglé dans l'atelier, il compte les échanges conclus des deux côtés sur `weekKey`
+  (lundi, Paris).
+- **Expiration** : 72 h (`TCG_TRADE_TTL_MS`). Refusée à l'acceptation passé ce délai, puis passée en
+  `expired` par `TcgBoostersCron`, ce qui libère les cartes.
+- **Contre-offre** : le destinataire propose ses cartes contre d'autres ; l'offre d'origine passe en
+  `countered` dans la même requête (si elle n'est plus ouverte, la contre-offre est annulée). Les cartes de
+  l'offre d'origine restent réservées pour tout le monde sauf pour ce destinataire : sa contre-offre peut les
+  redemander (`reservedExcept`), et l'album de l'auteur ouvert avec `?counter=<id>` les compte échangeables.
+- **Règlement** : `pending → accepting` (bail de 30 s renouvelé après chaque étape ; chaque changement de
+  statut exige le bail en cours, un règlement qui l'a perdu s'arrête), puis trois écritures
+  idempotentes par reçu dans `tcg_user_inventory.receipts` : retrait des cartes demandées chez le
+  destinataire (`tcg-trade:<id>:out`), échange chez l'auteur (`:swap`), dépôt des cartes offertes chez le
+  destinataire (`:in`). Une carte demandée absente : `failed`, rien n'a bougé. Une carte offerte absente
+  (recyclée entre-temps, par exemple) : `failing` est écrit **avant** de rendre les cartes au destinataire
+  (`:back`), puis `failed`. Une reprise de `failing` vérifie d'abord le reçu `:swap` chez l'auteur : s'il est
+  passé, elle termine l'échange (`:in`, `completed`) au lieu de rendre les cartes. Une panne au milieu est reprise
+  par le cron à l'expiration du bail, les reçus empêchent tout double mouvement.
+- **Notifications** : offre et contre-offre au destinataire, acceptation et refus à l'auteur, échec aux
+  deux. En MP d'abord ; MP fermés : message dans le salon d'activité du Refuge (jamais le panneau) avec la
+  seule mention du membre et un bouton « Voir mes échanges » (`tcg?section=trades`, pas dans un fil). Les
+  deux impossibles : `warning` au journal, l'échange n'est pas touché.
+
+## Album
+
+`GET /api/activity/tcg/album[?userId=]` : séries publiées par `sortOrder`, chaque carte avec le nombre
+possédé, le nombre échangeable (possédé moins réservé, 0 pour une Secrète Or) et son rendu seulement si
+elle est possédée (les manquantes restent des emplacements numérotés). L'album d'un autre membre suit les
+règles de la collection Peak Hunters : les deux membres doivent être sur le serveur, sinon c'est l'album
+du joueur avec `notice: 'member-unavailable'`.
 
 ### Annonce dans #📡・activité
 

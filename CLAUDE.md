@@ -534,7 +534,9 @@ Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré 
 Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idempotents par `requestId`
 (`/api/activity/tcg/*`, onglet 🃏 Cartes ouvert à tous), reprises et annonces dans #📡・activité par
 `TcgBoostersCron` toutes les 5 s. Gains (booster du lundi, fragments vocaux, jeux, recyclage des doubles)
-réglés dans l'atelier, via `src/shared/tcg/` pour les autres features.
+réglés dans l'atelier, via `src/shared/tcg/` pour les autres features. Échanges asynchrones (`tcg_trades`) :
+cartes offertes réservées, règlement par reçus `tcg-trade:<id>:*` dans l'inventaire, jamais de transaction
+multi-documents ; tout ce qui retire des cartes d'un inventaire doit respecter `tcgReservedCards`.
 
 ## Peak Hunters (montagnes)
 

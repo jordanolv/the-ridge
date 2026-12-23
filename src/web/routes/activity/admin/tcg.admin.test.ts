@@ -37,6 +37,7 @@ const TCG_ROUTES: [string, string][] = [
   ['PUT', '/tcg/boosters/x'],
   ['DELETE', '/tcg/boosters/x'],
   ['PUT', '/tcg/config'],
+  ['GET', '/tcg/trades'],
   ['GET', '/tcg/transition'],
   ['POST', '/tcg/transition'],
 ];

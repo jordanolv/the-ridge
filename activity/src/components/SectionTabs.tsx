@@ -1,0 +1,34 @@
+export interface SectionTab<T extends string> {
+  id: T;
+  emoji: string;
+  label: string;
+}
+
+export function SectionTabs<T extends string>({ label, tabs, active, onSelect }: { label: string; tabs: readonly SectionTab<T>[]; active: T; onSelect: (id: T) => void }) {
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+      className="grid w-full gap-1 rounded-2xl border border-white/10 bg-white/[0.04] p-1 md:inline-grid md:w-auto md:self-start"
+    >
+      {tabs.map(tab => {
+        const selected = tab.id === active;
+        return (
+          <button
+            key={tab.id}
+            role="tab"
+            aria-selected={selected}
+            onClick={() => onSelect(tab.id)}
+            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-sm font-semibold transition md:px-5 ${
+              selected ? 'bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]' : 'text-white/55 hover:bg-white/5 hover:text-white'
+            }`}
+          >
+            <span aria-hidden>{tab.emoji}</span>
+            <span className="truncate">{tab.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

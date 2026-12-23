@@ -19,6 +19,7 @@ import {
 import { tcgStyleFields } from '../../../src/features/tcg/services/tcg-catalog.rules';
 import type { TcgStyleView } from '../../../src/features/tcg/tcg-style';
 import type { AdminMethod } from './admin-sections-api';
+import { SAMPLE_TCG_TRADE_LOG } from './tcg-trade-sample';
 import { SAMPLE_TCG_CARDS, SAMPLE_TCG_SET, SAMPLE_TCG_TRANSITION, SAMPLE_TCG_TRANSITION_RESULT } from './tcg-sample';
 
 const sets: TcgSetView[] = [structuredClone(SAMPLE_TCG_SET)];
@@ -104,7 +105,7 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
 
   if (method === 'GET' && path === '/tcg') {
     return {
-      config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 25, cardsPerBooster: 5, weeklyTradeLimit: 0, ...gains, overlays: globalOverlays },
+      config: { enabled, transitionDoneAt: enabled ? stamp() : null, boosterPrice: 25, cardsPerBooster: 5, ...gains, overlays: globalOverlays },
       sets: sets.map(withCount),
       styles,
     };
@@ -177,13 +178,17 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
   return previewBoosterCall(method, path, payload);
 }
 
-let gains: Pick<TcgConfigView, 'shopWeeklyLimit' | 'weeklyFreeBoosters' | 'voiceFragmentsPerHour' | 'fragmentsPerBooster' | 'gameBoosterChance' | 'duplicateFragments'> = {
+let gains: Omit<TcgConfigView, 'enabled' | 'transitionDoneAt' | 'boosterPrice' | 'cardsPerBooster' | 'overlays'> = {
   shopWeeklyLimit: null,
   weeklyFreeBoosters: 1,
   voiceFragmentsPerHour: 4,
   fragmentsPerBooster: 20,
   gameBoosterChance: 10,
   duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS },
+  weeklyTradeLimit: 0,
+  tradeRarityTolerance: 0,
+  tradeMinServerDays: 14,
+  tradeMinAccountDays: 30,
 };
 const boosters: TcgBoosterView[] = [];
 
@@ -196,8 +201,10 @@ function boosterView(booster: TcgBoosterView): TcgBoosterView {
 function previewBoosterCall(method: AdminMethod, path: string, payload: Record<string, unknown>): unknown {
   const boosterMatch = path.match(/^\/tcg\/boosters\/([^/]+)$/);
   if (method === 'GET' && path === '/tcg/boosters') return boosters.map(boosterView);
+  if (method === 'GET' && path === '/tcg/trades') return SAMPLE_TCG_TRADE_LOG;
   if (method === 'PUT' && path === '/tcg/config') {
-    gains = { ...gains, ...(payload as Partial<typeof gains>) };
+    const patch = payload as Partial<typeof gains>;
+    gains = { ...gains, ...patch, duplicateFragments: { ...gains.duplicateFragments, ...patch.duplicateFragments } };
     return (previewTcgCall('GET', '/tcg') as TcgWorkshopView).config;
   }
   if (method === 'POST' && path === '/tcg/boosters') {

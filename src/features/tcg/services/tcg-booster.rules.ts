@@ -99,7 +99,18 @@ export function tcgBoosterFields(input: unknown, current?: TcgBoosterFields): Tc
   });
 }
 
-const CONFIG_KEYS = ['shopWeeklyLimit', 'weeklyFreeBoosters', 'voiceFragmentsPerHour', 'fragmentsPerBooster', 'gameBoosterChance', 'duplicateFragments'] as const;
+const CONFIG_KEYS = [
+  'shopWeeklyLimit',
+  'weeklyFreeBoosters',
+  'voiceFragmentsPerHour',
+  'fragmentsPerBooster',
+  'gameBoosterChance',
+  'duplicateFragments',
+  'weeklyTradeLimit',
+  'tradeRarityTolerance',
+  'tradeMinServerDays',
+  'tradeMinAccountDays',
+] as const;
 
 function duplicateFragments(raw: unknown): Partial<Record<TcgRarity, number>> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('Fragments des doubles : objet attendu');
@@ -122,6 +133,10 @@ export function tcgConfigFields(input: unknown): TcgRuleResult<TcgConfigInput> {
     if (has(raw, 'fragmentsPerBooster')) fields.fragmentsPerBooster = integer(raw.fragmentsPerBooster, 'Fragments par booster', 1, TCG_FRAGMENTS_MAX);
     if (has(raw, 'gameBoosterChance')) fields.gameBoosterChance = integer(raw.gameBoosterChance, 'Chance de booster aux jeux', 0, 100);
     if (has(raw, 'duplicateFragments')) fields.duplicateFragments = duplicateFragments(raw.duplicateFragments);
+    if (has(raw, 'weeklyTradeLimit')) fields.weeklyTradeLimit = integer(raw.weeklyTradeLimit, 'Échanges par semaine', 0, 50);
+    if (has(raw, 'tradeRarityTolerance')) fields.tradeRarityTolerance = integer(raw.tradeRarityTolerance, 'Écart de rareté toléré', 0, 2);
+    if (has(raw, 'tradeMinServerDays')) fields.tradeMinServerDays = integer(raw.tradeMinServerDays, 'Ancienneté sur le serveur', 0, 365);
+    if (has(raw, 'tradeMinAccountDays')) fields.tradeMinAccountDays = integer(raw.tradeMinAccountDays, 'Âge du compte Discord', 0, 3650);
     return fields;
   });
 }
