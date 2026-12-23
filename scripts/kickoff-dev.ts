@@ -2,25 +2,26 @@ import dotenv from 'dotenv';
 import { Client } from 'discord.js';
 import { db } from '../src/shared/db';
 import type { KickoffEditionRecord } from '../src/features/kickoff/kickoff.ports';
-import { KICKOFF_STATS, type KickoffStats } from '../src/features/kickoff/kickoff.types';
+import { KICKOFF_STATS, type KickoffStage, type KickoffStats } from '../src/features/kickoff/kickoff.types';
 
 dotenv.config();
 
 const USAGE = `Kickoff 1v1 — banc d'essai sur une base locale (jamais la prod).
 
-  npm run dev:kickoff               édition prête : pilote + inscription du propriétaire, tableau tiré (7 bots)
-  npm run dev:kickoff -- --open     idem sans tirer le tableau (le pilote reste modifiable)
-  npm run dev:kickoff -- --next     joue l'étape suivante (tirage, tour, remise des prix)
+  npm run dev:kickoff               édition prête : pilote + inscription du propriétaire, Swiss tiré (7 bots)
+  npm run dev:kickoff -- --open     idem sans tirer le Swiss (le pilote reste modifiable)
+  npm run dev:kickoff -- --next     joue l'étape suivante (tirage, passage de Swiss ou de playoffs, remise des prix)
+  npm run dev:kickoff -- --swiss    joue tout le Swiss : les playoffs sont remplies, rien n'est encore joué
   npm run dev:kickoff -- --all      enchaîne tout jusqu'au podium et aux récompenses
   npm run dev:kickoff -- --status   affiche l'édition sans rien changer
 
 Relançable : réutilise l'édition en cours et le pilote existant. Les étapes passent par
 KickoffLifecycleService, comme « Forcer l'étape suivante » dans ⚙️ Admin > Kickoff 1v1.`;
 
-type Mode = 'prepare' | 'open' | 'next' | 'all' | 'status';
-const MODES: Record<string, Mode> = { '--open': 'open', '--next': 'next', '--all': 'all', '--status': 'status' };
+type Mode = 'prepare' | 'open' | 'next' | 'swiss' | 'all' | 'status';
+const MODES: Record<string, Mode> = { '--open': 'open', '--next': 'next', '--swiss': 'swiss', '--all': 'all', '--status': 'status' };
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
-const MAX_STEPS = 12;
+const MAX_STEPS = 20;
 
 function parseMode(args: string[]): Mode | 'help' | null {
   if (args.includes('--help') || args.includes('-h')) return 'help';
@@ -39,13 +40,16 @@ function refuseUnsafeTarget(uri: string | undefined): string | null {
 }
 
 const loadKickoff = async () => {
-  const [runtime, lifecycle, repositories, rules] = await Promise.all([
+  const [runtime, lifecycle, repositories, rules, tournament, view, bracket] = await Promise.all([
     import('../src/features/kickoff/services/kickoff.runtime'),
     import('../src/features/kickoff/services/kickoff-lifecycle.service'),
     import('../src/features/kickoff/repositories/kickoff.repository'),
     import('../src/features/kickoff/kickoff.rules'),
+    import('../src/features/kickoff/bracket/tournament'),
+    import('../src/features/kickoff/services/kickoff-view'),
+    import('../src/features/kickoff/bracket/bracket'),
   ]);
-  return { ...runtime, ...lifecycle, ...repositories, ...rules };
+  return { ...runtime, ...lifecycle, ...repositories, ...rules, ...tournament, ...view, ...bracket };
 };
 
 type Kickoff = Awaited<ReturnType<typeof loadKickoff>>;
@@ -70,18 +74,38 @@ function archetypeOf(kickoff: Kickoff, stats: KickoffStats): string {
   return `${kickoff.STAT_LABELS[dominant].label} dominant`;
 }
 
+const STAGES: { stage: KickoffStage; label: string }[] = [
+  { stage: 'upper', label: 'Upper' },
+  { stage: 'lower', label: 'Lower' },
+  { stage: 'final', label: 'Finale' },
+];
+
 function describe(kickoff: Kickoff, edition: KickoffEditionRecord | null): string {
   if (!edition) return 'Aucune édition en cours.';
-  const lines = [`Édition #${edition.number} (${edition.id}) — ${edition.status}, tableau de ${edition.bracketSize}`];
+  const { bracketSize, matchHours, swissBestOf, bracketBestOf, grandFinalReset } = edition.config;
+  const lines = [
+    `Édition #${edition.number} (${edition.id}) — ${edition.status}, ${bracketSize} pilotes`,
+    `  Swiss BO${swissBestOf}, playoffs BO${bracketBestOf}${grandFinalReset ? ' avec reset' : ''}, passages à ${matchHours.map(hour => `${hour} h`).join(', ')}`,
+  ];
   const pilots = edition.entrants.length > 0 ? edition.entrants : edition.registrations;
+  const names = new Map(pilots.map(pilot => [pilot.id, pilot.name]));
+  const fullView = { userId: '', antiSpoiler: false, revealed: new Set<string>() };
+  const standings = new Map(kickoff.editionView(edition, fullView).standings.map(standing => [standing.entrant.id, standing]));
   for (const pilot of pilots) {
     const stats = KICKOFF_STATS.map(stat => pilot.stats[stat]).join('/');
-    lines.push(`  ${pilot.isBot ? '🤖' : '🧑'} ${pilot.name.padEnd(20)} ${stats}  ${archetypeOf(kickoff, pilot.stats)}`);
+    const standing = standings.get(pilot.id);
+    const record = standing ? `  Swiss ${standing.wins}-${standing.losses}${standing.status === 'qualified' ? ' ✓' : standing.status === 'eliminated' ? ' ✗' : ''}` : '';
+    lines.push(`  ${pilot.isBot ? '🤖' : '🧑'} ${pilot.name.padEnd(20)} ${stats}  ${archetypeOf(kickoff, pilot.stats).padEnd(20)}${record}`);
   }
-  const total = edition.rounds.length;
-  for (const round of edition.rounds) {
-    lines.push(`  ${round.resolved ? '✓' : '·'} ${kickoff.roundName(round.index, total)}`);
+  for (const step of kickoff.scheduleView(edition)) lines.push(`  ${step.resolved ? '✓' : '·'} ${step.name}`);
+  for (const { stage, label } of STAGES) {
+    const played = edition.matches.filter(match => match.stage === stage && match.winner);
+    if (played.length === 0) continue;
+    const results = played.map(match => `${kickoff.matchCode(match)} ${names.get(kickoff.winnerOf(match)!) ?? '?'} ${Math.max(...match.wins!)}-${Math.min(...match.wins!)}`);
+    lines.push(`  ${label} : ${results.join(' · ')}`);
   }
+  const podium = kickoff.placements(edition.matches);
+  if (podium.champion) lines.push(`  🏆 ${names.get(podium.champion)} · 🥈 ${names.get(podium.finalist!)} · 🥉 ${podium.semifinalists.map(id => names.get(id)).join(', ')}`);
   if (edition.status === 'finished') lines.push(`  Récompenses versées : ${edition.rewardsPaidAt ? 'oui' : 'non'}`);
   return lines.join('\n');
 }
@@ -116,15 +140,22 @@ async function ensureOwnerRegistered(kickoff: Kickoff, owner: { id: string; disp
   console.log(`✓ ${owner.displayName} inscrit.`);
 }
 
-async function advance(kickoff: Kickoff, client: Client, untilFinished: boolean): Promise<void> {
+type Until = 'one' | 'swiss' | 'finished';
+
+function swissDone(edition: KickoffEditionRecord): boolean {
+  return edition.matches.some(match => match.stage === 'upper' && match.round === 0 && match.a);
+}
+
+async function advance(kickoff: Kickoff, client: Client, until: Until): Promise<void> {
   const lifecycle = kickoff.kickoffLifecycle(client);
   for (let step = 0; step < MAX_STEPS; step++) {
     const before = await kickoff.KickoffEditionRepository.active();
-    if (!before) return;
+    if (!before || (until === 'swiss' && swissDone(before))) return;
+    const pending = before.status === 'running' ? kickoff.scheduleView(before).find(candidate => !candidate.resolved)?.name : undefined;
     const done = await lifecycle.forceNext();
     const after = (await kickoff.KickoffEditionRepository.byId(before.id)) ?? before;
-    console.log(`→ ${done} : ${before.status} → ${after.status}`);
-    if (!untilFinished || after.status === 'finished' || after.status === 'cancelled') return;
+    console.log(`→ ${done}${pending ? ` (${pending})` : ''} : ${before.status} → ${after.status}`);
+    if (until === 'one' || after.status === 'finished' || after.status === 'cancelled') return;
   }
 }
 
@@ -155,10 +186,11 @@ async function main(): Promise<number> {
       await ensureEdition(kickoff, client, now);
       await ensureOwnerRegistered(kickoff, owner);
       const edition = await kickoff.KickoffEditionRepository.active();
-      if (mode === 'prepare' && edition?.status === 'registration') await advance(kickoff, client, false);
+      if (mode === 'prepare' && edition?.status === 'registration') await advance(kickoff, client, 'one');
     }
-    if (mode === 'next') await advance(kickoff, client, false);
-    if (mode === 'all') await advance(kickoff, client, true);
+    if (mode === 'next') await advance(kickoff, client, 'one');
+    if (mode === 'swiss') await advance(kickoff, client, 'swiss');
+    if (mode === 'all') await advance(kickoff, client, 'finished');
     const latest = (await kickoff.KickoffEditionRepository.active()) ?? (await kickoff.KickoffEditionRepository.latest());
     console.log(describe(kickoff, latest));
     return 0;
