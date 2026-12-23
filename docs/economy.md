@@ -228,6 +228,11 @@ vérifié côté serveur). **Une seule récompense par membre et par semaine**, 
 **150 RC au plus par semaine pour tout le serveur** (`PODIUM_WEEKLY_BUDGET`, appliqué au
 versement quelle que soit la grille réglée). Voir [`rocket-league.md`](rocket-league.md).
 
+Kickoff 1v1 (tournoi simulé, une édition par semaine au plus) : **50 / 30 / 15** pour le
+champion, le finaliste et chaque demi-finaliste, réglables de 0 à **50** par place et **150 au
+total par édition** (plafonds vérifiés côté serveur). Les bots ne touchent rien. Voir
+[`kickoff.md`](kickoff.md).
+
 Au-delà, elles recréent l'émission incontrôlée que le salaire vient d'éliminer.
 
 **Exception annuelle : le cadeau de Noël** (`src/features/christmas-gift/`), un par membre et par

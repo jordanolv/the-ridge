@@ -6,6 +6,7 @@ import type {
   RocketLeagueSection,
   RocketLeagueSummary,
 } from '../../../src/features/activity/rocket-league.types';
+import { KickoffSection } from '../components/kickoff/KickoffSection';
 import { RanksSection } from '../components/rocket-league/RanksSection';
 import { ShopSection } from '../components/rocket-league/ShopSection';
 import { TournamentsSection } from '../components/rocket-league/TournamentsSection';
@@ -14,7 +15,7 @@ import { fetchRocketLeague, registerRlTournament } from '../lib/rocket-league-ap
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
 
-const SECTIONS: RocketLeagueSection[] = ['ranks', 'tournaments', 'shop'];
+const SECTIONS: RocketLeagueSection[] = ['ranks', 'tournaments', 'kickoff', 'shop'];
 
 function parseSection(raw?: string): RocketLeagueSection {
   return raw && SECTIONS.includes(raw as RocketLeagueSection) ? (raw as RocketLeagueSection) : 'ranks';
@@ -63,7 +64,7 @@ export function RocketLeague({ session, myId, initialSection }: { session: Sessi
     <div className="flex min-w-0 flex-col gap-5">
       <PageHeader
         title="Rocket League"
-        subtitle="Rangs, classement serveur, podium hebdomadaire, tournois et boutique du jour."
+        subtitle="Rangs, classement serveur, podium hebdomadaire, tournois, Kickoff 1v1 et boutique du jour."
         aside={
           <div className="flex items-center gap-2">
             {data?.me.linked && data.me.epicName && <Badge className="text-glow-cyan">{data.me.epicName}</Badge>}
@@ -106,6 +107,10 @@ export function RocketLeague({ session, myId, initialSection }: { session: Sessi
               ),
             },
             {
+              id: 'kickoff',
+              label: <>🏆 Kickoff 1v1</>,
+            },
+            {
               id: 'shop',
               label: (
                 <>
@@ -117,16 +122,22 @@ export function RocketLeague({ session, myId, initialSection }: { session: Sessi
         />
       </div>
 
-      {resource.status === 'loading' && !data && (
+      {section === 'kickoff' && (
+        <div className="animate-fade-in">
+          <KickoffSection session={session} />
+        </div>
+      )}
+
+      {section !== 'kickoff' && resource.status === 'loading' && !data && (
         <div className="flex flex-col gap-4">
           <Skeleton className="h-44" />
           <Skeleton className="h-64" />
         </div>
       )}
 
-      {resource.status === 'error' && !data && <LoadFailure onRetry={reload} />}
+      {section !== 'kickoff' && resource.status === 'error' && !data && <LoadFailure onRetry={reload} />}
 
-      {data && (
+      {section !== 'kickoff' && data && (
         <div key={section} className="animate-fade-in">
           {section === 'ranks' && <RanksSection data={data} myId={myId} />}
           {section === 'tournaments' && (

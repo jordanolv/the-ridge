@@ -1,4 +1,4 @@
-export type RocketLeagueSection = 'ranks' | 'tournaments' | 'shop';
+export type RocketLeagueSection = 'ranks' | 'tournaments' | 'kickoff' | 'shop';
 export type RlRankedPlaylist = 'duel' | 'doubles' | 'standard';
 export type RlRanksStatus = 'ok' | 'disabled' | 'unavailable';
 export type RlShopStatus = 'ok' | 'empty' | 'expired' | 'restricted';

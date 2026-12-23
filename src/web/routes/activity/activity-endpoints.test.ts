@@ -20,6 +20,9 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/home',
     'get /api/activity/inventory',
     'get /api/activity/inventory/themes/:id/preview',
+    'get /api/activity/kickoff',
+    'get /api/activity/kickoff/matches/:id',
+    'get /api/activity/kickoff/spotlight',
     'get /api/activity/launch-context',
     'get /api/activity/leaderboards',
     'get /api/activity/members/:id/profile',
@@ -41,6 +44,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/expeditions/launch',
     'post /api/activity/inventory/color-role',
     'post /api/activity/inventory/theme',
+    'post /api/activity/kickoff/registration',
+    'post /api/activity/kickoff/reveal',
     'post /api/activity/packs/open',
     'post /api/activity/packs/openings/:openingId/revealed',
     'post /api/activity/parties/:id/:action',
@@ -53,6 +58,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/tcg/trades',
     'post /api/activity/tcg/trades/:tradeId/:action',
     'post /api/activity/tcg/weekly/claim',
+    'put /api/activity/kickoff/profile',
+    'put /api/activity/kickoff/spoiler',
   ]);
 });
 
