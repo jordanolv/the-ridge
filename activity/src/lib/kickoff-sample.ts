@@ -11,7 +11,6 @@ import { SAMPLE_HOME } from './sample';
 export type KickoffPreviewVariant = 'inscriptions' | 'en-cours' | 'terminee';
 
 const DAY = 24 * 3600_000;
-const HOUR = 3600_000;
 const SWISS_AND_TWO_PLAYOFF_STEPS = 7;
 const ALL_STEPS = Number.POSITIVE_INFINITY;
 
@@ -67,11 +66,11 @@ async function runEdition(editions: MemoryEditionStore, startsAt: Date, registra
     await editions.saveGames(created.id, result.played);
   }
   const perDay = config.matchHours.length;
-  const rounds = Array.from({ length: steps }, (_, index) => ({
-    index,
-    resolvesAt: new Date(startsAt.getTime() + (1 + Math.floor(index / perDay)) * DAY + (index % perDay) * 3 * HOUR),
-    resolved: index < count,
-  }));
+  const rounds = Array.from({ length: steps }, (_, index) => {
+    const resolvesAt = new Date(startsAt.getTime() + (1 + Math.floor(index / perDay)) * DAY);
+    resolvesAt.setHours(config.matchHours[index % perDay], 0, 0, 0);
+    return { index, resolvesAt, resolved: index < count };
+  });
   const finished = count === steps;
   await editions.save({
     ...created,

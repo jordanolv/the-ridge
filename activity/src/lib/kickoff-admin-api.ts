@@ -42,14 +42,14 @@ function previewForce(): KickoffForceStep {
   const current = preview.current;
   if (!current) return 'idle';
   if (current.status === 'registration') {
-    const perDay = current.config.matchHours.length;
+    const { matchHours } = current.config;
     current.status = 'running';
-    current.schedule = plannedSteps(current.config).map((name, index) => ({
-      index,
-      name,
-      resolvesAt: new Date(Date.now() + (1 + Math.floor(index / perDay)) * DAY + (index % perDay) * 3 * 3600_000).toISOString(),
-      resolved: false,
-    }));
+    current.startsAt = new Date().toISOString();
+    current.schedule = plannedSteps(current.config).map((name, index) => {
+      const resolvesAt = new Date(Date.now() + (1 + Math.floor(index / matchHours.length)) * DAY);
+      resolvesAt.setHours(matchHours[index % matchHours.length], 0, 0, 0);
+      return { index, name, resolvesAt: resolvesAt.toISOString(), resolved: false };
+    });
     current.nextEventAt = current.schedule[0].resolvesAt;
     return 'draw';
   }
