@@ -1,5 +1,5 @@
 import { ARCHETYPES, CAR_COLORS, STAT_MAX, STAT_MIN } from '../kickoff.rules';
-import { KICKOFF_CAR_BODIES, KICKOFF_STATS, type KickoffStats } from '../kickoff.types';
+import { KICKOFF_CAR_BODIES, KICKOFF_DECALS, KICKOFF_STATS, type KickoffStats } from '../kickoff.types';
 import { shuffled, type Rng } from '../engine/rng';
 import type { KickoffEntrant } from './bracket';
 
@@ -60,7 +60,7 @@ const slug = (name: string) =>
 export function makeBots(count: number, rng: Rng): KickoffEntrant[] {
   return shuffled(BOT_NAMES, rng)
     .slice(0, count)
-    .map(name => {
+    .map((name, index) => {
       const primary = rng.pick(CAR_COLORS);
       const accent = rng.pick(CAR_COLORS.filter(color => color !== primary));
       return {
@@ -68,7 +68,7 @@ export function makeBots(count: number, rng: Rng): KickoffEntrant[] {
         name,
         isBot: true,
         stats: jitter(rng.pick(ARCHETYPES).stats, rng),
-        car: { body: rng.pick(KICKOFF_CAR_BODIES), primary, accent },
+        car: { body: rng.pick(KICKOFF_CAR_BODIES), primary, accent, decal: KICKOFF_DECALS[(name.length + index) % KICKOFF_DECALS.length] },
       };
     });
 }

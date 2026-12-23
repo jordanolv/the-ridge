@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ARCHETYPES } from '../kickoff.rules';
 import { FIELD, REGULATION_SECONDS, simulateGame, simulateSeries, type EnginePlayer } from './match-engine';
 import { hashSeed } from './rng';
+import { KICKOFF_CAR_ACTIONS, KICKOFF_HITBOXES, type KickoffStats } from '../kickoff.types';
 
 const player = (id: string, name = id): EnginePlayer => ({ name, stats: ARCHETYPES.find(archetype => archetype.id === id)!.stats });
 
@@ -110,4 +111,53 @@ test('les commentaires citent les joueurs par leur nom', () => {
   const kickoff = game.events.find(event => event.kind === 'kickoff')!;
   assert.match(kickoff.text, kickoff.side === 'a' ? /Alpha/ : /Bravo/);
   assert.match(game.events[game.events.length - 1].text, /Alpha|Bravo/);
+});
+
+const BALANCED: KickoffStats = { speed: 6, shooting: 6, aerial: 6, defense: 6, demo: 6 };
+
+test('aucun gabarit ne domine : à pilote égal, chaque duel reste entre 42 % et 58 %', () => {
+  const runs = 400;
+  for (const left of KICKOFF_HITBOXES) {
+    for (const right of KICKOFF_HITBOXES) {
+      if (left >= right) continue;
+      let wins = 0;
+      for (let i = 0; i < runs; i++) {
+        const swap = i % 2 === 1;
+        const first: EnginePlayer = { name: left, stats: BALANCED, car: { body: left } };
+        const second: EnginePlayer = { name: right, stats: BALANCED, car: { body: right } };
+        const game = simulateGame(hashSeed('gabarit', left, right, i), 0, swap ? second : first, swap ? first : second);
+        if (swap ? game.score[1] > game.score[0] : game.score[0] > game.score[1]) wins++;
+      }
+      const rate = wins / runs;
+      assert.ok(rate > 0.42 && rate < 0.58, `${left} contre ${right} : ${(rate * 100).toFixed(0)} %`);
+    }
+  }
+});
+
+test('la Fennec partage le gabarit Octane : même graine, même manche', () => {
+  const octane = simulateGame(77, 0, { name: 'A', stats: BALANCED, car: { body: 'octane' } }, player('muraille'));
+  const fennec = simulateGame(77, 0, { name: 'A', stats: BALANCED, car: { body: 'fennec' } }, player('muraille'));
+  assert.deepEqual(fennec, octane);
+});
+
+test('chaque but est précédé d’une touche du buteur, et les gestes restent dans le vocabulaire connu', () => {
+  for (let seed = 0; seed < 40; seed++) {
+    const game = simulateGame(seed, 0, player('voltigeur'), player('demolisseur'));
+    for (const goal of game.events.filter(event => event.kind === 'goal')) {
+      const arrival = game.keyframes.findLast(frame => frame.t <= goal.t);
+      assert.equal(arrival?.touch, goal.side, `graine ${seed}, but à ${goal.t}`);
+    }
+    for (const frame of game.keyframes) {
+      for (const action of Object.values(frame.act ?? {})) assert.ok(KICKOFF_CAR_ACTIONS.includes(action));
+    }
+  }
+});
+
+test('édition lancée avant les gabarits (moteur v1) : la carrosserie ne change pas les buts', () => {
+  const muraille = player('muraille');
+  for (let seed = 0; seed < 20; seed++) {
+    const dominus = simulateSeries(seed, 5, { ...player('buteur', 'A'), car: { body: 'dominus' } }, muraille, 1);
+    const sansGabarit = simulateSeries(seed, 5, player('buteur', 'A'), muraille, 1);
+    assert.deepEqual(dominus, sansGabarit);
+  }
 });

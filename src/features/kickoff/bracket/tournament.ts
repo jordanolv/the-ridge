@@ -1,4 +1,4 @@
-import { simulateSeries } from '../engine/match-engine';
+import { ENGINE_VERSION, simulateSeries } from '../engine/match-engine';
 import { createRng, hashSeed, shuffled } from '../engine/rng';
 import type { KickoffFormat, KickoffFormatConfig, KickoffStage } from '../kickoff.types';
 import { isGrandFinalReset, loserOf, winnerOf, type KickoffEntrant, type KickoffMatch, type PlayedGame } from './bracket';
@@ -34,7 +34,7 @@ export function stepCount(matches: readonly KickoffMatch[]): number {
   return Math.max(...matches.map(match => match.step)) + 1;
 }
 
-export function resolveStep(editionId: string, tournament: KickoffTournament, step: number): { tournament: KickoffTournament; played: PlayedGame[] } {
+export function resolveStep(editionId: string, tournament: KickoffTournament, step: number, engineVersion = ENGINE_VERSION): { tournament: KickoffTournament; played: PlayedGame[] } {
   const entrants = new Map(tournament.entrants.map(entrant => [entrant.id, entrant]));
   const played: PlayedGame[] = [];
   const resolved = tournament.matches.map(match => {
@@ -43,7 +43,7 @@ export function resolveStep(editionId: string, tournament: KickoffTournament, st
     const a = match.a ? entrants.get(match.a) : undefined;
     const b = match.b ? entrants.get(match.b) : undefined;
     if (!a || !b) throw new Error(`Match ${match.id} incomplet`);
-    const series = simulateSeries(hashSeed(editionId, match.id), match.bestOf, a, b);
+    const series = simulateSeries(hashSeed(editionId, match.id), match.bestOf, a, b, engineVersion);
     for (const replay of series.games) played.push({ matchId: match.id, replay });
     return {
       ...match,

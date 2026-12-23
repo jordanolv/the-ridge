@@ -2,7 +2,7 @@ import { GOAL_STYLE_LABELS } from '../../../../src/features/kickoff/engine/comme
 import { FIELD } from '../../../../src/features/kickoff/engine/match-engine';
 import { dominantStat, STAT_LABELS } from '../../../../src/features/kickoff/kickoff.rules';
 import type { KickoffEntrantView, KickoffEvent, KickoffSide } from '../../../../src/features/kickoff/kickoff.types';
-import { CAR_SHAPES, WHEEL_SIZE } from './car-shapes';
+import { carShape, WHEEL_SIZE } from './car-models';
 import { frameAt, type CarState, type FrameState, type PreparedReplay } from './replay-model';
 
 const MARGIN_X = 6;
@@ -92,7 +92,7 @@ function drawField({ ctx, scale, players }: DrawContext) {
 }
 
 function drawCar({ ctx, scale }: DrawContext, player: KickoffEntrantView, car: CarState, alpha = 1) {
-  const shape = CAR_SHAPES[player.car.body];
+  const shape = carShape(player.car.body);
   const unit = (CAR_LENGTH / 100) * scale;
   const [wheelLength, wheelWidth] = WHEEL_SIZE;
   ctx.save();

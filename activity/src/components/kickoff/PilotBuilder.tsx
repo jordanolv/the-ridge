@@ -1,19 +1,30 @@
 import { Minus, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { ARCHETYPES, CAR_BODIES, CAR_COLORS, DEFAULT_CAR, STAT_BUDGET, STAT_LABELS, STAT_MAX, STAT_MIN, statTotal } from '../../../../src/features/kickoff/kickoff.rules';
+import { ARCHETYPES, CAR_BODIES, CAR_COLORS, DECALS, DEFAULT_CAR, HITBOX_LABELS, HITBOX_TRAITS, STAT_BUDGET, STAT_LABELS, STAT_MAX, STAT_MIN, statTotal } from '../../../../src/features/kickoff/kickoff.rules';
 import {
   KICKOFF_CAR_BODIES,
+  KICKOFF_DECALS,
   KICKOFF_STATS,
   type KickoffCar,
+  type KickoffCarBody,
   type KickoffPlayerProfile,
   type KickoffProfileInput,
   type KickoffStat,
   type KickoffStats,
 } from '../../../../src/features/kickoff/kickoff.types';
 import { Card, CardTitle } from '../ui';
+import { CarPreview } from './CarPreview';
 import { CarSprite } from './CarSprite';
 
 export type BuilderAction = 'save' | 'save-and-join';
+
+const signed = (value: number) => `${value > 0 ? '+' : '−'}${String(Math.abs(value)).replace('.', ',')}`;
+
+function hitboxTraits(body: KickoffCarBody): string {
+  const traits = Object.entries(HITBOX_TRAITS[CAR_BODIES[body].hitbox]) as [KickoffStat, number][];
+  if (traits.length === 0) return 'Gabarit de référence, sans bonus ni malus';
+  return traits.map(([stat, value]) => `${signed(value)} ${STAT_LABELS[stat].label}`).join(' · ');
+}
 
 function StatRow({ stat, value, remaining, onChange }: { stat: KickoffStat; value: number; remaining: number; onChange: (value: number) => void }) {
   const meta = STAT_LABELS[stat];
@@ -129,26 +140,32 @@ export function PilotBuilder({
 
       <Card delay={60}>
         <CardTitle>Voiture</CardTitle>
-        <div className="mb-3 flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-white/[0.06] to-transparent py-4">
-          <CarSprite car={car} size={150} />
+        <div className="mb-3 flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-white/[0.06] to-transparent py-3">
+          <CarPreview car={car} />
           <p className="mt-1 font-bold">{name}</p>
-          <p className="text-xs text-white/45">{archetype ? `${archetype.emoji} ${archetype.label}` : 'Profil sur mesure'}</p>
+          <p className="text-xs text-white/45">
+            {CAR_BODIES[car.body].label} · {archetype ? `${archetype.emoji} ${archetype.label}` : 'Profil sur mesure'}
+          </p>
+          <p className="text-[11px] text-white/45" data-testid="kickoff-hitbox">
+            {HITBOX_LABELS[CAR_BODIES[car.body].hitbox]} : {hitboxTraits(car.body)}
+          </p>
         </div>
-        <div className="mb-3 grid grid-cols-2 gap-1.5">
+        <div className="mb-3 grid grid-cols-2 gap-1.5" data-testid="kickoff-bodies">
           {KICKOFF_CAR_BODIES.map(body => (
             <button
               key={body}
               type="button"
               onClick={() => setCar(current => ({ ...current, body }))}
               aria-pressed={car.body === body}
+              aria-label={`${CAR_BODIES[body].label} (${HITBOX_LABELS[CAR_BODIES[body].hitbox]})`}
               className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition ${
                 car.body === body ? 'border-glow-cyan/50 bg-glow-cyan/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]'
               }`}
             >
-              <CarSprite car={{ ...car, body }} size={40} />
-              <span>
+              <CarSprite car={{ ...car, body }} size={52} className="shrink-0" />
+              <span className="min-w-0">
                 <span className="block text-xs font-bold">{CAR_BODIES[body].label}</span>
-                <span className="block text-[10px] text-white/45">{CAR_BODIES[body].pitch}</span>
+                <span className="block text-[10px] leading-tight text-white/45">{CAR_BODIES[body].pitch}</span>
               </span>
             </button>
           ))}
@@ -156,6 +173,24 @@ export function PilotBuilder({
         <div className="flex flex-col gap-3">
           <ColorPicker label="Carrosserie" value={car.primary} onChange={primary => setCar(current => ({ ...current, primary }))} />
           <ColorPicker label="Liseré" value={car.accent} onChange={accent => setCar(current => ({ ...current, accent }))} />
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-white/55">Décor</p>
+            <div className="flex flex-wrap gap-1.5" data-testid="kickoff-decals">
+              {KICKOFF_DECALS.map(decal => (
+                <button
+                  key={decal}
+                  type="button"
+                  onClick={() => setCar(current => ({ ...current, decal }))}
+                  aria-pressed={car.decal === decal}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                    car.decal === decal ? 'border-glow-cyan/50 bg-glow-cyan/10 text-white' : 'border-white/10 bg-white/[0.03] text-white/65 hover:text-white'
+                  }`}
+                >
+                  {DECALS[decal]}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           {canJoin && (

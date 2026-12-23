@@ -15,16 +15,16 @@ const SWISS_AND_TWO_PLAYOFF_STEPS = 7;
 const ALL_STEPS = Number.POSITIVE_INFINITY;
 
 const SAMPLE_MEMBERS: { id: string; name: string; archetype: number; car: KickoffCar }[] = [
-  { id: '1', name: 'Lucas', archetype: 0, car: { body: 'fleche', primary: '#fb923c', accent: '#1e293b' } },
-  { id: '2', name: 'Emma', archetype: 1, car: { body: 'raie', primary: '#c084fc', accent: '#f8fafc' } },
-  { id: '3', name: 'Inès', archetype: 3, car: { body: 'bloc', primary: '#34d399', accent: '#1e293b' } },
-  { id: '4', name: 'Hugo', archetype: 2, car: { body: 'chamois', primary: '#f87171', accent: '#facc15' } },
-  { id: '5', name: 'Léa', archetype: 4, car: { body: 'fleche', primary: '#facc15', accent: '#1e293b' } },
-  { id: '6', name: 'Noah', archetype: 0, car: { body: 'raie', primary: '#818cf8', accent: '#22d3ee' } },
+  { id: '1', name: 'Lucas', archetype: 0, car: { body: 'octane', primary: '#fb923c', accent: '#1e293b', decal: 'stripes' } },
+  { id: '2', name: 'Emma', archetype: 1, car: { body: 'plank', primary: '#c084fc', accent: '#f8fafc', decal: 'none' } },
+  { id: '3', name: 'Inès', archetype: 3, car: { body: 'merc', primary: '#34d399', accent: '#1e293b', decal: 'checker' } },
+  { id: '4', name: 'Hugo', archetype: 2, car: { body: 'dominus', primary: '#f87171', accent: '#facc15', decal: 'flames' } },
+  { id: '5', name: 'Léa', archetype: 4, car: { body: 'breakout', primary: '#facc15', accent: '#1e293b', decal: 'wave' } },
+  { id: '6', name: 'Noah', archetype: 0, car: { body: 'hybrid', primary: '#818cf8', accent: '#22d3ee', decal: 'number' } },
 ];
 
 const ME = SAMPLE_HOME.user;
-const MY_CAR: KickoffCar = { body: 'fleche', primary: '#22d3ee', accent: '#f8fafc' };
+const MY_CAR: KickoffCar = { body: 'fennec', primary: '#22d3ee', accent: '#f8fafc', decal: 'flames' };
 
 export function parsePreviewVariant(raw: string | undefined): KickoffPreviewVariant {
   return raw === 'inscriptions' || raw === 'terminee' ? raw : 'en-cours';

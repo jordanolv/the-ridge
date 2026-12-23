@@ -1,18 +1,47 @@
-import { FastForward, Pause, Play } from 'lucide-react';
+import { Box, Camera, FastForward, Pause, Play, Square } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { playbackRate } from '../../../../src/features/kickoff/engine/motion';
 import type { KickoffEntrantView, KickoffEvent, KickoffGameReplay, KickoffSide } from '../../../../src/features/kickoff/kickoff.types';
-import { drawReplay, WORLD_HEIGHT, WORLD_WIDTH } from './replay-draw';
+import { WORLD_HEIGHT, WORLD_WIDTH } from './replay-draw';
 import { clockLabel, eventsUntil, GAME_SECONDS_PER_SECOND, prepareReplay, scoreAt } from './replay-model';
+import { createCanvasRenderer } from './stage/canvas-2d';
+import { CAMERA_LABELS, CAMERA_MODES, type CameraMode, type ReplayRenderer, type StageView } from './stage/renderer';
+import { supportsWebGL } from './stage/webgl';
 
 export const SPEEDS = [1, 2, 4] as const;
 export type ReplaySpeed = (typeof SPEEDS)[number];
 
+type RenderMode = '3d' | '2d';
+
 const FEED_SIZE = 5;
+const LIVE_SECONDS = 4;
+const MODE_KEY = 'kickoff:replay-view';
 
 interface Progress {
   second: number;
   events: number;
+  slow: boolean;
 }
+
+function storedMode(): RenderMode {
+  if (!supportsWebGL()) return '2d';
+  try {
+    return localStorage.getItem(MODE_KEY) === '2d' ? '2d' : '3d';
+  } catch {
+    return '3d';
+  }
+}
+
+function rememberMode(mode: RenderMode) {
+  try {
+    localStorage.setItem(MODE_KEY, mode);
+  } catch {
+    return;
+  }
+}
+
+const pill = (active: boolean) =>
+  `rounded-lg px-2.5 py-1 text-xs font-bold transition ${active ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`;
 
 export function ReplayPlayer({
   replay,
@@ -28,59 +57,83 @@ export function ReplayPlayer({
   onFinished: () => void;
 }) {
   const prepared = useMemo(() => prepareReplay(replay), [replay]);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const frameRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const rendererRef = useRef<ReplayRenderer | null>(null);
   const timeRef = useRef(0);
   const speedRef = useRef(speed);
   const finishedRef = useRef(false);
   const onFinishedRef = useRef(onFinished);
+  const [mode, setMode] = useState<RenderMode>(storedMode);
+  const [unavailable, setUnavailable] = useState(() => !supportsWebGL());
+  const [loading, setLoading] = useState(false);
+  const [camera, setCamera] = useState<CameraMode>('wide');
+  const [focus, setFocus] = useState<KickoffSide>(players.b.isMe && !players.a.isMe ? 'b' : 'a');
+  const viewRef = useRef<StageView>({ camera, focus });
   const [playing, setPlaying] = useState(true);
-  const [progress, setProgress] = useState<Progress>({ second: 0, events: 0 });
+  const [progress, setProgress] = useState<Progress>({ second: 0, events: 0, slow: false });
 
   speedRef.current = speed;
   onFinishedRef.current = onFinished;
+  viewRef.current = { camera, focus };
 
   useEffect(() => {
     timeRef.current = 0;
     finishedRef.current = false;
     setPlaying(true);
-    setProgress({ second: 0, events: 0 });
+    setProgress({ second: 0, events: 0, slow: false });
   }, [replay]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const frame = frameRef.current;
-    if (!canvas || !frame) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let scale = 1;
-    let width = 0;
-    const resize = () => {
-      if (frame.clientWidth === width) return;
-      width = frame.clientWidth;
-      const ratio = window.devicePixelRatio || 1;
-      scale = (width / WORLD_WIDTH) * ratio;
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round((width * WORLD_HEIGHT * ratio) / WORLD_WIDTH);
-      canvas.style.height = `${(width * WORLD_HEIGHT) / WORLD_WIDTH}px`;
+    const container = stageRef.current;
+    if (!container) return;
+    let disposed = false;
+    let current: ReplayRenderer | null = null;
+    const input = { container, prepared, players, view: () => viewRef.current };
+    const fallback = () => {
+      if (disposed) return;
+      setUnavailable(true);
+      setMode('2d');
     };
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(frame);
+    if (mode === '2d') {
+      current = createCanvasRenderer(input);
+      rendererRef.current = current;
+    } else {
+      setLoading(true);
+      import('./stage/stage')
+        .then(module => {
+          if (disposed) return;
+          current = module.createStage({ ...input, onLost: fallback });
+          rendererRef.current = current;
+        })
+        .catch(fallback)
+        .finally(() => !disposed && setLoading(false));
+    }
+    return () => {
+      disposed = true;
+      rendererRef.current = null;
+      current?.dispose();
+    };
+  }, [mode, prepared, players]);
 
+  useEffect(() => {
     let last = performance.now();
     let handle = 0;
     const tick = (now: number) => {
       const elapsed = Math.min(0.1, (now - last) / 1000);
       last = now;
+      const rate = playbackRate(prepared, timeRef.current);
       if (playing && !finishedRef.current) {
-        timeRef.current = Math.min(replay.duration, timeRef.current + elapsed * GAME_SECONDS_PER_SECOND * speedRef.current);
+        timeRef.current = Math.min(replay.duration, timeRef.current + elapsed * GAME_SECONDS_PER_SECOND * speedRef.current * rate);
       }
       const t = timeRef.current;
-      drawReplay({ ctx, scale, prepared, players }, t);
-      const next = { second: Math.floor(t), events: eventsUntil(replay.events, t).length };
-      setProgress(current => (current.second === next.second && current.events === next.events ? current : next));
+      try {
+        rendererRef.current?.render(t, elapsed);
+      } catch {
+        setUnavailable(true);
+        setMode('2d');
+      }
+      const next = { second: Math.floor(t), events: eventsUntil(replay.events, t).length, slow: rate < 0.9 };
+      setProgress(current => (current.second === next.second && current.events === next.events && current.slow === next.slow ? current : next));
       if (t >= replay.duration && !finishedRef.current) {
         finishedRef.current = true;
         setPlaying(false);
@@ -89,20 +142,26 @@ export function ReplayPlayer({
       handle = requestAnimationFrame(tick);
     };
     handle = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(handle);
-      observer.disconnect();
-    };
-  }, [prepared, players, playing, replay]);
+    return () => cancelAnimationFrame(handle);
+  }, [prepared, playing, replay]);
 
   const skip = () => {
     timeRef.current = replay.duration;
   };
 
+  const switchMode = (next: RenderMode) => {
+    rememberMode(next);
+    setMode(next);
+  };
+
   const t = progress.second;
   const score = scoreAt(replay.events, timeRef.current);
-  const feed: KickoffEvent[] = replay.events.slice(0, progress.events).slice(-FEED_SIZE).reverse();
+  const seen = replay.events.slice(0, progress.events);
+  const feed: KickoffEvent[] = seen.slice(-FEED_SIZE).reverse();
+  const live = seen.at(-1);
+  const showLive = live && live.kind !== 'end' && timeRef.current - live.t < LIVE_SECONDS;
   const finished = timeRef.current >= replay.duration;
+  const chaseCam = mode === '3d' && camera !== 'wide';
 
   return (
     <div className="flex flex-col gap-3" data-testid="kickoff-replay">
@@ -117,8 +176,26 @@ export function ReplayPlayer({
         <PlayerTag player={players.b} align="right" />
       </div>
 
-      <div ref={frameRef} className="overflow-hidden rounded-2xl border border-white/10">
-        <canvas ref={canvasRef} className="block w-full" />
+      <div
+        className={`relative overflow-hidden rounded-2xl border border-white/10 bg-[#070b18] ${mode === '3d' ? 'aspect-[4/3] sm:aspect-[16/10]' : ''}`}
+        style={mode === '2d' ? { aspectRatio: `${WORLD_WIDTH} / ${WORLD_HEIGHT}` } : undefined}
+        data-testid="kickoff-stage"
+        data-renderer={mode}
+        data-camera={mode === '3d' ? camera : undefined}
+        data-slowmo={progress.slow ? 'on' : 'off'}
+      >
+        <div ref={stageRef} key={mode} className="absolute inset-0" />
+        {loading && <p className="absolute inset-0 flex items-center justify-center text-sm text-white/55">Chargement de l’arène 3D…</p>}
+        {progress.slow && mode === '3d' && <span className="absolute left-3 top-3 rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">Ralenti</span>}
+        {showLive && (
+          <p
+            key={`${live.t}:${live.kind}`}
+            data-testid="kickoff-caster-live"
+            className={`pointer-events-none absolute inset-x-2 bottom-2 mx-auto w-fit max-w-[94%] rounded-lg bg-black/65 px-2.5 py-1 text-center text-[11px] leading-snug backdrop-blur-sm animate-fade-in sm:bottom-3 sm:text-sm ${live.kind === 'goal' ? 'font-black text-white' : 'text-white/85'}`}
+          >
+            🎙️ {live.text}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -133,16 +210,25 @@ export function ReplayPlayer({
         </button>
         <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.04] p-1">
           {SPEEDS.map(option => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => onSpeed(option)}
-              aria-pressed={option === speed}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold tabular-nums transition ${option === speed ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
-            >
+            <button key={option} type="button" onClick={() => onSpeed(option)} aria-pressed={option === speed} className={`${pill(option === speed)} tabular-nums`}>
               ×{option}
             </button>
           ))}
+        </div>
+        <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.04] p-1" role="group" aria-label="Affichage">
+          <button
+            type="button"
+            onClick={() => switchMode('3d')}
+            aria-pressed={mode === '3d'}
+            disabled={unavailable}
+            title={unavailable ? 'WebGL indisponible sur cet appareil' : undefined}
+            className={`${pill(mode === '3d')} inline-flex items-center gap-1 disabled:opacity-40`}
+          >
+            <Box size={12} /> 3D
+          </button>
+          <button type="button" onClick={() => switchMode('2d')} aria-pressed={mode === '2d'} className={`${pill(mode === '2d')} inline-flex items-center gap-1`}>
+            <Square size={12} /> 2D
+          </button>
         </div>
         <button
           type="button"
@@ -153,6 +239,28 @@ export function ReplayPlayer({
           <FastForward size={14} /> Passer la manche
         </button>
       </div>
+
+      {mode === '3d' && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="kickoff-cameras">
+          <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.04] p-1" role="group" aria-label="Caméra">
+            {CAMERA_MODES.map(option => (
+              <button key={option} type="button" onClick={() => setCamera(option)} aria-pressed={option === camera} className={`${pill(option === camera)} inline-flex items-center gap-1`}>
+                {option === camera && <Camera size={12} />} {CAMERA_LABELS[option]}
+              </button>
+            ))}
+          </div>
+          {chaseCam && (
+            <div className="inline-flex min-w-0 rounded-xl border border-white/10 bg-white/[0.04] p-1" role="group" aria-label="Suivre">
+              {(['a', 'b'] as const).map(side => (
+                <button key={side} type="button" onClick={() => setFocus(side)} aria-pressed={focus === side} className={`${pill(focus === side)} max-w-[9rem] truncate`}>
+                  {players[side].name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {unavailable && <p className="text-xs text-white/45">Vue 3D indisponible sur cet appareil : le replay passe en vue 2D.</p>}
 
       <ol className="flex flex-col gap-1.5" aria-label="Commentaires" data-testid="kickoff-caster">
         {feed.map(event => (

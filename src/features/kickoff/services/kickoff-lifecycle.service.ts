@@ -137,7 +137,7 @@ export class KickoffLifecycleService {
   }
 
   private async playStep(edition: KickoffEditionRecord, index: number, now: Date): Promise<LifecycleStep> {
-    const { tournament, played } = resolveStep(edition.id, { entrants: edition.entrants, matches: edition.matches }, index);
+    const { tournament, played } = resolveStep(edition.id, { entrants: edition.entrants, matches: edition.matches }, index, edition.engineVersion);
     await this.deps.editions.saveGames(edition.id, played);
     const last = index === edition.rounds.length - 1;
     const next: KickoffEditionRecord = {

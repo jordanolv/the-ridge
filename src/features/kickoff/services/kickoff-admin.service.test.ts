@@ -50,7 +50,7 @@ test('forcer l’étape suivante fait avancer l’édition, l’historique garde
   const harness = kickoffHarness();
   const admin = service(harness);
   await admin.launch({ ...launch, bracketSize: 8 });
-  await harness.player.saveProfile({ id: '1', displayName: 'Un' }, { stats: { shooting: 6, aerial: 6, demo: 6, defense: 6, speed: 6 }, car: { body: 'bloc', primary: '#38bdf8', accent: '#f8fafc' } });
+  await harness.player.saveProfile({ id: '1', displayName: 'Un' }, { stats: { shooting: 6, aerial: 6, demo: 6, defense: 6, speed: 6 }, car: { body: 'fennec', primary: '#38bdf8', accent: '#f8fafc', decal: 'none' } });
   await harness.player.register({ id: '1', displayName: 'Un' }, 'join');
   const steps = [await admin.forceNext()];
   assert.deepEqual(

@@ -8,7 +8,7 @@ import { kickoffAnnouncement } from './kickoff.views';
 test('chaque annonce se construit, mène à l’Activity et ne donne aucun score avant la remise des prix', async () => {
   const harness = kickoffHarness();
   await harness.lifecycle.launch({ startsAt: '2026-12-26T19:00:00.000Z', ...DEFAULT_FORMAT, bracketSize: 8, rewards: DEFAULT_REWARDS });
-  await harness.player.saveProfile({ id: '1', displayName: 'Un' }, { stats: { shooting: 6, aerial: 6, demo: 6, defense: 6, speed: 6 }, car: { body: 'bloc', primary: '#38bdf8', accent: '#f8fafc' } });
+  await harness.player.saveProfile({ id: '1', displayName: 'Un' }, { stats: { shooting: 6, aerial: 6, demo: 6, defense: 6, speed: 6 }, car: { body: 'fennec', primary: '#38bdf8', accent: '#f8fafc', decal: 'none' } });
   await harness.player.register({ id: '1', displayName: 'Un' }, 'join');
 
   const render = async (kind: KickoffAnnouncement) => JSON.stringify(kickoffAnnouncement(kind, (await harness.editions.latest())!).toJSON());

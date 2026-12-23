@@ -7,7 +7,7 @@ import type {
   KickoffViewerStore,
   NewKickoffEdition,
 } from '../kickoff.ports';
-import { DEFAULT_FORMAT, DEFAULT_REWARDS, legacyFormatConfig, withFormatDefaults } from '../kickoff.rules';
+import { DEFAULT_FORMAT, DEFAULT_REWARDS, legacyFormatConfig, withCarDefaults, withFormatDefaults } from '../kickoff.rules';
 import type { KickoffAdminSettings, KickoffEditionStatus, KickoffPlayerProfile } from '../kickoff.types';
 import KickoffEditionModel, { type KickoffEditionDoc } from '../models/kickoff-edition.model';
 import KickoffGameModel from '../models/kickoff-game.model';
@@ -20,6 +20,8 @@ const SETTINGS_KEY = 'kickoff';
 
 type EditionLean = KickoffEditionDoc & { _id: { toString(): string } };
 
+const withEntrantCar = (entrant: KickoffEntrant): KickoffEntrant => ({ ...entrant, car: withCarDefaults(entrant.car) });
+
 function toRecord(doc: EditionLean): KickoffEditionRecord {
   return {
     id: doc._id.toString(),
@@ -29,8 +31,8 @@ function toRecord(doc: EditionLean): KickoffEditionRecord {
     format: doc.format ?? 'single',
     config: doc.config ?? legacyFormatConfig({ bracketSize: doc.bracketSize, roundHour: doc.roundHour }),
     rewards: doc.rewards,
-    registrations: doc.registrations ?? [],
-    entrants: doc.entrants ?? [],
+    registrations: (doc.registrations ?? []).map(withEntrantCar),
+    entrants: (doc.entrants ?? []).map(withEntrantCar),
     matches: (doc.matches ?? []).map(withLegacyDefaults),
     rounds: (doc.rounds ?? []).map(round => ({ ...round, resolvesAt: new Date(round.resolvesAt) })),
     awardsAt: doc.awardsAt ? new Date(doc.awardsAt) : null,
@@ -135,7 +137,7 @@ export const KickoffPlayerRepository: KickoffPlayerStore = {
   async get(userId) {
     const doc = await KickoffPlayerModel.findOne({ userId }).lean();
     if (!doc) return null;
-    return { name: doc.name, stats: doc.stats, car: doc.car, updatedAt: new Date(doc.updatedAt).toISOString() };
+    return { name: doc.name, stats: doc.stats, car: withCarDefaults(doc.car), updatedAt: new Date(doc.updatedAt).toISOString() };
   },
 
   async save(userId, profile: KickoffPlayerProfile) {
