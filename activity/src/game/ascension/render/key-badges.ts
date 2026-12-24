@@ -80,7 +80,7 @@ function badge(ctx: CanvasRenderingContext2D, key: HoldKey, labels: KeyLabels, x
  * au-dessus gardent leur touche en sourdine, pour lire la voie d'avance.
  */
 export function drawKeyBadges(ctx: CanvasRenderingContext2D, view: View, level: Level, climber: Climber, overlay: KeyOverlay): ReachTarget[] {
-  if (climber.mode === 'summit' || climber.mode === 'caught' || climber.mode === 'air') return [];
+  if (climber.mode === 'summit') return [];
   const { targets, arriving } = litTargets(level, climber);
   const size = Math.max(21, 15 * view.scale);
   const lift = Math.max(22, 18 * view.scale);

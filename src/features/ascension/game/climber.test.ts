@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NO_INPUT } from './climber';
-import { COMBO, HOLD_DRAIN, SLIP, STAMINA, STEPS_PER_SECOND } from './constants';
+import { COMBO, SLIP, STEPS_PER_SECOND } from './constants';
 import type { HoldKey } from './keys';
-import { comboWindowSteps, drainFactor, slipCost } from './pace';
+import { comboWindowSteps, slipPenaltySteps } from './pace';
 import { reachTargets } from './reach';
 import { handmadeLevel } from './test-levels';
 import { createWorld, rankedSteps, stepWorld, type World } from './world';
@@ -71,15 +71,16 @@ test('chaque touche n’allume qu’une prise à la fois, la plus haute', () => 
   assert.equal(lit[0].y, 160);
 });
 
-test('mauvaise touche : on glisse, le souffle baisse, la main ne répond plus un instant, sans chute', () => {
+test('mauvaise touche : on glisse sans lâcher, le chrono prend la pénalité, la main ne répond plus un instant', () => {
   const world = createWorld(ladder());
   climb(world, 'KeyW');
-  world.climber.stamina = 60;
   const events = tap(world, 'KeyS');
   assert.ok(events.includes('slip'));
   assert.equal(world.climber.mode, 'hang');
-  assert.ok(Math.abs(60 - world.climber.stamina - slipCost(world.level, world.climber.y)) < 0.2);
+  assert.equal(world.climber.hold, 0);
   assert.equal(world.climber.slips, 1);
+  assert.equal(world.climber.penaltySteps, slipPenaltySteps(world.level, world.climber.y, false));
+  assert.equal(rankedSteps(world), world.steps + world.climber.penaltySteps);
 
   assert.equal(climb(world, 'KeyD').length, 0, 'pendant la glissade la bonne touche est ignorée');
   assert.equal(world.climber.hold, 0);
@@ -88,14 +89,24 @@ test('mauvaise touche : on glisse, le souffle baisse, la main ne répond plus un
   assert.equal(world.climber.hold, 1);
 });
 
-test('une mauvaise touche de trop à bout de souffle fait lâcher, la corde retient', () => {
+test('les glissades s’additionnent au chrono et ne font jamais lâcher la prise', () => {
   const world = createWorld(ladder());
   climb(world, 'KeyW');
-  world.climber.stamina = 2;
-  tap(world, 'KeyS');
-  const fall = wait(world, STEPS_PER_SECOND * 3);
-  assert.ok(fall.includes('exhausted'));
+  for (let i = 0; i < 20; i++) {
+    tap(world, 'KeyS');
+    wait(world, SLIP.steps);
+  }
+  assert.equal(world.climber.mode, 'hang');
+  assert.equal(world.climber.hold, 0);
+  assert.equal(world.climber.slips, 20);
+  assert.equal(world.climber.penaltySteps, 20 * slipPenaltySteps(world.level, world.climber.y, false));
+});
+
+test('sur une vire aussi, une mauvaise touche coûte la pénalité sans faire tomber', () => {
+  const world = createWorld(ladder());
+  assert.ok(tap(world, 'KeyS').includes('slip'));
   assert.equal(world.climber.mode, 'stand');
+  assert.equal(world.climber.penaltySteps, slipPenaltySteps(world.level, world.climber.y, false));
 });
 
 test('enchaîner vite fait monter le combo et retire du temps au chrono ; trop attendre le remet à un', () => {
@@ -105,6 +116,7 @@ test('enchaîner vite fait monter le combo et retire du temps au chrono ; trop a
   assert.equal(world.climber.combo, 12);
   assert.equal(world.climber.bestCombo, 12);
   assert.ok(world.climber.bonusSteps > 0);
+  assert.equal(world.climber.penaltySteps, 0);
   assert.equal(rankedSteps(world), world.steps - world.climber.bonusSteps);
 
   wait(world, comboWindowSteps(world.level, world.climber.y) + 1);
@@ -141,7 +153,7 @@ test('une touche frappée juste avant l’arrivée est jouée à l’arrivée, t
   assert.equal(late.climber.combo, 2);
 });
 
-test('une prise de jeté se prend avec Espace, au-delà de la portée du bras, et coûte du souffle', () => {
+test('une prise de jeté se prend avec Espace, au-delà de la portée du bras', () => {
   const level = handmadeLevel([
     { x: 210, y: 100, kind: 'jug', key: 'KeyW' },
     { x: 214, y: 210, kind: 'jug', jete: true },
@@ -151,20 +163,9 @@ test('une prise de jeté se prend avec Espace, au-delà de la portée du bras, e
   climb(world, 'KeyW');
   assert.ok(tap(world, 'KeyD').includes('slip'), 'une lettre ne remplace pas le jeté');
   wait(world, SLIP.steps);
-  const before = world.climber.stamina;
   assert.ok(tap(world, 'Space').includes('dyno'));
-  assert.ok(Math.abs(before - world.climber.stamina - STAMINA.dynoCost) < 0.2);
   settle(world);
   assert.equal(world.climber.y, 210);
-});
-
-test('sans le souffle pour un jeté, Espace ne fait rien et n’est pas compté comme une erreur', () => {
-  const world = createWorld(handmadeLevel([{ x: 210, y: 100, kind: 'jug', key: 'KeyW' }, { x: 214, y: 210, kind: 'jug', jete: true }]));
-  climb(world, 'KeyW');
-  world.climber.stamina = STAMINA.dynoCost - 2;
-  assert.deepEqual(tap(world, 'Space'), []);
-  assert.equal(world.climber.mode, 'hang');
-  assert.equal(world.climber.slips, 0);
 });
 
 test('depuis une vire, la prise allumée est atteinte en longeant la vire', () => {
@@ -177,62 +178,23 @@ test('depuis une vire, la prise allumée est atteinte en longeant la vire', () =
   assert.equal(world.climber.x, 330);
 });
 
-test('suspendu à une réglette on s’épuise, plus vite en altitude ; à une grosse prise on récupère', () => {
-  const crimp = createWorld(ladder('crimp'));
-  climb(crimp, 'KeyW');
-  const start = crimp.climber.stamina;
-  wait(crimp, STEPS_PER_SECOND);
-  const expected = HOLD_DRAIN.crimp * drainFactor(crimp.level, crimp.climber.y);
-  assert.ok(Math.abs(start - crimp.climber.stamina - expected) < 0.01);
-
-  const jug = createWorld(ladder('jug'));
-  climb(jug, 'KeyW');
-  jug.climber.stamina = 50;
-  wait(jug, STEPS_PER_SECOND);
-  assert.ok(jug.climber.stamina > 50);
-});
-
-test('plus on monte, plus la fenêtre du combo se resserre et plus une glissade coûte', () => {
+test('plus on monte, plus la fenêtre du combo se resserre et plus une glissade coûte ; une rafale l’alourdit', () => {
   const level = handmadeLevel([], [{ x1: 0, x2: 420, y: 1000, relay: -1, summit: true }]);
   assert.ok(comboWindowSteps(level, 900) < comboWindowSteps(level, 0));
   assert.equal(comboWindowSteps(level, 0), COMBO.windowSteps);
   assert.equal(comboWindowSteps(level, 1000), COMBO.windowStepsAtTop);
-  assert.ok(slipCost(level, 900) > slipCost(level, 0));
-  assert.ok(drainFactor(level, 900) > drainFactor(level, 0));
+  assert.equal(slipPenaltySteps(level, 0, false), SLIP.penaltySteps);
+  assert.equal(slipPenaltySteps(level, 1000, false), SLIP.penaltySteps + SLIP.penaltyStepsAtTop);
+  assert.ok(slipPenaltySteps(level, 900, false) > slipPenaltySteps(level, 0, false));
+  assert.equal(slipPenaltySteps(level, 0, true), SLIP.penaltySteps + SLIP.gustPenaltySteps);
 });
 
-test('à bout de souffle on lâche, la corde retient et on repart du dernier relais', () => {
-  const holds = [{ x: 210, y: 100, kind: 'crimp' as const, key: 'KeyW' as const }, ...Array.from({ length: 6 }, (_, i) => ({ x: 210 + (i % 2) * 10, y: 190 + i * 50, kind: 'crimp' as const, key: (['KeyD', 'KeyA'] as const)[i % 2] }))];
-  const level = handmadeLevel(holds, [{ x1: 150, x2: 270, y: 150, relay: 1, summit: false, key: 'KeyS' }]);
+test('la vire d’un relais devient le point d’ancrage de la corde', () => {
+  const level = handmadeLevel([{ x: 210, y: 100, kind: 'crimp', key: 'KeyW' }], [{ x1: 150, x2: 270, y: 150, relay: 1, summit: false, key: 'KeyS' }]);
   const world = createWorld(level);
   climb(world, 'KeyW');
-  assert.ok(climb(world, 'KeyS').includes('relay'), 'la vire du relais devient le point de reprise');
+  assert.ok(climb(world, 'KeyS').includes('relay'));
   assert.equal(world.climber.checkpoint, 1);
-  for (const hold of holds.slice(1, 6)) climb(world, hold.key);
-  world.climber.stamina = 1;
-  const fall = wait(world, STEPS_PER_SECOND * 3);
-  assert.ok(fall.includes('exhausted'));
-  assert.ok(fall.includes('whipper'));
-  assert.ok(fall.includes('respawn'));
-  assert.equal(world.climber.mode, 'stand');
-  assert.equal(world.climber.ledge, 1);
-  assert.ok(world.climber.stamina >= STAMINA.respawnFloor);
-  assert.equal(world.climber.falls, 1);
-  assert.equal(world.climber.combo, 0);
-});
-
-test('une chute courte se pose sur la vire en dessous, sans retour au relais', () => {
-  const level = handmadeLevel([{ x: 200, y: 150, kind: 'crimp', key: 'KeyD' }], [{ x1: 120, x2: 280, y: 60, relay: -1, summit: false, key: 'KeyW' }]);
-  const world = createWorld(level);
-  world.climber.y = 104;
-  world.climber.ledge = 1;
-  climb(world, 'KeyD');
-  assert.equal(world.climber.mode, 'hang');
-  world.climber.stamina = 0.01;
-  const events = wait(world, STEPS_PER_SECOND);
-  assert.ok(events.includes('land'));
-  assert.ok(!events.includes('whipper'));
-  assert.equal(world.climber.ledge, 1);
 });
 
 test('atteindre la vire du sommet termine la course', () => {

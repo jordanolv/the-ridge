@@ -1,4 +1,4 @@
-import { BODY, JETE, REACH, STEPS_PER_SECOND } from './constants';
+import { JETE, REACH, STEPS_PER_SECOND, WALK_SPEED } from './constants';
 import { JETE_KEY, type HoldKey } from './keys';
 import { firstHoldAbove, type Level } from './level';
 
@@ -70,4 +70,4 @@ export function reachTargets(level: Level, origin: ReachOrigin): ReachTarget[] {
 
 export const targetForKey = (level: Level, origin: ReachOrigin, key: HoldKey) => reachTargets(level, origin).find(target => target.key === key) ?? null;
 
-export const walkSteps = (fromX: number, toX: number) => Math.floor((Math.abs(toX - fromX) * STEPS_PER_SECOND) / BODY.walkSpeed);
+export const walkSteps = (fromX: number, toX: number) => Math.floor((Math.abs(toX - fromX) * STEPS_PER_SECOND) / WALK_SPEED);

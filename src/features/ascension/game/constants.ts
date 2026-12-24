@@ -27,33 +27,18 @@ export const JETE = {
   steps: 40,
 } as const;
 
-export const BODY = {
-  gravity: 1500,
-  maxFall: 760,
-  walkSpeed: 96,
-  whipperDistance: 150,
-  caughtSteps: 96,
-} as const;
+export const WALK_SPEED = 96;
 
-export const STAMINA = {
-  max: 100,
-  moveCost: 2,
-  dynoCost: 16,
-  ledgeRegenPerSecond: 34,
-  jugRegenPerSecond: 10,
-  respawnFloor: 70,
-  overhangMultiplier: 1.6,
-  chimneyMultiplier: 0.35,
-  gustMultiplier: 1.6,
-  /** Au sommet, l'effort sur les petites prises est multiplié par 1 + cette valeur. */
-  drainAtTop: 0.5,
-} as const;
-
-/** Mauvaise touche : on glisse, la main ne répond plus un instant et le souffle baisse. */
+/**
+ * Mauvaise touche : on glisse sans lâcher, la main ne répond plus pendant `steps` pas et le chrono
+ * prend `penaltySteps`, jusqu'à `penaltyStepsAtTop` de plus au sommet et `gustPenaltySteps` de plus
+ * dans une rafale.
+ */
 export const SLIP = {
   steps: 36,
-  cost: 8,
-  costAtTop: 8,
+  penaltySteps: 120,
+  penaltyStepsAtTop: 36,
+  gustPenaltySteps: 60,
 } as const;
 
 /**
@@ -70,21 +55,12 @@ export const COMBO = {
   bufferSteps: 12,
 } as const;
 
-/** Effort par seconde suspendu à chaque type de prise ; négatif = on récupère. */
-export const HOLD_DRAIN: Record<HoldKind, number> = {
-  jug: -STAMINA.jugRegenPerSecond,
-  crimp: 7,
-  sloper: 10,
-  ice: 6,
-};
-
 export type HoldKind = 'jug' | 'crimp' | 'sloper' | 'ice';
 
 export const WIND = {
   periodSteps: 8 * STEPS_PER_SECOND,
   warningSteps: 1 * STEPS_PER_SECOND,
   gustSteps: 3 * STEPS_PER_SECOND,
-  accel: 220,
   /** Fraction de la hauteur au-dessus de laquelle le vent souffle. */
   fromHeight: 0.45,
 } as const;

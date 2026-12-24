@@ -9,7 +9,7 @@ import { InputRecorder } from '../../../../../src/features/ascension/game/input-
 import { levelFor, zoneAt } from '../../../../../src/features/ascension/game/level';
 import { stepsToMs } from '../../../../../src/features/ascension/game/run-time';
 import { windAt } from '../../../../../src/features/ascension/game/wind';
-import { createWorld, gustAccel, rankedMs, stepWorld, type World } from '../../../../../src/features/ascension/game/world';
+import { createWorld, rankedMs, stepWorld, type World } from '../../../../../src/features/ascension/game/world';
 import { finishAscensionRun, startAscensionRun } from '../../../lib/ascension-api';
 import type { GuardLeave } from '../../../lib/leave-guard';
 import type { Session } from '../../../lib/session';
@@ -237,7 +237,9 @@ export function RunView({ session, course, character, avatar, options, onOptions
 
       const wind = windAt(level, world.steps);
       const windy = world.climber.y >= level.windFrom;
-      renderer.render({ climber: world.climber, time: now / 1000, gust: gustAccel(world) === 0 ? 0 : wind.gust, warning: windy ? wind.warning : 0, showReach: showReach.current && !script, labels: labelsRef.current }, dt);
+      const gust = windy ? wind.gust : 0;
+      const warning = windy ? wind.warning : 0;
+      renderer.render({ climber: world.climber, time: now / 1000, gust, warning, showReach: showReach.current && !script, labels: labelsRef.current }, dt);
       gameAudio.setWind(windy ? 0.35 + Math.abs(wind.gust) * 0.65 : world.climber.y / level.height);
 
       const zone = zoneAt(level, world.climber.y);
@@ -250,7 +252,7 @@ export function RunView({ session, course, character, avatar, options, onOptions
         lastKeys = keys;
         containerRef.current?.setAttribute('data-keys', keys);
       }
-      hud.update(world, { warning: windy ? wind.warning : 0, gust: windy ? wind.gust : 0, hint: hintFor(level, world.climber), steps: world.steps, zone, course, touch });
+      hud.update(world, { warning, gust, hint: hintFor(level, world.climber), steps: world.steps, zone, course, touch });
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);

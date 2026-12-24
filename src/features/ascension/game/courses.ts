@@ -43,7 +43,7 @@ export const COURSES: readonly AscensionCourse[] = [
   {
     id: 'dent-du-givre',
     name: 'La Dent du Givre',
-    tagline: 'Longue, raide et glacée. Le souffle se gère dès le premier relais.',
+    tagline: 'Longue, raide et glacée. Chaque glissade se paie jusqu’au sommet.',
     difficulty: 'difficile',
     seed: 124527,
     baseAltitude: 2140,

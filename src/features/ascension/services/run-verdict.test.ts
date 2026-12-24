@@ -2,10 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findAscent } from '../game/autopilot';
 import { NO_INPUT, type PlayerInput } from '../game/climber';
+import { SLIP } from '../game/constants';
 import { COURSES } from '../game/courses';
-import { encodeInputLog, InputRecorder, MAX_LOG_RUNS, MAX_RUN_STEPS, type InputRun } from '../game/input-log';
+import { encodeInputLog, InputRecorder, MAX_LOG_RUNS, MAX_RUN_STEPS, maskOf, type InputRun } from '../game/input-log';
 import { HOLD_KEYS } from '../game/keys';
 import { levelFor } from '../game/level';
+import { slipPenaltySteps } from '../game/pace';
+import { reachTargets } from '../game/reach';
 import { replayRun } from '../game/replay';
 import { createRng } from '../game/rng';
 import { stepsToMs } from '../game/run-time';
@@ -34,7 +37,20 @@ function play(script: (step: number) => Partial<PlayerInput>, maxSteps: number) 
 
 test('le temps classé est celui de la course rejouée par le serveur, moins le bonus de ses combos', () => {
   assert.ok(ascentBonus > 0);
-  assert.deepEqual(judgeRun(inputs, level, HOUR), { ok: true, timeMs: stepsToMs(ascentSteps - ascentBonus), steps: ascentSteps, bonusSteps: ascentBonus });
+  assert.deepEqual(judgeRun(inputs, level, HOUR), { ok: true, timeMs: stepsToMs(ascentSteps - ascentBonus), steps: ascentSteps, bonusSteps: ascentBonus, penaltySteps: 0 });
+});
+
+test('le serveur recalcule la pénalité des glissades : une mauvaise touche ne peut pas être effacée du temps', () => {
+  const start = createWorld(level);
+  const lit = new Set(reachTargets(level, start.climber).map(target => target.key));
+  const wrong = HOLD_KEYS.find(key => !lit.has(key))!;
+  const slipped = [{ mask: maskOf({ press: wrong }), steps: 1 }, { mask: 0, steps: SLIP.steps }, ...ascent];
+  const steps = slipped.reduce((sum, run) => sum + run.steps, 0);
+  const verdict = judgeRun(encodeInputLog(slipped), level, HOUR);
+  assert.ok(verdict.ok);
+  const penalty = slipPenaltySteps(level, start.climber.y, false);
+  assert.equal(verdict.penaltySteps, penalty);
+  assert.equal(verdict.timeMs, stepsToMs(steps - verdict.bonusSteps + penalty));
 });
 
 test('triche : une touche tenue pour qu’elle se rejoue à chaque pas est refusée avant tout rejeu', () => {

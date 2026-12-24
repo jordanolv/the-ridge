@@ -106,8 +106,8 @@ export function OptionsScreen({ options, onChange, onBack }: { options: GameOpti
               <span><b className="text-white">Pouce droit</b> : la croix des quatre lettres.</span>
             </li>
             <li><b className="text-white">Pouce gauche</b> : Jeté, pour les prises à la touche dorée.</li>
-            <li>Une mauvaise touche fait glisser : la main ne répond plus un instant et le souffle baisse.</li>
-            <li>Le souffle fond sur les réglettes, les plats et dans les surplombs ; il revient sur les grosses prises et les vires.</li>
+            <li>Une mauvaise touche fait glisser sans lâcher : la main ne répond plus un instant et le chrono prend +1 s.</li>
+            <li>Plus haut et dans les rafales, la glissade coûte un peu plus.</li>
           </ul>
         </Section>
       </div>

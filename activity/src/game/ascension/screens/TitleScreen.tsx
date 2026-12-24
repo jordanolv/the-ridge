@@ -37,7 +37,7 @@ export function TitleScreen({ character, avatar, playerName, onSolo, onLeaderboa
           <h1 className="mt-1 text-5xl font-black uppercase leading-none tracking-tight drop-shadow-[0_4px_20px_rgba(0,0,0,0.6)] md:text-6xl">
             <span className="text-gradient">Ascension</span>
           </h1>
-          <p className="mt-2 text-sm font-semibold text-white/75">Saisis les prises, gère ton souffle, plante le drapeau.</p>
+          <p className="mt-2 text-sm font-semibold text-white/75">Lis les prises, enchaîne sans glisser, plante le drapeau.</p>
           <button onClick={onCharacter} className="mt-3 flex items-center gap-2 rounded-full border border-white/15 bg-night-950/55 py-0.5 pl-0.5 pr-4 backdrop-blur md:hidden">
             <ClimberPreview look={character.look} size={44} />
             <span className="text-sm font-black uppercase tracking-widest">{character.name}</span>

@@ -1,5 +1,3 @@
-import { gripDrain } from './climber';
-import { STAMINA, STEPS_PER_SECOND } from './constants';
 import { inputOf, maskOf, type InputRun } from './input-log';
 import type { HoldKey } from './keys';
 import type { Level } from './level';
@@ -17,8 +15,6 @@ interface Node {
 
 type Outcome = { world: World; runs: InputRun[] };
 
-const restSteps = (stamina: number, regenPerSecond: number) => Math.ceil(((STAMINA.max - 4 - stamina) / regenPerSecond) * STEPS_PER_SECOND);
-
 const settled = (world: World) => world.reachedSummit || world.climber.mode === 'hang' || world.climber.mode === 'stand';
 
 function play(world: World, runs: InputRun[], mask: number, steps: number): void {
@@ -29,46 +25,29 @@ function play(world: World, runs: InputRun[], mask: number, steps: number): void
   else runs.push({ mask, steps });
 }
 
-/** Frappe une touche puis attend d'être de nouveau accroché ou debout ; null si ça finit en chute. */
+/** Frappe une touche puis attend d'être de nouveau accroché ou debout. */
 function reach(from: World, key: HoldKey): Outcome | null {
   const world = cloneWorld(from);
   const runs: InputRun[] = [];
   play(world, runs, maskOf({ press: key }), 1);
   let guard = 0;
-  while (!settled(world) && guard++ < MAX_ACTION_STEPS) {
-    if (world.climber.mode === 'caught') return null;
-    play(world, runs, 0, 1);
-  }
-  if (!settled(world) || world.climber.falls > from.climber.falls) return null;
+  while (!settled(world) && guard++ < MAX_ACTION_STEPS) play(world, runs, 0, 1);
+  if (!settled(world)) return null;
   const { climber } = world;
   if (climber.hold === from.climber.hold && climber.ledge === from.climber.ledge && !world.reachedSummit) return null;
   return { world, runs };
 }
 
-function rest(from: World, steps: number): Outcome {
-  const world = cloneWorld(from);
-  const runs: InputRun[] = [];
-  play(world, runs, 0, steps);
-  return { world, runs };
-}
-
 function actions(world: World): Outcome[] {
-  const { climber, level } = world;
-  const results: (Outcome | null)[] = reachTargets(level, climber).map(target => reach(world, target.key));
-  if (climber.mode === 'hang') {
-    const regen = -gripDrain(level, climber, false);
-    if (regen > 0 && climber.stamina < 85) results.push(rest(world, restSteps(climber.stamina, regen)));
-  } else if (climber.stamina < STAMINA.max - 5) {
-    results.push(rest(world, restSteps(climber.stamina, STAMINA.ledgeRegenPerSecond)));
-  }
-  return results.filter((result): result is Outcome => result !== null && result.runs.length > 0);
+  return reachTargets(world.level, world.climber)
+    .map(target => reach(world, target.key))
+    .filter((result): result is Outcome => result !== null);
 }
 
 function stateKey(world: World): string {
   const { climber } = world;
-  const bucket = Math.floor(climber.stamina / 20);
-  if (climber.mode === 'stand') return `s${climber.ledge}:${Math.round(climber.x / 12)}:${bucket}`;
-  return `h${climber.hold}:${bucket}`;
+  if (climber.mode === 'stand') return `s${climber.ledge}:${Math.round(climber.x / 12)}`;
+  return `h${climber.hold}`;
 }
 
 class Heap {
@@ -134,7 +113,7 @@ export function findAscent(level: Level, maxNodes = 60_000): InputRun[] | null {
 export function searchAscent(level: Level, maxNodes: number): { runs: InputRun[] | null; highest: World; expanded: number } {
   const heap = new Heap();
   const seen = new Set<string>();
-  const priority = (world: World) => world.climber.y + world.climber.stamina * 0.4 - world.steps * 0.02;
+  const priority = (world: World) => world.climber.y - world.steps * 0.02;
   const root = createWorld(level);
   heap.push({ world: root, runs: [], parent: null, priority: priority(root) });
 
