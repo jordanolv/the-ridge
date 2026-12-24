@@ -10,13 +10,16 @@ on:
       - 'activity/src/components/Navigation.tsx'
       - 'activity/src/components/ui.tsx'
       - 'activity/src/pages/Home.tsx'
+      - 'activity/src/pages/Stats.tsx'
+      - 'activity/src/pages/Shop.tsx'
+      - 'activity/src/pages/Leaderboards.tsx'
       - 'activity/e2e/home-glass.mjs'
       - '.github/workflows/e2e-home-glass.yml'
   workflow_dispatch:
 
 jobs:
   glass:
-    name: Accueil, souris à plusieurs positions
+    name: Accueil, Stats, Boutique, Classements, souris à plusieurs positions
     runs-on: ubuntu-latest
     timeout-minutes: 12
     defaults:
@@ -48,8 +51,6 @@ jobs:
 
       - name: Captures
         run: xvfb-run -a -s "-screen 0 1280x800x24" node e2e/home-glass.mjs
-        env:
-          VARIANTS: '{"correctif": "", "ancien": "[data-testid=frosted-backdrop]{display:none}aside{background-color:rgb(255 255 255/0.04);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}", "correctif-agrandi": "[data-testid=frosted-backdrop]>div:first-child{transform:scale(1.12)}"}'
 
       - if: always()
         uses: actions/upload-artifact@v4

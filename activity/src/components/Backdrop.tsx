@@ -22,12 +22,13 @@ export function Backdrop() {
 /**
  * Le décor flouté, posé sous un panneau `glass-frame` qui ne bouge pas. Un `backdrop-filter` sur ce panneau
  * fait redessiner à moitié les cartes en verre voisines à chaque survol (Chromium, donc Discord) :
- * une bande verticale plus claire les traverse sur toute la hauteur.
+ * une bande verticale plus claire les traverse sur toute la hauteur. Agrandi pour que le flou ne
+ * pâlisse pas au bord de l'écran.
  */
 export function FrostedBackdrop() {
   return (
     <div aria-hidden data-testid="frosted-backdrop" className="pointer-events-none absolute inset-0 -z-10 [clip-path:inset(0_round_calc(1rem-1px))]">
-      <div className="fixed inset-0 blur-xl">
+      <div className="fixed inset-0 scale-[1.12] blur-xl">
         <Scenery />
       </div>
       <div className="glass-tint absolute inset-0" />
