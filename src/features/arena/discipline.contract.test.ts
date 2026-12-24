@@ -7,6 +7,7 @@ import { runToEnd } from './stepwise';
 import { combinedLedger, disciplineHarness, kickoffLaunch, MemoryEditionStore, type HarnessOptions } from './testing/arena-fakes';
 import { duelDiscipline, type DuelProfile, type DuelSettings } from './testing/duel.module';
 import { ArenaWeeklyLimitError } from './services/arena-lifecycle.service';
+import type { ArenaMatch } from './formats/format.types';
 import { allMatchViews } from './services/arena-view';
 
 const member = (id: string) => ({ id, displayName: `Membre ${id}` });
@@ -190,6 +191,77 @@ test('anti-spoiler : quand le classement suisse départage les qualifiés, le ta
   assert.equal(await bracketNames(), 0, 'un seul match suisse caché suffit à masquer le tableau');
   assert.equal((await harness.player.reveal('1', { matchId: swiss.at(-1)!.id }, edition.id)).ok, true);
   assert.ok((await bracketNames()) >= 2, 'suisse vue : le tableau nomme les qualifiés');
+});
+
+test('anti-spoiler : une exemption suisse ne coupe pas la chaîne, le match suivant attend le match d’avant l’exemption', async () => {
+  const format = { phases: [{ kind: 'swiss' as const, wins: 2, qualifiers: 2, bestOf: 1 as const }], tiebreaks: [] };
+  const finished = async (idPrefix: string) => {
+    const harness = duel({ idPrefix });
+    await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size: 5, format, rewards: NO_REWARDS });
+    assert.equal((await harness.player.saveProfile(member('1'), { power: 5 })).ok, true);
+    assert.equal((await harness.player.register(member('1'), 'join')).ok, true);
+    for (let i = 0; i < 20 && (await harness.editions.latest())!.status !== 'finished'; i++) await harness.lifecycle.forceNext();
+    return { harness, edition: (await harness.editions.latest())! };
+  };
+  const leak = (edition: Awaited<ReturnType<typeof finished>>['edition']) => {
+    const byId = new Map(edition.matches.map(match => [match.id, match]));
+    const dependsOn = (match: ArenaMatch | undefined, target: string): boolean =>
+      Boolean(match) && (match!.id === target || match!.from.some(source => source !== null && dependsOn(byId.get(source.match), target)));
+    for (const match of edition.matches.filter(candidate => !candidate.bye)) {
+      const feeders = match.from.map(source => (source ? byId.get(source.match) : undefined));
+      const exemption = feeders.find(feeder => feeder?.bye && feeder.from[0]);
+      if (!exemption) continue;
+      const before = byId.get(exemption.from[0]!.match)!;
+      const other = feeders.find(feeder => feeder !== exemption);
+      if (!dependsOn(other, before.id)) return { match, before };
+    }
+    return null;
+  };
+
+  let found: { harness: ReturnType<typeof duel>; edition: Awaited<ReturnType<typeof finished>>['edition']; match: ArenaMatch; before: ArenaMatch } | null = null;
+  for (let attempt = 0; attempt < 40 && !found; attempt++) {
+    const run = await finished(`exemption-${attempt}`);
+    const chain = leak(run.edition);
+    if (chain) found = { ...run, ...chain };
+  }
+  assert.ok(found, 'une exemption seule relie un match suisse au match d’avant');
+  const { harness, edition, match, before } = found;
+  const earlier = edition.matches.filter(candidate => !candidate.bye && candidate.winner && candidate.round < match.round).sort((left, right) => left.round - right.round);
+  for (const other of earlier.filter(candidate => candidate.id !== before.id)) await harness.player.reveal('1', { matchId: other.id }, edition.id);
+  const view = async () => allMatchViews((await harness.player.summary(member('1'))).edition!).find(candidate => candidate.id === match.id)!;
+  const hidden = await view();
+  assert.equal(hidden.watchable, false, `${match.id} attend ${before.id}, passé par l’exemption`);
+  assert.ok([hidden.a, hidden.b].some(slot => slot.kind === 'hidden'));
+  assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, false);
+
+  for (const other of earlier) await harness.player.reveal('1', { matchId: other.id }, edition.id);
+  assert.equal((await view()).watchable, true);
+});
+
+test('suisse hors bilan : le statut suit le quota de qualifiés, pas le seuil de victoires', async () => {
+  for (const qualifiers of [3, 5]) {
+    const harness = duel({ idPrefix: `quota-${qualifiers}` });
+    const format = { phases: [{ kind: 'swiss' as const, wins: 2, qualifiers, bestOf: 1 as const }, { kind: 'single-elimination' as const, bestOf: 1 as const, finalBestOf: 1 as const }], tiebreaks: ['game-diff' as const] };
+    await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size: 8, format, rewards: NO_REWARDS });
+    assert.equal((await harness.player.saveProfile(member('1'), { power: 5 })).ok, true);
+    assert.equal((await harness.player.register(member('1'), 'join')).ok, true);
+    for (let i = 0; i < 20 && !(await harness.editions.latest())!.matches.some(match => match.phase === 1 && match.a); i++) await harness.lifecycle.forceNext();
+
+    const edition = (await harness.editions.latest())!;
+    const standings = async () => (await harness.player.summary(member('1'))).edition!.phases[0].sections[0].standings!;
+    assert.ok((await standings()).every(standing => standing.status === 'active'), `${qualifiers} qualifiés : rien n’est décidé tant que la suisse n’est pas vue`);
+    await harness.player.setAntiSpoiler('1', false);
+    const final = await standings();
+    const entered = new Set(edition.matches.filter(match => match.phase === 1).flatMap(match => [match.a, match.b]).filter(Boolean));
+    assert.equal(entered.size, qualifiers);
+    assert.deepEqual(
+      final.filter(standing => standing.status === 'qualified').map(standing => standing.entrant.id).sort(),
+      [...entered].sort(),
+      `${qualifiers} qualifiés`,
+    );
+    assert.ok(final.slice(0, qualifiers).every(standing => standing.status === 'qualified'));
+    assert.ok(final.slice(qualifiers).every(standing => standing.status === 'eliminated'));
+  }
 });
 
 test('suisse en dernière phase, tout vu : le classement suit les départages, champion en tête', async () => {
