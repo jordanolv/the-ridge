@@ -60,7 +60,7 @@ function pooledPairing(active: readonly Standing[]): Pair[] {
   const pairs: Pair[] = [];
   let floater: Standing | null = null;
   for (const pool of pools) {
-    const members = floater ? [floater, ...pool] : pool;
+    const members: Standing[] = floater ? [floater, ...pool] : pool;
     floater = members.length % 2 === 1 ? members[members.length - 1] : null;
     pairs.push(...cheapestPairing(floater ? members.slice(0, -1) : members));
   }

@@ -26,6 +26,7 @@ export const duelDiscipline: ArenaDiscipline<DuelProfile, DuelSettings> = {
   version: 1,
   view: {
     id: 'duel',
+    activity: { view: 'duel', params: {} },
     name: 'Duel',
     emoji: '🎯',
     tagline: 'Module de test : deux lanceurs, le plus précis gagne.',
@@ -37,7 +38,6 @@ export const duelDiscipline: ArenaDiscipline<DuelProfile, DuelSettings> = {
   accentColor: 0x22c55e,
   channelSlug: 'duel',
   receiptPrefix: 'duel',
-  activity: { view: 'duel', params: {} },
   texts: { pitch: 'Choisis ta puissance.', createProfile: 'Créer mon lanceur', open: 'Ouvrir le Duel', awardsFooter: 'Classements dans l’Activity.' },
   leaderboards: [{ key: 'hits', title: 'Meilleur tireur', emoji: '🎯', unit: 'cible' }],
   defaults: { size: 8, format: FORMAT_PRESETS.find(preset => preset.id === 'league')!.format, settings: { throws: 3 } },

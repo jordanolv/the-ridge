@@ -1,4 +1,4 @@
-import type { ArenaDisciplineView, ArenaGame, ArenaSettingField, Side } from './arena.types';
+import type { ArenaAdminDiscipline, ArenaDisciplineView, ArenaGame, ArenaSettingField, Side } from './arena.types';
 import type { FormatConfig } from './formats/format.types';
 import type { Rng } from './rng';
 import type { Stepwise } from './stepwise';
@@ -29,11 +29,6 @@ export interface DisciplineTexts {
   awardsFooter: string;
 }
 
-export interface DisciplineActivityTarget {
-  view: string;
-  params: Record<string, string>;
-}
-
 export interface DisciplineLeaderboard {
   key: string;
   title: string;
@@ -49,7 +44,6 @@ export interface ArenaDiscipline<Profile = unknown, Settings = unknown, Replay e
   readonly accentColor: number;
   readonly channelSlug: string;
   readonly receiptPrefix: string;
-  readonly activity: DisciplineActivityTarget;
   readonly texts: DisciplineTexts;
   readonly leaderboards: readonly DisciplineLeaderboard[];
   readonly defaults: { size: number; format: FormatConfig; settings: Settings };
@@ -66,3 +60,7 @@ export interface ArenaDiscipline<Profile = unknown, Settings = unknown, Replay e
 }
 
 export type AnyDiscipline = ArenaDiscipline<any, any, any>;
+
+export function adminDiscipline(discipline: AnyDiscipline): ArenaAdminDiscipline {
+  return { ...discipline.view, settingFields: [...discipline.settingFields], defaultSize: discipline.defaults.size };
+}

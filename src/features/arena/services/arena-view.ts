@@ -17,7 +17,7 @@ import type {
 } from '../arena.types';
 import type { ArenaDiscipline, ArenaEntrant } from '../discipline';
 import { decisiveFinal, isGrandFinalReset, loserId, winnerId } from '../formats/elimination';
-import { describeFormat, PHASE_LABELS } from '../formats/format.rules';
+import { describeFormat, describePhase, PHASE_LABELS } from '../formats/format.rules';
 import type { ArenaMatch, PhaseConfig, SlotSource, Stage } from '../formats/format.types';
 import { groupLabel, groupMembers, isElimination, isPhaseComplete, isPhaseStarted, phaseMatches, planFormat, rankedPhase, roundName, roundsByStage, type PhasePlan, type TournamentState } from '../formats/phases';
 import { roundRobinRounds } from '../formats/round-robin';
@@ -261,7 +261,7 @@ class EditionReader<Profile> {
       index: plan.index,
       kind: plan.config.kind,
       name: PHASE_LABELS[plan.config.kind],
-      summary: `${plan.entrants} participants${plan.index < this.plans.length - 1 ? `, ${plan.advancing} qualifiés` : ''}`,
+      summary: describePhase(plan, this.plans.length),
       sections: this.sections(plan),
     }));
   }

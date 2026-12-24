@@ -13,6 +13,7 @@ export interface AdminSectionContext {
 
 export interface AdminSection {
   id: string;
+  aliases?: readonly string[];
   label: string;
   description: string;
   icon: LucideIcon;

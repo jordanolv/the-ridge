@@ -20,7 +20,7 @@ export const ARENA_CHANNEL_NAME_PREFIX = '🏆・';
 export const arenaChannelName = (edition: Pick<ArenaEditionRecord, 'number'>, discipline: AnyDiscipline) => `${ARENA_CHANNEL_NAME_PREFIX}${discipline.channelSlug}-${edition.number}`;
 
 function arenaButtonId(discipline: AnyDiscipline, params: Record<string, string> = {}): string {
-  return activityLaunchButtonId(discipline.activity.view, { ...discipline.activity.params, ...params });
+  return activityLaunchButtonId(discipline.view.activity.view, { ...discipline.view.activity.params, ...params });
 }
 
 export const matchButtonId = (edition: Pick<ArenaEditionRecord, 'id'>, match: Pick<ArenaMatch, 'id'>, discipline: AnyDiscipline) =>

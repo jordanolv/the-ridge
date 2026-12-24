@@ -1,8 +1,9 @@
 import type { Request, Response, Router } from 'express';
-import type { AnyDiscipline } from '../../../../features/arena/discipline';
+import { adminDiscipline, type AnyDiscipline } from '../../../../features/arena/discipline';
 import { ARENA_DISCIPLINES } from '../../../../features/arena/disciplines';
+import type { ArenaAdminCatalog } from '../../../../features/arena/arena.types';
 import { FORMAT_PRESETS } from '../../../../features/arena/formats/format.rules';
-import { adminDiscipline, type ArenaAdminService } from '../../../../features/arena/services/arena-admin.service';
+import type { ArenaAdminService } from '../../../../features/arena/services/arena-admin.service';
 import { ArenaEditionConflictError } from '../../../../features/arena/services/arena-lifecycle.service';
 import { arenaAdmin, arenaDiscipline } from '../../../../features/arena/services/arena.runtime';
 import { defineActivityAdminEndpoints } from './activity-admin-endpoints';
@@ -31,10 +32,11 @@ export function registerArenaAdminRoutes(router: Router, base: string, deps: Are
   };
 
   router.get(base, async (_req, res) => {
-    res.json({
+    const catalog: ArenaAdminCatalog = {
       disciplines: deps.disciplines().map(discipline => ({ ...adminDiscipline(discipline), enabled: discipline.enabled() })),
       presets: FORMAT_PRESETS,
-    });
+    };
+    res.json(catalog);
   });
 
   router.get(`${base}/:discipline`, scoped(async (_req, res, service) => {

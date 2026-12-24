@@ -21,8 +21,14 @@ export interface ArenaGame {
   stats: Record<Side, ArenaGameStatsLine>;
 }
 
+export interface ArenaActivityTarget {
+  view: string;
+  params: Record<string, string>;
+}
+
 export interface ArenaDisciplineView {
   id: string;
+  activity: ArenaActivityTarget;
   name: string;
   emoji: string;
   tagline: string;
@@ -280,3 +286,18 @@ export interface ArenaAdminView<Settings = unknown> {
   nextRecurrenceAt: string | null;
   history: { id: string; number: number; status: ArenaEditionStatus; champion: string | null; finishedAt: string | null }[];
 }
+
+export interface ArenaFormatPreset {
+  id: string;
+  label: string;
+  format: FormatConfig;
+}
+
+export interface ArenaAdminCatalog {
+  disciplines: (ArenaAdminDiscipline & { enabled: boolean })[];
+  presets: ArenaFormatPreset[];
+}
+
+export type ArenaLifecycleStep = 'draw' | 'round' | 'awards' | 'cancelled' | 'recurrence' | 'idle';
+
+export type ArenaSettingsPatch = Partial<Pick<ArenaAdminSettings, 'announceChannelId' | 'channel' | 'recurrence'>>;

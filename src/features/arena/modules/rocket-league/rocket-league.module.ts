@@ -14,6 +14,7 @@ export const rocketLeague: ArenaDiscipline<KickoffProfile, KickoffSettings, Kick
   version: ENGINE_VERSION,
   view: {
     id: ROCKET_LEAGUE_ID,
+    activity: { view: 'rocket-league', params: { section: 'kickoff' } },
     name: 'Rocket League',
     emoji: '🚗',
     tagline: 'Duels 1v1 simulés : crée ton pilote, il joue pour toi.',
@@ -32,7 +33,6 @@ export const rocketLeague: ArenaDiscipline<KickoffProfile, KickoffSettings, Kick
   accentColor: 0xf97316,
   channelSlug: 'kickoff',
   receiptPrefix: 'kickoff',
-  activity: { view: 'rocket-league', params: { section: 'kickoff' } },
   texts: {
     pitch: 'Crée ton pilote en 1 minute — 5 stats, une voiture, tes couleurs — et laisse-le jouer pour toi.',
     createProfile: 'Créer mon pilote',

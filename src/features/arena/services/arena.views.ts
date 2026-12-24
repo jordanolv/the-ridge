@@ -14,7 +14,7 @@ export const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 export const editionTitle = (edition: Pick<ArenaEditionRecord, 'number'>, discipline: AnyDiscipline) => `${discipline.view.emoji} ${discipline.view.name} · Édition #${edition.number}`;
 
 export function activityButtonId(discipline: AnyDiscipline): string {
-  return activityLaunchButtonId(discipline.activity.view, discipline.activity.params);
+  return activityLaunchButtonId(discipline.view.activity.view, discipline.view.activity.params);
 }
 
 export function entrantLabel(edition: ArenaEditionRecord, id: string | null): string {

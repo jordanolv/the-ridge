@@ -1,7 +1,7 @@
 import type { ArenaChannelStore, ArenaEditionRecord, ArenaEditionStore, ArenaSettingsStore } from '../arena.ports';
 import { isRecord, parseChannelSettingsPatch, parseLaunchInput, SNOWFLAKE } from '../arena.rules';
-import type { ArenaAdminChannel, ArenaAdminDiscipline, ArenaAdminEdition, ArenaAdminSettings, ArenaAdminView } from '../arena.types';
-import type { AnyDiscipline, ArenaDiscipline } from '../discipline';
+import type { ArenaAdminChannel, ArenaAdminEdition, ArenaAdminSettings, ArenaAdminView } from '../arena.types';
+import { adminDiscipline, type ArenaDiscipline } from '../discipline';
 import { describeFormat } from '../formats/format.rules';
 import { placements } from '../formats/tournament';
 import type { ArenaLifecycleService, LifecycleStep } from './arena-lifecycle.service';
@@ -18,10 +18,6 @@ export interface ArenaAdminDeps<Profile, Settings> {
 }
 
 const HISTORY_SIZE = 8;
-
-export function adminDiscipline(discipline: AnyDiscipline): ArenaAdminDiscipline {
-  return { ...discipline.view, settingFields: [...discipline.settingFields], defaultSize: discipline.defaults.size };
-}
 
 function adminEdition<Settings>(edition: ArenaEditionRecord<Settings, unknown>, discipline: ArenaDiscipline<unknown, Settings>, channel: ArenaAdminChannel | null): ArenaAdminEdition<Settings> {
   return {

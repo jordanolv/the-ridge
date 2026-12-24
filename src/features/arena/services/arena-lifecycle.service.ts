@@ -8,17 +8,16 @@ import type {
   ArenaPlacement,
   ArenaPrizeGranter,
   ArenaSettingsStore,
-  PlayedGame,
 } from '../arena.ports';
 import { rewardsTotal } from '../arena.rules';
-import type { ArenaLaunchInput } from '../arena.types';
+import type { ArenaLaunchInput, ArenaLifecycleStep } from '../arena.types';
 import type { ArenaDiscipline } from '../discipline';
 import { plannedStepCount, planFormat } from '../formats/phases';
-import { drawFormat, placements, resolvingStep, type PlaySeries } from '../formats/tournament';
-import { createRng, hashSeed, shuffled } from '../rng';
+import { drawFormat, placements } from '../formats/tournament';
 import { parisDayAt, stepSchedule } from '../schedule';
 import { runYielding } from '../stepwise';
 import { tournamentOf } from './arena-view';
+import { drawEntrants, playEditionStep } from './arena-simulation';
 
 export interface ArenaLifecycleDeps<Profile, Settings> {
   discipline: ArenaDiscipline<Profile, Settings>;
@@ -31,7 +30,7 @@ export interface ArenaLifecycleDeps<Profile, Settings> {
   onError: (message: string, error: unknown) => Promise<void> | void;
 }
 
-export type LifecycleStep = 'draw' | 'round' | 'awards' | 'cancelled' | 'recurrence' | 'idle';
+export type LifecycleStep = ArenaLifecycleStep;
 
 export class ArenaEditionConflictError extends Error {}
 
@@ -130,9 +129,7 @@ export class ArenaLifecycleService<Profile = unknown, Settings = unknown> {
       if (await this.deps.editions.save(cancelled)) await this.announce('cancelled', cancelled);
       return 'cancelled';
     }
-    if (edition.registrations.length > edition.size) throw new Error(`${edition.registrations.length} inscrits pour un tournoi de ${edition.size}`);
-    const rng = createRng(hashSeed(edition.id, 'draw'));
-    const entrants = [...shuffled(edition.registrations, rng), ...this.deps.discipline.makeBots(edition.size - edition.registrations.length, rng)];
+    const entrants = drawEntrants(edition, this.deps.discipline);
     const matches = drawFormat(
       edition.format,
       entrants.map(entrant => entrant.id),
@@ -152,23 +149,8 @@ export class ArenaLifecycleService<Profile = unknown, Settings = unknown> {
     return 'draw';
   }
 
-  private play(edition: ArenaEditionRecord<Settings, Profile>): PlaySeries<PlayedGame['replay']> {
-    const { discipline } = this.deps;
-    const entrants = new Map(edition.entrants.map(entrant => [entrant.id, entrant]));
-    const context = (bestOf: number) => ({ bestOf, version: edition.engineVersion, settings: edition.settings });
-    return function* (match) {
-      const series = yield* discipline.simulateMatch(hashSeed(edition.id, match.id), [entrants.get(match.a)!, entrants.get(match.b)!], context(match.bestOf));
-      return {
-        wins: series.wins,
-        winner: series.winner,
-        games: series.games.map(game => ({ index: game.index, score: game.score, overtime: game.overtime })),
-        replays: series.games,
-      };
-    };
-  }
-
   private async playStep(edition: ArenaEditionRecord<Settings, Profile>, index: number, now: Date): Promise<LifecycleStep> {
-    const { matches, played } = await runYielding(resolvingStep(tournamentOf(edition), index, this.play(edition)));
+    const { matches, played } = await runYielding(playEditionStep(edition, this.deps.discipline, index));
     await this.deps.editions.saveGames(edition.id, played);
     const last = index === edition.rounds.length - 1;
     const next: ArenaEditionRecord<Settings, Profile> = {

@@ -1,7 +1,7 @@
 import type { ActivityFeatures } from '../../../../src/features/activity/activity.types';
 import type { AdminSection } from './section';
 
-const ROCKET_LEAGUE_SECTIONS = new Set(['rocket-league', 'kickoff']);
+const ROCKET_LEAGUE_SECTIONS = new Set(['rocket-league']);
 
 const modules = import.meta.glob<{ default: AdminSection }>('./sections/*.section.tsx', { eager: true });
 
@@ -14,5 +14,5 @@ export const adminSectionsFor = (features?: ActivityFeatures): readonly AdminSec
 
 export const adminSectionOf = (id: string | undefined, features?: ActivityFeatures): AdminSection => {
   const sections = adminSectionsFor(features);
-  return sections.find(section => section.id === id) ?? sections[0];
+  return sections.find(section => section.id === id || (id !== undefined && section.aliases?.includes(id))) ?? sections[0];
 };
