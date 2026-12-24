@@ -1,5 +1,5 @@
 import { Ban, FastForward, Rocket, Save } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHANNEL_DELETE_DAYS, MAX_MATCH_HOURS, REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/arena/arena.rules';
 import type {
   ArenaAdminCatalog,
@@ -153,23 +153,28 @@ export function ArenaAdminSection({ session }: { session: Session }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
-  const load = useCallback(async () => {
+  const shown = useRef<string | null>(null);
+
+  const load = useCallback(async (requested: string | null = shown.current) => {
     setFailed(false);
     try {
       const [freshCatalog, guild] = await Promise.all([api.catalog(), sharedApi.guildMeta()]);
-      const discipline = selected ?? (freshCatalog.disciplines.find(candidate => candidate.enabled) ?? freshCatalog.disciplines[0])?.id ?? null;
+      if (shown.current !== requested) return;
+      const discipline = requested ?? (freshCatalog.disciplines.find(candidate => candidate.enabled) ?? freshCatalog.disciplines[0])?.id ?? null;
+      shown.current = discipline;
       setCatalog(freshCatalog);
       setMeta(guild);
       setSelected(discipline);
       if (!discipline) return;
       const fresh = await api.view(discipline);
+      if (shown.current !== discipline) return;
       setView(fresh);
       setDraft(current => current ?? launchDraft(fresh));
     } catch (error) {
       setFailed(true);
       notify('error', errorText(error));
     }
-  }, [api, sharedApi, notify, selected]);
+  }, [api, sharedApi, notify]);
 
   useEffect(() => {
     void load();
@@ -177,9 +182,11 @@ export function ArenaAdminSection({ session }: { session: Session }) {
 
   const selectDiscipline = (id: string) => {
     if (id === selected) return;
+    shown.current = id;
     setView(null);
     setDraft(null);
     setSelected(id);
+    void load(id);
   };
 
   const act = async (key: string, action: () => Promise<string>) => {

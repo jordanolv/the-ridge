@@ -9,6 +9,7 @@ import {
   type ArenaChannelStore,
   type ArenaEditionRecord,
 } from '../arena.ports';
+import { DEFAULT_CHANNEL_SETTINGS } from '../arena.rules';
 import type { ArenaAdminChannel, ArenaAdminSettings, ArenaEditionStatus } from '../arena.types';
 import type { AnyDiscipline } from '../discipline';
 import { awardsMessage, drawMessage, arenaChannelName, stepMessages, trackerMessage, type ArenaMessage } from './arena-channel.views';
@@ -62,7 +63,7 @@ export function adminChannel(record: ArenaChannelRecord | null): ArenaAdminChann
   return { status: record.mode, channelId, reason };
 }
 
-export function channelDeleteAt(record: ArenaChannelRecord, settings: ArenaAdminSettings): Date | null {
+export function channelDeleteAt(record: ArenaChannelRecord, settings: Pick<ArenaAdminSettings, 'channel'>): Date | null {
   if (record.mode !== 'dedicated' || !record.archivedAt || record.deletedAt || record.lostAt) return null;
   const days = settings.channel.deleteAfterDays;
   return days > 0 ? new Date(record.archivedAt.getTime() + days * DAY_MS) : null;
@@ -203,14 +204,12 @@ export class ArenaChannelService implements ArenaAnnouncer {
     const record = await this.deps.store.byEdition(editionId);
     if (!record || record.deletedAt) return;
     const context = await this.deps.resolve(editionId);
-    if (!context) return;
-    const session = new ChannelSession(record, context.discipline, context.settings);
-    if (record.archivedAt) {
-      const deleteAt = channelDeleteAt(record, context.settings);
-      if (deleteAt && this.deps.now() >= deleteAt) await this.deleteChannel(session);
+    if (record.archivedAt || !context) {
+      const deleteAt = channelDeleteAt(record, context?.settings ?? { channel: DEFAULT_CHANNEL_SETTINGS });
+      if (deleteAt && this.deps.now() >= deleteAt) await this.deleteChannel(record);
       return;
     }
-    await this.bringUpToDate(session, context.edition);
+    await this.bringUpToDate(new ChannelSession(record, context.discipline, context.settings), context.edition);
   }
 
   private async refreshTracker(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
@@ -307,14 +306,14 @@ export class ArenaChannelService implements ArenaAnnouncer {
     }
   }
 
-  private async deleteChannel(session: ChannelSession): Promise<void> {
+  private async deleteChannel(record: ArenaChannelRecord): Promise<void> {
     try {
-      await this.deps.gateway.delete(session.record.channelId!);
+      await this.deps.gateway.delete(record.channelId!);
     } catch (error) {
-      await this.warnOnce(`delete:${session.record.editionId}`, `Salon <#${session.record.channelId}> non supprimé, nouvel essai dans 5 minutes : ${(error as Error).message}`);
+      await this.warnOnce(`delete:${record.editionId}`, `Salon <#${record.channelId}> non supprimé, nouvel essai dans 5 minutes : ${(error as Error).message}`);
       return;
     }
-    await this.patch(session, { deletedAt: this.deps.now() });
+    await this.deps.store.update(record.editionId, { deletedAt: this.deps.now() });
   }
 
   private async patch(session: ChannelSession, patch: ArenaChannelPatch): Promise<void> {

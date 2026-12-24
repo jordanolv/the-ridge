@@ -195,6 +195,23 @@ test('suppression du salon N jours après la fin (30 par défaut), jamais avec �
   assert.deepEqual(await harness.channels.maintained(), []);
 });
 
+test('salon archivé d’une édition introuvable : supprimé au délai par défaut', async () => {
+  const harness = await harnessWith(h => (h.settings.settings.channel = { ...h.settings.settings.channel, deleteAfterDays: 0 }));
+  const edition = await harness.lifecycle.launch(launchInput());
+  await harness.lifecycle.cancel();
+  const channelId = [...harness.gateway.channels.keys()][0];
+  const archivedAt = (await harness.channels.byEdition(edition.id))!.archivedAt!;
+  harness.editions.editions.splice(0, harness.editions.editions.length);
+
+  harness.setNow(new Date(archivedAt.getTime() + 30 * DAY - 1000));
+  await harness.channelService.sync();
+  assert.deepEqual(harness.gateway.deleted, []);
+  harness.setNow(new Date(archivedAt.getTime() + 30 * DAY));
+  await harness.channelService.sync();
+  assert.deepEqual(harness.gateway.deleted, [channelId]);
+  assert.deepEqual(await harness.channels.maintained(), []);
+});
+
 test('salon d’archive supprimé à la main : oublié sans repli ni avertissement', async () => {
   const harness = await harnessWith(h => (h.settings.settings.channel = { ...h.settings.settings.channel, deleteAfterDays: 1 }));
   await harness.lifecycle.launch(launchInput());

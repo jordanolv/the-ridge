@@ -1,6 +1,7 @@
 import type { Request, Response, Router } from 'express';
 import { discordGuildAccess } from '../../../features/activity/services/activity-rocket-league.runtime';
 import type { ArenaFailureReason } from '../../../features/arena/arena.types';
+import { LEGACY_DISCIPLINE } from '../../../features/arena/legacy';
 import type { AnyDiscipline } from '../../../features/arena/discipline';
 import type { ArenaPlayerService } from '../../../features/arena/services/arena-player.service';
 import { arenaDiscipline, arenaPlayers } from '../../../features/arena/services/arena.runtime';
@@ -20,7 +21,6 @@ const FAILURE_STATUS: Record<ArenaFailureReason, number> = {
 
 export const ARENA_MATCH_ID = /^(?:s\d{1,2}m\d{1,2}|lg\d{1,2}m\d{1,2}|g\d{1,2}r\d{1,2}m\d{1,2}|[rul]\d{1,2}m\d{1,2}|gf|gf-reset)$/;
 const EDITION_ID = /^[a-f0-9]{24}$/i;
-const LEGACY_DISCIPLINE = 'kickoff';
 
 export interface ArenaEndpointDeps {
   discipline: (id: string) => AnyDiscipline | null;
