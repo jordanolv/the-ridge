@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { NO_REWARDS } from './arena.rules';
+import { FORMAT_PRESETS, validateFormat } from './formats/format.rules';
+import { rocketLeague } from './modules/rocket-league/rocket-league.module';
+import { runToEnd } from './stepwise';
+import { combinedLedger, disciplineHarness, kickoffLaunch, MemoryEditionStore, type HarnessOptions } from './testing/arena-fakes';
+import { duelDiscipline, type DuelProfile, type DuelSettings } from './testing/duel.module';
+import { ArenaWeeklyLimitError } from './services/arena-lifecycle.service';
+import { allMatchViews } from './services/arena-view';
+
+const member = (id: string) => ({ id, displayName: `Membre ${id}` });
+const duel = (options: Partial<HarnessOptions<DuelProfile, DuelSettings>> = {}) => disciplineHarness({ discipline: duelDiscipline, ...options });
+
+test('contrat : simulateMatch est déterministe et respecte le BO demandé', () => {
+  const a = { id: 'a', name: 'A', isBot: false, profile: { power: 7 } };
+  const b = { id: 'b', name: 'B', isBot: true, profile: { power: 4 } };
+  const context = { bestOf: 5, version: 1, settings: { throws: 3 as const } };
+  const first = runToEnd(duelDiscipline.simulateMatch(42, [a, b], context));
+  assert.deepEqual(runToEnd(duelDiscipline.simulateMatch(42, [a, b], context)), first);
+  assert.equal(Math.max(...first.wins), 3);
+  assert.equal(first.games.length, first.wins[0] + first.wins[1]);
+  assert.equal(first.winner, first.wins[0] > first.wins[1] ? 'a' : 'b');
+});
+
+for (const preset of FORMAT_PRESETS) {
+  for (const size of [5, 6, 8, 12, 16]) {
+    if (!validateFormat(preset.format, size).ok) continue;
+    test(`un module quelconque joue « ${preset.label} » à ${size} jusqu’au podium`, async () => {
+      const harness = duel();
+      await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size, format: preset.format });
+      for (const id of ['1', '2', '3']) {
+        assert.equal((await harness.player.saveProfile(member(id), { power: 3 + Number(id) })).ok, true);
+        assert.equal((await harness.player.register(member(id), 'join')).ok, true);
+      }
+      for (let i = 0; i < 60 && (await harness.editions.latest())!.status !== 'finished'; i++) await harness.lifecycle.forceNext();
+      const edition = (await harness.editions.latest())!;
+      assert.equal(edition.status, 'finished');
+      assert.equal(edition.entrants.length, size);
+      assert.ok(edition.entrants.filter(entrant => entrant.isBot).every(entrant => entrant.profile.power >= 1 && entrant.profile.power <= 10));
+      await harness.player.setAntiSpoiler('1', false);
+      const summary = await harness.player.summary(member('1'));
+      assert.equal(summary.discipline.id, 'duel');
+      const views = allMatchViews(summary.board!);
+      assert.ok(views.length > 0 && views.every(match => match.state === 'revealed' || match.state === 'skipped' || match.bye));
+      assert.ok(summary.leaderboards!.podium.champion);
+      assert.deepEqual(
+        summary.leaderboards!.boards.map(board => board.key),
+        ['hits'],
+      );
+      const played = edition.matches.find(match => match.winner && !match.bye)!;
+      const detail = await harness.player.matchDetail('1', played.id, edition.id);
+      assert.ok(detail.ok && detail.data.games.length === played.games.length);
+    });
+  }
+}
+
+test('la limite d’une édition récompensée par semaine vaut pour toute l’Arène', async () => {
+  const stores: MemoryEditionStore[] = [];
+  const shared = (own: MemoryEditionStore) => {
+    stores.push(own);
+    return combinedLedger(stores);
+  };
+  const rl = disciplineHarness({ discipline: rocketLeague, idPrefix: 'rl', launches: own => shared(own as MemoryEditionStore) });
+  const other = duel({ idPrefix: 'duel', launches: own => shared(own as MemoryEditionStore) });
+  await rl.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  await assert.rejects(other.lifecycle.launch({ ...other.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z' }), ArenaWeeklyLimitError);
+  const free = await other.lifecycle.launch({ ...other.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', rewards: NO_REWARDS });
+  assert.equal(free.number, 1);
+  assert.equal(free.discipline, 'duel');
+});
+
+test('une édition active par discipline : deux disciplines tournent en même temps', async () => {
+  const rl = disciplineHarness({ discipline: rocketLeague });
+  const other = duel();
+  await rl.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  await other.lifecycle.launch({ ...other.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', rewards: NO_REWARDS });
+  assert.equal((await rl.editions.active())!.discipline, 'rocket-league');
+  assert.equal((await other.editions.active())!.discipline, 'duel');
+});
+
+test('contrat : réglages et profils passent par la validation du module', () => {
+  assert.equal(duelDiscipline.parseSettings({ throws: 4 }), null);
+  assert.deepEqual(duelDiscipline.readSettings(undefined), { throws: 3 });
+  assert.equal(duelDiscipline.parseProfile({ power: 11 }), null);
+  assert.deepEqual(duelDiscipline.readProfile({ power: 'x' }), { power: 5 });
+  assert.equal(rocketLeague.parseSettings({ gameSeconds: 200 }), null);
+  assert.deepEqual(rocketLeague.readSettings({}), { gameSeconds: 300 });
+});

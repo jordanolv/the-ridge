@@ -53,7 +53,7 @@ export const FORMAT_PRESETS: { id: string; label: string; format: FormatConfig }
   },
 ];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -135,6 +135,31 @@ export function validateFormat(raw: unknown, size: number): FormatCheck {
   return { ok: true, format };
 }
 
-export function describeFormat(format: FormatConfig): string {
+export function formatOutline(format: FormatConfig): string {
   return format.phases.map(phase => PHASE_LABELS[phase.kind]).join(' → ');
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
+
+function phaseSentence(phase: PhaseConfig, entrants: number, index: number, last: boolean): string {
+  const legs = 'legs' in phase && phase.legs === 2 ? ' aller-retour' : '';
+  const qualified = index > 0 ? ` pour les ${entrants} qualifiés` : '';
+  switch (phase.kind) {
+    case 'swiss':
+      return `phase suisse en BO${phase.bestOf} (${phase.wins} victoires qualifient, ${phase.wins} défaites éliminent)`;
+    case 'groups':
+      return `${phase.groups} groupes${legs} en BO${phase.bestOf}, ${plural(phase.qualifiersPerGroup, 'qualifié')} par groupe`;
+    case 'league':
+      return `ligue${legs} en BO${phase.bestOf}${qualified}${last ? '' : `, ${plural(phase.qualifiers, 'qualifié')}`}`;
+    case 'single-elimination':
+      return `élimination directe en BO${phase.bestOf}${qualified}${phase.finalBestOf !== phase.bestOf ? `, finale en BO${phase.finalBestOf}` : ''}`;
+    case 'double-elimination':
+      return `double élimination en BO${phase.bestOf}${qualified}${phase.grandFinalReset ? ', grande finale avec reset' : ''}`;
+  }
+}
+
+export function describeFormat(format: FormatConfig, size: number): string {
+  const plans = planFormat(format, size);
+  const sentence = plans.map(plan => phaseSentence(plan.config, plan.entrants, plan.index, plan.index === plans.length - 1)).join(', puis ');
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
 }
