@@ -14,7 +14,7 @@ function fakeSource() {
 
 test('records activés : le bloc suit le panneau, dans le même message, avec le top 3', async () => {
   const { calls, source } = fakeSource();
-  const content = await refugePanelRenderer(source)(defaultRefugeSettings());
+  const content = await refugePanelRenderer(source, assert.fail)(defaultRefugeSettings());
   assert.ok(Array.isArray(content) && content.length === 2);
   assert.match(JSON.stringify(content[0].toJSON()), /Le Refuge/);
   assert.match(JSON.stringify(content[1].toJSON()), /Records Ascension/);
@@ -23,7 +23,18 @@ test('records activés : le bloc suit le panneau, dans le même message, avec le
 
 test('records désactivés : le panneau seul, sans lire les records', async () => {
   const { calls, source } = fakeSource();
-  const content = await refugePanelRenderer(source)({ ...defaultRefugeSettings(), ascensionRecordsEnabled: false });
+  const content = await refugePanelRenderer(source, assert.fail)({ ...defaultRefugeSettings(), ascensionRecordsEnabled: false });
   assert.ok(content instanceof ContainerBuilder);
   assert.deepEqual(calls, []);
+});
+
+test('records illisibles (Mongo) : le panneau sort quand même, sans le bloc, et l’erreur est remontée', async () => {
+  const errors: unknown[] = [];
+  const failing = async () => {
+    throw new Error('connection timed out');
+  };
+  const content = await refugePanelRenderer(failing, error => errors.push(error))(defaultRefugeSettings());
+  assert.ok(content instanceof ContainerBuilder);
+  assert.match(JSON.stringify(content.toJSON()), /Le Refuge/);
+  assert.equal((errors[0] as Error).message, 'connection timed out');
 });

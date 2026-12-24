@@ -19,10 +19,13 @@ export const refugeActionDeps: RefugeActionRegistryDeps = {
     LogService.error(`Action \`${key}\` du Refuge en échec pour <@${userId}> : ${(error as Error).message}`, { feature: 'refuge', title: 'Le Refuge' }),
 };
 
+const warnRecordsUnavailable = (error: unknown) =>
+  void LogService.warning(`Records Ascension illisibles, panneau du Refuge rendu sans eux : ${(error as Error).message}`, { feature: 'refuge', title: 'Panneau du Refuge' });
+
 let panels: RefugePanelService | null = null;
 
 export function refugePanels(client: Client): RefugePanelService {
-  panels ??= new RefugePanelService({ config: refugeConfig, messages: discordPanelMessages(client), render: refugePanelRenderer(ascensionRecordsSource) });
+  panels ??= new RefugePanelService({ config: refugeConfig, messages: discordPanelMessages(client), render: refugePanelRenderer(ascensionRecordsSource, warnRecordsUnavailable) });
   return panels;
 }
 

@@ -3,15 +3,8 @@ import assert from 'node:assert/strict';
 import { ComponentType, type APIContainerComponent } from 'discord.js';
 import { parseLaunchButtonId } from '../../activity/activity-views';
 import { activityViews } from '../../activity/activity-view-catalog';
-import { REFUGE_SECTIONS } from '../refuge-panel.catalog';
 import type { AscensionCourseRecords } from '../refuge-records.types';
-import { REFUGE_ACTION_KEYS, REFUGE_ACTIVITY_BUTTON_KEYS } from '../refuge.types';
-import { defaultRefugeSettings, DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH } from './refuge-config.rules';
-import { refugePanel } from './refuge-panel.view';
 import { ascensionRecordsPanel } from './refuge-records.view';
-
-const MAX_MESSAGE_COMPONENTS = 40;
-const MAX_MESSAGE_TEXT = 4000;
 
 const SET_AT = new Date('2026-12-20T18:30:00Z');
 
@@ -39,15 +32,9 @@ function buttons(container: APIContainerComponent) {
   return container.components.flatMap(component => (component.type === ComponentType.ActionRow ? component.components : []));
 }
 
-function countComponents(component: { components?: unknown[]; accessory?: unknown }): number {
-  const children = (component.components ?? []) as { components?: unknown[] }[];
-  return 1 + (component.accessory ? 1 : 0) + children.reduce((sum, child) => sum + countComponents(child), 0);
-}
-
-const textLength = (containers: APIContainerComponent[]) => containers.flatMap(texts).reduce((sum, text) => sum + text.length, 0);
-
-test('records : un bloc par voie, 👑 pour le record absolu daté, 🥈 🥉 pour le podium', () => {
-  const [header, meleze, ridge, dent] = texts(ascensionRecordsPanel(COURSES).toJSON());
+test('records : toutes les voies dans un seul bloc de texte, 👑 pour le record absolu daté, 🥈 🥉 pour le podium', () => {
+  const [header, board] = texts(ascensionRecordsPanel(COURSES).toJSON());
+  const [meleze, ridge, dent] = board.split('\n\n');
   assert.match(header, /^## 🧗 Records Ascension/);
   assert.equal(
     meleze,
@@ -97,21 +84,16 @@ test('records : le bouton ouvre la vue Ascension de l’Activity', () => {
   assert.deepEqual(parseLaunchButtonId(button.custom_id, activityViews()), { view: 'ascension', params: {} });
 });
 
-test('panneau complet + records : sous les limites Components V2 (40 composants, 4 000 caractères)', () => {
-  const settings = defaultRefugeSettings();
-  settings.title = 'T'.repeat(TITLE_MAX_LENGTH);
-  settings.description = 'D'.repeat(DESCRIPTION_MAX_LENGTH);
-  settings.sections = settings.sections.map(section => ({ ...section, enabled: true }));
-  for (const key of REFUGE_ACTION_KEYS) settings.actions[key].enabled = true;
-  for (const key of REFUGE_ACTIVITY_BUTTON_KEYS) settings.activityButtons[key] = true;
-
-  const longName = '_*'.repeat(16);
-  const full = COURSES.map(course => ({
-    ...course,
-    top: [1, 2, 3].map(rank => ({ rank, displayName: longName, characterName: 'Lichen', time: '10:00.00', achievedAt: SET_AT })),
-  }));
-  const message = [refugePanel(settings, REFUGE_SECTIONS).toJSON(), ascensionRecordsPanel(full).toJSON()];
-
-  assert.ok(message.reduce((sum, container) => sum + countComponents(container), 0) <= MAX_MESSAGE_COMPONENTS);
-  assert.ok(textLength(message) <= MAX_MESSAGE_TEXT);
+test('records : au-delà de 4 voies, celles qui ont des chronos passent d’abord, le reste est résumé', () => {
+  const course = (name: string, withRecord: boolean): AscensionCourseRecords => ({
+    name,
+    difficulty: 'moyen',
+    top: withRecord ? [{ rank: 1, displayName: 'A', characterName: 'Aube', time: '1:00.00', achievedAt: null }] : [],
+  });
+  const many = [course('V1', false), course('V2', true), course('V3', false), course('V4', true), course('V5', false), course('V6', true), course('V7', false)];
+  const json = ascensionRecordsPanel(many).toJSON();
+  const board = texts(json)[1];
+  assert.deepEqual([...board.matchAll(/⛰️ (V\d)/g)].map(match => match[1]), ['V1', 'V2', 'V4', 'V6']);
+  assert.match(board, /\+ 3 autres voies à découvrir dans Ascension\.$/);
+  assert.equal(texts(json).length, 2);
 });

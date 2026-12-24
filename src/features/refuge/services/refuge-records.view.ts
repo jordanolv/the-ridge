@@ -23,7 +23,21 @@ function courseBlock(course: AscensionCourseRecords): string {
   return [heading, ...lines].join('\n');
 }
 
+export const MAX_SHOWN_COURSES = 4;
+
 const hasRecords = (courses: readonly AscensionCourseRecords[]) => courses.some(course => course.top.length > 0);
+
+function shownCourses(courses: readonly AscensionCourseRecords[]): readonly AscensionCourseRecords[] {
+  const kept = new Set([...courses.filter(course => course.top.length), ...courses.filter(course => !course.top.length)].slice(0, MAX_SHOWN_COURSES));
+  return courses.filter(course => kept.has(course));
+}
+
+function boardText(courses: readonly AscensionCourseRecords[]): string {
+  const shown = shownCourses(courses);
+  const hidden = courses.length - shown.length;
+  const more = hidden > 0 ? [`-# + ${hidden} autre${hidden > 1 ? 's' : ''} voie${hidden > 1 ? 's' : ''} à découvrir dans Ascension.`] : [];
+  return [...shown.map(courseBlock), ...more].join('\n\n');
+}
 
 export function ascensionRecordsPanel(courses: readonly AscensionCourseRecords[]): ContainerBuilder {
   const container = new ContainerBuilder();
@@ -32,12 +46,10 @@ export function ascensionRecordsPanel(courses: readonly AscensionCourseRecords[]
       text.setContent(['## 🧗 Records Ascension', 'Aucun record pour l’instant.', '-# Lance Ascension et signe le premier chrono : il s’affichera ici.'].join('\n')),
     );
   } else {
-    container.addTextDisplayComponents(text => text.setContent(['## 🧗 Records Ascension', '-# 👑 record absolu de chaque voie, suivi du podium.'].join('\n')));
-    for (const course of courses) {
-      container
-        .addSeparatorComponents(separator => separator.setDivider(false).setSpacing(SeparatorSpacingSize.Small))
-        .addTextDisplayComponents(text => text.setContent(courseBlock(course)));
-    }
+    container
+      .addTextDisplayComponents(text => text.setContent(['## 🧗 Records Ascension', '-# 👑 record absolu de chaque voie, suivi du podium.'].join('\n')))
+      .addSeparatorComponents(separator => separator.setDivider(false).setSpacing(SeparatorSpacingSize.Small))
+      .addTextDisplayComponents(text => text.setContent(boardText(courses)));
   }
   return container
     .addSeparatorComponents(separator => separator.setDivider(false).setSpacing(SeparatorSpacingSize.Small))

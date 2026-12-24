@@ -1,11 +1,12 @@
-export interface AscensionRecordImprovedEvent {
+export interface AscensionRunFinishedEvent {
   courseId: string;
   userId: string;
   rank: number;
+  improved: boolean;
 }
 
 declare module '../events/bot-event-bus' {
   interface BotEventMap {
-    'ascension:record:improved': AscensionRecordImprovedEvent;
+    'ascension:run:finished': AscensionRunFinishedEvent;
   }
 }

@@ -109,7 +109,7 @@ export class AscensionService {
     const { bestMs, improved } = await AscensionRecordRepository.recordFinish(player.id, course.id, player.displayName, characterId, verdict.timeMs, new Date(now));
     const [faster, players] = await Promise.all([AscensionRecordRepository.countFaster(course.id, bestMs), AscensionRecordRepository.countRanked(course.id)]);
     const rank = faster + 1;
-    if (improved) BotEventBus.emit('ascension:record:improved', { courseId: course.id, userId: player.id, rank });
+    BotEventBus.emit('ascension:run:finished', { courseId: course.id, userId: player.id, rank, improved });
     return { ok: true, timeMs: verdict.timeMs, bestMs, improved, rank, players };
   }
 
