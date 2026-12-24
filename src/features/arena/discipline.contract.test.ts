@@ -98,6 +98,8 @@ test('anti-spoiler : le classement d’une phase reste caché tant que la préc�
 
   const league = async () => (await harness.player.summary(member('1'))).edition!.phases[1].sections[0];
   assert.equal((await league()).standings, null, 'les qualifiés des groupes ne sont pas dévoilés');
+  const named = (section: Awaited<ReturnType<typeof league>>) => section.rounds.flatMap(round => round.matches).filter(match => match.a.kind === 'entrant' || match.b.kind === 'entrant');
+  assert.deepEqual(named(await league()), [], 'aucune journée de la ligue ne nomme un qualifié');
   assert.ok((await harness.player.summary(member('1'))).edition!.phases[0].sections.every(section => section.standings !== null));
 
   const edition = (await harness.editions.latest())!;
@@ -105,4 +107,6 @@ test('anti-spoiler : le classement d’une phase reste caché tant que la préc�
     assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
   }
   assert.equal((await league()).standings?.length, 4, 'groupes regardés : la ligue montre ses qualifiés');
+  const rounds = (await league()).rounds;
+  assert.ok(rounds.length > 1 && rounds.every(round => round.matches.length > 0 && round.matches.every(match => match.a.kind === 'entrant' && match.b.kind === 'entrant')));
 });

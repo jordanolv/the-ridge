@@ -108,6 +108,16 @@ class EditionReader<Profile> {
     return 'À déterminer';
   }
 
+  private qualifiersSeen(phase: number): boolean {
+    if (phase === 0) return true;
+    return phaseMatches(this.edition.matches, phase - 1).every(match => match.bye || !match.winner || this.revealed(match));
+  }
+
+  private qualifiersHidden(match: ArenaMatch): boolean {
+    const kind = this.edition.format.phases[match.phase]?.kind;
+    return kind !== undefined && !isElimination(kind) && !this.qualifiersSeen(match.phase);
+  }
+
   private feedersSeen(match: ArenaMatch): boolean {
     return match.from.every(source => {
       const feeder = source && this.byId.get(source.match);
@@ -121,7 +131,7 @@ class EditionReader<Profile> {
     const feeder = source ? this.byId.get(source.match) : undefined;
     const id = side === 'a' ? match.a : match.b;
     if (match.bye && side === 'b') return { kind: 'pending', from: 'Exempté' };
-    if (feeder?.winner && !this.revealed(feeder)) return { kind: 'hidden', from: this.sourceLabel(source, match, index) };
+    if ((feeder?.winner && !this.revealed(feeder)) || (id && this.qualifiersHidden(match))) return { kind: 'hidden', from: this.sourceLabel(source, match, index) };
     if (!id) return { kind: 'pending', from: this.sourceLabel(source, match, index) };
     return { kind: 'entrant', entrant: this.entrant(id) };
   }
@@ -229,17 +239,13 @@ class EditionReader<Profile> {
       });
   }
 
-  private qualifiersSeen(plan: PhasePlan): boolean {
-    if (plan.index === 0) return true;
-    return phaseMatches(this.edition.matches, plan.index - 1).every(match => match.bye || !match.winner || this.revealed(match));
-  }
 
   private sections(plan: PhasePlan): ArenaSectionView<Profile>[] {
     const { config } = plan;
     const matches = phaseMatches(this.edition.matches, plan.index);
     if (isElimination(config.kind)) return this.eliminationSections(plan, matches);
     const started = isPhaseStarted(plan, this.edition.matches) && this.edition.entrants.length > 0;
-    const ranked = started && this.qualifiersSeen(plan);
+    const ranked = started && this.qualifiersSeen(plan.index);
     const members = started ? phaseEntrants(this.state, this.plans, plan.index) : [];
     if (config.kind === 'swiss') {
       const rounds = this.rankingRounds(plan, 'swiss', swissRoundCount(config), matches, round => roundName('swiss', 'swiss', round, plan.steps));
