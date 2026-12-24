@@ -307,6 +307,3 @@ export function firstHoldAbove(holds: readonly Hold[], y: number): number {
   }
   return lo;
 }
-
-export const featureAt = (level: Level, kind: FeatureKind, x: number, y: number) =>
-  level.features.some(f => f.kind === kind && x >= f.x1 && x <= f.x2 && y >= f.y1 && y <= f.y2);
