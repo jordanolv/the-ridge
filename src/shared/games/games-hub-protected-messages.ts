@@ -3,7 +3,8 @@ import { AvalancheRepository } from '../../features/arcade/avalanche/repositorie
 import { BingoRepository } from '../../features/arcade/bingo/repositories/bingo.repository';
 import { EnigmeRepository } from '../../features/arcade/enigme/repositories/enigme.repository';
 import { JustePrixRepository } from '../../features/arcade/juste-prix/repositories/juste-prix.repository';
-import ArcadeScheduleModel from '../../features/arcade/schedule/models/arcade-schedule.model';
+import { ArcadeScheduleService } from '../../features/arcade/schedule/services/arcade-schedule.service';
+import { BetRepository } from '../../features/bet/repositories/bet.repository';
 import { ChristmasGiftMessageRepository } from '../../features/christmas-gift/repositories/christmas-gift.repository';
 import { QuizConfigRepository } from '../../features/quiz/repositories/quiz-config.repository';
 import { RefugeConfigRepository } from '../../features/refuge/repositories/refuge-config.repository';
@@ -21,8 +22,8 @@ export const PERSISTENT_MESSAGE_SOURCES: PersistentMessageSources = {
   avalanche: async () => liveGameMessages(await AvalancheRepository.get()),
   enigme: async () => liveGameMessages(await EnigmeRepository.get()),
   quiz: async () => liveGameMessages(await QuizConfigRepository.get()),
-  arcadeSchedule: async () =>
-    (await ArcadeScheduleModel.find({ announceMessageId: { $exists: true } }, { announceMessageId: 1 }).lean()).map(week => week.announceMessageId),
+  arcadeSchedule: () => ArcadeScheduleService.persistentMessageIds(),
+  openBets: () => BetRepository.unsettledMessageIds(),
 };
 
 export const persistentMessageIds = (guildId: string) => collectPersistentMessageIds(PERSISTENT_MESSAGE_SOURCES, guildId);

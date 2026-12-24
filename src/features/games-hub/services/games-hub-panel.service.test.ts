@@ -5,6 +5,7 @@ import type { GamesHubPanelData } from './games-hub-panel.view';
 import { GamesHubCleanupService } from './games-hub-cleanup.service';
 import { GamesHubConfigService } from './games-hub-config.service';
 import { GamesHubNotConfiguredError, GamesHubPanelService } from './games-hub-panel.service';
+import { withPersistentMessagesLock } from '../../../shared/discord/persistent-messages';
 
 const GUILD = 'guild1';
 let store: MemoryGamesHubStore;
@@ -121,22 +122,53 @@ test('nettoyer maintenant protège aussi les messages permanents des autres feat
   assert.deepEqual(channel.ids(), [refuge]);
 });
 
-test('messages permanents illisibles : minuit ne supprime rien', async () => {
+test('messages permanents illisibles : minuit ne supprime rien mais rafraîchit le panneau', async () => {
   await config.update(GUILD, { channelId: HUB_CHANNEL });
   await service.publishOrUpdatePanel(GUILD);
   channel.add(1000, Date.now());
+  const failure = new Error('base indisponible');
   service = new GamesHubPanelService({
     config,
     messages,
     cleanup: new GamesHubCleanupService(channel),
     persistentMessages: async () => {
-      throw new Error('base indisponible');
+      throw failure;
     },
     data: async () => data,
   });
-  await assert.rejects(service.runMidnight(GUILD), /base indisponible/);
+  data = samplePanelData({ today: '2026-12-17' });
+  assert.deepEqual(await service.runMidnight(GUILD), { outcome: 'cleanup-skipped', error: failure, panel: 'updated' });
   assert.equal(channel.messages.length, 1);
+  await assert.rejects(service.cleanNow(GUILD), /base indisponible/);
 });
+
+for (const order of ['publication d’abord', 'nettoyage d’abord'] as const) {
+  test(`un message permanent publié pendant le nettoyage survit (${order})`, async () => {
+    await config.update(GUILD, { channelId: HUB_CHANNEL });
+    const recorded: string[] = [];
+    service = new GamesHubPanelService({
+      config,
+      messages,
+      cleanup: new GamesHubCleanupService(channel),
+      persistentMessages: async () => [...recorded],
+      exclusive: withPersistentMessagesLock,
+      data: async () => data,
+    });
+    const publishRecap = () =>
+      withPersistentMessagesLock(async () => {
+        const id = channel.add(0, Date.now());
+        await new Promise(resolve => setImmediate(resolve));
+        recorded.push(id);
+      });
+    const [, , result] =
+      order === 'publication d’abord'
+        ? await Promise.all([publishRecap(), Promise.resolve(), service.runMidnight(GUILD)])
+        : await Promise.all([Promise.resolve(), (async () => { await new Promise(resolve => setImmediate(resolve)); await publishRecap(); })(), service.runMidnight(GUILD)]);
+    assert.equal(result.outcome, 'cleaned');
+    assert.equal(recorded.length, 1);
+    assert.ok(channel.ids().includes(recorded[0]));
+  });
+}
 
 test('minuit sans nettoyage : rien n’est supprimé, le panneau est seulement rafraîchi', async () => {
   await config.update(GUILD, { channelId: HUB_CHANNEL, midnightCleanupEnabled: false });

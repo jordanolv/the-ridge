@@ -3,6 +3,7 @@ import { BotClient } from '../../bot/client';
 import { GameResultRepository } from '../../features/arcade/results/repositories/game-result.repository';
 import { GamesForumService } from '../../features/discord/services/games-forum.service';
 import { ArcadeScheduleService, weekDays } from '../../features/arcade/schedule/services/arcade-schedule.service';
+import { withPersistentMessagesLock } from '../discord/persistent-messages';
 import { getGuildId } from '../guild';
 import { PARIS_TZ, parisMidnightUTC } from '../time/day-split';
 import { LogService } from '../logs/logs.service';
@@ -69,7 +70,10 @@ export class WeeklyRecapService {
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${schedule.footer} · bonne semaine ! 🎉`));
 
     const config = await GamesForumService.getConfig();
-    await GamesForumService.announce(client, { components: [lastWeek, nextWeek], flags: MessageFlags.IsComponentsV2 }, config.scheduleChannelId);
+    await withPersistentMessagesLock(async () => {
+      const messageId = await GamesForumService.announce(client, { components: [lastWeek, nextWeek], flags: MessageFlags.IsComponentsV2 }, config.scheduleChannelId);
+      if (messageId) await ArcadeScheduleService.recordRecap(messageId);
+    });
 
     LogService.info(
       [`**Activité** : ${activityLines.join(' · ') || 'aucune'}`, `**Jeux** : ${championLines.join(' · ') || 'aucune victoire'}`].join('\n'),

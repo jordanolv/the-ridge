@@ -19,6 +19,7 @@ import {
   InteractionWebhook,
 } from 'discord.js';
 import { BotClient } from '../../../bot/client';
+import { withPersistentMessagesLock } from '../../../shared/discord/persistent-messages';
 import { BetRepository } from '../repositories/bet.repository';
 import { BetService } from '../services/bet.service';
 import { buildBetMessage } from '../utils/bet-renderer';
@@ -194,15 +195,18 @@ async function handleBetSetupButton(interaction: ButtonInteraction, client: BotC
       return;
     }
 
+    const title = state.title;
     const channel = interaction.channel as TextChannel;
-    const placeholder = await channel.send('*Création du bet...*');
-
-    const bet = await BetRepository.create({
-      title: state.title,
-      options: definedOptions.map(name => ({ name })),
-      channelId: interaction.channelId,
-      messageId: placeholder.id,
-      createdBy: interaction.user.id,
+    const { placeholder, bet } = await withPersistentMessagesLock(async () => {
+      const placeholder = await channel.send('*Création du bet...*');
+      const bet = await BetRepository.create({
+        title,
+        options: definedOptions.map(name => ({ name })),
+        channelId: interaction.channelId,
+        messageId: placeholder.id,
+        createdBy: interaction.user.id,
+      });
+      return { placeholder, bet };
     });
 
     const containers = buildBetMessage(bet);
