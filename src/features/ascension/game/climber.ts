@@ -3,6 +3,7 @@ import { JETE_KEY, type HoldKey } from './keys';
 import type { Ledge, Level } from './level';
 import { comboBonusSteps, comboTier, comboWindowSteps, slipPenaltySteps } from './pace';
 import { targetForKey, walkSteps, type ReachTarget } from './reach';
+import { startSpot } from './route';
 
 /** Une touche frappée pendant ce pas, null sinon : maintenir une touche ne compte qu'une fois. */
 export interface PlayerInput {
@@ -59,15 +60,11 @@ export interface Weather {
 const STAND_HANDS = REACH.standingHands;
 
 export function createClimber(level: Level): Climber {
-  const ground = level.ledges[0];
-  const firstHold = level.holds[0];
+  const start = startSpot(level);
   return {
+    ...start,
     mode: 'stand',
-    x: firstHold ? Math.max(ground.x1 + 4, Math.min(ground.x2 - 4, firstHold.x)) : level.width / 2,
-    y: ground.y + STAND_HANDS,
-    hold: -1,
-    ledge: ground.id,
-    checkpoint: ground.id,
+    checkpoint: start.ledge,
     facing: 1,
     move: null,
     slipSteps: 0,
@@ -169,6 +166,7 @@ function advanceMove(climber: Climber, level: Level, events: ClimbEvent[]): void
     climber.y = move.fromY + (target.y - move.fromY) * t;
   }
   if (move.step < move.steps) return;
+  climber.x = target.x;
   if (target.kind === 'hold') {
     grab(climber, level, target.id);
     events.push('grab');

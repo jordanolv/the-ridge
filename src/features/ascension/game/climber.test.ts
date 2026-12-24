@@ -6,6 +6,7 @@ import type { HoldKey } from './keys';
 import { comboWindowSteps, slipPenaltySteps } from './pace';
 import { reachTargets } from './reach';
 import { handmadeLevel } from './test-levels';
+import { windAt } from './wind';
 import { createWorld, rankedSteps, stepWorld, type World } from './world';
 
 const wait = (world: World, steps: number) => {
@@ -100,6 +101,24 @@ test('les glissades s’additionnent au chrono et ne font jamais lâcher la pris
   assert.equal(world.climber.hold, 0);
   assert.equal(world.climber.slips, 20);
   assert.equal(world.climber.penaltySteps, 20 * slipPenaltySteps(world.level, world.climber.y, false));
+});
+
+test('une glissade pendant une rafale coûte la pénalité de rafale en plus, au pas où elle est jouée', () => {
+  const level = { ...ladder(), windFrom: 0 };
+  const gustStep = Array.from({ length: 40 * STEPS_PER_SECOND }, (_, step) => step).find(step => step > STEPS_PER_SECOND && windAt(level, step).gust !== 0)!;
+  const calmStep = Array.from({ length: 40 * STEPS_PER_SECOND }, (_, step) => step).find(step => step > STEPS_PER_SECOND && windAt(level, step).gust === 0 && windAt(level, step + SLIP.steps + 1).gust !== 0)!;
+  assert.ok(gustStep !== undefined && calmStep !== undefined);
+
+  const penaltyAt = (step: number) => {
+    const world = createWorld(level);
+    climb(world, 'KeyW');
+    wait(world, step - world.steps);
+    assert.ok(tap(world, 'KeyS').includes('slip'));
+    return world.climber.penaltySteps;
+  };
+  const calm = slipPenaltySteps(level, 100, false);
+  assert.equal(penaltyAt(calmStep), calm, 'au calme, juste avant la rafale, pas de surcoût');
+  assert.equal(penaltyAt(gustStep), calm + SLIP.gustPenaltySteps);
 });
 
 test('sur une vire aussi, une mauvaise touche coûte la pénalité sans faire tomber', () => {

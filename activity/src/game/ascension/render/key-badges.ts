@@ -1,9 +1,9 @@
 import type { Climber } from '../../../../../src/features/ascension/game/climber';
 import { JETE, REACH } from '../../../../../src/features/ascension/game/constants';
 import { JETE_KEY, type HoldKey } from '../../../../../src/features/ascension/game/keys';
-import { firstHoldAbove, type Level } from '../../../../../src/features/ascension/game/level';
+import type { Level } from '../../../../../src/features/ascension/game/level';
 import { comboTier } from '../../../../../src/features/ascension/game/pace';
-import { reachTargets, type ReachOrigin, type ReachTarget } from '../../../../../src/features/ascension/game/reach';
+import { firstHoldAbove, reachTargets, type ReachOrigin, type ReachTarget } from '../../../../../src/features/ascension/game/reach';
 import type { KeyLabels } from '../keyboard-layout';
 import { sx, sy, type View } from './camera';
 

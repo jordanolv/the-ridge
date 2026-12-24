@@ -2,6 +2,7 @@ import { inputOf, maskOf, type InputRun } from './input-log';
 import type { HoldKey } from './keys';
 import type { Level } from './level';
 import { reachTargets } from './reach';
+import { spotKey, strandedStates } from './route';
 import { cloneWorld, createWorld, stepWorld, type World } from './world';
 
 const MAX_ACTION_STEPS = 900;
@@ -44,11 +45,7 @@ function actions(world: World): Outcome[] {
     .filter((result): result is Outcome => result !== null);
 }
 
-function stateKey(world: World): string {
-  const { climber } = world;
-  if (climber.mode === 'stand') return `s${climber.ledge}:${Math.round(climber.x / 12)}`;
-  return `h${climber.hold}`;
-}
+const stateKey = (world: World) => spotKey(world.climber);
 
 class Heap {
   private items: Node[] = [];
@@ -132,3 +129,10 @@ export function searchAscent(level: Level, maxNodes: number): { runs: InputRun[]
   }
   return { runs: null, highest, expanded };
 }
+
+/**
+ * Les états atteignables en jouant le vrai moteur d'où le sommet n'est plus accessible. Trouver une
+ * ascension ne suffit pas : une prise sans sortie piège le joueur qui la prend.
+ */
+export const findStrandedStates = (level: Level) =>
+  strandedStates(createWorld(level), stateKey, world => actions(world).map(outcome => outcome.world), world => world.reachedSummit);
