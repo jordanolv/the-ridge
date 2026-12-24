@@ -46,8 +46,8 @@ function MatchStatus({ match }: { match: ArenaMatchView }) {
     );
   }
   if (match.state === 'revealed') return <span className="text-[11px] font-semibold text-white/40">Vu</span>;
-  if (match.state === 'skipped') return <span className="text-[11px] font-semibold text-white/40">Pas de reset : le vainqueur upper est sacré</span>;
   if (match.bye) return <span className="text-[11px] font-semibold text-white/40">Exempté</span>;
+  if (match.state === 'skipped') return <span className="text-[11px] font-semibold text-white/40">Pas de reset : le vainqueur upper est sacré</span>;
   return null;
 }
 
