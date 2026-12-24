@@ -1,68 +1,73 @@
-import { REACH } from './constants';
+import { BODY, JETE, REACH, STEPS_PER_SECOND } from './constants';
+import { JETE_KEY, type HoldKey } from './keys';
 import { firstHoldAbove, type Level } from './level';
 
-export type ReachTarget = { kind: 'hold'; id: number; x: number; y: number; d2: number } | { kind: 'ledge'; id: number; x: number; y: number; d2: number };
+export interface ReachTarget {
+  kind: 'hold' | 'ledge';
+  id: number;
+  key: HoldKey;
+  x: number;
+  y: number;
+  d2: number;
+  /** Depuis une vire, on longe d'abord la vire jusqu'à cette abscisse. */
+  walkX: number;
+}
+
+export interface ReachOrigin {
+  mode: string;
+  x: number;
+  y: number;
+  hold: number;
+  ledge: number;
+}
 
 const R2 = REACH.radius * REACH.radius;
+const JETE_R2 = JETE.radius * JETE.radius;
 
 /**
- * La prise visée dans une direction : dans un cône de ±52° autour d'elle, à portée de bras, la
- * plus proche et la mieux alignée. Seules des opérations exactes (pas de racine ni de trigo) :
- * le serveur doit retomber sur le même choix que le navigateur.
+ * Les prises qu'une touche attrape depuis cette position, une au plus par touche : la plus haute,
+ * puis la plus proche. Seules des opérations exactes (pas de racine ni de trigo) : le serveur doit
+ * retomber sur le même choix que le navigateur.
  */
-export function reachTarget(level: Level, x: number, y: number, dx: number, dy: number, excludeHold: number, excludeLedge: number): ReachTarget | null {
-  if (dx === 0 && dy === 0) return null;
-  const norm = dx * dx + dy * dy;
-  let best: ReachTarget | null = null;
-  let bestScore = 0;
-
-  const consider = (target: Omit<ReachTarget, 'd2'>, tx: number, ty: number) => {
-    const vx = tx - x;
-    const vy = ty - y;
-    const d2 = vx * vx + vy * vy;
-    if (d2 > R2 || d2 === 0) return;
-    const dot = vx * dx + vy * dy;
-    if (dot <= 0 || dot * dot < REACH.coneCos2 * d2 * norm) return;
-    const score = (dot * dot) / (d2 * d2);
-    if (score > bestScore) {
-      bestScore = score;
-      best = { ...target, d2 } as ReachTarget;
-    }
+export function reachTargets(level: Level, origin: ReachOrigin): ReachTarget[] {
+  const standing = origin.mode === 'stand';
+  if (!standing && origin.mode !== 'hang') return [];
+  const best = new Map<HoldKey, ReachTarget>();
+  const cost = (target: ReachTarget) => target.d2 + (target.walkX - origin.x) * (target.walkX - origin.x);
+  const offer = (target: ReachTarget) => {
+    const current = best.get(target.key);
+    if (!current || target.y > current.y || (target.y === current.y && cost(target) < cost(current))) best.set(target.key, target);
   };
 
+  const ledge = standing ? level.ledges[origin.ledge] : null;
+  const minY = ledge ? Math.max(ledge.y + REACH.aboveFeet, origin.y - REACH.below) : origin.y - REACH.below;
   const { holds } = level;
-  for (let i = firstHoldAbove(holds, y - REACH.radius); i < holds.length && holds[i].y <= y + REACH.radius; i++) {
+  for (let i = firstHoldAbove(holds, minY); i < holds.length && holds[i].y <= origin.y + JETE.radius; i++) {
     const hold = holds[i];
-    if (hold.id !== excludeHold) consider({ kind: 'hold', id: hold.id, x: hold.x, y: hold.y }, hold.x, hold.y);
-  }
-
-  if (dy > 0) {
-    for (const ledge of level.ledges) {
-      if (ledge.id === excludeLedge || ledge.y <= y || ledge.y - y > REACH.radius) continue;
-      if (x < ledge.x1 - REACH.ledgeSlack || x > ledge.x2 + REACH.ledgeSlack) continue;
-      const lx = Math.max(ledge.x1 + 6, Math.min(ledge.x2 - 6, x));
-      consider({ kind: 'ledge', id: ledge.id, x: lx, y: ledge.y + REACH.standingHands }, lx, ledge.y);
-    }
-  }
-
-  return best;
-}
-
-export function catchHold(level: Level, x: number, y: number, radius: number, excludeHold: number): number {
-  const { holds } = level;
-  const r2 = radius * radius;
-  let best = -1;
-  let bestD2 = r2;
-  for (let i = firstHoldAbove(holds, y - radius); i < holds.length && holds[i].y <= y + radius; i++) {
-    const hold = holds[i];
-    if (hold.id === excludeHold) continue;
-    const vx = hold.x - x;
-    const vy = hold.y - y;
+    if (hold.id === origin.hold) continue;
+    const walkX = ledge ? Math.max(ledge.x1 + 4, Math.min(ledge.x2 - 4, hold.x)) : origin.x;
+    const vx = hold.x - walkX;
+    const vy = hold.y - origin.y;
     const d2 = vx * vx + vy * vy;
-    if (d2 <= bestD2) {
-      bestD2 = d2;
-      best = hold.id;
+    const inReach = hold.key === JETE_KEY ? vy > 0 && d2 <= JETE_R2 : d2 <= R2;
+    if (inReach) offer({ kind: 'hold', id: hold.id, key: hold.key, x: hold.x, y: hold.y, d2, walkX });
+  }
+
+  if (!standing) {
+    for (const above of level.ledges) {
+      if (above.y <= origin.y || above.y - origin.y > REACH.radius) continue;
+      if (origin.x < above.x1 - REACH.ledgeSlack || origin.x > above.x2 + REACH.ledgeSlack) continue;
+      const lx = Math.max(above.x1 + 6, Math.min(above.x2 - 6, origin.x));
+      const vx = lx - origin.x;
+      const vy = above.y - origin.y;
+      const d2 = vx * vx + vy * vy;
+      if (d2 <= R2) offer({ kind: 'ledge', id: above.id, key: above.key, x: lx, y: above.y + REACH.standingHands, d2, walkX: origin.x });
     }
   }
-  return best;
+
+  return [...best.values()];
 }
+
+export const targetForKey = (level: Level, origin: ReachOrigin, key: HoldKey) => reachTargets(level, origin).find(target => target.key === key) ?? null;
+
+export const walkSteps = (fromX: number, toX: number) => Math.floor((Math.abs(toX - fromX) * STEPS_PER_SECOND) / BODY.walkSpeed);

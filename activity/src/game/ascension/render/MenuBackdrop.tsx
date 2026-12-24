@@ -35,7 +35,7 @@ export function MenuBackdrop({ level }: { level: Level }) {
       const t = ((now - start) / 1000 / PAN_SECONDS) % 1;
       const eased = t < 0.08 ? 0 : (1 - Math.cos(((t - 0.08) / 0.92) * Math.PI)) / 2;
       const camera = { ...climber, y: climber.y + eased * level.height };
-      renderer.render({ climber: camera, time: now / 1000, gust: 0, warning: 0, showReach: false }, dt);
+      renderer.render({ climber: camera, time: now / 1000, gust: 0, warning: 0, showReach: false, labels: null }, dt);
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);

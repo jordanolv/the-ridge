@@ -113,10 +113,16 @@ export class GameAudio {
         this.hiss(0.12, 900, 300, 0.25);
         break;
       case 'dyno':
-      case 'hop':
         this.hiss(0.28, 400, 2400, 0.3);
         break;
-      case 'drop':
+      case 'slip':
+        this.hiss(0.22, 1800, 500, 0.3);
+        this.tone(180, 0.18, 'triangle', 0.14, 0, 110);
+        break;
+      case 'combo':
+        this.tone(784, 0.12, 'triangle', 0.16);
+        this.tone(1175, 0.2, 'triangle', 0.14, 0.08);
+        break;
       case 'exhausted':
         this.tone(320, 0.35, 'triangle', 0.18, 0, 140);
         break;

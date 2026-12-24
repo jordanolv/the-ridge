@@ -1,4 +1,5 @@
 import { PIXELS_PER_METER, STEP_SECONDS, WIND } from './constants';
+import { stepsToMs } from './run-time';
 import { createClimber, stepClimber, type ClimbEvent, type Climber, type PlayerInput } from './climber';
 import type { Level } from './level';
 import { isWindy, windAt } from './wind';
@@ -44,3 +45,8 @@ export function stepWorld(world: World, input: PlayerInput): void {
 }
 
 export const metersClimbed = (y: number) => Math.max(0, Math.round(y / PIXELS_PER_METER));
+
+/** Le temps classé : le chrono moins ce que les combos ont rapporté. */
+export const rankedSteps = (world: World) => world.steps - world.climber.bonusSteps;
+
+export const rankedMs = (world: World) => stepsToMs(rankedSteps(world));

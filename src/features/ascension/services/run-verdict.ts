@@ -6,12 +6,13 @@ import { stepsToMs } from '../game/run-time';
 
 export const CLOCK_TOLERANCE_MS = 2_000;
 
-export type RunVerdict = { ok: true; timeMs: number; steps: number } | { ok: false; reason: AscensionRejection };
+export type RunVerdict = { ok: true; timeMs: number; steps: number; bonusSteps: number } | { ok: false; reason: AscensionRejection };
 
 /**
  * Le client n'envoie que ses entrées, arrêtées au pas où il touche le sommet : le temps est celui
  * de la course rejouée ici. Le journal ne peut pas durer plus que le temps réellement écoulé depuis
- * le départ, vérifié avant le rejeu pour que son coût reste borné par l'attente.
+ * le départ, vérifié avant le rejeu pour que son coût reste borné par l'attente. Le bonus des combos
+ * sort lui aussi du rejeu : le client ne peut pas l'annoncer.
  */
 export function judgeRun(encodedInputs: unknown, level: Level, serverElapsedMs: number): RunVerdict {
   const runs = decodeInputLog(encodedInputs);
@@ -20,5 +21,5 @@ export function judgeRun(encodedInputs: unknown, level: Level, serverElapsedMs: 
   if (stepsToMs(steps) > serverElapsedMs + CLOCK_TOLERANCE_MS) return { ok: false, reason: 'clock-mismatch' };
   const replay = replayRun(level, runs);
   if (!replay.reachedSummit || replay.steps !== steps) return { ok: false, reason: 'summit-not-reached' };
-  return { ok: true, timeMs: stepsToMs(steps), steps };
+  return { ok: true, timeMs: stepsToMs(steps - replay.bonusSteps), steps, bonusSteps: replay.bonusSteps };
 }

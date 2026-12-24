@@ -1,8 +1,9 @@
 import { Home, RotateCcw, Send, Trophy } from 'lucide-react';
 import type { AscensionFinishResult, AscensionRejection } from '../../../../../src/features/ascension/ascension.types';
+import type { Climber } from '../../../../../src/features/ascension/game/climber';
 import type { AscensionCourse } from '../../../../../src/features/ascension/game/courses';
 import { levelFor } from '../../../../../src/features/ascension/game/level';
-import { formatRunTime } from '../../../../../src/features/ascension/game/run-time';
+import { formatRunTime, stepsToMs } from '../../../../../src/features/ascension/game/run-time';
 import { metersClimbed } from '../../../../../src/features/ascension/game/world';
 import { formatNumber } from '../../../lib/format';
 import { MenuButton } from '../screens/ui';
@@ -18,16 +19,19 @@ interface ResultPanelProps {
   phase: 'submitting' | 'result' | 'error';
   result: AscensionFinishResult | null;
   course: AscensionCourse;
-  falls: number;
+  climber: Climber;
+  rawMs: number;
   onRetry: () => void;
   onResend: () => void;
   onLeaderboard: () => void;
   onMenu: () => void;
 }
 
-export function ResultPanel({ phase, result, course, falls, onRetry, onResend, onLeaderboard, onMenu }: ResultPanelProps) {
+export function ResultPanel({ phase, result, course, climber, rawMs, onRetry, onResend, onLeaderboard, onMenu }: ResultPanelProps) {
   const summit = course.baseAltitude + metersClimbed(levelFor(course).height);
   const ok = result?.ok ? result : null;
+  const { falls, bestCombo, slips } = climber;
+  const bonusMs = stepsToMs(climber.bonusSteps);
   return (
     <div data-testid="ascension-result" className="absolute inset-0 z-30 grid place-items-center bg-gradient-to-b from-night-950/10 via-night-950/40 to-night-950/80 p-5 md:justify-items-end md:bg-gradient-to-r md:from-transparent md:via-night-950/20 md:to-night-950/75 md:px-16">
       <div className="glass animate-rise w-full max-w-sm p-6 text-center">
@@ -43,6 +47,11 @@ export function ResultPanel({ phase, result, course, falls, onRetry, onResend, o
             <p data-testid="ascension-final-time" className="mt-5 font-mono text-5xl font-black tabular-nums">
               {formatRunTime(ok.timeMs)}
             </p>
+            {bonusMs > 0 && (
+              <p data-testid="ascension-bonus-detail" className="mt-1 font-mono text-xs text-white/60">
+                chrono {formatRunTime(rawMs)} <span className="text-amber-200">− combo {(bonusMs / 1000).toFixed(2)} s</span>
+              </p>
+            )}
             {ok.improved ? (
               <p className="mt-2 inline-block rounded-full bg-amber-300/15 px-3 py-1 text-sm font-black text-amber-200">Nouveau record !</p>
             ) : (
@@ -50,8 +59,8 @@ export function ResultPanel({ phase, result, course, falls, onRetry, onResend, o
             )}
             <div className="mt-5 grid grid-cols-3 gap-2 text-center">
               <Stat label="Rang" value={`${ok.rank}${ok.rank === 1 ? 'er' : 'e'}`} sub={`sur ${ok.players}`} />
+              <Stat label="Combo max" value={`×${bestCombo}`} sub={slips === 0 ? 'sans glissade' : `${slips} glissade${slips > 1 ? 's' : ''}`} />
               <Stat label="Chutes" value={String(falls)} sub={falls === 0 ? 'sans faute' : 'rattrapées'} />
-              <Stat label="Dénivelé" value={`${formatNumber(metersClimbed(levelFor(course).height))} m`} sub="du pied au sommet" />
             </div>
           </>
         )}

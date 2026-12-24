@@ -549,8 +549,20 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
   voie générée depuis une graine (`level.ts` : prises, vires et relais, cheminées, surplombs,
   traversées, écarts à franchir en jeté, paliers forêt → roche → glace → arête), grimpeur
   (`climber.ts`) au pas fixe de 1/120 s, rafales (`wind.ts`, fonction de la graine et du pas).
-  Choix de prise (`reach.ts`) : cône de ±52° autour de la direction, portée 80 px, opérations
-  exactes seulement (ni racine ni trigo) pour que Node et le navigateur choisissent pareil.
+- **Une touche par prise** (`keys.ts`) : chaque prise et chaque vire porte une des quatre touches
+  physiques `KeyW` `KeyA` `KeyS` `KeyD` (affichées Z Q S D en AZERTY, W A S D en QWERTY, flèches
+  en doublon), tirée à part de la géométrie et différente de celle des voisines tant qu'il en reste
+  une ; les prises d'après un écart prennent Espace (jeté, portée 136 px, coûte du souffle). Une
+  frappe attrape la prise allumée pour cette touche (`reach.ts` : portée 80 px, une seule par touche,
+  la plus haute ; depuis une vire on la longe d'abord ; opérations exactes seulement, ni racine ni
+  trigo, pour que Node et le navigateur choisissent pareil). Mauvaise touche : glissade (0,3 s sans
+  réponse, souffle −8 à −16), jamais de chute directe. Une frappe dans les 12 derniers pas d'un
+  mouvement est jouée à l'arrivée, avant elle est ignorée.
+- Combo (`pace.ts`) : une bonne touche dans la fenêtre (1 s au pied, 0,45 s au sommet) depuis
+  l'arrivée le fait monter ; tous les 5, un palier retire 50 ms de plus au chrono à chaque prise
+  (×4 au plus). Plus haut, fenêtre plus courte, glissade plus chère et petites prises plus usantes.
+  Disposition clavier : `navigator.keyboard.getLayoutMap()` si l'iframe l'accorde, sinon la langue,
+  corrigée à la première frappe (`event.key` de `KeyW`) ; forçable dans les options.
 - Souffle : fond selon la prise (réglette, plat, glace ; surplomb ×1,6, rafale ×1,6, cheminée
   ×0,35), revient sur les grosses prises et les vires. Vide, on lâche ; une chute de plus de
   150 px est retenue par la corde et ramène au dernier relais.
@@ -562,10 +574,11 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
   **Changer une constante du moteur ou un `shape` de `courses.ts` peut rendre une voie
   infranchissable** : `npm test` le dit, et les records existants ne sont plus comparables
   (nouvel `id` de montagne dans ce cas).
-- Le client n'envoie jamais son temps : il enregistre une entrée par pas de simulation
-  (`game/input-log.ts`, compressée en plages) et le serveur **rejoue la course** avec le même
-  moteur (`game/replay.ts`). Temps officiel = nombre de pas × 1/120 s, donc pauses exclues ; le
-  chrono du HUD est ce même temps simulé. Refus (`services/run-verdict.ts`) : journal illisible ou
+- Le client n'envoie jamais son temps : il enregistre la touche frappée à chaque pas de simulation
+  (`game/input-log.ts`, compressée en plages ; une frappe dure un pas, jamais la même touche deux pas
+  de suite) et le serveur **rejoue la course** avec le même moteur (`game/replay.ts`). Temps officiel
+  = nombre de pas × 1/120 s, moins le bonus des combos recalculé par le rejeu, donc pauses exclues.
+  Refus (`services/run-verdict.ts`) : journal illisible (dont une touche tenue plusieurs pas) ou
   > 30 min de jeu, journal plus long que le temps écoulé côté serveur (+2 s, vérifié *avant* le
   rejeu pour borner le CPU, ~0,5 s au pire), sommet pas atteint pile au dernier pas.
 - Routes (`/api/activity/ascension/*`, membres de `GUILD_ID`, `no-store`) : `menu` (montagnes,

@@ -1,10 +1,12 @@
 import type { ClimberLook } from '../../../../../src/features/ascension/characters';
 import type { ClimbEvent, Climber } from '../../../../../src/features/ascension/game/climber';
-import { REACH } from '../../../../../src/features/ascension/game/constants';
-import { firstHoldAbove, zoneAt, type Level } from '../../../../../src/features/ascension/game/level';
+import { REACH, SLIP } from '../../../../../src/features/ascension/game/constants';
+import { zoneAt, type Level } from '../../../../../src/features/ascension/game/level';
+import type { KeyLabels } from '../keyboard-layout';
 import { lowestCamera, makeView, sx, sy, type View } from './camera';
 import { drawClimberBack, type Pose } from './climber-sprite';
 import { css } from './color';
+import { drawKeyBadges, litTargets } from './key-badges';
 import { ambienceAt } from './palette';
 import { Scenery } from './scenery';
 import { WallRenderer } from './wall';
@@ -16,6 +18,8 @@ export interface Frame {
   gust: number;
   warning: number;
   showReach: boolean;
+  /** null pour le décor des menus : pas de touches sur les prises. */
+  labels: KeyLabels | null;
 }
 
 const HARNESS = 31;
@@ -27,19 +31,7 @@ export function relayAnchor(level: Level, ledgeId: number): { x: number; y: numb
   return { x: Math.min(ledge.x2 - 10, ledge.x1 + 16), y: ledge.y + 30 };
 }
 
-export function reachableHolds(level: Level, climber: Climber): Set<number> {
-  const set = new Set<number>();
-  if (climber.mode !== 'hang' && climber.mode !== 'stand') return set;
-  const r2 = REACH.radius * REACH.radius;
-  const { holds } = level;
-  for (let i = firstHoldAbove(holds, climber.y - REACH.radius); i < holds.length && holds[i].y <= climber.y + REACH.radius; i++) {
-    const hold = holds[i];
-    const dx = hold.x - climber.x;
-    const dy = hold.y - climber.y;
-    if (hold.id !== climber.hold && dx * dx + dy * dy <= r2) set.add(hold.id);
-  }
-  return set;
-}
+const reachableHolds = (level: Level, climber: Climber) => new Set(litTargets(level, climber).targets.filter(target => target.kind === 'hold').map(target => target.id));
 
 export class AscensionRenderer {
   private readonly scenery: Scenery;
@@ -50,6 +42,7 @@ export class AscensionRenderer {
   private walking = 0;
   private width = 1;
   private height = 1;
+  private slip = 0;
   avatar: CanvasImageSource | null = null;
 
   constructor(private readonly level: Level, private readonly look: ClimberLook | null, private readonly ctx: CanvasRenderingContext2D) {
@@ -66,6 +59,7 @@ export class AscensionRenderer {
   react(events: readonly ClimbEvent[], climber: Climber): void {
     const zone = zoneAt(this.level, climber.y).id;
     for (const event of events) {
+      if (event === 'slip') this.slip = 1;
       if (event === 'grab' || event === 'mantle') this.weather.burst(zone === 'ice' || zone === 'summit' ? 'snow' : 'chalk', climber.x, climber.y);
       else if (event === 'land') this.weather.burst(zone === 'ice' || zone === 'summit' ? 'snow' : 'pebbles', climber.x, climber.y - REACH.standingHands);
       else if (event === 'whipper' || event === 'exhausted') this.weather.burst('pebbles', climber.x, climber.y);
@@ -107,6 +101,8 @@ export class AscensionRenderer {
     const fog = this.weather.fogAt(camY);
     this.weather.drawScreen(ctx, this.width, this.height, ambience.snow, windy ? frame.gust : 0, fog);
     this.vignette(ambience.skyTop);
+    this.slip = Math.max(0, this.slip - dt * 3);
+    if (frame.labels && this.look) drawKeyBadges(ctx, view, level, climber, { labels: frame.labels, slip: this.slip, time: frame.time });
     return view;
   }
 
@@ -138,7 +134,10 @@ export class AscensionRenderer {
     switch (climber.mode) {
       case 'move': {
         const move = climber.move!;
-        return { ...base, kind: 'reach', reach: { dx: Math.sign(move.target.x - move.fromX), dy: Math.sign(move.target.y - move.fromY), progress: move.step / move.steps } };
+        if (move.step < move.walkSteps) return { ...base, kind: 'walk' };
+        if (move.jete) return { ...base, kind: 'air', vx: (move.target.x - move.fromX) * 3 };
+        const progress = (move.step - move.walkSteps) / (move.steps - move.walkSteps);
+        return { ...base, kind: 'reach', reach: { dx: Math.sign(move.target.x - move.target.walkX), dy: Math.sign(move.target.y - move.fromY), progress } };
       }
       case 'stand':
         return { ...base, kind: this.walking > 0 ? 'walk' : 'stand' };
@@ -159,6 +158,8 @@ export class AscensionRenderer {
     const x = sx(view, climber.x);
     let y = sy(view, climber.y);
     if (climber.mode === 'caught') y += Math.sin(Math.min(1, climber.caughtStep / 20) * Math.PI) * 10 * view.scale;
+    if (climber.slipSteps > 0) y += Math.sin((1 - climber.slipSteps / SLIP.steps) * Math.PI) * 7 * view.scale;
+    if (climber.move?.jete) y -= Math.sin((climber.move.step / climber.move.steps) * Math.PI) * 14 * view.scale;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(view.scale * CLIMBER_SIZE, view.scale * CLIMBER_SIZE);

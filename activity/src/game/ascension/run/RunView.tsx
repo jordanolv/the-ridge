@@ -9,14 +9,16 @@ import { InputRecorder } from '../../../../../src/features/ascension/game/input-
 import { levelFor, zoneAt } from '../../../../../src/features/ascension/game/level';
 import { stepsToMs } from '../../../../../src/features/ascension/game/run-time';
 import { windAt } from '../../../../../src/features/ascension/game/wind';
-import { createWorld, gustAccel, stepWorld, type World } from '../../../../../src/features/ascension/game/world';
+import { createWorld, gustAccel, rankedMs, stepWorld, type World } from '../../../../../src/features/ascension/game/world';
 import { finishAscensionRun, startAscensionRun } from '../../../lib/ascension-api';
 import type { GuardLeave } from '../../../lib/leave-guard';
 import type { Session } from '../../../lib/session';
 import { gameAudio } from '../audio';
 import { Controls } from '../controls';
+import { litTargets } from '../render/key-badges';
 import { AscensionRenderer } from '../render/renderer';
 import type { GameOptions } from '../settings';
+import { useKeyLabels } from '../use-key-labels';
 import { usesTouch } from '../settings';
 import { TouchControls } from '../TouchControls';
 import { loadAutoplayScript, type AutoplayScript } from './autoplay';
@@ -27,8 +29,9 @@ import { PauseMenu } from './PauseMenu';
 import { ResultPanel } from './ResultPanel';
 import { withRetries } from './retry';
 import { StartFailure } from './StartFailure';
+import { Tutorial } from './Tutorial';
 
-type Phase = 'starting' | 'start-error' | 'countdown' | 'playing' | 'paused' | 'summit' | 'submitting' | 'result' | 'error';
+type Phase = 'tutorial' | 'starting' | 'start-error' | 'countdown' | 'playing' | 'paused' | 'summit' | 'submitting' | 'result' | 'error';
 
 const RUN_IN_PROGRESS: readonly Phase[] = ['countdown', 'playing', 'paused', 'summit', 'submitting'];
 
@@ -46,6 +49,7 @@ interface RunViewProps {
   character: AscensionCharacter;
   avatar: HTMLImageElement | null;
   options: GameOptions;
+  onOptions: (patch: Partial<GameOptions>) => void;
   autoplay: Autoplay | null;
   packShow: string | null;
   guardLeave: GuardLeave;
@@ -54,13 +58,15 @@ interface RunViewProps {
   onRecorded: () => void;
 }
 
-export function RunView({ session, course, character, avatar, options, autoplay, packShow, guardLeave, onMenu, onLeaderboard, onRecorded }: RunViewProps) {
+export function RunView({ session, course, character, avatar, options, onOptions, autoplay, packShow, guardLeave, onMenu, onLeaderboard, onRecorded }: RunViewProps) {
   const level = useMemo(() => levelFor(course), [course]);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controls = useMemo(() => new Controls(), []);
-  const [phase, setPhaseState] = useState<Phase>('starting');
-  const phaseRef = useRef<Phase>('starting');
+  const [briefed, setBriefed] = useState(() => options.tutorialSeen || autoplay !== null);
+  const initialPhase: Phase = briefed ? 'starting' : 'tutorial';
+  const [phase, setPhaseState] = useState<Phase>(initialPhase);
+  const phaseRef = useRef<Phase>(initialPhase);
   const [count, setCount] = useState(3);
   const [result, setResult] = useState<AscensionFinishResult | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -74,6 +80,9 @@ export function RunView({ session, course, character, avatar, options, autoplay,
   const touch = usesTouch(options.touch);
   const showReach = useRef(options.showReach);
   showReach.current = options.showReach;
+  const { labels, learn } = useKeyLabels(options.keyboard);
+  const labelsRef = useRef(labels);
+  labelsRef.current = labels;
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -98,7 +107,13 @@ export function RunView({ session, course, character, avatar, options, autoplay,
     focus();
   }, [focus, setPhase]);
 
+  const finishTutorial = useCallback(() => {
+    onOptions({ tutorialSeen: true });
+    setBriefed(true);
+  }, [onOptions]);
+
   useEffect(() => {
+    if (!briefed) return;
     let cancelled = false;
     let timer: number | null = null;
     worldRef.current = createWorld(level);
@@ -133,9 +148,9 @@ export function RunView({ session, course, character, avatar, options, autoplay,
       cancelled = true;
       if (timer !== null) window.clearInterval(timer);
     };
-  }, [attempt, autoplay, course.id, focus, level, session, setPhase]);
+  }, [attempt, autoplay, briefed, course.id, focus, level, session, setPhase]);
 
-  useEffect(() => controls.bindKeyboard(() => (phaseRef.current === 'paused' ? resume() : pause()), () => phaseRef.current === 'playing'), [controls, pause, resume]);
+  useEffect(() => controls.bindKeyboard(() => (phaseRef.current === 'paused' ? resume() : pause()), () => phaseRef.current === 'playing', learn), [controls, learn, pause, resume]);
 
   useEffect(() => {
     const onHidden = () => document.hidden && pause();
@@ -152,7 +167,7 @@ export function RunView({ session, course, character, avatar, options, autoplay,
     if (!runId) return;
     setPhase('submitting');
     try {
-      const run = { inputs: recorderRef.current.encode(), timeMs: stepsToMs(finishedSteps.current) };
+      const run = { inputs: recorderRef.current.encode(), timeMs: rankedMs(worldRef.current) };
       const outcome = await withRetries(() => finishAscensionRun(session, course.id, runId, run));
       setResult(outcome);
       setPhase('result');
@@ -171,6 +186,7 @@ export function RunView({ session, course, character, avatar, options, autoplay,
     let last = performance.now();
     let accumulator = 0;
     let lastZone = '';
+    let lastKeys = '';
     let summitAt = 0;
 
     const resize = () => {
@@ -221,13 +237,18 @@ export function RunView({ session, course, character, avatar, options, autoplay,
 
       const wind = windAt(level, world.steps);
       const windy = world.climber.y >= level.windFrom;
-      renderer.render({ climber: world.climber, time: now / 1000, gust: gustAccel(world) === 0 ? 0 : wind.gust, warning: windy ? wind.warning : 0, showReach: showReach.current && !script }, dt);
+      renderer.render({ climber: world.climber, time: now / 1000, gust: gustAccel(world) === 0 ? 0 : wind.gust, warning: windy ? wind.warning : 0, showReach: showReach.current && !script, labels: labelsRef.current }, dt);
       gameAudio.setWind(windy ? 0.35 + Math.abs(wind.gust) * 0.65 : world.climber.y / level.height);
 
       const zone = zoneAt(level, world.climber.y);
       if (zone.id !== lastZone) {
         lastZone = zone.id;
         containerRef.current?.setAttribute('data-zone', zone.id);
+      }
+      const keys = world.climber.mode === 'hang' || world.climber.mode === 'stand' ? litTargets(level, world.climber).targets.map(target => target.key).join(' ') : '';
+      if (keys !== lastKeys) {
+        lastKeys = keys;
+        containerRef.current?.setAttribute('data-keys', keys);
       }
       hud.update(world, { warning: windy ? wind.warning : 0, gust: windy ? wind.gust : 0, hint: hintFor(level, world.climber), steps: world.steps, zone, course, touch });
       frame = requestAnimationFrame(tick);
@@ -271,7 +292,8 @@ export function RunView({ session, course, character, avatar, options, autoplay,
           <Pause size={18} />
         </button>
       )}
-      {touch && phase === 'playing' && <TouchControls touch={controls.touch} />}
+      {touch && phase === 'playing' && <TouchControls presses={controls.presses} labels={labels} />}
+      {phase === 'tutorial' && <Tutorial labels={labels} touch={touch} onDone={finishTutorial} />}
       {phase === 'countdown' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <span key={count} className="animate-rise text-8xl font-black text-white drop-shadow-[0_4px_24px_rgba(103,232,249,0.6)]">{count > 0 ? count : 'Grimpe !'}</span>
@@ -285,7 +307,8 @@ export function RunView({ session, course, character, avatar, options, autoplay,
           phase={phase}
           result={result}
           course={course}
-          falls={worldRef.current.climber.falls}
+          climber={worldRef.current.climber}
+          rawMs={stepsToMs(finishedSteps.current)}
           onRetry={restart}
           onResend={() => void submit()}
           onLeaderboard={onLeaderboard}
