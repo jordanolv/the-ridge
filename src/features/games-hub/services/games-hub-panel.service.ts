@@ -11,6 +11,7 @@ export interface GamesHubPanelDeps {
   config: Pick<GamesHubConfigService, 'load' | 'savePanel' | 'guildsWithChannel'>;
   messages: PanelMessages;
   cleanup: Pick<GamesHubCleanupService, 'clean'>;
+  persistentMessages: (guildId: string) => Promise<string[]>;
   data: () => Promise<GamesHubPanelData>;
   render?: (data: GamesHubPanelData) => ContainerBuilder;
 }
@@ -75,7 +76,7 @@ export class GamesHubPanelService {
       const config = await this.deps.config.load(guildId);
       const channelId = config.settings.channelId;
       if (!channelId) throw new GamesHubNotConfiguredError();
-      const cleanup = await this.deps.cleanup.clean(channelId, this.protectedIds(config));
+      const cleanup = await this.deps.cleanup.clean(channelId, await this.protectedIds(config));
       return { cleanup, panel: await this.publish(await this.deps.config.load(guildId)) };
     });
   }
@@ -86,7 +87,7 @@ export class GamesHubPanelService {
       const channelId = config.settings.channelId;
       if (!channelId) return { outcome: 'not-configured' };
       if (!config.settings.midnightCleanupEnabled) return { outcome: 'refreshed', panel: await this.syncInPlace(config) };
-      const cleanup = await this.deps.cleanup.clean(channelId, this.protectedIds(config));
+      const cleanup = await this.deps.cleanup.clean(channelId, await this.protectedIds(config));
       return { outcome: 'cleaned', cleanup, panel: await this.publish(await this.deps.config.load(guildId)) };
     });
   }
@@ -112,8 +113,9 @@ export class GamesHubPanelService {
     };
   }
 
-  private protectedIds({ panel }: GamesHubConfig): string[] {
-    return panel.messageId ? [panel.messageId] : [];
+  private async protectedIds({ guildId, panel }: GamesHubConfig): Promise<string[]> {
+    const others = await this.deps.persistentMessages(guildId);
+    return panel.messageId ? [panel.messageId, ...others] : others;
   }
 
   private async publish({ guildId, settings, panel: current }: GamesHubConfig): Promise<PanelOutcome> {

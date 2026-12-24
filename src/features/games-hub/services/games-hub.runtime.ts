@@ -2,6 +2,7 @@ import type { Client } from 'discord.js';
 import { ChannelRenameQueue } from '../../../shared/discord/channel-rename-queue';
 import { discordPanelMessages, isMissingPermission, UnsupportedPanelChannelError } from '../../../shared/discord/panel-messages';
 import { readHubActivity } from '../../../shared/games/games-hub-activity';
+import { persistentMessageIds } from '../../../shared/games/games-hub-protected-messages';
 import { gamesHubSources } from '../../../shared/games/games-hub-sources';
 import { LogService } from '../../../shared/logs/logs.service';
 import { GamesHubConfigRepository } from '../repositories/games-hub-config.repository';
@@ -25,6 +26,7 @@ export function gamesHubPanels(client: Client): GamesHubPanelService {
     cleanup: new GamesHubCleanupService(discordHubMessages(client), error =>
       void LogService.warning(`Suppression d’un message du salon des jeux en échec : ${(error as Error).message}`, LOG).catch(() => {}),
     ),
+    persistentMessages: persistentMessageIds,
     data: () => gamesHubSources(client).panelData(),
   });
   return panels;
@@ -60,7 +62,7 @@ const STOP_REASONS: Record<NonNullable<CleanupReport['stoppedBy']>, string> = {
 };
 
 export function describeCleanup(report: CleanupReport): string {
-  const summary = `${report.deleted} message(s) supprimé(s), ${report.kept} conservé(s) (panneau, épinglés)${report.failed ? `, ${report.failed} en échec` : ''}`;
+  const summary = `${report.deleted} message(s) supprimé(s), ${report.kept} conservé(s) (panneaux permanents, épinglés)${report.failed ? `, ${report.failed} en échec` : ''}`;
   return report.stoppedBy ? `${summary} — arrêté : ${STOP_REASONS[report.stoppedBy]}.` : `${summary}.`;
 }
 

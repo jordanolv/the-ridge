@@ -13,6 +13,7 @@ let messages: FakePanelMessages;
 let channel: FakeHubChannel;
 let data: GamesHubPanelData;
 let service: GamesHubPanelService;
+let persistent: string[];
 const steps: string[] = [];
 
 beforeEach(() => {
@@ -22,11 +23,13 @@ beforeEach(() => {
   channel = new FakeHubChannel();
   data = samplePanelData();
   steps.length = 0;
+  persistent = [];
   const cleanup = new GamesHubCleanupService(channel);
   service = new GamesHubPanelService({
     config,
     messages,
     cleanup: { clean: (...args) => (steps.push('cleanup'), cleanup.clean(...args)) },
+    persistentMessages: async () => persistent,
     data: async () => (steps.push('data'), data),
   });
 });
@@ -87,6 +90,52 @@ test('minuit : nettoie d’abord en protégeant le panneau, puis le réédite en
   }
   const [, message] = messages.inChannel(HUB_CHANNEL)[0];
   assert.match(message.body, /Jeudi — aujourd'hui/);
+});
+
+test('minuit : le panneau du Refuge et les autres messages permanents du même salon survivent, les épinglés aussi', async () => {
+  await config.update(GUILD, { channelId: HUB_CHANNEL });
+  await service.publishOrUpdatePanel(GUILD);
+  const { panel } = await config.load(GUILD);
+  const now = Date.now();
+  channel.add(3 * DAY_MS, now, { id: panel.messageId! });
+  const refuge = channel.add(2 * DAY_MS, now);
+  const bingoBoard = channel.add(DAY_MS, now);
+  const pinned = channel.add(20 * DAY_MS, now, { pinned: true });
+  const chatter = [channel.add(60_000, now), channel.add(30_000, now)];
+  persistent = [refuge, bingoBoard, 'message-d-un-autre-salon'];
+
+  const result = await service.runMidnight(GUILD);
+  assert.equal(result.outcome, 'cleaned');
+  assert.deepEqual(channel.ids().sort(), [panel.messageId!, refuge, bingoBoard, pinned].sort());
+  assert.ok(chatter.every(id => !channel.ids().includes(id)));
+  if (result.outcome === 'cleaned') assert.deepEqual([result.cleanup.deleted, result.cleanup.kept], [2, 4]);
+});
+
+test('nettoyer maintenant protège aussi les messages permanents des autres features', async () => {
+  await config.update(GUILD, { channelId: HUB_CHANNEL });
+  const refuge = channel.add(DAY_MS, Date.now());
+  channel.add(1000, Date.now());
+  persistent = [refuge];
+  const { cleanup } = await service.cleanNow(GUILD);
+  assert.equal(cleanup.deleted, 1);
+  assert.deepEqual(channel.ids(), [refuge]);
+});
+
+test('messages permanents illisibles : minuit ne supprime rien', async () => {
+  await config.update(GUILD, { channelId: HUB_CHANNEL });
+  await service.publishOrUpdatePanel(GUILD);
+  channel.add(1000, Date.now());
+  service = new GamesHubPanelService({
+    config,
+    messages,
+    cleanup: new GamesHubCleanupService(channel),
+    persistentMessages: async () => {
+      throw new Error('base indisponible');
+    },
+    data: async () => data,
+  });
+  await assert.rejects(service.runMidnight(GUILD), /base indisponible/);
+  assert.equal(channel.messages.length, 1);
 });
 
 test('minuit sans nettoyage : rien n’est supprimé, le panneau est seulement rafraîchi', async () => {

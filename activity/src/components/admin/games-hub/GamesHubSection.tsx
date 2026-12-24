@@ -116,7 +116,7 @@ export function GamesHubSection({ session }: { session: Session }) {
   if (status === 'loading') return <Skeleton className="h-64" />;
   if (status === 'error' || !snapshot || !draft) return <LoadFailure onRetry={() => void load()} />;
 
-  const { config, panel, channels } = snapshot;
+  const { config, panel, channels, channelWarning } = snapshot;
   const missingChannel = draft.channelId && !channels.some(channel => channel.id === draft.channelId);
 
   return (
@@ -175,6 +175,10 @@ export function GamesHubSection({ session }: { session: Session }) {
           )}
         </div>
 
+        {channelWarning && (
+          <p className="mt-3 rounded-xl border border-amber-300/30 bg-amber-300/10 px-3.5 py-2.5 text-sm text-amber-100">⚠️ {channelWarning}</p>
+        )}
+
         <div className="mt-4 grid gap-4 md:grid-cols-2 md:items-end">
           <Field label="Salon des jeux (vide = forum)">
             <Select
@@ -196,7 +200,7 @@ export function GamesHubSection({ session }: { session: Session }) {
               checked={draft.midnightCleanupEnabled}
               onChange={midnightCleanupEnabled => setDraft(current => (current ? { ...current, midnightCleanupEnabled } : current))}
             >
-              Nettoyage automatique à minuit (le panneau est toujours conservé)
+              Nettoyage automatique à minuit (panneaux permanents et messages épinglés toujours conservés)
             </CheckRow>
           </div>
         </div>

@@ -32,6 +32,7 @@ let messages: FakePanelMessages;
 let hub: FakeHubChannel;
 let guildId: string | null;
 let panelService: GamesHubPanelService;
+let refugeChannelId: string | null;
 const config = () => new GamesHubConfigService(store);
 const deps: GamesHubRouteDeps = {
   guildId: () => guildId,
@@ -43,6 +44,7 @@ const deps: GamesHubRouteDeps = {
     status: (id, current) => panelService.status(id, current),
   },
   channels: async () => CHANNELS,
+  refugeChannelId: async () => refugeChannelId,
 };
 
 let server: Server;
@@ -72,10 +74,12 @@ beforeEach(() => {
   messages = new FakePanelMessages();
   hub = new FakeHubChannel();
   guildId = 'guild1';
+  refugeChannelId = null;
   panelService = new GamesHubPanelService({
     config: config(),
     messages,
     cleanup: new GamesHubCleanupService(hub),
+    persistentMessages: async () => [],
     data: async () => samplePanelData(),
   });
 });
@@ -114,6 +118,17 @@ test('PUT règle le salon et l’interrupteur de minuit', async () => {
   assert.equal(status, 200);
   assert.deepEqual(body.config, { ...DEFAULT_GAMES_HUB_SETTINGS, channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
   assert.deepEqual(body.panelSync, { outcome: 'none' });
+});
+
+test('salon partagé avec le Refuge : avertit sans bloquer l’enregistrement', async () => {
+  refugeChannelId = HUB_CHANNEL;
+  assert.equal((await call('GET', '/api/games-hub/config')).body.channelWarning, null);
+  const { status, body } = await call('PUT', '/api/games-hub/config', { channelId: HUB_CHANNEL });
+  assert.equal(status, 200);
+  assert.equal(body.config.channelId, HUB_CHANNEL);
+  assert.match(body.channelWarning, /Refuge/);
+  const moved = await call('PUT', '/api/games-hub/config', { channelId: OTHER_CHANNEL });
+  assert.equal(moved.body.channelWarning, null);
 });
 
 test('PUT refuse un salon absent du serveur et un champ inconnu', async () => {
