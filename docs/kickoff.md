@@ -206,10 +206,12 @@ jusque-là (ils étaient affichés), pour ne pas remettre les classements à zé
 Hall of Fame cache le champion d'une finale non vue. Regarder un replay jusqu'au bout (ou
 « Révéler le résultat ») révèle le match.
 
-Dans Discord, le résultat de chaque match d'un passage est sous balise spoiler (`||…||`), noms des
-pilotes compris : les affiches d'un tour de Swiss ou d'un tour de playoffs trahissent les tours d'avant.
-Seuls le premier tour du tirage et la remise des prix, qui nomme le champion 24 h après la finale, sont
-en clair. Une édition sans salon (voir plus bas) garde les annonces d'avant, sans aucun score.
+Dans Discord, aucun score, même sous spoiler : un message de passage ne donne que le code et le tour de
+chaque match (`S2.3 · Swiss · tour 2`) et son bouton *Replay*, le résultat se découvre dans l'Activity.
+Pas d'affiche non plus : qui joue un tour de Swiss ou de playoffs trahit les tours d'avant. Seuls le
+premier tour du tirage (affiches) et la remise des prix, qui nomme le champion 24 h après la finale, nomment
+des pilotes. Le reset garde son bouton même s'il n'est pas joué. Une édition sans salon (voir plus bas)
+garde les annonces d'avant, sans aucun score non plus.
 
 ## Salon du tournoi
 
@@ -217,15 +219,17 @@ en clair. Une édition sans salon (voir plus bas) garde les annonces d'avant, sa
 Discord derrière `KickoffChannelGateway` (`kickoff-channel.discord.ts`), état dans `kickoff_channels` (un
 document par édition, à part de l'édition : il n'entre pas dans sa `revision`). Réglages dans l'admin
 (`settings.channel`) : activé par défaut, catégorie (vide = celle du salon des jeux), catégorie d'archive,
-suppression 0 (jamais) à 30 jours après la fin.
+suppression 30 jours après la fin par défaut (0 = jamais, 1 à 30).
 
-- Au lancement, `🏆・kickoff-<n>` : lecture et historique pour `@everyone`, ni messages ni fils ; le bot
-  écrit. Il faut *Gérer les salons* au bot (dans la catégorie si elle est choisie). Le salon des annonces
+- Au lancement, `🏆・kickoff-<n>` : `@everyone` voit le salon et son historique (accordés explicitement),
+  sans messages, fils, réactions, commandes slash ni apps externes (une commande répondrait en public au
+  milieu des résultats) ; le bot écrit. L'enregistrement (`mode: 'creating'`) est écrit avant le salon : un
+  bot redémarré pendant la création reprend le salon du même nom au lieu de le laisser orphelin. Il faut *Gérer les salons* au bot (dans la catégorie si elle est choisie). Le salon des annonces
   reçoit l'annonce d'ouverture avec un lien vers le salon, et rien d'autre.
 - Messages : un **suivi** posté en premier et édité en place (statut, inscrits, programme, récompenses ;
   le cron le relit toutes les 5 min, édition seulement si le rendu change), l'annonce, le tirage (premier
-  tour en clair), **un message par passage** (une section par match : code, résultat sous spoiler, bouton
-  *Replay*, 10 matchs par message au plus pour rester sous les 40 composants), le palmarès (« Revoir la
+  tour en clair), **un message par passage** (une section par match : code, tour et bouton *Replay*, sans
+  score ni affiche, 10 matchs par message au plus pour rester sous les 40 composants), le palmarès (« Revoir la
   finale »). Chaque message est réservé en base (`posted`, une clé par message : `step:3`, `step:3:2`…)
   avant l'envoi et rendu si l'envoi échoue : le cron republie ce qui manque, jamais deux fois. Un suivi
   impossible à éditer ne bloque pas les annonces. Le reset garde son bouton *Replay* même s'il n'est pas
@@ -233,9 +237,14 @@ suppression 0 (jamais) à 30 jours après la fin.
 - Boutons : `activity:open:rocket-league?section=kickoff&tab=tableau|classements|pilote`, et
   `…&edition=<id>&match=<id>` pour un replay. L'Activity ouvre le match si le tableau le dit regardable ;
   sinon, message « se débloque » : l'anti-spoiler reste celui de l'API.
-- Fin (`finished` ou `cancelled`) : réactions coupées (si le bot a *Gérer les permissions*), déplacé dans
-  la catégorie d'archive si elle est réglée, suivi marqué archivé ; supprimé par le cron après le délai lu
-  au moment du passage (changer le réglage vaut pour les salons déjà archivés).
+- Fin (`finished` ou `cancelled`) : verrou réappliqué (si le bot a *Gérer les permissions*, sinon il reste
+  celui de la création), déplacé dans la catégorie d'archive si elle est réglée, suivi marqué archivé.
+  Déplacement refusé (catégorie privée, pleine…) : nouvel essai au cron, puis archivé sur place au bout de
+  `MAX_ARCHIVE_ATTEMPTS` (3) avec un avertissement. Supprimé par le cron après le délai lu au moment du
+  passage (changer le réglage vaut pour les salons déjà archivés).
+- Une catégorie Discord tient 50 salons. Avant de créer ou de déplacer un salon dans une catégorie pleine,
+  les plus vieux salons archivés de la Kickoff qui s'y trouvent sont supprimés (journalisé) ; s'il n'y en a
+  pas, repli sur le salon des annonces, et l'admin affiche la raison (`fallbackReason`).
 - Création refusée (permissions, erreur Discord) : mode `fallback`, tous ces messages vont dans le salon
   des annonces, avertissement journalisé. Le salon des annonces n'est jamais archivé ni supprimé.
 - Salon supprimé à la main en cours d'édition : `lostAt`, un avertissement, la suite (suivi reposté

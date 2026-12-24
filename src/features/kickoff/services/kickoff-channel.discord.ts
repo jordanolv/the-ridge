@@ -1,4 +1,4 @@
-import { ChannelType, DiscordAPIError, MessageFlags, PermissionFlagsBits, RESTJSONErrorCodes, type Client, type Guild, type TextChannel } from 'discord.js';
+import { ChannelType, DiscordAPIError, MessageFlags, PermissionFlagsBits, PermissionsBitField, RESTJSONErrorCodes, type Client, type Guild, type PermissionOverwriteOptions, type TextChannel } from 'discord.js';
 import { isMissingPermission } from '../../../shared/discord/panel-messages';
 import { KickoffChannelGoneError, KickoffChannelPermissionError, type KickoffChannelGateway } from '../kickoff.ports';
 import type { KickoffMessage } from './kickoff-channel.views';
@@ -8,11 +8,23 @@ const GONE_CODES = new Set<number>([RESTJSONErrorCodes.UnknownChannel]);
 const isUnknownChannel = (error: unknown) => error instanceof DiscordAPIError && GONE_CODES.has(Number(error.code));
 const isUnknownMessage = (error: unknown) => error instanceof DiscordAPIError && Number(error.code) === RESTJSONErrorCodes.UnknownMessage;
 
-const READ_ONLY_FOR_MEMBERS = {
-  allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory],
-  deny: [PermissionFlagsBits.SendMessages, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.CreatePrivateThreads],
-};
-const BOT_WRITES = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory];
+export const MEMBERS_CAN = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory];
+export const MEMBERS_CANNOT = [
+  PermissionFlagsBits.SendMessages,
+  PermissionFlagsBits.SendMessagesInThreads,
+  PermissionFlagsBits.CreatePublicThreads,
+  PermissionFlagsBits.CreatePrivateThreads,
+  PermissionFlagsBits.AddReactions,
+  PermissionFlagsBits.UseApplicationCommands,
+  PermissionFlagsBits.UseExternalApps,
+];
+export const BOT_CAN = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory];
+
+const namesOf = (flags: readonly bigint[]) => new PermissionsBitField([...flags]).toArray();
+export const lockedForMembers = (): PermissionOverwriteOptions => ({
+  ...Object.fromEntries(namesOf(MEMBERS_CAN).map(name => [name, true])),
+  ...Object.fromEntries(namesOf(MEMBERS_CANNOT).map(name => [name, false])),
+});
 
 export interface KickoffDiscordChannelOptions {
   guildId: string;
@@ -48,6 +60,16 @@ export function discordKickoffChannels(client: Client, options: KickoffDiscordCh
       return category(target, hub?.parentId ?? null);
     },
 
+    async channelsIn(categoryId) {
+      const channels = await (await guild()).channels.fetch();
+      return [...channels.values()].filter(channel => channel?.parentId === categoryId).map(channel => channel!.id);
+    },
+
+    async findChannel(name) {
+      const channels = await (await guild()).channels.fetch();
+      return [...channels.values()].find(channel => channel?.type === ChannelType.GuildText && channel.name === name)?.id ?? null;
+    },
+
     async createChannel(name, categoryId) {
       const target = await guild();
       const me = await target.members.fetchMe();
@@ -60,8 +82,8 @@ export function discordKickoffChannels(client: Client, options: KickoffDiscordCh
           type: ChannelType.GuildText,
           parent: parent?.id,
           permissionOverwrites: [
-            { id: target.roles.everyone, ...READ_ONLY_FOR_MEMBERS },
-            { id: me, allow: BOT_WRITES },
+            { id: target.roles.everyone, allow: MEMBERS_CAN, deny: MEMBERS_CANNOT },
+            { id: me, allow: BOT_CAN },
           ],
           reason: REASON,
         });
@@ -95,14 +117,16 @@ export function discordKickoffChannels(client: Client, options: KickoffDiscordCh
       }
     },
 
-    async archive(channelId, categoryId) {
+    async lock(channelId) {
+      const channel = await textChannel(channelId);
+      await channel.permissionOverwrites.edit(channel.guild.roles.everyone, lockedForMembers(), { reason: REASON });
+    },
+
+    async move(channelId, categoryId) {
       const channel = await textChannel(channelId);
       const archiveCategory = await category(channel.guild, categoryId);
-      if (archiveCategory && channel.parentId !== archiveCategory) await channel.setParent(archiveCategory, { lockPermissions: false, reason: REASON });
-      // Le salon est en lecture seule depuis sa création ; couper aussi les réactions demande Gérer les permissions, que le bot n'a pas toujours.
-      await channel.permissionOverwrites.edit(channel.guild.roles.everyone, { AddReactions: false }, { reason: REASON }).catch(error => {
-        if (!isMissingPermission(error)) throw error;
-      });
+      if (!archiveCategory) throw new Error('catégorie d’archive introuvable');
+      if (channel.parentId !== archiveCategory) await channel.setParent(archiveCategory, { lockPermissions: false, reason: REASON });
     },
 
     async delete(channelId) {

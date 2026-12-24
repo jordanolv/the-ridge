@@ -50,10 +50,12 @@ function channelLine(channel: KickoffAdminChannel | null, meta: GuildMeta): stri
   const name = meta.channels.find(candidate => candidate.id === channel.channelId)?.name;
   const label = name ? `#${name}` : 'le salon du tournoi';
   switch (channel.status) {
+    case 'creating':
+      return 'Création du salon du tournoi en cours.';
     case 'dedicated':
       return `Tout le tournoi se suit dans ${label}.`;
     case 'fallback':
-      return 'Le salon dédié n’a pas pu être créé (voir le journal) : repli sur le salon des annonces.';
+      return `Le salon dédié n’a pas pu être créé${channel.reason ? ` (${channel.reason})` : ''} : repli sur le salon des annonces.`;
     case 'lost':
       return 'Le salon du tournoi a été supprimé : la suite part dans le salon des annonces.';
     case 'archived':
@@ -340,7 +342,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
               ))}
             </Select>
           </Field>
-          <Field label="Salon du tournoi" hint="Un salon par édition, lecture seule pour les membres : suivi, tirage, résultats sous spoiler avec replays, podium. Le bot a besoin de Gérer les salons.">
+          <Field label="Salon du tournoi" hint="Un salon par édition, lecture seule pour les membres : suivi, tirage, un message par passage avec ses replays (aucun score), podium. Le bot a besoin de Gérer les salons.">
             <CheckRow checked={settings.channel.enabled} onChange={enabled => setChannel({ enabled })}>
               Créer un salon par édition
             </CheckRow>
@@ -355,7 +357,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
               ))}
             </Select>
           </Field>
-          <Field label="À la fin du tournoi" hint="Le salon passe en lecture seule et peut changer de catégorie, puis être supprimé.">
+          <Field label="À la fin du tournoi" hint="Le salon est verrouillé, peut changer de catégorie, puis est supprimé (30 jours par défaut). Une catégorie Discord tient 50 salons : les plus vieux salons archivés de la Kickoff y font place aux nouveaux.">
             <div className="flex flex-wrap items-center gap-3">
               <Select value={settings.channel.archiveCategoryId ?? ''} disabled={!settings.channel.enabled} onChange={event => setChannel({ archiveCategoryId: event.target.value || null })}>
                 <option value="">Rester dans sa catégorie</option>

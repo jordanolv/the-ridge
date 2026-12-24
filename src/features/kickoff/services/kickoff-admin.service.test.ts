@@ -86,6 +86,6 @@ test('la vue admin indique où se suit l’édition en cours', async () => {
   await service(harness).launch(launch);
   assert.equal((await service(harness).view()).current?.channel, null);
   const edition = (await harness.editions.active())!;
-  await harness.channels.create({ editionId: edition.id, mode: 'dedicated', channelId: '123456789012345678', tracker: null, posted: [], lostAt: null, archivedAt: null, deletedAt: null, createdAt: new Date() });
-  assert.deepEqual((await service(harness).view()).current?.channel, { status: 'dedicated', channelId: '123456789012345678' });
+  await harness.channels.create({ editionId: edition.id, mode: 'dedicated', channelId: '123456789012345678', tracker: null, posted: [], fallbackReason: null, archiveAttempts: 0, lostAt: null, archivedAt: null, deletedAt: null, createdAt: new Date() });
+  assert.deepEqual((await service(harness).view()).current?.channel, { status: 'dedicated', channelId: '123456789012345678', reason: null });
 });

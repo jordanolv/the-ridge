@@ -10,6 +10,8 @@ export class KickoffChannelDoc {
   @prop({ type: String, default: null }) channelId!: string | null;
   @prop({ type: Object, default: null }) tracker!: KickoffTrackerRecord | null;
   @prop({ type: [String], default: [] }) posted!: string[];
+  @prop({ type: String, default: null }) fallbackReason!: string | null;
+  @prop({ default: 0 }) archiveAttempts!: number;
   @prop({ type: Date, default: null }) lostAt!: Date | null;
   @prop({ type: Date, default: null }) archivedAt!: Date | null;
   @prop({ type: Date, default: null }) deletedAt!: Date | null;

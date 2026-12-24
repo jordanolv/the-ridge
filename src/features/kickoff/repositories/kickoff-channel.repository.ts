@@ -9,6 +9,8 @@ const toRecord = (doc: KickoffChannelDoc): KickoffChannelRecord => ({
   channelId: doc.channelId ?? null,
   tracker: doc.tracker ?? null,
   posted: doc.posted ?? [],
+  fallbackReason: doc.fallbackReason ?? null,
+  archiveAttempts: doc.archiveAttempts ?? 0,
   lostAt: doc.lostAt ?? null,
   archivedAt: doc.archivedAt ?? null,
   deletedAt: doc.deletedAt ?? null,

@@ -3,7 +3,7 @@ import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { getBranding } from '../../../shared/config/branding';
 import { rc } from '../../../shared/economy/currency';
 import { decisiveFinal, placements, type KickoffMatch } from '../bracket/bracket';
-import { matchCode } from '../bracket/tournament';
+import { matchCode, matchRoundName } from '../bracket/tournament';
 import type { KickoffEditionRecord } from '../kickoff.ports';
 import { nextEventAt, scheduleView } from './kickoff-view';
 import { entrantLabel, formatLine, KICKOFF_ACTIVITY_TARGET, KICKOFF_ORANGE, rewardsLine, text, unix } from './kickoff.views';
@@ -109,17 +109,9 @@ function byBracketOrder(left: KickoffMatch, right: KickoffMatch): number {
   return STAGE_ORDER[left.stage] - STAGE_ORDER[right.stage] || left.round - right.round || left.slot - right.slot;
 }
 
-function resultLine(edition: KickoffEditionRecord, match: KickoffMatch): string {
-  if (match.skipped) return '||Pas de reset : la grande finale a suffi.||';
-  const a = entrantLabel(edition, match.a);
-  const b = entrantLabel(edition, match.b);
-  if (!match.wins) return `||${a} contre ${b}||`;
-  return `||${a} **${match.wins[0]} – ${match.wins[1]}** ${b}||`;
-}
-
 function matchSection(edition: KickoffEditionRecord, match: KickoffMatch): SectionBuilder {
   return new SectionBuilder()
-    .addTextDisplayComponents(text(`**${matchCode(match)}** · BO${match.bestOf}\n${resultLine(edition, match)}`))
+    .addTextDisplayComponents(text(`**${matchCode(match)}** · ${matchRoundName(edition.format, edition.matches, match)} · BO${match.bestOf}`))
     .setButtonAccessory(button('Replay', '▶️', matchButtonId(edition, match)));
 }
 
@@ -142,7 +134,7 @@ export function stepMessages(edition: KickoffEditionRecord, step: number): Kicko
     const result = new ContainerBuilder().setAccentColor(KICKOFF_ORANGE);
     if (first) {
       result.addTextDisplayComponents(
-        text([`## ${isFinal ? '🏆' : '⚔️'} ${name}`, `${matches.length > 1 ? 'Résultats' : 'Résultat'} sous spoiler : regarde ${matches.length > 1 ? 'les replays' : 'le replay'} avant de cliquer.`].join('\n')),
+        text([`## ${isFinal ? '🏆' : '⚔️'} ${name}`, matches.length > 1 ? 'Les replays sont prêts : les résultats se découvrent dans l’Activity.' : 'Le replay est prêt : le résultat se découvre dans l’Activity.'].join('\n')),
       );
     }
     for (const match of chunk) result.addSectionComponents(matchSection(edition, match));

@@ -1,4 +1,5 @@
 import {
+  DISCORD_CATEGORY_LIMIT,
   KickoffChannelGoneError,
   type KickoffAnnouncement,
   type KickoffAnnouncer,
@@ -24,6 +25,7 @@ export interface KickoffChannelDeps {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+export const MAX_ARCHIVE_ATTEMPTS = 3;
 const TERMINAL: readonly KickoffEditionStatus[] = ['finished', 'cancelled'];
 
 const signatureOf = (message: KickoffMessage) => JSON.stringify(message.map(container => container.toJSON()));
@@ -48,10 +50,11 @@ export function channelAnnouncements(edition: KickoffEditionRecord): ChannelAnno
 export function adminChannel(record: KickoffChannelRecord | null): KickoffAdminChannel | null {
   if (!record) return null;
   const channelId = record.mode === 'dedicated' ? record.channelId : null;
-  if (record.deletedAt) return { status: 'deleted', channelId };
-  if (record.archivedAt) return { status: 'archived', channelId };
-  if (record.lostAt) return { status: 'lost', channelId };
-  return { status: record.mode, channelId };
+  const reason = record.fallbackReason;
+  if (record.deletedAt) return { status: 'deleted', channelId, reason };
+  if (record.archivedAt) return { status: 'archived', channelId, reason };
+  if (record.lostAt) return { status: 'lost', channelId, reason };
+  return { status: record.mode, channelId, reason };
 }
 
 export function channelDeleteAt(record: KickoffChannelRecord, settings: KickoffAdminSettings): Date | null {
@@ -104,12 +107,16 @@ export class KickoffChannelService implements KickoffAnnouncer {
   }
 
   private async bringUpToDate(session: ChannelSession, edition: KickoffEditionRecord): Promise<void> {
-    if (!session.record.tracker) {
-      await this.refreshTracker(session, edition).catch(error => this.warnOnce(`tracker:${edition.id}`, `Suivi de l’édition #${edition.number} non publié : ${(error as Error).message}`));
-    }
+    if (session.record.mode === 'creating') await this.createChannel(session, edition, true);
+    if (!session.record.tracker) await this.refreshTrackerSafely(session, edition);
     await this.postMissing(session, edition);
-    if (TERMINAL.includes(edition.status)) await this.archive(session, edition);
-    else await this.refreshTracker(session, edition);
+    if (!TERMINAL.includes(edition.status)) return this.refreshTracker(session, edition);
+    await this.refreshTrackerSafely(session, edition);
+    await this.archive(session, edition);
+  }
+
+  private refreshTrackerSafely(session: ChannelSession, edition: KickoffEditionRecord): Promise<void> {
+    return this.refreshTracker(session, edition).catch(error => this.warnOnce(`tracker:${edition.id}`, `Suivi de l’édition #${edition.number} non publié : ${(error as Error).message}`));
   }
 
   private async postMissing(session: ChannelSession, edition: KickoffEditionRecord): Promise<void> {
@@ -129,23 +136,60 @@ export class KickoffChannelService implements KickoffAnnouncer {
 
   private async setup(edition: KickoffEditionRecord, settings: KickoffAdminSettings): Promise<KickoffChannelRecord | null> {
     if (!settings.channel.enabled) return null;
-    const base = { editionId: edition.id, tracker: null, posted: [], lostAt: null, archivedAt: null, deletedAt: null, createdAt: this.deps.now() };
-    let record: KickoffChannelRecord;
+    const record: KickoffChannelRecord = {
+      editionId: edition.id,
+      mode: 'creating',
+      channelId: null,
+      tracker: null,
+      posted: [],
+      fallbackReason: null,
+      archiveAttempts: 0,
+      lostAt: null,
+      archivedAt: null,
+      deletedAt: null,
+      createdAt: this.deps.now(),
+    };
+    if (!(await this.deps.store.create(record))) return this.deps.store.byEdition(edition.id);
+    const session = new ChannelSession(record, settings);
+    await this.createChannel(session, edition, false);
+    return session.record;
+  }
+
+  private async createChannel(session: ChannelSession, edition: KickoffEditionRecord, resuming: boolean): Promise<void> {
+    const name = kickoffChannelName(edition);
     try {
-      const categoryId = await this.deps.gateway.resolveCategory(settings.channel.categoryId);
-      record = { ...base, mode: 'dedicated', channelId: await this.deps.gateway.createChannel(kickoffChannelName(edition), categoryId) };
+      const adopted = resuming ? await this.deps.gateway.findChannel(name) : null;
+      const channelId = adopted ?? (await this.createInCategory(session, name));
+      await this.patch(session, { mode: 'dedicated', channelId });
     } catch (error) {
-      const fallback = settings.announceChannelId ? 'le tournoi se suit dans le salon des annonces' : 'aucun salon d’annonce n’est réglé, rien ne sera publié';
-      await this.deps.warn(`Salon de l’édition #${edition.number} non créé (${(error as Error).message}) : ${fallback}.`);
-      record = { ...base, mode: 'fallback', channelId: null };
+      const reason = (error as Error).message;
+      const fallback = session.settings.announceChannelId ? 'le tournoi se suit dans le salon des annonces' : 'aucun salon d’annonce n’est réglé, rien ne sera publié';
+      await this.deps.warn(`Salon de l’édition #${edition.number} non créé (${reason}) : ${fallback}.`);
+      await this.patch(session, { mode: 'fallback', fallbackReason: reason });
     }
-    const created = await this.deps.store.create(record).catch(async error => {
-      if (record.channelId) await this.deps.gateway.delete(record.channelId).catch(() => undefined);
-      throw error;
-    });
-    if (created) return record;
-    if (record.channelId) await this.deps.gateway.delete(record.channelId);
-    return this.deps.store.byEdition(edition.id);
+  }
+
+  private async createInCategory(session: ChannelSession, name: string): Promise<string> {
+    const categoryId = await this.deps.gateway.resolveCategory(session.settings.channel.categoryId);
+    if (categoryId) await this.makeRoom(categoryId);
+    return this.deps.gateway.createChannel(name, categoryId);
+  }
+
+  private async makeRoom(categoryId: string): Promise<void> {
+    const inCategory = new Set(await this.deps.gateway.channelsIn(categoryId));
+    let excess = inCategory.size - DISCORD_CATEGORY_LIMIT + 1;
+    if (excess <= 0) return;
+    const oldest = (await this.deps.store.maintained())
+      .filter(record => record.archivedAt && record.mode === 'dedicated' && record.channelId && inCategory.has(record.channelId))
+      .sort((left, right) => left.archivedAt!.getTime() - right.archivedAt!.getTime());
+    for (const record of oldest) {
+      if (excess <= 0) break;
+      await this.deps.gateway.delete(record.channelId!);
+      await this.deps.store.update(record.editionId, { deletedAt: this.deps.now() });
+      await this.deps.warn(`Catégorie pleine (${DISCORD_CATEGORY_LIMIT} salons) : l’ancien salon <#${record.channelId}> de la Kickoff est supprimé pour faire de la place.`);
+      excess--;
+    }
+    if (excess > 0) throw new Error(`la catégorie est pleine (${DISCORD_CATEGORY_LIMIT} salons) et aucun ancien salon de la Kickoff n’y est archivé`);
   }
 
   private async maintain(editionId: string, settings: KickoffAdminSettings): Promise<void> {
@@ -224,17 +268,35 @@ export class KickoffChannelService implements KickoffAnnouncer {
 
   private async archive(session: ChannelSession, edition: KickoffEditionRecord): Promise<void> {
     if (session.record.archivedAt) return;
+    const channelId = session.record.channelId!;
     if (session.ownsChannel) {
-      const channelId = session.record.channelId!;
-      try {
-        await this.onChannel(session, () => this.deps.gateway.archive(channelId, session.settings.channel.archiveCategoryId));
-      } catch (error) {
-        await this.warnOnce(`archive:${edition.id}`, `Salon <#${channelId}> de l’édition #${edition.number} non archivé, nouvel essai dans 5 minutes : ${(error as Error).message}`);
-        return;
-      }
+      await this.onChannel(session, () => this.deps.gateway.lock(channelId)).catch(error =>
+        this.warnOnce(`lock:${edition.id}`, `Salon <#${channelId}> non reverrouillé à la fin de l’édition #${edition.number} (${(error as Error).message}) : il reste en lecture seule depuis sa création.`),
+      );
     }
+    const archiveCategoryId = session.settings.channel.archiveCategoryId;
+    if (session.ownsChannel && archiveCategoryId && !(await this.moveToArchive(session, edition, archiveCategoryId))) return;
     await this.patch(session, { archivedAt: this.deps.now() });
     await this.refreshTracker(session, edition);
+  }
+
+  private async moveToArchive(session: ChannelSession, edition: KickoffEditionRecord, categoryId: string): Promise<boolean> {
+    const channelId = session.record.channelId!;
+    try {
+      await this.makeRoom(categoryId);
+      await this.onChannel(session, () => this.deps.gateway.move(channelId, categoryId));
+      return true;
+    } catch (error) {
+      const attempts = session.record.archiveAttempts + 1;
+      await this.patch(session, { archiveAttempts: attempts });
+      const reason = (error as Error).message;
+      if (attempts < MAX_ARCHIVE_ATTEMPTS) {
+        await this.warnOnce(`archive:${edition.id}`, `Salon <#${channelId}> de l’édition #${edition.number} non déplacé dans la catégorie d’archive (${reason}), nouvel essai dans 5 minutes.`);
+        return false;
+      }
+      await this.deps.warn(`Salon <#${channelId}> de l’édition #${edition.number} non déplacé après ${attempts} essais (${reason}) : archivé sur place.`);
+      return true;
+    }
   }
 
   private async deleteChannel(session: ChannelSession): Promise<void> {

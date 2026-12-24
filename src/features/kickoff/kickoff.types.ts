@@ -322,11 +322,12 @@ export interface KickoffAdminEdition {
   channel: KickoffAdminChannel | null;
 }
 
-export type KickoffChannelStatus = 'dedicated' | 'fallback' | 'lost' | 'archived' | 'deleted';
+export type KickoffChannelStatus = 'creating' | 'dedicated' | 'fallback' | 'lost' | 'archived' | 'deleted';
 
 export interface KickoffAdminChannel {
   status: KickoffChannelStatus;
   channelId: string | null;
+  reason: string | null;
 }
 
 export interface KickoffAdminView {

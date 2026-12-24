@@ -11,22 +11,25 @@ export interface FakeMessage {
   edits: number;
 }
 
+type FailingOp = 'post' | 'edit' | 'move' | 'lock';
+
 export class FakeChannelGateway implements KickoffChannelGateway<KickoffMessage> {
-  readonly channels = new Map<string, { name: string; categoryId: string | null; archivedIn?: string | null }>();
+  readonly channels = new Map<string, { name: string; categoryId: string | null; locked?: boolean }>();
+  readonly foreignInCategory = new Map<string, number>();
   readonly messages: FakeMessage[] = [];
   readonly deleted: string[] = [];
   readonly existing = new Set<string>(['announce']);
   categories = new Set<string>(['cat-games', 'cat-kickoff', 'cat-archives']);
   gamesCategory: string | null = 'cat-games';
   denyCreation = false;
-  readonly failures: { op: 'post' | 'edit'; channelId?: string; times: number }[] = [];
+  readonly failures: { op: FailingOp; channelId?: string; times: number }[] = [];
   private sequence = 0;
 
-  failOn(op: 'post' | 'edit', times = 1, channelId?: string) {
+  failOn(op: FailingOp, times = 1, channelId?: string) {
     this.failures.push({ op, channelId, times });
   }
 
-  private maybeFail(op: 'post' | 'edit', channelId: string) {
+  private maybeFail(op: FailingOp, channelId: string) {
     const failure = this.failures.find(candidate => candidate.op === op && candidate.times > 0 && (!candidate.channelId || candidate.channelId === channelId));
     if (!failure) return;
     failure.times--;
@@ -36,6 +39,15 @@ export class FakeChannelGateway implements KickoffChannelGateway<KickoffMessage>
   async resolveCategory(preferredId: string | null) {
     if (preferredId && this.categories.has(preferredId)) return preferredId;
     return this.gamesCategory;
+  }
+
+  async channelsIn(categoryId: string) {
+    const ours = [...this.channels.entries()].filter(([id, channel]) => channel.categoryId === categoryId && this.existing.has(id)).map(([id]) => id);
+    return [...ours, ...Array.from({ length: this.foreignInCategory.get(categoryId) ?? 0 }, (_, index) => `foreign-${categoryId}-${index}`)];
+  }
+
+  async findChannel(name: string) {
+    return [...this.channels.entries()].find(([id, channel]) => channel.name === name && this.existing.has(id))?.[0] ?? null;
   }
 
   async createChannel(name: string, categoryId: string | null) {
@@ -64,9 +76,16 @@ export class FakeChannelGateway implements KickoffChannelGateway<KickoffMessage>
     return true;
   }
 
-  async archive(channelId: string, categoryId: string | null) {
+  async lock(channelId: string) {
     if (!this.existing.has(channelId)) throw new KickoffChannelGoneError(channelId);
-    this.channels.get(channelId)!.archivedIn = categoryId;
+    this.maybeFail('lock', channelId);
+    this.channels.get(channelId)!.locked = true;
+  }
+
+  async move(channelId: string, categoryId: string) {
+    if (!this.existing.has(channelId)) throw new KickoffChannelGoneError(channelId);
+    this.maybeFail('move', channelId);
+    this.channels.get(channelId)!.categoryId = categoryId;
   }
 
   async delete(channelId: string) {

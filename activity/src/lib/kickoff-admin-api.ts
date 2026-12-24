@@ -37,7 +37,7 @@ function previewEdition({ startsAt, rewards, ...config }: KickoffLaunchInput): K
     schedule: [],
     nextEventAt: startsAt,
     rewardsPaid: false,
-    channel: preview.settings.channel.enabled ? { status: 'dedicated', channelId: 'apercu-salon' } : null,
+    channel: preview.settings.channel.enabled ? { status: 'dedicated', channelId: 'apercu-salon', reason: null } : null,
   };
 }
 
