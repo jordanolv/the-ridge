@@ -53,4 +53,13 @@ export const COURSES: readonly AscensionCourse[] = [
 
 export const DEFAULT_COURSE = COURSES[1];
 
+/**
+ * À monter quand le moteur change au point que les temps ne se comparent plus : les records d'avant
+ * restent en base mais sortent de tous les classements, Refuge compris. La version 1 rangeait les
+ * records sous l'id seul.
+ */
+export const RANKING_VERSION = 2;
+
+export const rankingKey = (course: AscensionCourse) => `${course.id}@v${RANKING_VERSION}`;
+
 export const courseById = (id: unknown) => COURSES.find(course => course.id === id) ?? null;

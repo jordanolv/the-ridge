@@ -59,9 +59,9 @@ export class AscensionService {
   }
 
   private static async summary(userId: string, course: AscensionCourse): Promise<AscensionCourseSummary> {
-    const [mine, players] = await Promise.all([AscensionRecordRepository.find(userId, course.id), AscensionRecordRepository.countRanked(course.id)]);
+    const [mine, players] = await Promise.all([AscensionRecordRepository.find(userId, course), AscensionRecordRepository.countRanked(course)]);
     const bestMs = mine?.bestMs ?? null;
-    const rank = bestMs === null ? null : (await AscensionRecordRepository.countFaster(course.id, bestMs)) + 1;
+    const rank = bestMs === null ? null : (await AscensionRecordRepository.countFaster(course, bestMs)) + 1;
     return {
       id: course.id,
       name: course.name,
@@ -106,8 +106,8 @@ export class AscensionService {
     }
 
     const characterId = (await AscensionProfileRepository.characterOf(player.id)) ?? DEFAULT_CHARACTER_ID;
-    const { bestMs, improved } = await AscensionRecordRepository.recordFinish(player.id, course.id, player.displayName, characterId, verdict.timeMs, new Date(now));
-    const [faster, players] = await Promise.all([AscensionRecordRepository.countFaster(course.id, bestMs), AscensionRecordRepository.countRanked(course.id)]);
+    const { bestMs, improved } = await AscensionRecordRepository.recordFinish(player.id, course, player.displayName, characterId, verdict.timeMs, new Date(now));
+    const [faster, players] = await Promise.all([AscensionRecordRepository.countFaster(course, bestMs), AscensionRecordRepository.countRanked(course)]);
     const rank = faster + 1;
     BotEventBus.emit('ascension:run:finished', { courseId: course.id, userId: player.id, rank, improved });
     return { ok: true, timeMs: verdict.timeMs, bestMs, improved, rank, players };
@@ -117,9 +117,9 @@ export class AscensionService {
     const course = courseById(courseId);
     if (!course) return null;
     const [top, mine, players] = await Promise.all([
-      AscensionRecordRepository.top(course.id, LEADERBOARD_SIZE),
-      AscensionRecordRepository.find(userId, course.id),
-      AscensionRecordRepository.countRanked(course.id),
+      AscensionRecordRepository.top(course, LEADERBOARD_SIZE),
+      AscensionRecordRepository.find(userId, course),
+      AscensionRecordRepository.countRanked(course),
     ]);
 
     const entries = rankRecords(top);
@@ -127,7 +127,7 @@ export class AscensionService {
     const me =
       listed ??
       (mine?.bestMs != null
-        ? { rank: (await AscensionRecordRepository.countFaster(course.id, mine.bestMs)) + 1, userId, displayName: mine.displayName, bestMs: mine.bestMs, characterId: mine.characterId ?? DEFAULT_CHARACTER_ID }
+        ? { rank: (await AscensionRecordRepository.countFaster(course, mine.bestMs)) + 1, userId, displayName: mine.displayName, bestMs: mine.bestMs, characterId: mine.characterId ?? DEFAULT_CHARACTER_ID }
         : null);
 
     return { course: { id: course.id, name: course.name }, players, top: entries, me };
