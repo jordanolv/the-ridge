@@ -166,9 +166,7 @@ export function decidingMatches(state: TournamentState): ArenaMatch[] {
     const grandFinal = isGrandFinalReset(final) ? own.find(match => match.stage === 'final' && match.round === 0) : undefined;
     return grandFinal ? [grandFinal, final] : [final];
   }
-  if (own.length === 0) return [];
-  const lastRound = Math.max(...own.map(match => match.round));
-  return own.filter(match => match.round === lastRound && !match.bye);
+  return own.filter(match => !match.bye);
 }
 
 export function podiumMatches(state: TournamentState): { third: ArenaMatch | null; fourth: ArenaMatch | null } {
