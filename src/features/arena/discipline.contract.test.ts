@@ -87,3 +87,22 @@ test('contrat : réglages et profils passent par la validation du module', () =>
   assert.equal(rocketLeague.parseSettings({ gameSeconds: 200 }), null);
   assert.deepEqual(rocketLeague.readSettings({}), { gameSeconds: 300 });
 });
+
+test('anti-spoiler : le classement d’une phase reste caché tant que la précédente n’a pas été regardée', async () => {
+  const harness = duel();
+  const format = { phases: [{ kind: 'groups' as const, groups: 2, qualifiersPerGroup: 2, legs: 1 as const, bestOf: 1 as const }, { kind: 'league' as const, legs: 1 as const, qualifiers: 2, bestOf: 1 as const }], tiebreaks: [] };
+  await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size: 8, format, rewards: NO_REWARDS });
+  assert.equal((await harness.player.saveProfile(member('1'), { power: 5 })).ok, true);
+  assert.equal((await harness.player.register(member('1'), 'join')).ok, true);
+  for (let i = 0; i < 20 && !(await harness.editions.latest())!.matches.some(match => match.phase === 1); i++) await harness.lifecycle.forceNext();
+
+  const league = async () => (await harness.player.summary(member('1'))).edition!.phases[1].sections[0];
+  assert.equal((await league()).standings, null, 'les qualifiés des groupes ne sont pas dévoilés');
+  assert.ok((await harness.player.summary(member('1'))).edition!.phases[0].sections.every(section => section.standings !== null));
+
+  const edition = (await harness.editions.latest())!;
+  for (const match of edition.matches.filter(candidate => candidate.phase === 0 && candidate.winner && !candidate.bye)) {
+    assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
+  }
+  assert.equal((await league()).standings?.length, 4, 'groupes regardés : la ligue montre ses qualifiés');
+});

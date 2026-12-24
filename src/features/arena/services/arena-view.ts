@@ -229,20 +229,26 @@ class EditionReader<Profile> {
       });
   }
 
+  private qualifiersSeen(plan: PhasePlan): boolean {
+    if (plan.index === 0) return true;
+    return phaseMatches(this.edition.matches, plan.index - 1).every(match => match.bye || !match.winner || this.revealed(match));
+  }
+
   private sections(plan: PhasePlan): ArenaSectionView<Profile>[] {
     const { config } = plan;
     const matches = phaseMatches(this.edition.matches, plan.index);
     if (isElimination(config.kind)) return this.eliminationSections(plan, matches);
     const started = isPhaseStarted(plan, this.edition.matches) && this.edition.entrants.length > 0;
+    const ranked = started && this.qualifiersSeen(plan);
     const members = started ? phaseEntrants(this.state, this.plans, plan.index) : [];
     if (config.kind === 'swiss') {
       const rounds = this.rankingRounds(plan, 'swiss', swissRoundCount(config), matches, round => roundName('swiss', 'swiss', round, plan.steps));
-      const standings = started ? this.standings(plan, members.map(member => member.id), matches) : null;
+      const standings = ranked ? this.standings(plan, members.map(member => member.id), matches) : null;
       return [{ key: 'swiss', title: 'Phase suisse', layout: 'rounds', rounds, standings }];
     }
     if (config.kind === 'league') {
       const rounds = this.rankingRounds(plan, 'league', plan.steps, matches, round => `Journée ${round + 1}`);
-      const standings = started ? this.standings(plan, members.map(member => member.id), matches) : null;
+      const standings = ranked ? this.standings(plan, members.map(member => member.id), matches) : null;
       return [{ key: 'league', title: 'Ligue', layout: 'rounds', rounds, standings }];
     }
     if (config.kind !== 'groups') return [];
@@ -251,7 +257,7 @@ class EditionReader<Profile> {
       const own = matches.filter(match => match.group === index);
       const count = started ? roundRobinRounds(group.length, config.legs) : plan.steps;
       const rounds = this.rankingRounds(plan, 'group', count, own, round => `Journée ${round + 1}`);
-      const standings = started ? this.standings(plan, group.map(member => member.id), own) : null;
+      const standings = ranked ? this.standings(plan, group.map(member => member.id), own) : null;
       return { key: `group-${index}`, title: `Groupe ${groupLabel(index)}`, layout: 'rounds' as const, rounds, standings };
     });
   }
