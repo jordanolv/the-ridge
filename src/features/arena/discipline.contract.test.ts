@@ -151,3 +151,38 @@ test('anti-spoiler : le podium d’une ligue reste caché tant que toute la ligu
   const shown = await podium();
   assert.ok(shown.champion && shown.hall, 'révéler le résultat final montre le podium');
 });
+
+test('anti-spoiler : quand le classement suisse départage les qualifiés, le tableau attend toute la suisse', async () => {
+  const harness = duel();
+  const format = { phases: [{ kind: 'swiss' as const, wins: 2, qualifiers: 3, bestOf: 1 as const }, { kind: 'single-elimination' as const, bestOf: 1 as const, finalBestOf: 1 as const }], tiebreaks: ['game-diff' as const] };
+  await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size: 8, format, rewards: NO_REWARDS });
+  assert.equal((await harness.player.saveProfile(member('1'), { power: 5 })).ok, true);
+  assert.equal((await harness.player.register(member('1'), 'join')).ok, true);
+  for (let i = 0; i < 20 && !(await harness.editions.latest())!.matches.some(match => match.phase === 1 && match.a); i++) await harness.lifecycle.forceNext();
+
+  const edition = (await harness.editions.latest())!;
+  const swiss = edition.matches.filter(match => match.phase === 0 && match.winner && !match.bye).sort((left, right) => left.round - right.round);
+  const bracketNames = async () => (await harness.player.summary(member('1'))).edition!.phases[1].sections.flatMap(section => section.rounds).flatMap(round => round.matches).flatMap(match => [match.a, match.b]).filter(slot => slot.kind === 'entrant').length;
+  for (const match of swiss.slice(0, -1)) assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
+  assert.equal(await bracketNames(), 0, 'un seul match suisse caché suffit à masquer le tableau');
+  assert.equal((await harness.player.reveal('1', { matchId: swiss.at(-1)!.id }, edition.id)).ok, true);
+  assert.ok((await bracketNames()) >= 2, 'suisse vue : le tableau nomme les qualifiés');
+});
+
+test('suisse en dernière phase, tout vu : le classement suit les départages, champion en tête', async () => {
+  for (const size of [6, 8, 10, 12, 16]) {
+    for (const wins of [2, 3]) {
+      const harness = duel({ idPrefix: `suisse-${size}-${wins}` });
+      const format = { phases: [{ kind: 'swiss' as const, wins, qualifiers: 2, bestOf: 3 as const }], tiebreaks: ['game-diff' as const] };
+      await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size, format, rewards: NO_REWARDS });
+      assert.equal((await harness.player.saveProfile(member('1'), { power: 5 })).ok, true);
+      assert.equal((await harness.player.register(member('1'), 'join')).ok, true);
+      for (let i = 0; i < 20 && (await harness.editions.latest())!.status !== 'finished'; i++) await harness.lifecycle.forceNext();
+      await harness.player.setAntiSpoiler('1', false);
+      const summary = await harness.player.summary(member('1'));
+      const standings = summary.board!.phases[0].sections[0].standings!;
+      const { podium } = summary.leaderboards!;
+      assert.deepEqual(standings.slice(0, 2).map(standing => standing.entrant.id), [podium.champion!.id, podium.finalist!.id], `${size} joueurs, ${wins} victoires`);
+    }
+  }
+});

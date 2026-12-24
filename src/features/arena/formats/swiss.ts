@@ -3,6 +3,16 @@ import { rankStandings } from './ranking';
 
 export const swissRoundCount = (phase: Pick<SwissPhase, 'wins'>) => 2 * phase.wins - 1;
 
+const RECORD_DECIDED_SHAPES: readonly { entrants: number; wins: number }[] = [
+  { entrants: 8, wins: 2 },
+  { entrants: 8, wins: 3 },
+  { entrants: 16, wins: 3 },
+];
+
+export function qualifiesByRecord(phase: Pick<SwissPhase, 'wins' | 'qualifiers'>, entrants: number): boolean {
+  return phase.qualifiers * 2 === entrants && RECORD_DECIDED_SHAPES.some(shape => shape.entrants === entrants && shape.wins === phase.wins);
+}
+
 export const swissRecord = (standing: Pick<Standing, 'wins' | 'losses'>) => `${standing.wins}-${standing.losses}`;
 
 export function swissStatus(standing: Pick<Standing, 'wins' | 'losses'>, target: number): StandingStatus {

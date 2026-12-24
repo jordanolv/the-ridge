@@ -21,7 +21,7 @@ import { describeFormat, describePhase, PHASE_LABELS } from '../formats/format.r
 import type { ArenaMatch, PhaseConfig, SlotSource, Stage } from '../formats/format.types';
 import { groupLabel, groupMembers, isElimination, isPhaseComplete, isPhaseStarted, phaseMatches, planFormat, rankedPhase, roundName, roundsByStage, type PhasePlan, type TournamentState } from '../formats/phases';
 import { roundRobinRounds } from '../formats/round-robin';
-import { swissRoundCount, swissStatus } from '../formats/swiss';
+import { qualifiesByRecord, swissRoundCount, swissStatus } from '../formats/swiss';
 import { decidingMatches, matchCode, matchRoundName, phaseEntrants, placements, podiumMatches } from '../formats/tournament';
 
 export interface Viewer extends ArenaViewerState {
@@ -116,7 +116,9 @@ class EditionReader<Profile> {
   private qualifiersHidden(match: ArenaMatch): boolean {
     if (match.phase === 0) return false;
     const { phases } = this.edition.format;
-    const decidedByStandings = !isElimination(phases[match.phase].kind) || phases[match.phase - 1].kind !== 'swiss';
+    const previous = this.plans[match.phase - 1];
+    const byRecord = previous.config.kind === 'swiss' && qualifiesByRecord(previous.config, previous.entrants);
+    const decidedByStandings = !isElimination(phases[match.phase].kind) || !byRecord;
     return decidedByStandings && !this.qualifiersSeen(match.phase);
   }
 
@@ -204,19 +206,20 @@ class EditionReader<Profile> {
       return { id, wins, losses: seen.length - wins, behind: seen.length < own.length };
     });
     const config = plan.config;
-    if (config.kind === 'swiss') {
+    const everythingSeen = rows.every(row => !row.behind) && matches.every(match => match.winner);
+    const last = plan.index === this.edition.format.phases.length - 1;
+    if (config.kind === 'swiss' && !(last && everythingSeen && matches.length > 0 && this.isComplete(plan))) {
       return rows
         .map(row => ({ entrant: this.entrant(row.id), wins: row.wins, losses: row.losses, status: swissStatus(row, config.wins), behind: row.behind }))
         .sort((left, right) => right.wins - left.wins || left.losses - right.losses || left.entrant.name.localeCompare(right.entrant.name));
     }
-    const everythingSeen = rows.every(row => !row.behind) && matches.every(match => match.winner);
     const qualifying = config.kind === 'groups' ? config.qualifiersPerGroup : config.kind === 'league' && plan.index < this.edition.format.phases.length - 1 ? config.qualifiers : 0;
     if (everythingSeen && matches.length > 0) {
       const memberSet = new Set(members);
       const ranked = rankedPhase(plan, phaseEntrants(this.state, this.plans, plan.index), this.edition.matches, this.edition.format).filter(standing => memberSet.has(standing.id));
       return ranked.map((standing, position) => {
-        const status: StandingStatus = qualifying === 0 ? 'active' : position < qualifying ? 'qualified' : 'eliminated';
         const row = rows.find(candidate => candidate.id === standing.id)!;
+        const status: StandingStatus = config.kind === 'swiss' ? swissStatus(row, config.wins) : qualifying === 0 ? 'active' : position < qualifying ? 'qualified' : 'eliminated';
         return { entrant: this.entrant(standing.id), wins: row.wins, losses: row.losses, status, behind: false };
       });
     }
