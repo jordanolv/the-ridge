@@ -4,5 +4,5 @@ import { RocketLeague } from '../pages/RocketLeague';
 import { defineView } from './view';
 
 export default defineView(meta, Rocket, ({ session, home, params }) => (
-  <RocketLeague session={session} myId={home.user.id} initialSection={params.section} />
+  <RocketLeague session={session} myId={home.user.id} params={params} />
 ));

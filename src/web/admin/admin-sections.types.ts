@@ -12,6 +12,7 @@ export interface GuildMeta {
   channels: NamedOption[];
   forums: NamedOption[];
   voiceChannels: NamedOption[];
+  categories: NamedOption[];
   roles: NamedOption[];
 }
 

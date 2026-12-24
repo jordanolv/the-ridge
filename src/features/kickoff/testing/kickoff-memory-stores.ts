@@ -1,5 +1,8 @@
 import type { KickoffEntrant, PlayedGame } from '../bracket/bracket';
 import type {
+  KickoffChannelPatch,
+  KickoffChannelRecord,
+  KickoffChannelStore,
   KickoffEditionRecord,
   KickoffEditionStore,
   KickoffPlayerStore,
@@ -8,7 +11,7 @@ import type {
   KickoffViewerStore,
   NewKickoffEdition,
 } from '../kickoff.ports';
-import { DEFAULT_FORMAT, DEFAULT_REWARDS } from '../kickoff.rules';
+import { DEFAULT_CHANNEL_SETTINGS, DEFAULT_FORMAT, DEFAULT_REWARDS } from '../kickoff.rules';
 import type { KickoffAdminSettings, KickoffGameReplay, KickoffPlayerProfile } from '../kickoff.types';
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -127,6 +130,7 @@ export class MemoryViewerStore implements KickoffViewerStore {
 
 export const defaultSettings = (): KickoffAdminSettings => ({
   announceChannelId: null,
+  channel: DEFAULT_CHANNEL_SETTINGS,
   recurrence: { enabled: false, registrationDays: 2 },
   defaults: { startsAt: '2026-12-26T20:00:00.000Z', ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS },
 });
@@ -138,5 +142,36 @@ export class MemorySettingsStore implements KickoffSettingsStore {
   }
   async save(settings: KickoffAdminSettings) {
     this.settings = clone(settings);
+  }
+}
+
+export class MemoryChannelStore implements KickoffChannelStore {
+  readonly records = new Map<string, KickoffChannelRecord>();
+
+  async byEdition(editionId: string) {
+    const found = this.records.get(editionId);
+    return found ? clone(found) : null;
+  }
+  async create(record: KickoffChannelRecord) {
+    if (this.records.has(record.editionId)) return false;
+    this.records.set(record.editionId, clone(record));
+    return true;
+  }
+  async claim(editionId: string, key: string) {
+    const record = this.records.get(editionId);
+    if (!record || record.posted.includes(key)) return false;
+    record.posted.push(key);
+    return true;
+  }
+  async release(editionId: string, key: string) {
+    const record = this.records.get(editionId);
+    if (record) record.posted = record.posted.filter(candidate => candidate !== key);
+  }
+  async update(editionId: string, patch: KickoffChannelPatch) {
+    const record = this.records.get(editionId);
+    if (record) this.records.set(editionId, { ...record, ...clone(patch) });
+  }
+  async maintained() {
+    return [...this.records.values()].filter(record => !record.deletedAt && (!record.archivedAt || (record.mode === 'dedicated' && !record.lostAt))).map(clone);
   }
 }

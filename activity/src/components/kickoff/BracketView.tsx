@@ -2,6 +2,7 @@ import { Eye, EyeOff, Lock, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { KickoffEditionView, KickoffMatchView, KickoffRoundView, KickoffSlotView, KickoffStandingView } from '../../../../src/features/kickoff/kickoff.types';
 import { gameLengthLabel } from '../../../../src/features/kickoff/kickoff.rules';
+import { editionMatches } from '../../lib/kickoff-focus';
 import { Badge } from '../ui';
 
 const dateLabel = (iso: string) =>
@@ -168,7 +169,7 @@ export function BracketView({
   onOpen: OpenMatch;
 }) {
   const { stages, config } = edition;
-  const unseen = [...stages.swiss, ...stages.upper, ...stages.lower, ...stages.final].flatMap(round => round.matches).filter(match => match.state === 'unseen').length;
+  const unseen = editionMatches(edition).filter(match => match.state === 'unseen').length;
   const swiss = edition.format === 'swiss';
   return (
     <div className="flex flex-col gap-4" data-testid="kickoff-bracket">

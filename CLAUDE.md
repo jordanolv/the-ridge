@@ -711,7 +711,8 @@ Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au dé
 Dossier `src/features/kickoff/`, sous-onglet `🏆 Kickoff 1v1` de l'onglet Rocket League, section
 `Kickoff 1v1` de l'admin. **Lire [`docs/kickoff.md`](docs/kickoff.md) avant d'y toucher** :
 le moteur est déterministe et son équilibrage est gardé par un test, l'anti-spoiler est fait
-par l'API, les récompenses passent par `KickoffPrizeGranter`.
+par l'API, les récompenses passent par `KickoffPrizeGranter`. Chaque édition a son salon Discord
+(`kickoff-channel.service.ts`, aucun score dans Discord, replays dans l'Activity, repli sur le salon des annonces).
 
 ## Système de patchnotes
 

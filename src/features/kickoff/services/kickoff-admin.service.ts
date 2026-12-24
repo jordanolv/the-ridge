@@ -1,19 +1,20 @@
 import { placements } from '../bracket/bracket';
-import type { KickoffEditionRecord, KickoffEditionStore, KickoffSettingsStore } from '../kickoff.ports';
-import { parseLaunchInput, type LaunchInputError } from '../kickoff.rules';
-import type { KickoffAdminEdition, KickoffAdminSettings, KickoffAdminView } from '../kickoff.types';
+import type { KickoffChannelStore, KickoffEditionRecord, KickoffEditionStore, KickoffSettingsStore } from '../kickoff.ports';
+import { parseChannelSettingsPatch, parseLaunchInput, SNOWFLAKE, type LaunchInputError } from '../kickoff.rules';
+import type { KickoffAdminChannel, KickoffAdminEdition, KickoffAdminSettings, KickoffAdminView } from '../kickoff.types';
 import type { KickoffLifecycleService, LifecycleStep } from './kickoff-lifecycle.service';
+import { adminChannel } from './kickoff-channel.service';
 import { nextEventAt, scheduleView } from './kickoff-view';
 
 export interface KickoffAdminDeps {
   editions: KickoffEditionStore;
+  channels: Pick<KickoffChannelStore, 'byEdition'>;
   settings: KickoffSettingsStore;
   lifecycle: Pick<KickoffLifecycleService, 'launch' | 'forceNext' | 'cancel' | 'nextRecurrenceAt'>;
   now: () => Date;
 }
 
 const HISTORY_SIZE = 8;
-const SNOWFLAKE = /^\d{17,20}$/;
 
 export const LAUNCH_ERRORS: Record<LaunchInputError, string> = {
   startsAt: 'La clôture des inscriptions doit être une date future.',
@@ -25,7 +26,7 @@ export const LAUNCH_ERRORS: Record<LaunchInputError, string> = {
   rewards: 'Récompenses invalides : 50 au plus par place, 150 au total par édition.',
 };
 
-function adminEdition(edition: KickoffEditionRecord): KickoffAdminEdition {
+function adminEdition(edition: KickoffEditionRecord, channel: KickoffAdminChannel | null): KickoffAdminEdition {
   return {
     id: edition.id,
     number: edition.number,
@@ -38,6 +39,7 @@ function adminEdition(edition: KickoffEditionRecord): KickoffAdminEdition {
     schedule: scheduleView(edition),
     nextEventAt: nextEventAt(edition)?.toISOString() ?? null,
     rewardsPaid: Boolean(edition.rewardsPaidAt),
+    channel,
   };
 }
 
@@ -49,6 +51,11 @@ export function parseSettingsPatch(raw: unknown, current: KickoffAdminSettings):
     const channel = patch.announceChannelId;
     if (channel !== null && (typeof channel !== 'string' || !SNOWFLAKE.test(channel))) return null;
     next.announceChannelId = channel as string | null;
+  }
+  if ('channel' in patch) {
+    const channel = parseChannelSettingsPatch(patch.channel, current.channel);
+    if (!channel) return null;
+    next.channel = channel;
   }
   if ('recurrence' in patch) {
     const recurrence = patch.recurrence as Record<string, unknown> | null;
@@ -78,7 +85,7 @@ export class KickoffAdminService {
     ]);
     return {
       settings,
-      current: active ? adminEdition(active) : null,
+      current: active ? await this.adminEdition(active) : null,
       nextRecurrenceAt: nextRecurrenceAt?.toISOString() ?? null,
       history: finished.map(edition => {
         const champion = placements(edition.matches).champion;
@@ -103,7 +110,11 @@ export class KickoffAdminService {
   async launch(raw: unknown): Promise<{ ok: true; edition: KickoffAdminEdition } | { ok: false; error: string }> {
     const parsed = parseLaunchInput(raw, this.deps.now());
     if ('field' in parsed) return { ok: false, error: LAUNCH_ERRORS[parsed.field] };
-    return { ok: true, edition: adminEdition(await this.deps.lifecycle.launch(parsed.input)) };
+    return { ok: true, edition: await this.adminEdition(await this.deps.lifecycle.launch(parsed.input)) };
+  }
+
+  private async adminEdition(edition: KickoffEditionRecord): Promise<KickoffAdminEdition> {
+    return adminEdition(edition, adminChannel(await this.deps.channels.byEdition(edition.id)));
   }
 
   async forceNext(): Promise<LifecycleStep> {

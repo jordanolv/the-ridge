@@ -20,6 +20,7 @@ export function loadGuildMeta(client: BotClient): GuildMeta | null {
     channels: channelsOf(guild, [ChannelType.GuildText, ChannelType.GuildAnnouncement]),
     forums: channelsOf(guild, [ChannelType.GuildForum]),
     voiceChannels: channelsOf(guild, [ChannelType.GuildVoice]),
+    categories: channelsOf(guild, [ChannelType.GuildCategory]),
     roles: guild.roles.cache
       .filter(role => role.id !== guild.id && !role.managed)
       .map(role => ({ id: role.id, name: role.name }))

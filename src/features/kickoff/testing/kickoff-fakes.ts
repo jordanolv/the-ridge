@@ -1,9 +1,9 @@
 import type { KickoffAnnouncement, KickoffAnnouncer, KickoffAward, KickoffEditionRecord, KickoffPrizeGranter } from '../kickoff.ports';
 import { KickoffLifecycleService } from '../services/kickoff-lifecycle.service';
 import { KickoffPlayerService } from '../services/kickoff-player.service';
-import { MemoryEditionStore, MemoryPlayerStore, MemorySettingsStore, MemoryViewerStore } from './kickoff-memory-stores';
+import { MemoryChannelStore, MemoryEditionStore, MemoryPlayerStore, MemorySettingsStore, MemoryViewerStore } from './kickoff-memory-stores';
 
-export { defaultSettings, MemoryEditionStore, MemoryPlayerStore, MemorySettingsStore, MemoryViewerStore } from './kickoff-memory-stores';
+export { defaultSettings, MemoryChannelStore, MemoryEditionStore, MemoryPlayerStore, MemorySettingsStore, MemoryViewerStore } from './kickoff-memory-stores';
 
 export class RecordingAnnouncer implements KickoffAnnouncer {
   readonly calls: { kind: KickoffAnnouncement; editionId: string; status: string }[] = [];
@@ -30,6 +30,7 @@ export function kickoffHarness(start = new Date('2026-12-24T10:00:00Z')) {
   const players = new MemoryPlayerStore();
   const viewers = new MemoryViewerStore();
   const settings = new MemorySettingsStore();
+  const channels = new MemoryChannelStore();
   const announcer = new RecordingAnnouncer();
   const prizes = new RecordingPrizes();
   const errors: string[] = [];
@@ -39,6 +40,7 @@ export function kickoffHarness(start = new Date('2026-12-24T10:00:00Z')) {
     players,
     viewers,
     settings,
+    channels,
     announcer,
     prizes,
     errors,

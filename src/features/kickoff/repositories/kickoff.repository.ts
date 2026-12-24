@@ -7,7 +7,7 @@ import type {
   KickoffViewerStore,
   NewKickoffEdition,
 } from '../kickoff.ports';
-import { DEFAULT_FORMAT, DEFAULT_REWARDS, editionFormatConfig, legacyFormatConfig, withCarDefaults, withFormatDefaults } from '../kickoff.rules';
+import { DEFAULT_CHANNEL_SETTINGS, DEFAULT_FORMAT, DEFAULT_REWARDS, editionFormatConfig, legacyFormatConfig, withCarDefaults, withChannelDefaults, withFormatDefaults } from '../kickoff.rules';
 import type { KickoffAdminSettings, KickoffEditionStatus, KickoffPlayerProfile } from '../kickoff.types';
 import KickoffEditionModel, { type KickoffEditionDoc } from '../models/kickoff-edition.model';
 import KickoffGameModel from '../models/kickoff-game.model';
@@ -166,6 +166,7 @@ export function defaultKickoffSettings(now: Date): KickoffAdminSettings {
   inThreeDays.setUTCMinutes(0, 0, 0);
   return {
     announceChannelId: null,
+    channel: DEFAULT_CHANNEL_SETTINGS,
     recurrence: { enabled: false, registrationDays: 3 },
     defaults: { startsAt: inThreeDays.toISOString(), ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS },
   };
@@ -178,6 +179,7 @@ export function kickoffSettingsRepository(now: () => Date): KickoffSettingsStore
       const doc = await KickoffSettingsModel.findOne({ key: SETTINGS_KEY }).lean();
       return {
         announceChannelId: doc?.announceChannelId ?? null,
+        channel: withChannelDefaults(doc?.channel),
         recurrence: doc?.recurrence ?? fallback.recurrence,
         defaults: doc?.defaults ? { startsAt: doc.defaults.startsAt, rewards: doc.defaults.rewards, ...withFormatDefaults(doc.defaults) } : fallback.defaults,
       };

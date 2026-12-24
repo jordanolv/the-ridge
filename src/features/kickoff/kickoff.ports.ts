@@ -104,4 +104,60 @@ export interface KickoffAnnouncer {
   announce(kind: KickoffAnnouncement, edition: KickoffEditionRecord, settings: KickoffAdminSettings): Promise<void>;
 }
 
+export type KickoffChannelMode = 'creating' | 'dedicated' | 'fallback';
+
+export interface KickoffTrackerRecord {
+  channelId: string;
+  messageId: string;
+  signature: string;
+}
+
+export interface KickoffChannelRecord {
+  editionId: string;
+  mode: KickoffChannelMode;
+  channelId: string | null;
+  tracker: KickoffTrackerRecord | null;
+  posted: string[];
+  fallbackReason: string | null;
+  archiveAttempts: number;
+  lostAt: Date | null;
+  archivedAt: Date | null;
+  deletedAt: Date | null;
+  createdAt: Date;
+}
+
+export type KickoffChannelPatch = Partial<Pick<KickoffChannelRecord, 'mode' | 'channelId' | 'tracker' | 'fallbackReason' | 'archiveAttempts' | 'lostAt' | 'archivedAt' | 'deletedAt'>>;
+
+export interface KickoffChannelStore {
+  byEdition(editionId: string): Promise<KickoffChannelRecord | null>;
+  /** Faux si l'édition a déjà son enregistrement. */
+  create(record: KickoffChannelRecord): Promise<boolean>;
+  /** Vrai pour le seul appel qui réserve la clé : une annonce n'est jamais publiée deux fois. */
+  claim(editionId: string, key: string): Promise<boolean>;
+  release(editionId: string, key: string): Promise<void>;
+  update(editionId: string, patch: KickoffChannelPatch): Promise<void>;
+  maintained(): Promise<KickoffChannelRecord[]>;
+}
+
+export class KickoffChannelGoneError extends Error {}
+export class KickoffChannelPermissionError extends Error {}
+
+export const DISCORD_CATEGORY_LIMIT = 50;
+
+export interface KickoffChannelGateway<Message> {
+  resolveCategory(preferredId: string | null): Promise<string | null>;
+  channelsIn(categoryId: string): Promise<string[]>;
+  findChannel(name: string): Promise<string | null>;
+  /** Lève `KickoffChannelPermissionError` si le bot ne peut pas créer le salon. */
+  createChannel(name: string, categoryId: string | null): Promise<string>;
+  /** Lève `KickoffChannelGoneError` si le salon n'existe plus. */
+  post(channelId: string, message: Message): Promise<string>;
+  /** Faux si le message n'existe plus ; lève `KickoffChannelGoneError` si le salon n'existe plus. */
+  edit(channelId: string, messageId: string, message: Message): Promise<boolean>;
+  lock(channelId: string): Promise<void>;
+  move(channelId: string, categoryId: string): Promise<void>;
+  /** Un salon déjà supprimé compte comme supprimé. */
+  delete(channelId: string): Promise<void>;
+}
+
 export const revealKey = (editionId: string, matchId: string) => `${editionId}:${matchId}`;

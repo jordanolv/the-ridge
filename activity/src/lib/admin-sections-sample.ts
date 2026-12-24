@@ -43,6 +43,10 @@ const guildMeta: GuildMeta = {
   ],
   forums: [{ id: FORUM_RL, name: '🚗・rocket-league' }],
   voiceChannels: [{ id: '400000000000000001', name: 'Camp de base' }],
+  categories: [
+    { id: '500000000000000001', name: 'Jeux' },
+    { id: '500000000000000002', name: 'Archives' },
+  ],
   roles: [
     { id: ROLE_RL, name: 'Rocket League' },
     { id: ROLE_MOD, name: 'Validateur' },
