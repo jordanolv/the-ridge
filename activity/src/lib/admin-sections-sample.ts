@@ -77,6 +77,7 @@ let refugeConfig: RefugeSettings = {
     ]),
   ) as Record<RefugeActionKey, { enabled: boolean; publicEcho: 'off' | 'always' | 'milestone_only'; cooldownSeconds: number }>,
   contextualButtonsEnabled: true,
+  ascensionRecordsEnabled: true,
   highlights: {
     enabled: true,
     rlRankUpEnabled: true,

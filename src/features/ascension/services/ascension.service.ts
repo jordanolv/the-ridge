@@ -1,3 +1,5 @@
+import '../../../shared/ascension/ascension-events';
+import { BotEventBus } from '../../../shared/events/bot-event-bus';
 import { LogService } from '../../../shared/logs/logs.service';
 import type {
   AscensionCourseSummary,
@@ -106,7 +108,9 @@ export class AscensionService {
     const characterId = (await AscensionProfileRepository.characterOf(player.id)) ?? DEFAULT_CHARACTER_ID;
     const { bestMs, improved } = await AscensionRecordRepository.recordFinish(player.id, course.id, player.displayName, characterId, verdict.timeMs, new Date(now));
     const [faster, players] = await Promise.all([AscensionRecordRepository.countFaster(course.id, bestMs), AscensionRecordRepository.countRanked(course.id)]);
-    return { ok: true, timeMs: verdict.timeMs, bestMs, improved, rank: faster + 1, players };
+    const rank = faster + 1;
+    BotEventBus.emit('ascension:run:finished', { courseId: course.id, userId: player.id, rank, improved });
+    return { ok: true, timeMs: verdict.timeMs, bestMs, improved, rank, players };
   }
 
   static async leaderboard(userId: string, courseId: unknown): Promise<AscensionLeaderboard | null> {

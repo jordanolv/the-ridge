@@ -762,6 +762,7 @@
       <div class="grid2" id="rfTargets"></div>
       <div style="overflow-x:auto"><table id="rfEchoTable" style="margin-top:14px"></table></div>
       <label class="muted check" style="margin-top:14px"><input type="checkbox" id="rfContextual"> Boutons « faire pareil en 1 clic » sous les publications publiques</label>
+      <label class="muted check" style="margin-top:8px"><input type="checkbox" id="rfAscensionRecords"> Bloc « Records Ascension » sous le panneau (podium de chaque voie, mis à jour à chaque nouveau record)</label>
     </div>
     <div class="card">
       <div class="row">
@@ -1666,6 +1667,7 @@ function rfApply(data) {
     </tr>`;
   }).join('');
   $('rfContextual').checked = c.contextualButtonsEnabled;
+  $('rfAscensionRecords').checked = c.ascensionRecordsEnabled;
   $('rfHlEnabled').checked = c.highlights.enabled;
   $('rfHlRlRankUp').checked = c.highlights.rlRankUpEnabled;
   if ($('rfHlRlRankUpWrap')) $('rfHlRlRankUpWrap').classList.toggle('hidden', !INSTANCE_FEATURES.rocketLeague);
@@ -1703,6 +1705,7 @@ function rfCollect() {
     activityButtons: rfDraft.activityButtons,
     actions,
     contextualButtonsEnabled: $('rfContextual').checked,
+    ascensionRecordsEnabled: $('rfAscensionRecords').checked,
     highlights: {
       enabled: $('rfHlEnabled').checked,
       rlRankUpEnabled: $('rfHlRlRankUp').checked,

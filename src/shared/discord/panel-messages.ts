@@ -6,7 +6,7 @@ export interface PanelPostOptions {
 
 export type PanelContent = ContainerBuilder | readonly ContainerBuilder[];
 
-const toComponents = (panel: PanelContent): ContainerBuilder[] => (Array.isArray(panel) ? [...panel] : [panel as ContainerBuilder]);
+export const toComponents = (panel: PanelContent): ContainerBuilder[] => (Array.isArray(panel) ? [...panel] : [panel as ContainerBuilder]);
 
 export interface PanelMessages {
   post(channelId: string, panel: PanelContent, options?: PanelPostOptions): Promise<string>;

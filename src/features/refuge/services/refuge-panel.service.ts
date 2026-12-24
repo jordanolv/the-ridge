@@ -1,20 +1,20 @@
 import { createHash } from 'node:crypto';
-import type { ContainerBuilder } from 'discord.js';
+import { toComponents, type PanelContent, type PanelPostOptions } from '../../../shared/discord/panel-messages';
 import { KeyedQueue } from '../../../shared/utils/keyed-queue';
 import { EMPTY_PANEL_STATE, type RefugeConfig, type RefugeSettings } from '../refuge.types';
 import type { RefugeConfigService } from './refuge-config.service';
 
 export interface RefugePanelMessages {
-  post(channelId: string, panel: ContainerBuilder): Promise<string>;
+  post(channelId: string, panel: PanelContent, options?: PanelPostOptions): Promise<string>;
   /** Faux si le message n'existe plus. */
-  edit(channelId: string, messageId: string, panel: ContainerBuilder): Promise<boolean>;
+  edit(channelId: string, messageId: string, panel: PanelContent): Promise<boolean>;
   delete(channelId: string, messageId: string): Promise<void>;
 }
 
 export interface RefugePanelDeps {
   config: Pick<RefugeConfigService, 'load' | 'savePanel' | 'guildsWithPanel'>;
   messages: RefugePanelMessages;
-  render: (settings: RefugeSettings) => ContainerBuilder;
+  render: (settings: RefugeSettings) => PanelContent | Promise<PanelContent>;
 }
 
 export type PanelOutcome = 'created' | 'updated' | 'moved';
@@ -39,7 +39,12 @@ export class RefugePanelNotConfiguredError extends Error {
   }
 }
 
-const signatureOf = (panel: ContainerBuilder) => createHash('sha1').update(JSON.stringify(panel.toJSON())).digest('hex');
+const NO_MENTIONS: PanelPostOptions = { allowedMentions: { parse: [] } };
+
+const signatureOf = (panel: PanelContent) =>
+  createHash('sha1')
+    .update(JSON.stringify(toComponents(panel).map(container => container.toJSON())))
+    .digest('hex');
 
 export class RefugePanelService {
   private readonly queue = new KeyedQueue();
@@ -51,7 +56,7 @@ export class RefugePanelService {
       const { settings, panel: current } = await this.deps.config.load(guildId);
       const channelId = settings.panelChannelId;
       if (!channelId) throw new RefugePanelNotConfiguredError();
-      const panel = this.deps.render(settings);
+      const panel = await this.deps.render(settings);
       const signature = signatureOf(panel);
 
       if (current.messageId && current.channelId === channelId && (await this.deps.messages.edit(channelId, current.messageId, panel))) {
@@ -64,7 +69,7 @@ export class RefugePanelService {
         await this.deps.messages.delete(current.channelId!, current.messageId!);
         await this.deps.config.savePanel(guildId, { ...EMPTY_PANEL_STATE });
       }
-      const messageId = await this.deps.messages.post(channelId, panel);
+      const messageId = await this.deps.messages.post(channelId, panel, NO_MENTIONS);
       await this.deps.config.savePanel(guildId, { channelId, messageId, signature });
       return moved ? 'moved' : 'created';
     });
@@ -97,14 +102,14 @@ export class RefugePanelService {
       published,
       channelId: published ? panel.channelId : null,
       messageId: published ? panel.messageId : null,
-      upToDate: published && panel.channelId === settings.panelChannelId && panel.signature === this.signatureFor(settings),
+      upToDate: published && panel.channelId === settings.panelChannelId && panel.signature === (await this.signatureFor(settings)),
     };
   }
 
   private async syncInPlace(guildId: string): Promise<PanelSyncOutcome> {
     const { settings, panel: current } = await this.deps.config.load(guildId);
     if (!current.messageId || !current.channelId) return 'unchanged';
-    const panel = this.deps.render(settings);
+    const panel = await this.deps.render(settings);
     const signature = signatureOf(panel);
     if (current.signature === signature) return 'unchanged';
     if (await this.deps.messages.edit(current.channelId, current.messageId, panel)) {
@@ -115,9 +120,9 @@ export class RefugePanelService {
     return 'cleared';
   }
 
-  private signatureFor(settings: RefugeSettings): string | null {
+  private async signatureFor(settings: RefugeSettings): Promise<string | null> {
     try {
-      return signatureOf(this.deps.render(settings));
+      return signatureOf(await this.deps.render(settings));
     } catch {
       return null;
     }

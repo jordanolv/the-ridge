@@ -40,6 +40,7 @@ test('valeurs par défaut du ticket', () => {
     ['rl-tournaments'],
   );
   assert.equal(settings.contextualButtonsEnabled, true);
+  assert.equal(settings.ascensionRecordsEnabled, true);
   assert.deepEqual(settings.highlights, {
     enabled: true,
     rlRankUpEnabled: true,
@@ -124,4 +125,13 @@ test('relecture : un document partiel ou abîmé retombe sur les défauts champ 
   assert.equal(settings.description, DEFAULT_DESCRIPTION);
   assert.equal(settings.actions.daily.cooldownSeconds, 60);
   assert.deepEqual(normalizeStoredSettings(undefined), defaultRefugeSettings());
+});
+
+test('bloc Records Ascension : interrupteur booléen', () => {
+  const off = applySettingsPatch(defaultRefugeSettings(), { ascensionRecordsEnabled: false });
+  assert.ok(off.ok && off.value.ascensionRecordsEnabled === false);
+  const invalid = applySettingsPatch(defaultRefugeSettings(), { ascensionRecordsEnabled: 'non' });
+  assert.ok(!invalid.ok && invalid.errors.some(error => error.startsWith('ascensionRecordsEnabled')));
+  assert.equal(normalizeStoredSettings({ ascensionRecordsEnabled: false }).ascensionRecordsEnabled, false);
+  assert.equal(normalizeStoredSettings({}).ascensionRecordsEnabled, true);
 });

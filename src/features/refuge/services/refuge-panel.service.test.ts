@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ContainerBuilder } from 'discord.js';
 import { CHANNEL_A, CHANNEL_B, FakePanelMessages, MemoryRefugeStore } from '../testing/refuge-fakes';
 import { RefugeConfigService } from './refuge-config.service';
 import { RefugePanelNotConfiguredError, RefugePanelService } from './refuge-panel.service';
@@ -133,4 +134,26 @@ test('démarrage : un salon inaccessible est remonté sans bloquer', async () =>
   assert.equal(failures.length, 1);
   assert.equal(failures[0].guildId, 'g1');
   assert.ok((await h.config.load('g1')).panel.messageId);
+});
+
+test('records : un nouveau podium édite le message en place, sans en reposter', async () => {
+  const h = await harness();
+  let podium = 'Alex';
+  const render = (settings: Parameters<typeof refugePanel>[0]) => [refugePanel(settings), new ContainerBuilder().addTextDisplayComponents(text => text.setContent(`👑 ${podium}`))];
+  const service = new RefugePanelService({ config: h.config, messages: h.messages, render });
+  await service.publishOrUpdatePanel('g1');
+
+  assert.deepEqual(await service.syncPublishedPanels(), []);
+  podium = 'Bob';
+  assert.deepEqual(await service.syncPublishedPanels(), []);
+  assert.deepEqual(h.messages.log, ['post:' + CHANNEL_A, 'edit:' + CHANNEL_A], 'podium identique : aucun appel, podium changé : une édition');
+  assert.equal(h.messages.messages.size, 1);
+  assert.match([...h.messages.messages.values()][0].body, /👑 Bob/);
+  assert.equal((await service.status('g1')).upToDate, true);
+});
+
+test('le panneau publié ne mentionne personne', async () => {
+  const h = await harness();
+  await h.service.publishOrUpdatePanel('g1');
+  assert.deepEqual(h.messages.postOptions, [{ allowedMentions: { parse: [] } }]);
 });

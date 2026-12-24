@@ -73,6 +73,7 @@ export function RefugeSection({ session }: { session: Session }) {
       activityButtons: draft.activityButtons,
       actions: draft.actions,
       contextualButtonsEnabled: draft.contextualButtonsEnabled,
+      ascensionRecordsEnabled: draft.ascensionRecordsEnabled,
       highlights: { ...draft.highlights, dailyStreakMilestones: milestones },
     };
     const channelKeys = ['panelChannelId', ...REFUGE_TARGETS.map(target => target.key)] as const;
