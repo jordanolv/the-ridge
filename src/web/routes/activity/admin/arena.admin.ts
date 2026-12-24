@@ -17,10 +17,14 @@ export interface ArenaAdminRouteDeps {
 type Handler = (req: Request, res: Response, service: ArenaAdminService) => Promise<void>;
 
 export function registerArenaAdminRoutes(router: Router, base: string, deps: ArenaAdminRouteDeps): void {
-  const scoped = (handler: Handler) => async (req: Request, res: Response) => {
+  const scoped = (handler: Handler, { live = false } = {}) => async (req: Request, res: Response) => {
     const discipline = deps.discipline(String(req.params.discipline));
     if (!discipline) {
       res.status(404).json({ error: 'Discipline inconnue.' });
+      return;
+    }
+    if (live && !discipline.enabled()) {
+      res.status(409).json({ error: `${discipline.view.name} est désactivée sur ce serveur.` });
       return;
     }
     try {
@@ -59,11 +63,11 @@ export function registerArenaAdminRoutes(router: Router, base: string, deps: Are
       return;
     }
     res.json(result.edition);
-  }));
+  }, { live: true }));
 
   router.post(`${base}/:discipline/force`, scoped(async (_req, res, service) => {
     res.json({ step: await service.forceNext() });
-  }));
+  }, { live: true }));
 
   router.post(`${base}/:discipline/cancel`, scoped(async (_req, res, service) => {
     res.json({ cancelled: await service.cancel() });
