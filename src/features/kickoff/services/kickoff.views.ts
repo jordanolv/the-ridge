@@ -6,13 +6,13 @@ import { placements } from '../bracket/bracket';
 import type { KickoffAnnouncement, KickoffEditionRecord } from '../kickoff.ports';
 import { nextEventAt, scheduleView } from './kickoff-view';
 
-const KICKOFF_ORANGE = 0xf97316;
+export const KICKOFF_ORANGE = 0xf97316;
 export const KICKOFF_ACTIVITY_TARGET = { view: 'rocket-league', params: { section: 'kickoff' } } as const;
 
 const text = (content: string) => new TextDisplayBuilder().setContent(content);
 const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 
-function rewardsLine(edition: KickoffEditionRecord): string {
+export function rewardsLine(edition: KickoffEditionRecord): string {
   const { champion, finalist, semifinalist } = edition.rewards;
   const currency = `${rc()} ${getBranding().currencyName}`;
   return `🏆 Champion **${champion}** · 🥈 Finaliste **${finalist}** · 🥉 3e et 4e **${semifinalist}** — en ${currency}`;
@@ -28,7 +28,7 @@ function hoursLine(hours: readonly number[]): string {
   return labels.length === 1 ? `chaque jour à ${labels[0]}` : `chaque jour à ${labels.slice(0, -1).join(', ')} et ${labels[labels.length - 1]}`;
 }
 
-function formatLine(edition: KickoffEditionRecord): string {
+export function formatLine(edition: KickoffEditionRecord): string {
   const { bracketSize, swissBestOf, bracketBestOf, grandFinalReset, matchHours } = edition.config;
   return [
     `**${bracketSize}** pilotes, complétés par des bots. Phase suisse en BO${swissBestOf} (3 victoires qualifient, 3 défaites éliminent),`,
@@ -84,9 +84,10 @@ function body(kind: KickoffAnnouncement, edition: KickoffEditionRecord): string[
   }
 }
 
-export function kickoffAnnouncement(kind: KickoffAnnouncement, edition: KickoffEditionRecord): ContainerBuilder {
+export function kickoffAnnouncement(kind: KickoffAnnouncement, edition: KickoffEditionRecord, tournamentChannelId?: string): ContainerBuilder {
   const container = new ContainerBuilder().setAccentColor(KICKOFF_ORANGE);
-  container.addTextDisplayComponents(text(body(kind, edition).filter(Boolean).join('\n\n')));
+  const pointer = tournamentChannelId ? `📺 Tout le tournoi se suit dans <#${tournamentChannelId}> : tirage, matchs, replays et podium.` : '';
+  container.addTextDisplayComponents(text([...body(kind, edition), pointer].filter(Boolean).join('\n\n')));
   if (kind === 'cancelled') return container;
   container.addSeparatorComponents(new SeparatorBuilder());
   container.addActionRowComponents(

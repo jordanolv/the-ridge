@@ -1,14 +1,16 @@
 import { Ban, FastForward, Rocket, Save } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { plannedSteps } from '../../../../../src/features/kickoff/bracket/tournament';
-import { gameLengthLabel, MAX_MATCH_HOURS, REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/kickoff/kickoff.rules';
+import { CHANNEL_DELETE_DAYS, gameLengthLabel, MAX_MATCH_HOURS, REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/kickoff/kickoff.rules';
 import {
   KICKOFF_BEST_OFS,
   KICKOFF_BRACKET_SIZES,
   KICKOFF_GAME_SECONDS,
+  type KickoffAdminChannel,
   type KickoffAdminView,
   type KickoffBestOf,
   type KickoffBracketSize,
+  type KickoffChannelSettings,
   type KickoffFormat,
   type KickoffFormatConfig,
   type KickoffGameSeconds,
@@ -42,6 +44,26 @@ const STEP_NOTICES: Record<KickoffForceStep, string> = {
   cancelled: 'Édition annulée faute d’inscrits.',
   idle: 'Rien à faire pour l’instant.',
 };
+
+function channelLine(channel: KickoffAdminChannel | null, meta: GuildMeta): string {
+  if (!channel) return 'Pas de salon dédié : les annonces partent dans le salon des annonces.';
+  const name = meta.channels.find(candidate => candidate.id === channel.channelId)?.name;
+  const label = name ? `#${name}` : 'le salon du tournoi';
+  switch (channel.status) {
+    case 'dedicated':
+      return `Tout le tournoi se suit dans ${label}.`;
+    case 'fallback':
+      return 'Salon dédié impossible à créer (permissions du bot) : repli sur le salon des annonces.';
+    case 'lost':
+      return 'Le salon du tournoi a été supprimé : la suite part dans le salon des annonces.';
+    case 'archived':
+      return `${label} est archivé, en lecture seule.`;
+    case 'deleted':
+      return 'Le salon du tournoi a été supprimé.';
+  }
+}
+
+const deleteLabel = (days: number) => (days === 0 ? 'Jamais' : `${days} jour${days > 1 ? 's' : ''} après la fin`);
 
 const pad = (value: number) => String(value).padStart(2, '0');
 const toLocalInput = (iso: string) => {
@@ -132,6 +154,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
 
   const { current, settings } = view;
   const total = rewardsTotal(draft.rewards);
+  const setChannel = (patch: Partial<KickoffChannelSettings>) => setView({ ...view, settings: { ...settings, channel: { ...settings.channel, ...patch } } });
   const setReward = (key: keyof KickoffRewards, value: number) =>
     setDraft({ ...draft, rewards: { ...draft.rewards, [key]: Math.max(0, Math.min(REWARD_CAP_PER_PLACE, Math.round(value) || 0)) } });
 
@@ -156,6 +179,9 @@ export function KickoffAdminSection({ session }: { session: Session }) {
             {current.humans.length} inscrit{current.humans.length > 1 ? 's' : ''} : {current.humans.map(human => human.name).join(', ') || 'personne pour l’instant'}
           </p>
           <p className="mt-1 text-xs text-white/50">{formatSummary(current.config, current.format)}</p>
+          <p className="mt-1 text-xs text-white/50" data-testid="kickoff-admin-channel">
+            📺 {channelLine(current.channel, meta)}
+          </p>
           {current.schedule.length > 0 && (
             <ol className="mt-3 flex flex-wrap gap-1.5" data-testid="kickoff-admin-schedule">
               {current.schedule.map(step => (
@@ -281,7 +307,11 @@ export function KickoffAdminSection({ session }: { session: Session }) {
               onClick={() =>
                 setConfirm({
                   title: 'Lancer l’édition ?',
-                  message: settings.announceChannelId ? 'Les inscriptions s’ouvrent et l’annonce part sur Discord.' : 'Les inscriptions s’ouvrent. Aucun salon d’annonce n’est réglé : rien ne sera publié sur Discord.',
+                  message: settings.channel.enabled
+                    ? 'Les inscriptions s’ouvrent et un salon dédié au tournoi est créé sur Discord.'
+                    : settings.announceChannelId
+                      ? 'Les inscriptions s’ouvrent et l’annonce part sur Discord.'
+                      : 'Les inscriptions s’ouvrent. Aucun salon d’annonce n’est réglé : rien ne sera publié sur Discord.',
                   confirmLabel: 'Lancer',
                   tone: 'success',
                   onConfirm: () => act('launch', async () => `Édition #${(await api.launch(draft)).number} lancée.`),
@@ -297,7 +327,10 @@ export function KickoffAdminSection({ session }: { session: Session }) {
       <Card>
         <CardTitle>⚙️ Réglages</CardTitle>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Salon des annonces" hint="Ouverture, tirage, tours joués (sans score) et champion.">
+          <Field
+            label="Salon des annonces"
+            hint={settings.channel.enabled ? 'Annonce l’ouverture avec un lien vers le salon du tournoi ; reçoit tout le tournoi si le salon ne peut pas être créé.' : 'Ouverture, tirage, tours joués (sans score) et champion.'}
+          >
             <Select value={settings.announceChannelId ?? ''} onChange={event => setView({ ...view, settings: { ...settings, announceChannelId: event.target.value || null } })}>
               <option value="">Aucune annonce</option>
               {meta.channels.map(channel => (
@@ -306,6 +339,40 @@ export function KickoffAdminSection({ session }: { session: Session }) {
                 </option>
               ))}
             </Select>
+          </Field>
+          <Field label="Salon du tournoi" hint="Un salon par édition, lecture seule pour les membres : suivi, tirage, résultats sous spoiler avec replays, podium. Le bot a besoin de Gérer les salons.">
+            <CheckRow checked={settings.channel.enabled} onChange={enabled => setChannel({ enabled })}>
+              Créer un salon par édition
+            </CheckRow>
+          </Field>
+          <Field label="Catégorie du salon" hint="Vide : la catégorie du salon des jeux.">
+            <Select value={settings.channel.categoryId ?? ''} disabled={!settings.channel.enabled} onChange={event => setChannel({ categoryId: event.target.value || null })}>
+              <option value="">Catégorie du salon des jeux</option>
+              {meta.categories.map(category => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="À la fin du tournoi" hint="Le salon passe en lecture seule et peut changer de catégorie, puis être supprimé.">
+            <div className="flex flex-wrap items-center gap-3">
+              <Select value={settings.channel.archiveCategoryId ?? ''} disabled={!settings.channel.enabled} onChange={event => setChannel({ archiveCategoryId: event.target.value || null })}>
+                <option value="">Rester dans sa catégorie</option>
+                {meta.categories.map(category => (
+                  <option key={category.id} value={category.id}>
+                    Archiver dans {category.name}
+                  </option>
+                ))}
+              </Select>
+              <Select value={settings.channel.deleteAfterDays} disabled={!settings.channel.enabled} onChange={event => setChannel({ deleteAfterDays: Number(event.target.value) })}>
+                {CHANNEL_DELETE_DAYS.map(days => (
+                  <option key={days} value={days}>
+                    Suppression : {deleteLabel(days)}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </Field>
           <Field label="Récurrence automatique" hint="Relance une édition 7 jours après le lancement de la précédente (même annulée), dès qu’aucune n’est en cours, avec les derniers réglages.">
             <div className="flex flex-wrap items-center gap-3">
@@ -333,7 +400,7 @@ export function KickoffAdminSection({ session }: { session: Session }) {
             busy={busy === 'settings'}
             onClick={() =>
               act('settings', async () => {
-                await api.saveSettings({ announceChannelId: settings.announceChannelId, recurrence: settings.recurrence });
+                await api.saveSettings({ announceChannelId: settings.announceChannelId, channel: settings.channel, recurrence: settings.recurrence });
                 return 'Réglages enregistrés.';
               })
             }

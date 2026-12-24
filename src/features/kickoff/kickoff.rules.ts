@@ -10,6 +10,7 @@ import {
   type KickoffFormatConfig,
   type KickoffCar,
   type KickoffCarBody,
+  type KickoffChannelSettings,
   type KickoffDecal,
   type KickoffGameSeconds,
   type KickoffHitbox,
@@ -223,6 +224,42 @@ export function withFormatDefaults(raw: Partial<KickoffFormatConfig> & { roundHo
 
 export function editionFormatConfig(raw: KickoffFormatConfig): KickoffFormatConfig {
   return { ...raw, gameSeconds: parseGameSeconds(raw.gameSeconds) ?? LEGACY_GAME_SECONDS };
+}
+
+export const CHANNEL_DELETE_DAYS: readonly number[] = [0, 1, 3, 7, 14, 30];
+export const DEFAULT_CHANNEL_SETTINGS: KickoffChannelSettings = { enabled: true, categoryId: null, archiveCategoryId: null, deleteAfterDays: 0 };
+
+const SNOWFLAKE = /^\d{17,20}$/;
+const isOptionalSnowflake = (value: unknown): value is string | null => value === null || (typeof value === 'string' && SNOWFLAKE.test(value));
+
+export function withChannelDefaults(raw: Partial<KickoffChannelSettings> | null | undefined): KickoffChannelSettings {
+  return {
+    enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_CHANNEL_SETTINGS.enabled,
+    categoryId: isOptionalSnowflake(raw?.categoryId) ? raw.categoryId : null,
+    archiveCategoryId: isOptionalSnowflake(raw?.archiveCategoryId) ? raw.archiveCategoryId : null,
+    deleteAfterDays: CHANNEL_DELETE_DAYS.includes(raw?.deleteAfterDays as number) ? raw!.deleteAfterDays! : DEFAULT_CHANNEL_SETTINGS.deleteAfterDays,
+  };
+}
+
+export function parseChannelSettingsPatch(raw: unknown, current: KickoffChannelSettings): KickoffChannelSettings | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const patch = raw as Record<string, unknown>;
+  const next = { ...current };
+  if ('enabled' in patch) {
+    if (typeof patch.enabled !== 'boolean') return null;
+    next.enabled = patch.enabled;
+  }
+  for (const key of ['categoryId', 'archiveCategoryId'] as const) {
+    if (!(key in patch)) continue;
+    const value = patch[key];
+    if (!isOptionalSnowflake(value)) return null;
+    next[key] = value;
+  }
+  if ('deleteAfterDays' in patch) {
+    if (!CHANNEL_DELETE_DAYS.includes(patch.deleteAfterDays as number)) return null;
+    next.deleteAfterDays = patch.deleteAfterDays as number;
+  }
+  return next;
 }
 
 const LEGACY_BRACKET_SIZES: readonly KickoffBracketSize[] = [8, 16, 32];

@@ -1,10 +1,10 @@
 import { plannedSteps } from '../../../src/features/kickoff/bracket/tournament';
-import { DEFAULT_FORMAT, DEFAULT_REWARDS } from '../../../src/features/kickoff/kickoff.rules';
+import { DEFAULT_CHANNEL_SETTINGS, DEFAULT_FORMAT, DEFAULT_REWARDS } from '../../../src/features/kickoff/kickoff.rules';
 import type { KickoffAdminEdition, KickoffAdminSettings, KickoffAdminView, KickoffLaunchInput } from '../../../src/features/kickoff/kickoff.types';
 import { adminCall } from './admin-sections-api';
 import type { Session } from './session';
 
-export type KickoffSettingsPatch = Partial<Pick<KickoffAdminSettings, 'announceChannelId' | 'recurrence'>>;
+export type KickoffSettingsPatch = Partial<Pick<KickoffAdminSettings, 'announceChannelId' | 'channel' | 'recurrence'>>;
 export type KickoffForceStep = 'draw' | 'round' | 'awards' | 'cancelled' | 'idle';
 
 const DAY = 24 * 3600_000;
@@ -12,6 +12,7 @@ const DAY = 24 * 3600_000;
 const preview: KickoffAdminView = {
   settings: {
     announceChannelId: null,
+    channel: DEFAULT_CHANNEL_SETTINGS,
     recurrence: { enabled: false, registrationDays: 3 },
     defaults: { startsAt: new Date(Date.now() + 3 * DAY).toISOString(), ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS },
   },
@@ -36,6 +37,7 @@ function previewEdition({ startsAt, rewards, ...config }: KickoffLaunchInput): K
     schedule: [],
     nextEventAt: startsAt,
     rewardsPaid: false,
+    channel: preview.settings.channel.enabled ? { status: 'dedicated', channelId: 'apercu-salon' } : null,
   };
 }
 

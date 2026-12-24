@@ -256,6 +256,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         channels: [{ id: CHANNEL_A, name: 'le-refuge' }, { id: CHANNEL_B, name: 'commandes' }],
         forums: [{ id: '444444444444444444', name: 'jeux' }],
         voiceChannels: [{ id: FAKE_VOICE, name: 'Rejoindre' }],
+        categories: [],
         roles: [{ id: FAKE_ROLE, name: 'Rocket' }],
       }),
       createChannel: async (body) => ({ ok: true, channel: { id: '999999999999999999', name: String(body.name ?? 'nouveau') } }),

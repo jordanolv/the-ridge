@@ -1,7 +1,7 @@
 import { CronJob } from 'cron';
 import type { Client } from 'discord.js';
 import { LogService } from '../../../shared/logs/logs.service';
-import { KICKOFF_LOG, kickoffLifecycle } from '../services/kickoff.runtime';
+import { KICKOFF_LOG, kickoffChannels, kickoffLifecycle } from '../services/kickoff.runtime';
 
 const EVERY_FIVE_MINUTES = '0 */5 * * * *';
 
@@ -27,6 +27,11 @@ export class KickoffCron {
       if (steps.length > 0) await LogService.info(`Kickoff : ${steps.join(', ')}`, KICKOFF_LOG);
     } catch (error) {
       await LogService.error(`Kickoff : étape échouée, nouvel essai dans 5 minutes — ${(error as Error).message}`, KICKOFF_LOG);
+    }
+    try {
+      await kickoffChannels(this.client).sync();
+    } catch (error) {
+      await LogService.warning(`Kickoff : salon du tournoi non mis à jour — ${(error as Error).message}`, KICKOFF_LOG);
     }
   }
 }

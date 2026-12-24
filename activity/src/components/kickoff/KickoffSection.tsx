@@ -1,8 +1,9 @@
 import { CalendarClock, Gauge, ListOrdered, Trophy, Users } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { KickoffEditionView, KickoffMatchView, KickoffProfileInput, KickoffSummary } from '../../../../src/features/kickoff/kickoff.types';
 import { useBranding } from '../../lib/branding';
 import { fetchKickoff, registerKickoff, revealKickoff, saveKickoffProfile, setKickoffSpoiler, type RevealTarget } from '../../lib/kickoff-api';
+import { focusedTab, matchFocus, type KickoffFocus, type KickoffTab } from '../../lib/kickoff-focus';
 import type { Session } from '../../lib/session';
 import { useResource } from '../../lib/use-resource';
 import { Badge, Card, LoadFailure, Segmented, Skeleton } from '../ui';
@@ -12,7 +13,7 @@ import { KickoffLeaderboards } from './KickoffLeaderboards';
 import { MatchViewer } from './MatchViewer';
 import { PilotBuilder, type BuilderAction } from './PilotBuilder';
 
-type Tab = 'pilote' | 'tableau' | 'classements';
+type Tab = KickoffTab;
 
 const dateLabel = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
@@ -118,13 +119,32 @@ function Registered({ edition }: { edition: KickoffEditionView }) {
   );
 }
 
-export function KickoffSection({ session }: { session: Session }) {
+type Viewing = { editionId: string; matchId: string; revealed: boolean };
+
+const viewingOf = (editionId: string, match: KickoffMatchView): Viewing => ({ editionId, matchId: match.id, revealed: match.state === 'revealed' });
+
+export function KickoffSection({ session, focus }: { session: Session; focus?: KickoffFocus }) {
   const load = useCallback(() => fetchKickoff(session), [session]);
   const { resource, reload } = useResource(load);
-  const [tab, setTab] = useState<Tab | null>(null);
+  const [tab, setTab] = useState<Tab | null>(() => focusedTab(focus));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const [viewing, setViewing] = useState<{ editionId: string; match: KickoffMatchView } | null>(null);
+  const [viewing, setViewing] = useState<Viewing | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<KickoffFocus | undefined>(focus);
+
+  useEffect(() => {
+    const wanted = focusedTab(focus);
+    if (wanted) setTab(wanted);
+    setPendingFocus(focus);
+  }, [focus]);
+
+  useEffect(() => {
+    if (!pendingFocus || resource.status !== 'ready') return;
+    setPendingFocus(undefined);
+    const target = matchFocus(pendingFocus, resource.data.board);
+    if (target.kind === 'open') setViewing({ editionId: target.editionId, matchId: target.matchId, revealed: target.revealed });
+    if (target.kind === 'locked') setNotice({ tone: 'error', text: 'Ce match se débloque quand tu as vu les matchs précédents de ses pilotes.' });
+  }, [pendingFocus, resource]);
 
   const run = useCallback(
     async (action: () => Promise<unknown>, success?: string) => {
@@ -203,7 +223,7 @@ export function KickoffSection({ session }: { session: Session }) {
                   antiSpoiler={me.antiSpoiler}
                   onToggleSpoiler={enabled => run(() => setKickoffSpoiler(session, enabled))}
                   onRevealAll={() => reveal({ all: true, editionId: board.id })}
-                  onOpen={match => setViewing({ editionId: board.id, match })}
+                  onOpen={match => setViewing(viewingOf(board.id, match))}
                 />
               </>
             ) : (
@@ -227,8 +247,8 @@ export function KickoffSection({ session }: { session: Session }) {
         <MatchViewer
           session={session}
           editionId={viewing.editionId}
-          matchId={viewing.match.id}
-          revealed={viewing.match.state === 'revealed'}
+          matchId={viewing.matchId}
+          revealed={viewing.revealed}
           onClose={() => setViewing(null)}
           onRevealed={reload}
         />

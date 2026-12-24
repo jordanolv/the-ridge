@@ -104,4 +104,52 @@ export interface KickoffAnnouncer {
   announce(kind: KickoffAnnouncement, edition: KickoffEditionRecord, settings: KickoffAdminSettings): Promise<void>;
 }
 
+export type KickoffChannelMode = 'dedicated' | 'fallback';
+
+export interface KickoffTrackerRecord {
+  channelId: string;
+  messageId: string;
+  signature: string;
+}
+
+export interface KickoffChannelRecord {
+  editionId: string;
+  mode: KickoffChannelMode;
+  channelId: string | null;
+  tracker: KickoffTrackerRecord | null;
+  posted: string[];
+  lostAt: Date | null;
+  archivedAt: Date | null;
+  deletedAt: Date | null;
+  createdAt: Date;
+}
+
+export type KickoffChannelPatch = Partial<Pick<KickoffChannelRecord, 'tracker' | 'lostAt' | 'archivedAt' | 'deletedAt'>>;
+
+export interface KickoffChannelStore {
+  byEdition(editionId: string): Promise<KickoffChannelRecord | null>;
+  /** Faux si l'édition a déjà son enregistrement. */
+  create(record: KickoffChannelRecord): Promise<boolean>;
+  /** Vrai pour le seul appel qui réserve la clé : une annonce n'est jamais publiée deux fois. */
+  claim(editionId: string, key: string): Promise<boolean>;
+  update(editionId: string, patch: KickoffChannelPatch): Promise<void>;
+  maintained(): Promise<KickoffChannelRecord[]>;
+}
+
+export class KickoffChannelGoneError extends Error {}
+export class KickoffChannelPermissionError extends Error {}
+
+export interface KickoffChannelGateway<Message> {
+  /** Lève `KickoffChannelPermissionError` si le bot ne peut pas créer le salon. */
+  createChannel(name: string, categoryId: string | null): Promise<string>;
+  resolveCategory(preferredId: string | null): Promise<string | null>;
+  /** Lève `KickoffChannelGoneError` si le salon n'existe plus. */
+  post(channelId: string, message: Message): Promise<string>;
+  /** Faux si le message n'existe plus ; lève `KickoffChannelGoneError` si le salon n'existe plus. */
+  edit(channelId: string, messageId: string, message: Message): Promise<boolean>;
+  archive(channelId: string, categoryId: string | null): Promise<void>;
+  /** Un salon déjà supprimé compte comme supprimé. */
+  delete(channelId: string): Promise<void>;
+}
+
 export const revealKey = (editionId: string, matchId: string) => `${editionId}:${matchId}`;

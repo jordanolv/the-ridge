@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_FORMAT, DEFAULT_REWARDS } from '../kickoff.rules';
+import { DEFAULT_CHANNEL_SETTINGS, DEFAULT_FORMAT, DEFAULT_REWARDS, withChannelDefaults } from '../kickoff.rules';
 import { defaultSettings, kickoffHarness } from '../testing/kickoff-fakes';
 import { KickoffAdminService, parseSettingsPatch } from './kickoff-admin.service';
 
 const service = (harness: ReturnType<typeof kickoffHarness>) =>
-  new KickoffAdminService({ editions: harness.editions, settings: harness.settings, lifecycle: harness.lifecycle, now: () => new Date('2026-12-24T10:00:00Z') });
+  new KickoffAdminService({ editions: harness.editions, channels: harness.channels, settings: harness.settings, lifecycle: harness.lifecycle, now: () => new Date('2026-12-24T10:00:00Z') });
 
 const launch = { startsAt: '2026-12-26T19:00:00.000Z', ...DEFAULT_FORMAT, rewards: DEFAULT_REWARDS };
 
@@ -63,4 +63,29 @@ test('forcer l’étape suivante fait avancer l’édition, l’historique garde
   assert.equal(view.current, null);
   assert.equal(view.history.length, 1);
   assert.ok(view.history[0].champion);
+});
+
+test('réglages du salon du tournoi : catégories en snowflake ou vides, suppression parmi les durées proposées', () => {
+  const current = defaultSettings();
+  const category = '123456789012345678';
+  const next = parseSettingsPatch({ channel: { enabled: false, categoryId: category, archiveCategoryId: null, deleteAfterDays: 7 } }, current);
+  assert.deepEqual(next?.channel, { enabled: false, categoryId: category, archiveCategoryId: null, deleteAfterDays: 7 });
+  assert.deepEqual(parseSettingsPatch({ channel: { deleteAfterDays: 14 } }, current)?.channel, { ...current.channel, deleteAfterDays: 14 });
+  for (const channel of [null, 'oui', { enabled: 'oui' }, { categoryId: 'jeux' }, { deleteAfterDays: 5 }, { deleteAfterDays: -1 }]) {
+    assert.equal(parseSettingsPatch({ channel }, current), null);
+  }
+});
+
+test('réglages enregistrés sans salon du tournoi : salon dédié activé par défaut, valeurs invalides écartées', () => {
+  assert.deepEqual(withChannelDefaults(undefined), DEFAULT_CHANNEL_SETTINGS);
+  assert.deepEqual(withChannelDefaults({ enabled: false, categoryId: 'x', deleteAfterDays: 2 }), { ...DEFAULT_CHANNEL_SETTINGS, enabled: false });
+});
+
+test('la vue admin indique où se suit l’édition en cours', async () => {
+  const harness = kickoffHarness();
+  await service(harness).launch(launch);
+  assert.equal((await service(harness).view()).current?.channel, null);
+  const edition = (await harness.editions.active())!;
+  await harness.channels.create({ editionId: edition.id, mode: 'dedicated', channelId: '123456789012345678', tracker: null, posted: [], lostAt: null, archivedAt: null, deletedAt: null, createdAt: new Date() });
+  assert.deepEqual((await service(harness).view()).current?.channel, { status: 'dedicated', channelId: '123456789012345678' });
 });

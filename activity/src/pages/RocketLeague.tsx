@@ -21,7 +21,8 @@ function parseSection(raw?: string): RocketLeagueSection {
   return raw && SECTIONS.includes(raw as RocketLeagueSection) ? (raw as RocketLeagueSection) : 'ranks';
 }
 
-export function RocketLeague({ session, myId, initialSection }: { session: Session; myId: string; initialSection?: string }) {
+export function RocketLeague({ session, myId, params }: { session: Session; myId: string; params: Record<string, string> }) {
+  const initialSection = params.section;
   const [section, setSection] = useState<RocketLeagueSection>(() => parseSection(initialSection));
   const [override, setOverride] = useState<RocketLeagueSummary | null>(null);
 
@@ -124,7 +125,7 @@ export function RocketLeague({ session, myId, initialSection }: { session: Sessi
 
       {section === 'kickoff' && (
         <div className="animate-fade-in">
-          <KickoffSection session={session} />
+          <KickoffSection session={session} focus={params} />
         </div>
       )}
 

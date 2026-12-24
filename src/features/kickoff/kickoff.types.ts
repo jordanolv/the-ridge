@@ -288,8 +288,16 @@ export interface KickoffRecurrence {
   registrationDays: number;
 }
 
+export interface KickoffChannelSettings {
+  enabled: boolean;
+  categoryId: string | null;
+  archiveCategoryId: string | null;
+  deleteAfterDays: number;
+}
+
 export interface KickoffAdminSettings {
   announceChannelId: string | null;
+  channel: KickoffChannelSettings;
   recurrence: KickoffRecurrence;
   defaults: KickoffLaunchInput;
 }
@@ -311,6 +319,14 @@ export interface KickoffAdminEdition {
   schedule: KickoffStepView[];
   nextEventAt: string | null;
   rewardsPaid: boolean;
+  channel: KickoffAdminChannel | null;
+}
+
+export type KickoffChannelStatus = 'dedicated' | 'fallback' | 'lost' | 'archived' | 'deleted';
+
+export interface KickoffAdminChannel {
+  status: KickoffChannelStatus;
+  channelId: string | null;
 }
 
 export interface KickoffAdminView {
