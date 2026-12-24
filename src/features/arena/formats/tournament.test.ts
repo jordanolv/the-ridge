@@ -92,6 +92,15 @@ test('ligue seule : le podium suit le classement, rien avant la dernière journ�
   assert.deepEqual(placements({ format, entrants, matches }), { champion: 'p1', finalist: 'p2', semifinalists: ['p3', 'p4'] });
 });
 
+test('ligue en dernière phase : chaque match joué décide du podium, pas seulement la dernière journée', () => {
+  const format = FORMAT_PRESETS.find(preset => preset.id === 'league')!.format;
+  const entrants = entrantIds(5);
+  const { matches } = playTournament(format, entrants, favouritePlay);
+  const deciding = decidingMatches({ format, entrants, matches });
+  assert.deepEqual(deciding.map(match => match.id).sort(), matches.filter(match => !match.bye).map(match => match.id).sort());
+  assert.ok(new Set(deciding.map(match => match.round)).size > 1);
+});
+
 test('le tirage est déterministe et ne joue rien', () => {
   const format = rlcs(16);
   assert.deepEqual(drawFormat(format, entrantIds(16)), drawFormat(format, entrantIds(16)));
