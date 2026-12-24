@@ -1,0 +1,57 @@
+name: 🪟 E2E cartes en verre
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'activity/src/index.css'
+      - 'activity/src/App.tsx'
+      - 'activity/src/components/Backdrop.tsx'
+      - 'activity/src/components/Navigation.tsx'
+      - 'activity/src/components/ui.tsx'
+      - 'activity/src/pages/Home.tsx'
+      - 'activity/e2e/home-glass.mjs'
+      - '.github/workflows/e2e-home-glass.yml'
+  workflow_dispatch:
+
+jobs:
+  glass:
+    name: Accueil, souris à plusieurs positions
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: activity
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: activity/package-lock.json
+
+      - run: npm ci
+
+      - name: Playwright + Chromium
+        run: |
+          npm install --no-save playwright@1.66.1 && npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends x11-apps imagemagick
+
+      - name: Vite
+        run: |
+          nohup npx vite --host 127.0.0.1 --port 5173 --strictPort > vite.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:5173/ && exit 0; sleep 1; done
+          cat vite.log
+          exit 1
+
+      - name: Captures
+        run: xvfb-run -a -s "-screen 0 1280x800x24" node e2e/home-glass.mjs
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-glass-captures
+          path: activity/e2e-shots/
+          if-no-files-found: ignore
