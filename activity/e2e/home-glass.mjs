@@ -69,7 +69,7 @@ async function scenario(browser, mode, name, css) {
 
   const toolbar = HEIGHT - (await page.evaluate(() => window.innerHeight));
   const banner = await page.getByRole('button', { name: /Nouveautés/ }).boundingBox();
-  const cards = { x: Math.round(banner.x), y: Math.round(banner.y + toolbar), width: 360, height: Math.round(HEIGHT - banner.y - toolbar - 10) };
+  const cards = { x: Math.round(banner.x), y: Math.round(banner.y + toolbar), width: Math.round(banner.width), height: Math.round(HEIGHT - banner.y - toolbar - 10) };
   const center = box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
   const sidebar = page.locator('aside nav button');
@@ -77,6 +77,7 @@ async function scenario(browser, mode, name, css) {
   for (const index of [0, 1, 2, 3]) path.push({ name: `sidebar-${index}`, point: center(await sidebar.nth(index).boundingBox()) });
   path.push({ name: 'banniere', point: center(banner) });
   path.push({ name: 'tuile-action', point: center(await page.locator('article').first().boundingBox()) });
+  path.push({ name: 'tuile-voisine', point: center(await page.locator('article').nth(1).boundingBox()) });
   path.push({ name: 'sidebar-retour', point: center(await sidebar.nth(2).boundingBox()) });
   path.push({ name: 'milieu', point: { x: WIDTH / 2, y: HEIGHT / 2 } });
 

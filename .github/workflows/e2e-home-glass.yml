@@ -49,7 +49,7 @@ jobs:
       - name: Captures
         run: xvfb-run -a -s "-screen 0 1280x800x24" node e2e/home-glass.mjs
         env:
-          VARIANTS: '{"actuel": "", "diag-sans-flou-sidebar": "aside.glass{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}", "diag-sans-ombre-sidebar": "aside.glass{box-shadow:none!important}", "diag-sans-flou-cartes": "main .glass{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}", "root-will-change-opacity": "#root{will-change:opacity}", "glass-translatez": ".glass{transform:translateZ(0)}", "glass-will-change": ".glass{will-change:transform}", "main-will-change": "main{will-change:transform}", "aside-will-change": "aside{will-change:transform}", "glass-isolation": ".glass{isolation:isolate}"}'
+          VARIANTS: '{"actuel": "", "sidebar-calque": "aside.glass{position:relative;isolation:isolate;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}aside.glass::before{content:'''';position:absolute;inset:-1px;z-index:-1;border-radius:inherit;pointer-events:none;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}", "tout-calque": ".glass:not(.fixed){position:relative;isolation:isolate;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.glass:not(.fixed)::before{content:'''';position:absolute;inset:-1px;z-index:-1;border-radius:inherit;pointer-events:none;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}", "diag-sans-flou-sidebar": "aside.glass{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}"}'
 
       - if: always()
         uses: actions/upload-artifact@v4
