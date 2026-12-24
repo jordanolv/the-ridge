@@ -110,3 +110,21 @@ test('anti-spoiler : le classement d’une phase reste caché tant que la préc�
   const rounds = (await league()).rounds;
   assert.ok(rounds.length > 1 && rounds.every(round => round.matches.length > 0 && round.matches.every(match => match.a.kind === 'entrant' && match.b.kind === 'entrant')));
 });
+
+test('anti-spoiler : un tableau final ne nomme aucun qualifié des groupes tant que les groupes ne sont pas tous vus', async () => {
+  const harness = duel();
+  const format = { phases: [{ kind: 'groups' as const, groups: 2, qualifiersPerGroup: 2, legs: 1 as const, bestOf: 1 as const }, { kind: 'single-elimination' as const, bestOf: 1 as const, finalBestOf: 1 as const }], tiebreaks: [] };
+  await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size: 8, format, rewards: NO_REWARDS });
+  assert.equal((await harness.player.saveProfile(member('1'), { power: 5 })).ok, true);
+  assert.equal((await harness.player.register(member('1'), 'join')).ok, true);
+  for (let i = 0; i < 20 && !(await harness.editions.latest())!.matches.some(match => match.phase === 1 && match.a); i++) await harness.lifecycle.forceNext();
+
+  const edition = (await harness.editions.latest())!;
+  const groupMatches = edition.matches.filter(match => match.phase === 0 && match.winner && !match.bye);
+  const lastDay = Math.max(...groupMatches.map(match => match.round));
+  const bracketNames = async () => (await harness.player.summary(member('1'))).edition!.phases[1].sections.flatMap(section => section.rounds).flatMap(round => round.matches).flatMap(match => [match.a, match.b]).filter(slot => slot.kind === 'entrant').length;
+  for (const match of groupMatches.filter(candidate => candidate.round === lastDay)) assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
+  assert.equal(await bracketNames(), 0, 'la dernière journée seule ne suffit pas');
+  for (const match of groupMatches.filter(candidate => candidate.round !== lastDay)) assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
+  assert.equal(await bracketNames(), 4, 'groupes tous vus : les demi-finales sont nommées');
+});

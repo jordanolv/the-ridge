@@ -114,8 +114,10 @@ class EditionReader<Profile> {
   }
 
   private qualifiersHidden(match: ArenaMatch): boolean {
-    const kind = this.edition.format.phases[match.phase]?.kind;
-    return kind !== undefined && !isElimination(kind) && !this.qualifiersSeen(match.phase);
+    if (match.phase === 0) return false;
+    const { phases } = this.edition.format;
+    const decidedByStandings = !isElimination(phases[match.phase].kind) || phases[match.phase - 1].kind !== 'swiss';
+    return decidedByStandings && !this.qualifiersSeen(match.phase);
   }
 
   private feedersSeen(match: ArenaMatch): boolean {
