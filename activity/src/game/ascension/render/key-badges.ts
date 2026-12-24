@@ -14,7 +14,7 @@ export interface KeyOverlay {
   time: number;
 }
 
-const TIER_COLORS = ['#67e8f9', '#67e8f9', '#a78bfa', '#f472b6', '#fbbf24'];
+const TIER_COLORS = ['#67e8f9', '#67e8f9', '#a78bfa', '#f472b6', '#f472b6'];
 const JETE_COLOR = '#fbbf24';
 const SLIP_COLOR = '#f87171';
 const UPCOMING_ABOVE = JETE.radius + REACH.radius;

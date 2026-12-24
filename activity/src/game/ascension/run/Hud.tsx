@@ -37,7 +37,7 @@ const CONTROLS_TEXT = {
   keyboard: 'Appuie sur la lettre affichée sur la prise · Espace sur les touches dorées',
   touch: 'Touche le bouton de la lettre affichée sur la prise · Jeté sur les touches dorées',
 };
-const TIER_CLASSES = ['text-white/80', 'text-glow-cyan', 'text-glow-violet', 'text-glow-pink', 'text-amber-300'];
+const TIER_CLASSES = ['text-white/80', 'text-glow-cyan', 'text-glow-violet', 'text-glow-pink', 'text-glow-pink'];
 
 export function useHudWriter() {
   const refs: HudRefs = useRef({});
