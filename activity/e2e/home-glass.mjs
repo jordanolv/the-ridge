@@ -15,8 +15,7 @@ const step = (...args) => console.log('✔', ...args);
  * `page.screenshot` force une image complète et le gomme. On capture donc l'écran X réel.
  */
 function grabScreen(path) {
-  const xwd = execFileSync('xwd', ['-root', '-silent']);
-  execFileSync('convert', ['xwd:-', path], { input: xwd });
+  execFileSync('sh', ['-c', 'xwd -root -silent | convert xwd:- "$0"', path]);
 }
 
 async function run(mode, args) {
