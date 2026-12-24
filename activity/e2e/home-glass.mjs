@@ -7,6 +7,7 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.OUT ?? 'e2e-shots';
 const WIDTH = 1280;
 const HEIGHT = 800;
+const BACKGROUND = new URL('../../assets/cards/classique.svg', import.meta.url).pathname;
 
 const step = (...args) => console.log('✔', ...args);
 
@@ -23,9 +24,10 @@ async function run(mode, args) {
   mkdirSync(dir, { recursive: true });
   const browser = await chromium.launch({
     headless: false,
-    args: ['--kiosk', `--window-size=${WIDTH},${HEIGHT}`, '--window-position=0,0', ...args],
+    args: ['--kiosk', `--window-size=${WIDTH},${HEIGHT}`, '--window-position=0,0', '--lang=fr-FR', '--disable-features=Translate,TranslateUI', ...args],
   });
-  const context = await browser.newContext({ viewport: null });
+  const context = await browser.newContext({ viewport: null, locale: 'fr-FR' });
+  await context.route('**/api/activity/brand/background', route => route.fulfill({ path: BACKGROUND, contentType: 'image/svg+xml' }));
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', error => problems.push(String(error)));
