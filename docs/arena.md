@@ -39,10 +39,11 @@ groupes → double, suisse → double, ligue seule, ligue → playoffs).
   n'a qu'une phase de chaque type : les ids restent uniques dans une édition.
 
 Le Swiss + double élimination de la Kickoff est un format parmi d'autres :
-`modules/rocket-league/rocket-league.parity.test.ts` rejoue des éditions avec l'ancien moteur de
-tableau et le moteur de formats, passage par passage, et exige les mêmes matchs (appariements, ids,
-passages, liens). `fitFormat(format, taille)` ajuste qualifiés et groupes à une taille donnée (admin,
-banc d'essai) sans toucher à ce qui est déjà valide.
+`formats/kickoff-parity.test.ts` rejoue avec le moteur de formats des éditions figées par l'ancien
+moteur de tableau (`testing/fixtures/kickoff-format-parity.json`), passage par passage, et exige les
+mêmes matchs (appariements, ids, passages, liens) ; `modules/rocket-league/rocket-league.parity.test.ts`
+fait de même avec la simulation Rocket League. `fitFormat(format, taille)` ajuste qualifiés et
+groupes à une taille donnée (admin, banc d'essai) sans toucher à ce qui est déjà valide.
 
 ## Disciplines (`src/features/arena/discipline.ts`)
 
