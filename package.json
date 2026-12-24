@@ -15,6 +15,7 @@
     "watch": "nodemon --exec node -r @swc-node/register src/index.ts",
     "dev": "concurrently -n bot,activity,tunnel -c cyan,magenta,gray \"npm run dev:bot\" \"npm run activity:dev\" \"npm run tunnel\"",
     "dev:bot": "node -r @swc-node/register src/index.ts",
+    "dev:arena": "node -r @swc-node/register scripts/arena-dev.ts",
     "grep": "curl -s http://localhost:1234/v1/models > /dev/null 2>&1 || open -a 'LM Studio'; grepai watch --status | grep -q 'running' && echo 'grepai already running' || grepai watch --background",
     "seed:tcg-demo": "node -r @swc-node/register scripts/seed-tcg-demo.ts"
   },

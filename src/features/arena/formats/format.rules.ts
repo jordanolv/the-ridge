@@ -1,5 +1,5 @@
 import { BEST_OFS, PHASE_KINDS, TIEBREAKS, type BestOf, type FormatConfig, type PhaseConfig, type PhaseKind, type Tiebreak } from './format.types';
-import { groupSizes, isElimination, plannedStepCount, planFormat } from './phases';
+import { groupSizes, isElimination, plannedStepCount, planFormat, type PhasePlan } from './phases';
 
 export const MIN_ENTRANTS = 4;
 export const MAX_ENTRANTS = 32;
@@ -53,7 +53,7 @@ export const FORMAT_PRESETS: { id: string; label: string; format: FormatConfig }
   },
 ];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -135,6 +135,61 @@ export function validateFormat(raw: unknown, size: number): FormatCheck {
   return { ok: true, format };
 }
 
-export function describeFormat(format: FormatConfig): string {
+export function formatOutline(format: FormatConfig): string {
   return format.phases.map(phase => PHASE_LABELS[phase.kind]).join(' → ');
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
+
+function phaseSentence(phase: PhaseConfig, entrants: number, index: number, last: boolean): string {
+  const legs = 'legs' in phase && phase.legs === 2 ? ' aller-retour' : '';
+  const qualified = index > 0 ? ` pour les ${entrants} qualifiés` : '';
+  switch (phase.kind) {
+    case 'swiss':
+      return `phase suisse en BO${phase.bestOf} (${phase.wins} victoires qualifient, ${phase.wins} défaites éliminent)`;
+    case 'groups':
+      return `${phase.groups} groupes${legs} en BO${phase.bestOf}, ${plural(phase.qualifiersPerGroup, 'qualifié')} par groupe`;
+    case 'league':
+      return `ligue${legs} en BO${phase.bestOf}${qualified}${last ? '' : `, ${plural(phase.qualifiers, 'qualifié')}`}`;
+    case 'single-elimination':
+      return `élimination directe en BO${phase.bestOf}${qualified}${phase.finalBestOf !== phase.bestOf ? `, finale en BO${phase.finalBestOf}` : ''}`;
+    case 'double-elimination':
+      return `double élimination en BO${phase.bestOf}${qualified}${phase.grandFinalReset ? ', grande finale avec reset' : ''}`;
+  }
+}
+
+const capitalized = (sentence: string) => `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`;
+
+export function describePhase(plan: Pick<PhasePlan, 'config' | 'entrants' | 'index'>, phaseCount: number): string {
+  return capitalized(phaseSentence(plan.config, plan.entrants, plan.index, plan.index === phaseCount - 1));
+}
+
+export function describeFormat(format: FormatConfig, size: number): string {
+  const plans = planFormat(format, size);
+  const sentence = plans.map(plan => phaseSentence(plan.config, plan.entrants, plan.index, plan.index === plans.length - 1)).join(', puis ');
+  return `${capitalized(sentence)}.`;
+}
+
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+const halfPowerOfTwo = (entrants: number) => Math.max(2, 2 ** Math.floor(Math.log2(Math.max(2, entrants / 2))));
+
+export function fitFormat(format: FormatConfig, size: number): FormatConfig {
+  let entrants = size;
+  const phases = format.phases.map((phase, index): PhaseConfig => {
+    if (index === format.phases.length - 1) return phase;
+    if (phase.kind === 'groups') {
+      const groups = clamp(phase.groups, 2, Math.max(2, Math.min(MAX_GROUPS, Math.floor(entrants / 3))));
+      const qualifiersPerGroup = clamp(phase.qualifiersPerGroup, 1, Math.max(1, Math.min(...groupSizes(entrants, groups)) - 1));
+      entrants = groups * qualifiersPerGroup;
+      return { ...phase, groups, qualifiersPerGroup };
+    }
+    if (phase.kind === 'swiss' || phase.kind === 'league') {
+      const minimum = format.phases[index + 1].kind === 'double-elimination' ? 3 : 2;
+      const qualifiers = phase.qualifiers >= minimum && phase.qualifiers < entrants ? phase.qualifiers : clamp(halfPowerOfTwo(entrants), minimum, entrants - 1);
+      entrants = qualifiers;
+      return { ...phase, qualifiers };
+    }
+    return phase;
+  });
+  return { ...format, phases };
 }

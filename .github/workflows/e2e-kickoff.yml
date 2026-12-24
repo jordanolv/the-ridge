@@ -4,13 +4,13 @@ on:
   pull_request:
     branches: [dev, main]
     paths:
-      - 'activity/src/components/kickoff/**'
-      - 'activity/src/components/admin/kickoff/**'
-      - 'activity/src/lib/kickoff-*.ts'
+      - 'activity/src/components/arena/**'
+      - 'activity/src/components/admin/arena/**'
+      - 'activity/src/lib/arena-*.ts'
       - 'activity/src/pages/RocketLeague.tsx'
       - 'activity/src/pages/Home.tsx'
       - 'activity/e2e/kickoff.mjs'
-      - 'src/features/kickoff/**'
+      - 'src/features/arena/**'
       - '.github/workflows/e2e-kickoff.yml'
   workflow_dispatch:
 

@@ -39,6 +39,62 @@ groupes → double, suisse → double, ligue seule, ligue → playoffs).
   n'a qu'une phase de chaque type : les ids restent uniques dans une édition.
 
 Le Swiss + double élimination de la Kickoff est un format parmi d'autres :
-`kickoff-parity.test.ts` rejoue avec le moteur de formats des éditions figées par l'ancien moteur
-de tableau (`testing/fixtures/kickoff-format-parity.json`), passage par passage, et exige les mêmes
-matchs (appariements, ids, passages, liens).
+`formats/kickoff-parity.test.ts` rejoue avec le moteur de formats des éditions figées par l'ancien
+moteur de tableau (`testing/fixtures/kickoff-format-parity.json`), passage par passage, et exige les
+mêmes matchs (appariements, ids, passages, liens) ; `modules/rocket-league/rocket-league.parity.test.ts`
+fait de même avec la simulation Rocket League. `fitFormat(format, taille)` ajuste qualifiés et
+groupes à une taille donnée (admin, banc d'essai) sans toucher à ce qui est déjà valide.
+
+## Disciplines (`src/features/arena/discipline.ts`)
+
+Une discipline porte le nom du jeu (`rocket-league`, plus tard `mma`, `jeux-olympiques`) et vit dans
+`modules/<id>/`. Le socle ne connaît que son contrat `ArenaDiscipline<Profil, Réglages, Replay>` :
+
+- identité et vitrine (`view` : nom, emoji, cible Activity, libellés des participants, de l'onglet
+  profil, des manches et des lignes de stats), couleur, `channelSlug` et `receiptPrefix` ;
+- `aliases` : anciens ids encore lus en base (`kickoff` pour Rocket League) ;
+- textes d'annonce (`texts`) et classements (`leaderboards`) ;
+- `defaults` (taille, format, réglages), `settingFields` (sélecteurs génériques de l'admin),
+  `parseSettings` / `readSettings` / `describeSettings` / `settingsError` ;
+- `parseProfile` / `readProfile` (profil d'un membre), `makeBots` ;
+- `simulateMatch(seed, participants, réglages)` : déterministe, rend la série et ses replays.
+
+Ajouter une discipline = un dossier `modules/<id>/`, une entrée dans `ARENA_DISCIPLINES`
+(`disciplines.ts`), son dépôt de profils dans `PROFILE_STORES` (`arena.runtime.ts`) et sa vue Activity
+dans `activity/src/components/arena/modules/` (`ArenaModuleView` : avatar, éditeur de profil, replay).
+`testing/duel.module.ts` est une discipline factice qui prouve le contrat
+(`discipline.contract.test.ts` : chaque préréglage à chaque taille, deux disciplines en parallèle).
+
+## Socle (`src/features/arena/services/`)
+
+- **Cycle de vie** (`arena-lifecycle.service.ts`) : lancement, inscriptions, tirage (`drawEntrants`,
+  inscrits mélangés puis bots), passages (`playEditionStep`), remise des prix, récurrence. Une édition
+  active par discipline ; **une édition récompensée par semaine toutes disciplines confondues**
+  (`economy.md` §6) ; une récurrence récompensée attend que la place se libère, sans erreur. Discipline
+  désactivée : l'admin la consulte et l'annule, mais ne la lance ni ne la fait avancer.
+- **Joueurs** (`arena-player.service.ts`), **admin** (`arena-admin.service.ts`), **salon Discord par
+  édition** (`arena-channel.service.ts`, `🏆・<channelSlug>-<n>`, sans score, boutons Replay et
+  Tableau), vues (`arena-view.ts`) et annonces (`arena.views.ts`).
+- API : `/api/activity/arena/:discipline/*` ; `/api/activity/kickoff/*` reste servi pour Rocket League
+  (anciens liens). Admin : `/api/activity/admin/arena` (catalogue des disciplines et préréglages) puis
+  `/api/activity/admin/arena/:discipline/*`, section ⚙️ Admin → *Arène* (alias `section=kickoff`).
+- Front : joueur générique dans `activity/src/components/arena/` (tableau par phase, replays délégués
+  au module), constructeur de formats dans `activity/src/components/admin/arena/FormatBuilder.tsx`.
+- Banc d'essai local : `npm run dev:arena -- [discipline] [--open|--next|--phase|--all|--status]`
+  (refuse `NODE_ENV=production` et toute Mongo non locale).
+
+## Données et compatibilité
+
+Les collections gardent leurs noms (`kickoff_editions`, `kickoff_games`, `kickoff_settings`,
+`kickoff_viewers`, `kickoff_players`, `kickoff_channels`). Une édition sans `discipline` (ou
+`kickoff`) est une édition Rocket League ; `legacy.ts` relit les éditions v1 (élimination directe),
+v2 et v3 (Swiss + double élimination) dans le modèle à phases, sans les réécrire.
+`legacy.test.ts` vérifie, sur des éditions figées par l'ancien code (`testing/fixtures/`), que vues,
+classements, palmarès, calendrier et récompenses sont identiques, et qu'une édition en cours se
+termine avec les mêmes matchs.
+
+Migration (`migrations/arena-collections.migration.ts`, lancée une fois au premier passage du cron,
+idempotente) : `discipline: 'rocket-league'` posé sur les éditions qui n'en ont pas, index unique
+`number_1` remplacé par `{ discipline, number }` pour que chaque discipline numérote ses éditions.
+Les réglages gardent la clé `kickoff` (lue comme alias). Testée sur une vraie Mongo par
+`arena-collections.migration.mongo.test.ts` (`MONGODB_TEST_URI`).

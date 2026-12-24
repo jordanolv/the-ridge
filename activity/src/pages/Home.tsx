@@ -30,7 +30,7 @@ import { HOME_DISCOVER_SECTION } from '../../../src/features/activity/views/home
 import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 import { Avatar } from '../components/Avatar';
 import { WhatsNewBanner } from '../components/home/WhatsNewBanner';
-import { KickoffSpotlight } from '../components/kickoff/KickoffSpotlight';
+import { ArenaSpotlight } from '../components/arena/ArenaSpotlight';
 import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
 import { birthdayKpi, RanksCard, SalaryCard, WeekCard } from '../components/profile/ProfileCards';
 import { RarityProgressList } from '../components/profile/RarityProgressList';
@@ -261,7 +261,7 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
         onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
       />
 
-      {hasView('rocket-league', features) && <KickoffSpotlight session={session} onNavigate={onNavigate} />}
+      {hasView('rocket-league', features) && <ArenaSpotlight session={session} discipline="rocket-league" onNavigate={onNavigate} />}
 
       {home.actions.length > 0 && (
         <Card delay={40}>

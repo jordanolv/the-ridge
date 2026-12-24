@@ -715,13 +715,17 @@ Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au dé
   fil). `RlChannelDirectory` (`rl-channels.ts`) vérifie les permissions, désarchive le post avant
   chaque envoi et chaque clic de bouton, refuse un id de forum ; le dashboard liste et crée les posts.
 
-## Kickoff 1v1 (tournoi simulé)
+## Arène (tournois simulés)
 
-Dossier `src/features/kickoff/`, sous-onglet `🏆 Kickoff 1v1` de l'onglet Rocket League, section
-`Kickoff 1v1` de l'admin. **Lire [`docs/kickoff.md`](docs/kickoff.md) avant d'y toucher** :
-le moteur est déterministe et son équilibrage est gardé par un test, l'anti-spoiler est fait
-par l'API, les récompenses passent par `KickoffPrizeGranter`. Chaque édition a son salon Discord
-(`kickoff-channel.service.ts`, aucun score dans Discord, replays dans l'Activity, repli sur le salon des annonces).
+Dossier `src/features/arena/` : socle commun (éditions, formats à phases, salon Discord par édition,
+récompenses, palmarès) et une discipline par jeu dans `modules/<id>/`, nommée d'après le jeu
+(`rocket-league`, l'ex-Kickoff 1v1 ; alias `kickoff` en base, collections `kickoff_*` inchangées).
+**Lire [`docs/arena.md`](docs/arena.md) avant d'y toucher, et [`docs/kickoff.md`](docs/kickoff.md) pour
+Rocket League** : moteurs et formats déterministes gardés par des tests, anti-spoiler fait par l'API,
+récompenses par `ArenaPrizeGranter`, une édition récompensée par semaine toutes disciplines confondues.
+Rocket League : sous-onglet `🏆 Arène` de l'onglet Rocket League (`section=kickoff`, lien inchangé) ;
+admin : section *Arène* (discipline + constructeur de formats). Salon par édition
+(`arena-channel.service.ts`, aucun score dans Discord, replays dans l'Activity, repli sur le salon des annonces).
 
 ## Système de patchnotes
 

@@ -1,14 +1,18 @@
-# kickoff.md — Kickoff 1v1
+# kickoff.md — Rocket League, module de l'Arène
 
 Tournoi Rocket League 1v1 simulé, sur une semaine, dans l'Activity : chaque membre crée un
-pilote, l'inscrit, et le regarde jouer. Aucun compte Rocket League n'est nécessaire.
+pilote, l'inscrit, et le regarde jouer. Aucun compte Rocket League n'est nécessaire. C'est la
+première discipline de l'Arène (`docs/arena.md`) : id `rocket-league`, alias `kickoff` en base.
 
-- Activity : sous-onglet `🏆 Kickoff 1v1` de l'onglet Rocket League
-  (`?view=rocket-league&section=kickoff`), mise en avant sur l'Accueil pendant une édition.
-- Admin : section `Kickoff 1v1` de `⚙️ Admin`.
-- Code : `src/features/kickoff/` (moteur, tableau, services), `src/web/routes/activity/kickoff.endpoints.ts`,
-  `src/web/routes/activity/admin/kickoff.admin.ts`, front dans `activity/src/components/kickoff/`.
-- Suit le module Rocket League : `FEATURE_ROCKET_LEAGUE=false` coupe aussi la Kickoff (onglet, admin, API, cron).
+- Activity : sous-onglet `🏆 Arène` de l'onglet Rocket League
+  (`?view=rocket-league&section=kickoff`, lien inchangé), mise en avant sur l'Accueil pendant une édition.
+- Admin : section `Arène` de `⚙️ Admin`, discipline Rocket League.
+- Code : `src/features/arena/modules/rocket-league/` (moteur, pilotes, bots, réglages), socle dans
+  `src/features/arena/`, front dans `activity/src/components/arena/modules/rocket-league/`.
+- Suit le module Rocket League : `FEATURE_ROCKET_LEAGUE=false` coupe aussi la discipline (onglet, API, cron).
+
+Le texte ci-dessous décrit le format historique (préréglage *Suisse → double élimination*) ; depuis
+l'Arène, le format se compose dans l'admin et n'importe quel préréglage s'applique à Rocket League.
 
 ## Format
 
@@ -22,13 +26,13 @@ Format RLCS, sur 8 ou 16 pilotes (complétés par des bots) :
    éviter un rematch : à ce stade tout appariement garde autant de qualifiés que d'éliminés. À 16,
    aucun rematch. À 8, environ **une édition sur deux** en contient un (218 sur 400 tirages) : avec si
    peu de pilotes par groupe de bilan, aucun appariement des derniers tours ne l'évite, c'est le
-   format et pas un bug. L'admin le signale quand on choisit 8.
+   format et pas un bug.
 2. **Double élimination** (`bracket/playoffs.ts`) des qualifiés, têtes de série d'après le Swiss
    (3-0, puis 3-1, puis 3-2) : upper bracket, lower bracket où tombe chaque perdant de l'upper,
    puis grande finale (vainqueur upper contre vainqueur lower). Avec l'option *reset*, si le
    vainqueur du lower gagne la grande finale, une seconde série décide.
 
-Séries réglables : Swiss en BO3 ou BO5, playoffs (et grande finale) en BO3 ou BO5.
+Séries réglables phase par phase dans le constructeur de formats de l'admin (BO1 à BO7).
 
 Durée des manches (`config.gameSeconds`) : 2 min 30 (défaut) ou 5 min de temps réglementaire, prolongation
 en plus. Le tirage se joue sur cette durée, avec les mêmes coefficients : à 2 min 30, environ 4 buts par

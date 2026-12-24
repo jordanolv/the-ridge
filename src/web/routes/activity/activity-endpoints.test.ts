@@ -13,6 +13,9 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     .sort();
 
   assert.deepEqual(routes, [
+    'get /api/activity/arena/:discipline',
+    'get /api/activity/arena/:discipline/matches/:id',
+    'get /api/activity/arena/:discipline/spotlight',
     'get /api/activity/ascension/leaderboard',
     'get /api/activity/ascension/menu',
     'get /api/activity/changelog',
@@ -43,6 +46,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/tcg/trades',
     'get /api/activity/tcg/trades/pending',
     'get /api/tcg/assets/:id',
+    'post /api/activity/arena/:discipline/registration',
+    'post /api/activity/arena/:discipline/reveal',
     'post /api/activity/ascension/character',
     'post /api/activity/ascension/finish',
     'post /api/activity/ascension/start',
@@ -64,6 +69,8 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/tcg/trades',
     'post /api/activity/tcg/trades/:tradeId/:action',
     'post /api/activity/tcg/weekly/claim',
+    'put /api/activity/arena/:discipline/profile',
+    'put /api/activity/arena/:discipline/spoiler',
     'put /api/activity/kickoff/profile',
     'put /api/activity/kickoff/spoiler',
   ]);

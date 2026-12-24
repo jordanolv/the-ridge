@@ -1,0 +1,167 @@
+import type { ArenaAdminSettings, ArenaEditionStatus, ArenaGame, ArenaGameStatsLine, ArenaProfileRecord, ArenaRewards, Side } from './arena.types';
+import type { ArenaEntrant } from './discipline';
+import type { ArenaMatch, FormatConfig } from './formats/format.types';
+
+export interface ArenaRoundRecord {
+  index: number;
+  resolvesAt: Date;
+  resolved: boolean;
+}
+
+export interface ArenaEditionRecord<Settings = unknown, Profile = unknown> {
+  id: string;
+  discipline: string;
+  number: number;
+  status: ArenaEditionStatus;
+  startsAt: Date;
+  size: number;
+  matchHours: number[];
+  format: FormatConfig;
+  settings: Settings;
+  rewards: ArenaRewards;
+  registrations: ArenaEntrant<Profile>[];
+  entrants: ArenaEntrant<Profile>[];
+  matches: ArenaMatch[];
+  rounds: ArenaRoundRecord[];
+  awardsAt: Date | null;
+  rewardsPaidAt: Date | null;
+  finishedAt: Date | null;
+  createdAt: Date;
+  engineVersion: number;
+  revision: number;
+}
+
+export type NewArenaEdition<Settings = unknown, Profile = unknown> = Omit<ArenaEditionRecord<Settings, Profile>, 'id' | 'number' | 'revision'>;
+
+export interface ArenaGameStatsRow {
+  matchId: string;
+  index: number;
+  stats: Record<Side, ArenaGameStatsLine>;
+}
+
+export interface PlayedGame<Replay extends ArenaGame = ArenaGame> {
+  matchId: string;
+  replay: Replay;
+}
+
+export interface ArenaEditionStore<Settings = unknown, Profile = unknown> {
+  active(): Promise<ArenaEditionRecord<Settings, Profile> | null>;
+  byId(id: string): Promise<ArenaEditionRecord<Settings, Profile> | null>;
+  finished(limit: number): Promise<ArenaEditionRecord<Settings, Profile>[]>;
+  latest(): Promise<ArenaEditionRecord<Settings, Profile> | null>;
+  create(edition: NewArenaEdition<Settings, Profile>): Promise<ArenaEditionRecord<Settings, Profile>>;
+  save(edition: ArenaEditionRecord<Settings, Profile>): Promise<boolean>;
+  addRegistration(editionId: string, entrant: ArenaEntrant<Profile>, capacity: number): Promise<boolean>;
+  updateRegistration(editionId: string, entrant: ArenaEntrant<Profile>): Promise<boolean>;
+  removeRegistration(editionId: string, userId: string): Promise<boolean>;
+  saveGames(editionId: string, games: readonly PlayedGame[]): Promise<void>;
+  games(editionId: string, matchId: string): Promise<ArenaGame[]>;
+  gameStats(editionId: string): Promise<ArenaGameStatsRow[]>;
+}
+
+export interface ArenaLaunchLedger {
+  rewardedLaunchesAfter(since: Date): Promise<{ createdAt: Date; rewards: ArenaRewards }[]>;
+}
+
+export interface ArenaProfileStore<Profile = unknown> {
+  get(userId: string): Promise<ArenaProfileRecord<Profile> | null>;
+  save(userId: string, record: ArenaProfileRecord<Profile>): Promise<void>;
+}
+
+export interface ArenaViewerState {
+  antiSpoiler: boolean;
+  revealed: ReadonlySet<string>;
+}
+
+export interface ArenaViewerStore {
+  get(userId: string): Promise<ArenaViewerState>;
+  setAntiSpoiler(userId: string, enabled: boolean): Promise<void>;
+  reveal(userId: string, keys: readonly string[]): Promise<void>;
+}
+
+export interface ArenaSettingsStore<Settings = unknown> {
+  get(): Promise<ArenaAdminSettings<Settings>>;
+  save(settings: ArenaAdminSettings<Settings>): Promise<void>;
+}
+
+export type ArenaPlacement = 'champion' | 'finalist' | 'semifinalist';
+
+export interface ArenaAward {
+  discipline: string;
+  disciplineName: string;
+  editionId: string;
+  editionNumber: number;
+  userId: string;
+  name: string;
+  placement: ArenaPlacement;
+  money: number;
+  receipt: string;
+}
+
+export interface ArenaPrizeGranter {
+  grant(award: ArenaAward): Promise<void>;
+}
+
+export type ArenaAnnouncement = 'open' | 'draw' | 'round' | 'awards' | 'cancelled';
+
+export interface ArenaAnnouncer {
+  announce(kind: ArenaAnnouncement, edition: ArenaEditionRecord, settings: ArenaAdminSettings): Promise<void>;
+}
+
+export type ArenaChannelMode = 'creating' | 'dedicated' | 'fallback';
+
+export interface ArenaTrackerRecord {
+  channelId: string;
+  messageId: string;
+  signature: string;
+}
+
+export interface ArenaChannelRecord {
+  editionId: string;
+  mode: ArenaChannelMode;
+  channelId: string | null;
+  tracker: ArenaTrackerRecord | null;
+  posted: string[];
+  fallbackReason: string | null;
+  archiveAttempts: number;
+  lostAt: Date | null;
+  archivedAt: Date | null;
+  deletedAt: Date | null;
+  createdAt: Date;
+}
+
+export type ArenaChannelPatch = Partial<Pick<ArenaChannelRecord, 'mode' | 'channelId' | 'tracker' | 'fallbackReason' | 'archiveAttempts' | 'lostAt' | 'archivedAt' | 'deletedAt'>>;
+
+export interface ArenaChannelStore {
+  byEdition(editionId: string): Promise<ArenaChannelRecord | null>;
+  /** Faux si l'édition a déjà son enregistrement. */
+  create(record: ArenaChannelRecord): Promise<boolean>;
+  /** Vrai pour le seul appel qui réserve la clé : une annonce n'est jamais publiée deux fois. */
+  claim(editionId: string, key: string): Promise<boolean>;
+  release(editionId: string, key: string): Promise<void>;
+  update(editionId: string, patch: ArenaChannelPatch): Promise<void>;
+  maintained(): Promise<ArenaChannelRecord[]>;
+}
+
+export class ArenaChannelGoneError extends Error {}
+export class ArenaChannelPermissionError extends Error {}
+
+export const DISCORD_CATEGORY_LIMIT = 50;
+
+export interface ArenaChannelGateway<Message> {
+  resolveCategory(preferredId: string | null): Promise<string | null>;
+  channelsIn(categoryId: string): Promise<string[]>;
+  findChannel(name: string): Promise<string | null>;
+  /** Lève `ArenaChannelPermissionError` si le bot ne peut pas créer le salon. */
+  createChannel(name: string, categoryId: string | null): Promise<string>;
+  /** Lève `ArenaChannelGoneError` si le salon n'existe plus. */
+  post(channelId: string, message: Message): Promise<string>;
+  /** Faux si le message n'existe plus ; lève `ArenaChannelGoneError` si le salon n'existe plus. */
+  edit(channelId: string, messageId: string, message: Message): Promise<boolean>;
+  lock(channelId: string): Promise<void>;
+  move(channelId: string, categoryId: string): Promise<void>;
+  /** Un salon déjà supprimé compte comme supprimé. */
+  delete(channelId: string): Promise<void>;
+}
+
+export const revealKey = (editionId: string, matchId: string) => `${editionId}:${matchId}`;

@@ -21,7 +21,7 @@ function watch(page, problems) {
   });
 }
 
-const tab = (page, name) => page.getByTestId('kickoff-section').getByRole('button', { name, exact: true });
+const tab = (page, name) => page.getByTestId('arena-section').getByRole('button', { name, exact: true });
 
 async function settle(page) {
   await page.mouse.move(0, 0);
@@ -96,7 +96,7 @@ async function replay3d(page) {
 async function filmedReplay(browser, problems) {
   const viewport = { width: 1280, height: 720 };
   const { context, page } = await open(browser, problems, KICKOFF, { viewport, recordVideo: { dir: `${OUT}/video`, size: viewport } });
-  await page.getByTestId('kickoff-match-s0m3').click();
+  await page.getByTestId('arena-match-s0m3').click();
   await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
   for (let frame = 0; frame < 8; frame++) {
     await page.waitForTimeout(1000);
@@ -110,51 +110,51 @@ async function filmedReplay(browser, problems) {
 
 async function bracketAndReplay(browser, problems) {
   const { context, page } = await open(browser, problems, KICKOFF);
-  await page.getByTestId('kickoff-title').waitFor();
-  assert.match(await page.getByTestId('kickoff-title').innerText(), /Édition #1/);
-  await page.getByTestId('kickoff-bracket').waitFor();
+  await page.getByTestId('arena-title').waitFor();
+  assert.match(await page.getByTestId('arena-title').innerText(), /Édition #1/);
+  await page.getByTestId('arena-bracket').waitFor();
 
-  const unseen = page.locator('[data-testid^="kickoff-match-"][data-state="unseen"]');
+  const unseen = page.locator('[data-testid^="arena-match-"][data-state="unseen"]');
   assert.ok((await unseen.count()) > 0, 'des matchs restent à regarder');
   assert.ok((await page.getByText('Qualifié caché').count()) > 0, 'les qualifiés non vus sont masqués');
-  const hiddenScores = await page.locator('[data-testid="kickoff-match-s0m3"] [data-slot] .tabular-nums').count();
+  const hiddenScores = await page.locator('[data-testid="arena-match-s0m3"] [data-slot] .tabular-nums').count();
   assert.equal(hiddenScores, 0, 'un match non vu ne montre pas son score');
-  await page.getByTestId('kickoff-standings').waitFor();
+  await page.getByTestId('arena-standings-swiss').waitFor();
   assert.ok((await page.getByText('Bilan 0-0').count()) > 0, 'le premier tour du Swiss est groupé par bilan');
   assert.ok((await page.getByText('Appariements cachés', { exact: false }).count()) > 0, 'les appariements qui dépendent de matchs non vus sont cachés');
-  for (const section of ['kickoff-swiss', 'kickoff-upper', 'kickoff-lower', 'kickoff-final']) await page.getByTestId(section).waitFor();
+  for (const section of ['arena-section-swiss', 'arena-section-upper', 'arena-section-lower', 'arena-section-final']) await page.getByTestId(section).waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/1-tableau-anti-spoiler.png`, fullPage: true });
   step('1. tableau : Swiss (bilans, appariements cachés) puis upper, lower et finale ; scores et qualifiés masqués');
 
-  await page.getByTestId('kickoff-match-s0m3').click();
+  await page.getByTestId('arena-match-s0m3').click();
   await page.getByTestId('kickoff-replay').waitFor();
   await replay3d(page);
   step('2. replay 3D : arène dessinée, caméras large/ballcam/carcam, ralenti sur but, caster, repli 2D');
 
   await page.getByRole('button', { name: 'Passer la manche' }).click();
-  await page.getByTestId('kickoff-stats').first().waitFor();
+  await page.getByTestId('arena-stats').first().waitFor();
   await page.screenshot({ path: `${OUT}/3-fiche-stats-manche.png` });
   await page.getByRole('button', { name: 'Révéler le résultat' }).click();
-  await page.getByTestId('kickoff-winner').waitFor();
-  assert.match(await page.getByTestId('kickoff-winner').innerText(), /remporte le match [23]–[0-2]/);
+  await page.getByTestId('arena-winner').waitFor();
+  assert.match(await page.getByTestId('arena-winner').innerText(), /remporte le match [23]–[0-2]/);
   await page.screenshot({ path: `${OUT}/4-resultat-match.png` });
   await page.getByRole('button', { name: 'Fermer le replay' }).click();
-  await page.locator('[data-testid="kickoff-match-s0m3"][data-state="revealed"]').waitFor();
+  await page.locator('[data-testid="arena-match-s0m3"][data-state="revealed"]').waitFor();
   step('3. passer, fiche stats, résultat révélé puis visible dans le tableau');
 
-  await page.getByTestId('kickoff-spoiler-toggle').click();
-  await page.waitForFunction(() => !document.querySelector('[data-testid^="kickoff-match-"][data-state="unseen"]'));
+  await page.getByTestId('arena-spoiler-toggle').click();
+  await page.waitForFunction(() => !document.querySelector('[data-testid^="arena-match-"][data-state="unseen"]'));
   for (const pool of ['Bilan 1-0', 'Bilan 0-1', 'Bilan 2-1', 'Bilan 2-2']) await page.getByText(pool, { exact: true }).first().waitFor();
   assert.equal(await page.getByText('Qualifié caché').count(), 0, 'plus rien de caché');
-  assert.ok((await page.locator('[data-testid="kickoff-lower"] [data-testid^="kickoff-match-l0m"] [data-slot] .tabular-nums').count()) > 0, 'le lower bracket est joué');
+  assert.ok((await page.locator('[data-testid="arena-section-lower"] [data-testid^="arena-match-l0m"] [data-slot] .tabular-nums').count()) > 0, 'le lower bracket est joué');
   await settle(page);
   await page.screenshot({ path: `${OUT}/5-tableau-tout-visible.png`, fullPage: true });
-  await page.getByTestId('kickoff-playoffs').screenshot({ path: `${OUT}/5b-playoffs-upper-lower.png` });
+  await page.getByTestId('arena-phase-1').screenshot({ path: `${OUT}/5b-playoffs-upper-lower.png` });
   step('4. anti-spoiler coupé : Swiss complet par bilans, upper et lower visibles');
 
   await tab(page, 'Classements').click();
-  await page.getByTestId('kickoff-leaderboards').waitFor();
+  await page.getByTestId('arena-leaderboards').waitFor();
   for (const title of ['Meilleur buteur', 'Roi des démos', 'Muraille', 'Hall of Fame']) await page.getByText(title).first().waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/6-classements.png`, fullPage: true });
@@ -189,44 +189,45 @@ async function bracketAndReplay(browser, problems) {
 
 async function registration(browser, problems) {
   const { context, page } = await open(browser, problems, `${KICKOFF}#inscriptions`);
-  await page.getByTestId('kickoff-title').waitFor();
+  await page.getByTestId('arena-title').waitFor();
   await page.getByTestId('kickoff-join').click();
   await page.getByText('✅ Tu es inscrit.').waitFor();
-  assert.equal(await page.getByTestId('kickoff-registration').innerText(), 'Me désinscrire');
+  assert.equal(await page.getByTestId('arena-registration').innerText(), 'Me désinscrire');
   await tab(page, 'Tableau').click();
   await page.getByText('Inscrits pour l’instant').waitFor();
-  await page.getByTestId('kickoff-past-board').waitFor();
-  await page.getByTestId('kickoff-bracket').waitFor();
+  await page.getByTestId('arena-past-board').waitFor();
+  await page.getByTestId('arena-bracket').waitFor();
   await settle(page);
   await page.screenshot({ path: `${OUT}/8-inscriptions.png`, fullPage: true });
   step('7. inscription en 1 clic pendant les inscriptions');
 
   await page.goto(`${BASE}/?view=home&v=2#inscriptions`);
-  await page.getByTestId('kickoff-spotlight').waitFor();
-  assert.match(await page.getByTestId('kickoff-spotlight').innerText(), /Kickoff 1v1/);
+  await page.getByTestId('arena-spotlight-rocket-league').waitFor();
+  assert.match(await page.getByTestId('arena-spotlight-rocket-league').innerText(), /Arène Rocket League/);
   await settle(page);
   await page.screenshot({ path: `${OUT}/9-accueil-mise-en-avant.png` });
-  await page.getByTestId('kickoff-spotlight').click();
-  await page.getByTestId('kickoff-section').waitFor();
+  await page.getByTestId('arena-spotlight-rocket-league').click();
+  await page.getByTestId('arena-section').waitFor();
   step('8. Accueil : mise en avant qui mène au sous-onglet');
   await context.close();
 }
 
 async function admin(browser, problems) {
-  const { context, page } = await open(browser, problems, `${BASE}/?view=admin&as=admin&section=kickoff`);
-  await page.getByTestId('kickoff-admin').waitFor();
+  const { context, page } = await open(browser, problems, `${BASE}/?view=admin&as=admin&section=arena`);
+  await page.getByTestId('arena-admin').waitFor();
+  await page.getByTestId('arena-admin-discipline-rocket-league').waitFor();
   await page.getByText('Récurrence automatique').waitFor();
   assert.equal(await page.getByRole('checkbox', { name: 'Activée' }).isChecked(), false, 'récurrence désactivée par défaut');
-  assert.match(await page.getByTestId('kickoff-admin-format').innerText(), /12 passages sur 6 jours/);
-  await page.getByTestId('kickoff-admin-hours').getByRole('button', { name: '15 h', exact: true }).click();
-  assert.match(await page.getByTestId('kickoff-admin-format').innerText(), /12 passages sur 4 jours/);
-  await page.getByTestId('kickoff-admin-launch').click();
+  assert.match(await page.getByTestId('arena-admin-format').innerText(), /12 passages sur 6 jours/);
+  await page.getByTestId('arena-admin-hours').getByRole('button', { name: '15 h', exact: true }).click();
+  assert.match(await page.getByTestId('arena-admin-format').innerText(), /12 passages sur 4 jours/);
+  await page.getByTestId('arena-admin-launch').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Lancer', exact: true }).click();
   await page.getByText('Édition #2 lancée.').waitFor();
   await page.getByText('Forcer l’étape suivante').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Forcer', exact: true }).click();
-  await page.getByText('Swiss tiré, inscriptions closes.').waitFor();
-  const schedule = await page.getByTestId('kickoff-admin-schedule').innerText();
+  await page.getByText('Tirage fait, inscriptions closes.').waitFor();
+  const schedule = await page.getByTestId('arena-admin-schedule').innerText();
   for (const name of ['Swiss · tour 1', 'Swiss · tour 5', 'Quarts upper', 'Finale lower', 'Grande finale', 'Reset éventuel']) assert.ok(schedule.includes(name), `calendrier : ${name}`);
   await settle(page);
   await page.screenshot({ path: `${OUT}/10-admin.png`, fullPage: true });
@@ -236,12 +237,12 @@ async function admin(browser, problems) {
 
 async function mobile(browser, problems) {
   const { context, page } = await open(browser, problems, KICKOFF, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await page.getByTestId('kickoff-bracket').waitFor();
+  await page.getByTestId('arena-bracket').waitFor();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.ok(overflow <= 0, `débordement horizontal mobile : ${overflow}px`);
   await settle(page);
   await page.screenshot({ path: `${OUT}/11-tableau-mobile.png`, fullPage: true });
-  await page.getByTestId('kickoff-match-s0m4').tap();
+  await page.getByTestId('arena-match-s0m4').tap();
   await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
   await page.waitForTimeout(2500);
   assert.ok((await painted(page, 'kickoff-stage')) > 12, 'replay 3D dessiné sur mobile');
@@ -267,8 +268,8 @@ async function withoutWebGL(browser, problems) {
   const page = await context.newPage();
   watch(page, problems);
   await page.goto(KICKOFF);
-  await page.getByTestId('kickoff-bracket').waitFor();
-  await page.locator('[data-testid^="kickoff-match-"][data-state="unseen"]').first().click();
+  await page.getByTestId('arena-bracket').waitFor();
+  await page.locator('[data-testid^="arena-match-"][data-state="unseen"]').first().click();
   await page.locator('[data-testid="kickoff-stage"][data-renderer="2d"] canvas').waitFor();
   await page.waitForTimeout(1500);
   assert.ok(await button(page, '3D').isDisabled(), 'sans WebGL, la 3D est désactivée');

@@ -6,7 +6,8 @@ import type {
   RocketLeagueSection,
   RocketLeagueSummary,
 } from '../../../src/features/activity/rocket-league.types';
-import { KickoffSection } from '../components/kickoff/KickoffSection';
+import { ArenaSection } from '../components/arena/ArenaSection';
+import { rocketLeagueView } from '../components/arena/modules/rocket-league';
 import { RanksSection } from '../components/rocket-league/RanksSection';
 import { ShopSection } from '../components/rocket-league/ShopSection';
 import { TournamentsSection } from '../components/rocket-league/TournamentsSection';
@@ -24,12 +25,12 @@ function parseSection(raw?: string): RocketLeagueSection {
 export function RocketLeague({ session, myId, params }: { session: Session; myId: string; params: Record<string, string> }) {
   const [section, setSection] = useState<RocketLeagueSection>(() => parseSection(params.section));
   const [override, setOverride] = useState<RocketLeagueSummary | null>(null);
-  const [kickoffFocus, setKickoffFocus] = useState<Record<string, string> | undefined>(params);
-  const clearKickoffFocus = useCallback(() => setKickoffFocus(undefined), []);
+  const [arenaFocus, setArenaFocus] = useState<Record<string, string> | undefined>(params);
+  const clearArenaFocus = useCallback(() => setArenaFocus(undefined), []);
 
   useEffect(() => {
     if (params.section) setSection(parseSection(params.section));
-    setKickoffFocus(params);
+    setArenaFocus(params);
   }, [params]);
 
   const load = useCallback(async () => {
@@ -67,7 +68,7 @@ export function RocketLeague({ session, myId, params }: { session: Session; myId
     <div className="flex min-w-0 flex-col gap-5">
       <PageHeader
         title="Rocket League"
-        subtitle="Rangs, classement serveur, podium hebdomadaire, tournois, Kickoff 1v1 et boutique du jour."
+        subtitle="Rangs, classement serveur, podium hebdomadaire, tournois, Arène 1v1 et boutique du jour."
         aside={
           <div className="flex items-center gap-2">
             {data?.me.linked && data.me.epicName && <Badge className="text-glow-cyan">{data.me.epicName}</Badge>}
@@ -111,7 +112,7 @@ export function RocketLeague({ session, myId, params }: { session: Session; myId
             },
             {
               id: 'kickoff',
-              label: <>🏆 Kickoff 1v1</>,
+              label: <>🏆 Arène</>,
             },
             {
               id: 'shop',
@@ -127,7 +128,7 @@ export function RocketLeague({ session, myId, params }: { session: Session; myId
 
       {section === 'kickoff' && (
         <div className="animate-fade-in">
-          <KickoffSection session={session} focus={kickoffFocus} onFocusUsed={clearKickoffFocus} />
+          <ArenaSection session={session} discipline="rocket-league" module={rocketLeagueView as never} focus={arenaFocus} onFocusUsed={clearArenaFocus} />
         </div>
       )}
 

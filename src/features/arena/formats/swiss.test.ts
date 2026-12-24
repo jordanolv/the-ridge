@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { entrantIds, favouritePlay, playTournament, randomPlay } from './format.testing';
 import type { ArenaMatch, FormatConfig } from './format.types';
 import { rankStandings, standingsOf } from './ranking';
-import { swissRoundCount, swissStatus } from './swiss';
+import { qualifiesByRecord, swissRoundCount, swissStatus } from './swiss';
 
 const swissOnly = (wins = 3, qualifiers = 8): FormatConfig => ({ phases: [{ kind: 'swiss', wins, qualifiers, bestOf: 3 }], tiebreaks: ['game-diff'] });
 
@@ -89,4 +89,24 @@ test('Buchholz : un adversaire rencontré plusieurs fois compte à chaque rencon
   assert.deepEqual([buchholz('p5'), buchholz('p6')], [20, 22]);
   const ranked = rankStandings(standings, ['buchholz'], matches).map(standing => standing.id);
   assert.ok(ranked.indexOf('p6') < ranked.indexOf('p5'));
+});
+
+for (const [size, wins] of [[8, 2], [8, 3], [16, 3]] as const) {
+  test(`suisse à ${size}, ${wins} victoires, moitié qualifiée : se qualifier = atteindre ${wins} victoires`, () => {
+    const phase = { wins, qualifiers: size / 2 };
+    assert.ok(qualifiesByRecord(phase, size));
+    for (let salt = 0; salt < 200; salt++) {
+      const ids = entrantIds(size);
+      const { matches } = playTournament({ phases: [{ kind: 'swiss', ...phase, bestOf: 3 }, { kind: 'single-elimination', bestOf: 3, finalBestOf: 3 }], tiebreaks: ['game-diff'] }, ids, randomPlay(`record${salt}`));
+      const standings = standingsOf(ids, matches.filter(match => match.phase === 0));
+      const bracket = new Set(matches.filter(match => match.phase === 1).flatMap(match => [match.a, match.b]));
+      assert.deepEqual(standings.filter(standing => standing.wins === wins).map(standing => standing.id).sort(), [...bracket].filter(Boolean).sort() as string[]);
+    }
+  });
+}
+
+test('suisse où le classement départage les qualifiés : la qualification ne se lit pas sur le seul bilan', () => {
+  assert.equal(qualifiesByRecord({ wins: 2, qualifiers: 3 }, 8), false);
+  assert.equal(qualifiesByRecord({ wins: 3, qualifiers: 6 }, 12), false);
+  assert.equal(qualifiesByRecord({ wins: 4, qualifiers: 16 }, 32), false);
 });
