@@ -10,7 +10,7 @@ const characterName = (id: string) => (characterById(id) ?? characterById(DEFAUL
 export const ascensionRecordsSource: AscensionRecordsSource = limit =>
   Promise.all(
     COURSES.map(async course => {
-      const records = await AscensionRecordRepository.top(course.id, limit);
+      const records = await AscensionRecordRepository.top(course, limit);
       const top = rankRecords(records).map((entry, i) => ({
         rank: entry.rank,
         displayName: entry.displayName,

@@ -43,7 +43,7 @@ export const COURSES: readonly AscensionCourse[] = [
   {
     id: 'dent-du-givre',
     name: 'La Dent du Givre',
-    tagline: 'Longue, raide et glacée. Le souffle se gère dès le premier relais.',
+    tagline: 'Longue, raide et glacée. Chaque glissade se paie jusqu’au sommet.',
     difficulty: 'difficile',
     seed: 124527,
     baseAltitude: 2140,
@@ -52,5 +52,14 @@ export const COURSES: readonly AscensionCourse[] = [
 ];
 
 export const DEFAULT_COURSE = COURSES[1];
+
+/**
+ * À monter quand le moteur change au point que les temps ne se comparent plus : les records d'avant
+ * restent en base mais sortent de tous les classements, Refuge compris. La version 1 rangeait les
+ * records sous l'id seul.
+ */
+export const RANKING_VERSION = 2;
+
+export const rankingKey = (course: AscensionCourse) => `${course.id}@v${RANKING_VERSION}`;
 
 export const courseById = (id: unknown) => COURSES.find(course => course.id === id) ?? null;

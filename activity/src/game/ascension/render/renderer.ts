@@ -1,6 +1,6 @@
 import type { ClimberLook } from '../../../../../src/features/ascension/characters';
 import type { ClimbEvent, Climber } from '../../../../../src/features/ascension/game/climber';
-import { REACH, SLIP } from '../../../../../src/features/ascension/game/constants';
+import { SLIP } from '../../../../../src/features/ascension/game/constants';
 import { zoneAt, type Level } from '../../../../../src/features/ascension/game/level';
 import type { KeyLabels } from '../keyboard-layout';
 import { lowestCamera, makeView, sx, sy, type View } from './camera';
@@ -24,6 +24,7 @@ export interface Frame {
 
 const HARNESS = 31;
 const CLIMBER_SIZE = 1.4;
+const CAMERA_LEAD = 36;
 
 export function relayAnchor(level: Level, ledgeId: number): { x: number; y: number } {
   const ledge = level.ledges[ledgeId];
@@ -59,19 +60,20 @@ export class AscensionRenderer {
   react(events: readonly ClimbEvent[], climber: Climber): void {
     const zone = zoneAt(this.level, climber.y).id;
     for (const event of events) {
-      if (event === 'slip') this.slip = 1;
-      if (event === 'grab' || event === 'mantle') this.weather.burst(zone === 'ice' || zone === 'summit' ? 'snow' : 'chalk', climber.x, climber.y);
-      else if (event === 'land') this.weather.burst(zone === 'ice' || zone === 'summit' ? 'snow' : 'pebbles', climber.x, climber.y - REACH.standingHands);
-      else if (event === 'whipper' || event === 'exhausted') this.weather.burst('pebbles', climber.x, climber.y);
+      const icy = zone === 'ice' || zone === 'summit';
+      if (event === 'grab' || event === 'mantle') this.weather.burst(icy ? 'snow' : 'chalk', climber.x, climber.y);
+      else if (event === 'slip') {
+        this.slip = 1;
+        this.weather.burst(icy ? 'snow' : 'pebbles', climber.x, climber.y);
+      }
     }
   }
 
   private follow(climber: Climber, dt: number): number {
     const minCam = lowestCamera(this.width, this.height);
-    const lead = climber.mode === 'caught' ? 0 : 36;
-    const target = Math.max(minCam, Math.min(this.level.height + 40, climber.y + lead));
+    const target = Math.max(minCam, Math.min(this.level.height + 40, climber.y + CAMERA_LEAD));
     if (this.camY === null) this.camY = target;
-    this.camY += (target - this.camY) * Math.min(1, dt * (climber.mode === 'caught' ? 2 : 3.5));
+    this.camY += (target - this.camY) * Math.min(1, dt * 3.5);
     return this.camY;
   }
 
@@ -101,6 +103,7 @@ export class AscensionRenderer {
     const fog = this.weather.fogAt(camY);
     this.weather.drawScreen(ctx, this.width, this.height, ambience.snow, windy ? frame.gust : 0, fog);
     this.vignette(ambience.skyTop);
+    if (this.slip > 0) this.slipFlash();
     this.slip = Math.max(0, this.slip - dt * 3);
     if (frame.labels && this.look) drawKeyBadges(ctx, view, level, climber, { labels: frame.labels, slip: this.slip, time: frame.time });
     return view;
@@ -127,7 +130,7 @@ export class AscensionRenderer {
   private pose(climber: Climber, frame: Frame, dt: number): Pose {
     const zone = zoneAt(this.level, climber.y).id;
     const tools = zone === 'ice' || zone === 'summit';
-    const base = { time: frame.time, facing: climber.facing, tools, wind: frame.gust, tired: 1 - climber.stamina / 100 };
+    const base = { time: frame.time, facing: climber.facing, tools, wind: frame.gust };
     const moved = Math.abs(climber.x - this.lastX) > 0.01;
     this.lastX = climber.x;
     this.walking = moved ? 0.15 : Math.max(0, this.walking - dt);
@@ -141,10 +144,6 @@ export class AscensionRenderer {
       }
       case 'stand':
         return { ...base, kind: this.walking > 0 ? 'walk' : 'stand' };
-      case 'air':
-        return { ...base, kind: 'air', vx: climber.vx };
-      case 'caught':
-        return { ...base, kind: 'caught' };
       case 'summit':
         return { ...base, kind: 'summit' };
       default:
@@ -157,7 +156,6 @@ export class AscensionRenderer {
     const pose = this.pose(climber, frame, dt);
     const x = sx(view, climber.x);
     let y = sy(view, climber.y);
-    if (climber.mode === 'caught') y += Math.sin(Math.min(1, climber.caughtStep / 20) * Math.PI) * 10 * view.scale;
     if (climber.slipSteps > 0) y += Math.sin((1 - climber.slipSteps / SLIP.steps) * Math.PI) * 7 * view.scale;
     if (climber.move?.jete) y -= Math.sin((climber.move.step / climber.move.steps) * Math.PI) * 14 * view.scale;
     ctx.save();
@@ -169,6 +167,15 @@ export class AscensionRenderer {
     ctx.fill();
     drawClimberBack(ctx, look, pose);
     ctx.restore();
+  }
+
+  private slipFlash(): void {
+    const { ctx, width, height } = this;
+    const g = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.3, width / 2, height / 2, Math.max(width, height) * 0.75);
+    g.addColorStop(0, 'rgba(244,63,94,0)');
+    g.addColorStop(1, `rgba(244,63,94,${0.32 * this.slip})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, width, height);
   }
 
   private vignette(color: readonly [number, number, number]): void {

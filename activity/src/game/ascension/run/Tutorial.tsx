@@ -28,7 +28,7 @@ export function Tutorial({ labels, touch, onDone }: { labels: KeyLabels; touch: 
             Chaque prise à portée affiche sa lettre : {touch ? 'touche le même bouton' : 'appuie sur la même touche'} pour l’attraper. Les lettres en sourdine annoncent la suite.
           </Rule>
           <Rule visual={<KeyCap hold="Space" labels={labels} />} title="Touche dorée : le jeté">
-            Prise trop haute pour le bras : {jete} pour sauter jusqu’à elle. Ça coûte du souffle.
+            Prise trop haute pour le bras : {jete} pour sauter jusqu’à elle.
           </Rule>
           <Rule
             visual={
@@ -38,7 +38,7 @@ export function Tutorial({ labels, touch, onDone }: { labels: KeyLabels; touch: 
             }
             title="Mauvaise touche : tu glisses"
           >
-            La main ne répond plus un instant et le souffle baisse. Pas de chute tant qu’il en reste.
+            Tu gardes la prise, mais la main ne répond plus un instant, le chrono prend +1 s et le combo retombe.
           </Rule>
           <Rule
             visual={
@@ -51,7 +51,7 @@ export function Tutorial({ labels, touch, onDone }: { labels: KeyLabels; touch: 
             Les bonnes touches sans traîner retirent du temps au chrono. Plus haut, il faut aller plus vite.
           </Rule>
         </ul>
-        <p className="mt-3 text-center text-xs text-white/55">Le souffle fond sur les petites prises et revient sur les grosses et sur les vires.</p>
+        <p className="mt-3 text-center text-xs text-white/55">Plus haut et dans les rafales, une glissade coûte un peu plus cher.</p>
         <div className="mt-4">
           <MenuButton primary autoFocus testId="ascension-tutorial-go" icon={<Play size={18} />} onClick={onDone}>
             C’est parti

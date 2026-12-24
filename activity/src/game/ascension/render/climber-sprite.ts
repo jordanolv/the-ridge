@@ -1,6 +1,6 @@
 import type { ClimberLook } from '../../../../../src/features/ascension/characters';
 
-export type PoseKind = 'hang' | 'reach' | 'stand' | 'walk' | 'air' | 'caught' | 'summit';
+export type PoseKind = 'hang' | 'reach' | 'stand' | 'walk' | 'air' | 'summit';
 
 export interface Pose {
   kind: PoseKind;
@@ -11,7 +11,6 @@ export interface Pose {
   tools: boolean;
   vx?: number;
   wind?: number;
-  tired?: number;
 }
 
 type Point = [number, number];
@@ -92,7 +91,7 @@ function headwear(ctx: CanvasRenderingContext2D, look: ClimberLook, cx: number, 
 export function drawClimberBack(ctx: CanvasRenderingContext2D, look: ClimberLook, pose: Pose): void {
   const { time, tools } = pose;
   const wind = pose.wind ?? 0;
-  const breathe = Math.sin(time * (2.2 + (pose.tired ?? 0) * 3)) * 0.6;
+  const breathe = Math.sin(time * 2.2) * 0.6;
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -154,15 +153,6 @@ export function drawClimberBack(ctx: CanvasRenderingContext2D, look: ClimberLook
       footL = [-5, 47 + Math.sin(time * 9) * 1.5];
       footR = [5, 46 - Math.sin(time * 9) * 1.5];
       legBend = 0.15;
-      break;
-    }
-    case 'caught': {
-      tilt = Math.sin(time * 4.5) * 0.35;
-      handL = [-12, 14 + Math.sin(time * 9) * 3];
-      handR = [12, 14 - Math.sin(time * 9) * 3];
-      footL = [-6, 46];
-      footR = [6, 46];
-      shoulderY = 14;
       break;
     }
     default:

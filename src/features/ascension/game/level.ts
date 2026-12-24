@@ -2,6 +2,7 @@ import { WALL_MARGIN, WALL_WIDTH, WIND, type HoldKind } from './constants';
 import type { AscensionCourse, CourseShape } from './courses';
 import { assignKeys, type HoldKey } from './keys';
 import { between, createRng, type Rng } from './rng';
+import { withoutDeadEnds } from './route';
 
 export type ZoneId = 'forest' | 'rock' | 'ice' | 'summit';
 
@@ -257,7 +258,7 @@ export function generateLevel(seed: number, shape: CourseShape): Level {
   const { holds, ledges } = withKeys(seed, drafts, builder.ledges);
   const zones = ZONES.map((zone, i) => ({ id: zone.id, name: zone.name, from: i === 0 ? -Infinity : ZONES[i - 1].until * height, to: zone.until === 1 ? Infinity : zone.until * height }));
 
-  return {
+  return withoutDeadEnds({
     seed,
     width: WALL_WIDTH,
     height,
@@ -268,7 +269,7 @@ export function generateLevel(seed: number, shape: CourseShape): Level {
     relays: builder.relays,
     windFrom: WIND.fromHeight * height,
     summit: ledges[summit.id],
-  };
+  });
 }
 
 /** `holds` doit être trié par hauteur : l'indice devient l'identifiant. */
@@ -295,18 +296,3 @@ export function levelFor(course: AscensionCourse): Level {
 export function zoneAt(level: Level, y: number): Zone {
   return level.zones.find(zone => y < zone.to) ?? level.zones[level.zones.length - 1];
 }
-
-/** Indice de la première prise dont y ≥ `y` (les prises sont triées par hauteur). */
-export function firstHoldAbove(holds: readonly Hold[], y: number): number {
-  let lo = 0;
-  let hi = holds.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (holds[mid].y < y) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
-export const featureAt = (level: Level, kind: FeatureKind, x: number, y: number) =>
-  level.features.some(f => f.kind === kind && x >= f.x1 && x <= f.x2 && y >= f.y1 && y <= f.y2);

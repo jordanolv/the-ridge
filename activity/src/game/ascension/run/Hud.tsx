@@ -1,7 +1,7 @@
 import { useMemo, useRef, type MutableRefObject } from 'react';
 import type { AscensionCharacter } from '../../../../../src/features/ascension/characters';
 import type { ClimbEvent } from '../../../../../src/features/ascension/game/climber';
-import { REACH, STAMINA, STEPS_PER_SECOND } from '../../../../../src/features/ascension/game/constants';
+import { REACH, STEPS_PER_SECOND } from '../../../../../src/features/ascension/game/constants';
 import type { AscensionCourse } from '../../../../../src/features/ascension/game/courses';
 import type { Level, Zone } from '../../../../../src/features/ascension/game/level';
 import { comboTier } from '../../../../../src/features/ascension/game/pace';
@@ -10,7 +10,7 @@ import { metersClimbed, type World } from '../../../../../src/features/ascension
 import { formatNumber } from '../../../lib/format';
 import { hintText, type Hint } from './hints';
 
-type Slot = 'chrono' | 'bonus' | 'combo' | 'altitude' | 'zone' | 'stamina' | 'staminaWrap' | 'progress' | 'toast' | 'banner' | 'hint' | 'wind';
+type Slot = 'chrono' | 'bonus' | 'penalty' | 'combo' | 'altitude' | 'zone' | 'progress' | 'toast' | 'banner' | 'hint' | 'wind';
 
 export type HudRefs = MutableRefObject<Partial<Record<Slot, HTMLElement | null>>>;
 
@@ -24,12 +24,6 @@ interface HudState {
   touch: boolean;
 }
 
-const TOASTS: Partial<Record<ClimbEvent, string>> = {
-  whipper: 'Chute ! La corde te retient',
-  respawn: 'Retour au dernier relais',
-  exhausted: 'À bout de souffle, tu lâches',
-};
-
 const TOAST_MS = 1800;
 const BANNER_MS = 2600;
 const CONTROLS_HINT_SECONDS = 7;
@@ -38,6 +32,13 @@ const CONTROLS_TEXT = {
   touch: 'Touche le bouton de la lettre affichée sur la prise · Jeté sur les touches dorées',
 };
 const TIER_CLASSES = ['text-white/80', 'text-glow-cyan', 'text-glow-violet', 'text-glow-pink', 'text-glow-pink'];
+const SLIP_FLASH: Keyframe[] = [
+  { color: '#fda4af', transform: 'scale(1.18)' },
+  { color: '#fda4af', transform: 'scale(1)', offset: 0.4 },
+  { color: '#ffffff', transform: 'scale(1)' },
+];
+
+const secondsText = (steps: number) => (stepsToMs(steps) / 1000).toFixed(2);
 
 export function useHudWriter() {
   const refs: HudRefs = useRef({});
@@ -45,6 +46,7 @@ export function useHudWriter() {
   const toastUntil = useRef(0);
   const bannerUntil = useRef(0);
   const zoneId = useRef('');
+  const slipFlash = useRef({ world: null as World | null, penaltySteps: 0, text: '' });
 
   return useMemo(() => {
     const write = (slot: Slot, key: string, apply: (el: HTMLElement) => void) => {
@@ -76,22 +78,29 @@ export function useHudWriter() {
       event(event: ClimbEvent, world: World) {
         if (event === 'relay') {
           const ledge = world.level.ledges[world.climber.checkpoint];
-          show('toast', `Relais ${ledge.relay} / ${world.level.relays - 1} — point de reprise`, toastUntil, TOAST_MS);
+          show('toast', `Relais ${ledge.relay} / ${world.level.relays - 1}`, toastUntil, TOAST_MS);
           return;
         }
-        const text = TOASTS[event];
-        if (text) show('toast', text, toastUntil, TOAST_MS);
+        if (event === 'slip') {
+          const flash = slipFlash.current;
+          const before = flash.world === world ? flash.penaltySteps : 0;
+          slipFlash.current = { world, penaltySteps: world.climber.penaltySteps, text: `+${secondsText(world.climber.penaltySteps - before)} s` };
+          refs.current.chrono?.animate(SLIP_FLASH, { duration: 700, easing: 'ease-out' });
+        }
       },
       update(world: World, state: HudState) {
         const { climber } = world;
         const seconds = state.steps / STEPS_PER_SECOND;
         write('chrono', formatRunTime(stepsToMs(state.steps)), el => (el.textContent = formatRunTime(stepsToMs(state.steps))));
-        const bonus = climber.bonusSteps > 0 ? `combo −${(stepsToMs(climber.bonusSteps) / 1000).toFixed(2)} s` : '';
+        const bonus = climber.bonusSteps > 0 ? `combo −${secondsText(climber.bonusSteps)} s` : '';
         write('bonus', bonus, el => (el.textContent = bonus));
-        const combo = climber.slipSteps > 0 ? 'slip' : climber.combo >= 2 ? `${climber.combo}` : '';
+        const penalty = climber.penaltySteps > 0 ? `glissades +${secondsText(climber.penaltySteps)} s` : '';
+        write('penalty', penalty, el => (el.textContent = penalty));
+        const slipping = climber.slipSteps > 0;
+        const combo = slipping ? `slip:${slipFlash.current.text}` : climber.combo >= 2 ? `${climber.combo}` : '';
         write('combo', combo, el => {
-          el.textContent = combo === 'slip' ? 'Glissade !' : combo ? `×${combo}` : '';
-          el.className = `block text-sm font-black tabular-nums transition ${combo === 'slip' ? 'text-rose-300' : TIER_CLASSES[comboTier(climber.combo)]}`;
+          el.textContent = slipping ? `Glissade ${slipFlash.current.text}` : combo ? `×${combo}` : '';
+          el.className = `block text-sm font-black tabular-nums transition ${slipping ? 'text-rose-300' : TIER_CLASSES[comboTier(climber.combo)]}`;
         });
         const altitude = state.course.baseAltitude + metersClimbed(climber.y - REACH.standingHands);
         write('altitude', String(altitude), el => (el.textContent = `${formatNumber(altitude)} m`));
@@ -100,22 +109,16 @@ export function useHudWriter() {
           if (zoneId.current) show('banner', `${state.zone.name} · ${formatNumber(altitude)} m`, bannerUntil, BANNER_MS);
           zoneId.current = state.zone.id;
         }
-        const stamina = Math.round((climber.stamina / STAMINA.max) * 100);
-        write('stamina', String(stamina), el => {
-          el.style.width = `${stamina}%`;
-          el.style.background = stamina < 25 ? '#f87171' : stamina < 50 ? '#fbbf24' : 'linear-gradient(90deg,#67e8f9,#a78bfa)';
-        });
-        write('staminaWrap', stamina < 25 ? 'low' : 'ok', el => el.classList.toggle('animate-pulse', stamina < 25));
         const progress = Math.max(0, Math.min(1, climber.y / world.level.height));
         write('progress', progress.toFixed(3), el => (el.style.bottom = `${progress * 100}%`));
-        const wind = state.gust !== 0 ? `Rafale ${state.gust > 0 ? '→' : '←'}` : state.warning !== 0 ? `Le vent se lève ${state.warning > 0 ? '→' : '←'}` : '';
+        const wind = state.gust !== 0 ? `Rafale ${state.gust > 0 ? '→' : '←'} · glissade plus chère` : state.warning !== 0 ? `Le vent se lève ${state.warning > 0 ? '→' : '←'}` : '';
         write('wind', wind, el => {
           el.textContent = wind;
           el.style.opacity = wind ? '1' : '0';
         });
         const hint = seconds < CONTROLS_HINT_SECONDS && climber.mode === 'stand' ? (state.touch ? 'touch' : 'keyboard') : state.hint ?? '';
         write('hint', hint, el => {
-          el.textContent = hint === 'touch' || hint === 'keyboard' ? CONTROLS_TEXT[hint] : hint ? hintText(hint as Exclude<Hint, null>, state.touch) : '';
+          el.textContent = hint === 'touch' || hint === 'keyboard' ? CONTROLS_TEXT[hint] : hint ? hintText(state.touch) : '';
           el.style.opacity = hint ? '1' : '0';
         });
         hide('toast', toastUntil);
@@ -155,6 +158,7 @@ export function Hud({ refs, character, avatar, course, level, touch }: HudProps)
       <div className="top-below-overlay-3 absolute left-1/2 -translate-x-1/2 rounded-xl border border-white/10 bg-night-950/55 px-3 py-1 text-center backdrop-blur">
         <span ref={set('chrono')} data-testid="ascension-chrono" className="block font-mono text-xl font-black tabular-nums">0:00.00</span>
         <span ref={set('bonus')} data-testid="ascension-bonus" className="block font-mono text-[10px] font-bold text-amber-200/90" />
+        <span ref={set('penalty')} data-testid="ascension-penalty" className="block font-mono text-[10px] font-bold text-rose-300/90" />
         <span ref={set('combo')} data-testid="ascension-combo" className="block text-sm font-black" />
       </div>
 
@@ -173,15 +177,7 @@ export function Hud({ refs, character, avatar, course, level, touch }: HudProps)
 
       <div className={`absolute inset-x-0 flex flex-col items-center gap-2 px-4 ${touch ? 'top-below-overlay-28 flex-col-reverse' : 'bottom-6'}`}>
         <p ref={set('hint')} className="max-w-md rounded-full bg-night-950/60 px-3 py-1 text-center text-xs font-semibold text-white/85 opacity-0 backdrop-blur transition-opacity" />
-        <div ref={set('staminaWrap')} className="w-56 max-w-[70vw]">
-          <div className="mb-0.5 flex justify-between text-[10px] font-bold uppercase tracking-wider text-white/70">
-            <span>Souffle</span>
-            <span ref={set('wind')} className="text-cyan-100 opacity-0 transition-opacity" />
-          </div>
-          <div className="h-2.5 overflow-hidden rounded-full border border-white/15 bg-night-950/60">
-            <div ref={set('stamina')} data-testid="ascension-stamina" className="h-full rounded-full" style={{ width: '100%' }} />
-          </div>
-        </div>
+        <span ref={set('wind')} className="rounded-full bg-night-950/55 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-100 opacity-0 backdrop-blur transition-opacity" />
       </div>
 
       <p ref={set('banner')} data-testid="ascension-zone-banner" className="absolute inset-x-0 top-1/4 text-center text-xl font-black uppercase tracking-[0.2em] text-white opacity-0 drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)] transition duration-500" />

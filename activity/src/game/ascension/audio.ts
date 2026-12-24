@@ -108,7 +108,6 @@ export class GameAudio {
         this.tone(140, 0.08, 'sine', 0.25);
         break;
       case 'mantle':
-      case 'land':
         this.tone(110, 0.14, 'sine', 0.35);
         this.hiss(0.12, 900, 300, 0.25);
         break;
@@ -118,17 +117,12 @@ export class GameAudio {
       case 'slip':
         this.hiss(0.22, 1800, 500, 0.3);
         this.tone(180, 0.18, 'triangle', 0.14, 0, 110);
+        this.tone(233, 0.1, 'square', 0.1, 0.08);
+        this.tone(156, 0.22, 'square', 0.1, 0.18);
         break;
       case 'combo':
         this.tone(784, 0.12, 'triangle', 0.16);
         this.tone(1175, 0.2, 'triangle', 0.14, 0.08);
-        break;
-      case 'exhausted':
-        this.tone(320, 0.35, 'triangle', 0.18, 0, 140);
-        break;
-      case 'whipper':
-        this.hiss(0.6, 2200, 300, 0.4);
-        this.tone(90, 0.4, 'sawtooth', 0.12, 0.45, 60);
         break;
       case 'relay':
         this.tone(660, 0.18, 'sine', 0.25);

@@ -1,4 +1,4 @@
-import { PIXELS_PER_METER, STEP_SECONDS, WIND } from './constants';
+import { PIXELS_PER_METER } from './constants';
 import { stepsToMs } from './run-time';
 import { createClimber, stepClimber, type ClimbEvent, type Climber, type PlayerInput } from './climber';
 import type { Level } from './level';
@@ -24,7 +24,6 @@ export function cloneWorld(world: World): World {
     climber: {
       ...climber,
       move: climber.move && { ...climber.move, target: { ...climber.move.target } },
-      air: climber.air && { ...climber.air },
     },
     steps: world.steps,
     reachedSummit: world.reachedSummit,
@@ -32,21 +31,18 @@ export function cloneWorld(world: World): World {
   };
 }
 
-export function gustAccel(world: World): number {
-  if (!isWindy(world.level, world.climber.y)) return 0;
-  return windAt(world.level, world.steps).gust * WIND.accel;
-}
+const gusting = (world: World) => isWindy(world.level, world.climber.y) && windAt(world.level, world.steps).gust !== 0;
 
 export function stepWorld(world: World, input: PlayerInput): void {
   if (world.reachedSummit) return;
-  stepClimber(world.climber, input, world.level, { gustAccel: gustAccel(world) }, STEP_SECONDS, world.events);
+  stepClimber(world.climber, input, world.level, { gusting: gusting(world) }, world.events);
   world.steps++;
   if (world.climber.mode === 'summit') world.reachedSummit = true;
 }
 
 export const metersClimbed = (y: number) => Math.max(0, Math.round(y / PIXELS_PER_METER));
 
-/** Le temps classé : le chrono moins ce que les combos ont rapporté. */
-export const rankedSteps = (world: World) => world.steps - world.climber.bonusSteps;
+/** Le temps classé : le chrono moins ce que les combos ont rapporté, plus les pénalités des glissades. */
+export const rankedSteps = (world: World) => world.steps - world.climber.bonusSteps + world.climber.penaltySteps;
 
 export const rankedMs = (world: World) => stepsToMs(rankedSteps(world));

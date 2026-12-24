@@ -131,9 +131,11 @@ async function menus(browser, problems) {
   const lit = await litKeys(page);
   const wrong = GRIP_KEYS.find(key => !lit.includes(key));
   await page.keyboard.press(wrong);
-  await page.getByTestId('ascension-combo').getByText('Glissade !').waitFor({ timeout: 2_000 });
+  await page.getByTestId('ascension-combo').getByText(/^Glissade \+\d+\.\d{2} s$/).waitFor({ timeout: 2_000 });
+  await page.getByTestId('ascension-penalty').getByText(/^glissades \+\d+\.\d{2} s$/).waitFor({ timeout: 2_000 });
   await page.screenshot({ path: `${OUT}/09-mauvaise-touche.png` });
-  step(`7. une mauvaise touche (${wrong}) fait glisser sans faire tomber`);
+  assert.ok((await altitude(page)) >= climbed, 'la glissade ne fait pas perdre de hauteur');
+  step(`7. une mauvaise touche (${wrong}) fait glisser sans lâcher et ajoute une pénalité au chrono`);
 
   await page.keyboard.press('Escape');
   await page.getByTestId('ascension-pause').waitFor();
@@ -164,7 +166,7 @@ async function autoplay(browser, problems) {
   await settle(page, 800);
   await page.getByTestId('ascension-bonus-detail').waitFor();
   await page.screenshot({ path: `${OUT}/14-sommet-fin.png` });
-  step('10. sommet et écran de fin (temps moins le bonus des combos, combo max, rang)');
+  step('10. sommet et écran de fin (temps, bonus des combos, glissades, rang)');
   await context.close();
 }
 

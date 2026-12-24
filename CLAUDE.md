@@ -556,32 +556,37 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
 - **Une touche par prise** (`keys.ts`) : chaque prise et chaque vire porte une des quatre touches
   physiques `KeyW` `KeyA` `KeyS` `KeyD` (affichées Z Q S D en AZERTY, W A S D en QWERTY, flèches
   en doublon), tirée à part de la géométrie et différente de celle des voisines tant qu'il en reste
-  une ; les prises d'après un écart prennent Espace (jeté, portée 136 px, coûte du souffle). Une
+  une ; les prises d'après un écart prennent Espace (jeté, portée 136 px). Une
   frappe attrape la prise allumée pour cette touche (`reach.ts` : portée 80 px, une seule par touche,
   la plus haute ; depuis une vire on la longe d'abord ; opérations exactes seulement, ni racine ni
-  trigo, pour que Node et le navigateur choisissent pareil). Mauvaise touche : glissade (0,3 s sans
-  réponse, souffle −8 à −16), jamais de chute directe. Une frappe dans les 12 derniers pas d'un
-  mouvement est jouée à l'arrivée, avant elle est ignorée.
+  trigo, pour que Node et le navigateur choisissent pareil). Mauvaise touche : glissade sur place,
+  jamais de chute (0,3 s sans réponse, combo remis à zéro, pénalité au chrono de 1 s au pied à
+  1,3 s au sommet, +0,5 s dans une rafale : `slipPenaltySteps` dans `pace.ts`). Une frappe dans les
+  12 derniers pas d'un mouvement est jouée à l'arrivée, avant elle est ignorée.
 - Combo (`pace.ts`) : une bonne touche dans la fenêtre (1 s au pied, 0,45 s au sommet) depuis
   l'arrivée le fait monter ; tous les 5, un palier retire 50 ms de plus au chrono à chaque prise
-  (×4 au plus). Plus haut, fenêtre plus courte, glissade plus chère et petites prises plus usantes.
+  (×4 au plus). Plus haut, fenêtre plus courte et glissade plus chère.
   Disposition clavier : `navigator.keyboard.getLayoutMap()` si l'iframe l'accorde, sinon la langue,
   corrigée à la première frappe (`event.key` de `KeyW`) ; forçable dans les options.
-- Souffle : fond selon la prise (réglette, plat, glace ; surplomb ×1,6, rafale ×1,6, cheminée
-  ×0,35), revient sur les grosses prises et les vires. Vide, on lâche ; une chute de plus de
-  150 px est retenue par la corde et ramène au dernier relais.
+- Pas de jauge d'effort ni de chute : le type de prise, les surplombs et les cheminées sont
+  visuels, les rafales ne font que renchérir la glissade, les relais ne servent qu'à ancrer la corde.
+  Sans chute, une prise sans sortie bloquerait le joueur pour de bon : le générateur retire celles
+  d'où le sommet n'est plus accessible (`route.ts`, `withoutDeadEnds`), et un test parcourt en largeur
+  chaque voie avec le vrai moteur (`findStrandedStates`) — trouver une ascension ne prouve pas l'absence d'impasse.
 - `game/autopilot.ts` cherche une suite d'entrées jusqu'au sommet en jouant le vrai moteur : les
   tests prouvent ainsi que chaque montagne se grimpe et que son journal est accepté ; l'aperçu
   de dev (Vite) s'en sert pour les captures (`?view=ascension&autoplay=12&course=meleze`). Il sort un
   journal valide : **jamais dans le bundle de prod**. `run/autoplay.ts` ne le charge que sous
   `import.meta.env.DEV`, et `vite.config.ts` fait échouer le build s'il y entre quand même.
   **Changer une constante du moteur ou un `shape` de `courses.ts` peut rendre une voie
-  infranchissable** : `npm test` le dit, et les records existants ne sont plus comparables
-  (nouvel `id` de montagne dans ce cas).
+  infranchissable** : `npm test` le dit, et les records existants ne sont plus comparables :
+  monter `RANKING_VERSION` (`courses.ts`), les records sont rangés sous `rankingKey` (`<id>@v<version>`),
+  les anciens restent en base hors classement. Les liens `?course=<id>` ne changent pas.
 - Le client n'envoie jamais son temps : il enregistre la touche frappée à chaque pas de simulation
   (`game/input-log.ts`, compressée en plages ; une frappe dure un pas, jamais la même touche deux pas
   de suite) et le serveur **rejoue la course** avec le même moteur (`game/replay.ts`). Temps officiel
-  = nombre de pas × 1/120 s, moins le bonus des combos recalculé par le rejeu, donc pauses exclues.
+  = nombre de pas × 1/120 s, moins le bonus des combos, plus la pénalité des glissades, tous deux
+  recalculés par le rejeu, donc pauses exclues.
   Refus (`services/run-verdict.ts`) : journal illisible (dont une touche tenue plusieurs pas) ou
   > 30 min de jeu, journal plus long que le temps écoulé côté serveur (+2 s, vérifié *avant* le
   rejeu pour borner le CPU, ~0,5 s au pire), sommet pas atteint pile au dernier pas.
@@ -598,7 +603,7 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
   confirmation avant de quitter. Le plein écran garde `PackTheater` monté ; un pack ouvert ailleurs met la course en pause.
 - Le contrat d'API est `src/features/ascension/ascension.types.ts`.
 - Nouvelle montagne = une entrée dans `game/courses.ts` (id, graine, `shape`) : les records sont
-  rangés par `courseId`. E2E navigateur : `activity/e2e/ascension.mjs` (workflow
+  rangés par `rankingKey(course)` dans le champ `courseId`. E2E navigateur : `activity/e2e/ascension.mjs` (workflow
   `e2e-ascension.yml`, captures en artefact).
 
 ## TCG (`src/features/tcg/`)

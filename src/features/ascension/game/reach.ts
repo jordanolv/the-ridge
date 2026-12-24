@@ -1,6 +1,6 @@
-import { BODY, JETE, REACH, STEPS_PER_SECOND } from './constants';
+import { JETE, REACH, STEPS_PER_SECOND, WALK_SPEED } from './constants';
 import { JETE_KEY, type HoldKey } from './keys';
-import { firstHoldAbove, type Level } from './level';
+import type { Hold, Level } from './level';
 
 export interface ReachTarget {
   kind: 'hold' | 'ledge';
@@ -19,6 +19,18 @@ export interface ReachOrigin {
   y: number;
   hold: number;
   ledge: number;
+}
+
+/** Indice de la première prise dont y ≥ `y` (les prises sont triées par hauteur). */
+export function firstHoldAbove(holds: readonly Hold[], y: number): number {
+  let lo = 0;
+  let hi = holds.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (holds[mid].y < y) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 const R2 = REACH.radius * REACH.radius;
@@ -70,4 +82,4 @@ export function reachTargets(level: Level, origin: ReachOrigin): ReachTarget[] {
 
 export const targetForKey = (level: Level, origin: ReachOrigin, key: HoldKey) => reachTargets(level, origin).find(target => target.key === key) ?? null;
 
-export const walkSteps = (fromX: number, toX: number) => Math.floor((Math.abs(toX - fromX) * STEPS_PER_SECOND) / BODY.walkSpeed);
+export const walkSteps = (fromX: number, toX: number) => Math.floor((Math.abs(toX - fromX) * STEPS_PER_SECOND) / WALK_SPEED);

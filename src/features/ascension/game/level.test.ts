@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findAscent } from './autopilot';
+import { findAscent, findStrandedStates } from './autopilot';
 import { REACH } from './constants';
 import { COURSES } from './courses';
 import { generateLevel, levelFor } from './level';
 import { replayRun } from './replay';
+import { strandedSpots } from './route';
 import { windAt } from './wind';
 
 test('une graine donne toujours la même voie', () => {
@@ -35,6 +36,12 @@ for (const course of COURSES) {
     const replay = replayRun(level, runs);
     assert.equal(replay.reachedSummit, true);
     assert.ok(replay.steps / 120 > 20, 'une ascension prend du temps');
+  });
+
+  test(`${course.name} : aucune prise ni vire atteignable n’est une impasse (parcours en largeur du vrai moteur)`, () => {
+    const level = levelFor(course);
+    assert.deepEqual(findStrandedStates(level), []);
+    assert.deepEqual(strandedSpots(level), []);
   });
 }
 

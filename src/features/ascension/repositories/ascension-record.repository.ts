@@ -1,10 +1,12 @@
+import { rankingKey, type AscensionCourse } from '../game/courses';
 import AscensionRecordModel, { type AscensionRecord } from '../models/ascension-record.model';
 
-const ranked = (courseId: string) => ({ courseId, bestMs: { $ne: null } });
+const ranked = (course: AscensionCourse) => ({ courseId: rankingKey(course), bestMs: { $ne: null } });
 
 export class AscensionRecordRepository {
   /** Compte l'arrivée et ne remplace le record que s'il est battu, en une écriture conditionnelle. */
-  static async recordFinish(userId: string, courseId: string, displayName: string, characterId: string, timeMs: number, at: Date): Promise<{ bestMs: number; improved: boolean }> {
+  static async recordFinish(userId: string, course: AscensionCourse, displayName: string, characterId: string, timeMs: number, at: Date): Promise<{ bestMs: number; improved: boolean }> {
+    const courseId = rankingKey(course);
     const before = await AscensionRecordModel.findOneAndUpdate(
       { userId, courseId },
       { $inc: { finishedRuns: 1 }, $set: { displayName } },
@@ -21,19 +23,19 @@ export class AscensionRecordRepository {
     return { bestMs: timeMs, improved: true };
   }
 
-  static async top(courseId: string, limit: number): Promise<AscensionRecord[]> {
-    return AscensionRecordModel.find(ranked(courseId)).sort({ bestMs: 1, achievedAt: 1 }).limit(limit).lean<AscensionRecord[]>();
+  static async top(course: AscensionCourse, limit: number): Promise<AscensionRecord[]> {
+    return AscensionRecordModel.find(ranked(course)).sort({ bestMs: 1, achievedAt: 1 }).limit(limit).lean<AscensionRecord[]>();
   }
 
-  static async find(userId: string, courseId: string): Promise<AscensionRecord | null> {
-    return AscensionRecordModel.findOne({ userId, courseId }).lean<AscensionRecord | null>();
+  static async find(userId: string, course: AscensionCourse): Promise<AscensionRecord | null> {
+    return AscensionRecordModel.findOne({ userId, courseId: rankingKey(course) }).lean<AscensionRecord | null>();
   }
 
-  static async countFaster(courseId: string, timeMs: number): Promise<number> {
-    return AscensionRecordModel.countDocuments({ courseId, bestMs: { $lt: timeMs } });
+  static async countFaster(course: AscensionCourse, timeMs: number): Promise<number> {
+    return AscensionRecordModel.countDocuments({ courseId: rankingKey(course), bestMs: { $lt: timeMs } });
   }
 
-  static async countRanked(courseId: string): Promise<number> {
-    return AscensionRecordModel.countDocuments(ranked(courseId));
+  static async countRanked(course: AscensionCourse): Promise<number> {
+    return AscensionRecordModel.countDocuments(ranked(course));
   }
 }

@@ -30,8 +30,9 @@ interface ResultPanelProps {
 export function ResultPanel({ phase, result, course, climber, rawMs, onRetry, onResend, onLeaderboard, onMenu }: ResultPanelProps) {
   const summit = course.baseAltitude + metersClimbed(levelFor(course).height);
   const ok = result?.ok ? result : null;
-  const { falls, bestCombo, slips } = climber;
+  const { bestCombo, slips } = climber;
   const bonusMs = stepsToMs(climber.bonusSteps);
+  const penaltyMs = stepsToMs(climber.penaltySteps);
   return (
     <div data-testid="ascension-result" className="absolute inset-0 z-30 grid place-items-center bg-gradient-to-b from-night-950/10 via-night-950/40 to-night-950/80 p-5 md:justify-items-end md:bg-gradient-to-r md:from-transparent md:via-night-950/20 md:to-night-950/75 md:px-16">
       <div className="glass animate-rise w-full max-w-sm p-6 text-center">
@@ -47,9 +48,11 @@ export function ResultPanel({ phase, result, course, climber, rawMs, onRetry, on
             <p data-testid="ascension-final-time" className="mt-5 font-mono text-5xl font-black tabular-nums">
               {formatRunTime(ok.timeMs)}
             </p>
-            {bonusMs > 0 && (
+            {(bonusMs > 0 || penaltyMs > 0) && (
               <p data-testid="ascension-bonus-detail" className="mt-1 font-mono text-xs text-white/60">
-                chrono {formatRunTime(rawMs)} <span className="text-amber-200">− combo {(bonusMs / 1000).toFixed(2)} s</span>
+                chrono {formatRunTime(rawMs)}
+                {bonusMs > 0 && <span className="text-amber-200"> − combo {seconds(bonusMs)} s</span>}
+                {penaltyMs > 0 && <span className="text-rose-300"> + glissades {seconds(penaltyMs)} s</span>}
               </p>
             )}
             {ok.improved ? (
@@ -59,8 +62,8 @@ export function ResultPanel({ phase, result, course, climber, rawMs, onRetry, on
             )}
             <div className="mt-5 grid grid-cols-3 gap-2 text-center">
               <Stat label="Rang" value={`${ok.rank}${ok.rank === 1 ? 'er' : 'e'}`} sub={`sur ${ok.players}`} />
-              <Stat label="Combo max" value={`×${bestCombo}`} sub={slips === 0 ? 'sans glissade' : `${slips} glissade${slips > 1 ? 's' : ''}`} />
-              <Stat label="Chutes" value={String(falls)} sub={falls === 0 ? 'sans faute' : 'rattrapées'} />
+              <Stat label="Combo max" value={`×${bestCombo}`} sub={bonusMs > 0 ? `−${seconds(bonusMs)} s` : 'sans palier'} />
+              <Stat label="Glissades" value={String(slips)} sub={slips === 0 ? 'sans faute' : `+${seconds(penaltyMs)} s`} />
             </div>
           </>
         )}
@@ -84,6 +87,8 @@ export function ResultPanel({ phase, result, course, climber, rawMs, onRetry, on
     </div>
   );
 }
+
+const seconds = (ms: number) => (ms / 1000).toFixed(2);
 
 function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
