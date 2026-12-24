@@ -39,5 +39,6 @@ groupes → double, suisse → double, ligue seule, ligue → playoffs).
   n'a qu'une phase de chaque type : les ids restent uniques dans une édition.
 
 Le Swiss + double élimination de la Kickoff est un format parmi d'autres :
-`kickoff-parity.test.ts` rejoue des éditions avec l'ancien moteur de tableau et le moteur de
-formats, passage par passage, et exige les mêmes matchs (appariements, ids, passages, liens).
+`kickoff-parity.test.ts` rejoue avec le moteur de formats des éditions figées par l'ancien moteur
+de tableau (`testing/fixtures/kickoff-format-parity.json`), passage par passage, et exige les mêmes
+matchs (appariements, ids, passages, liens).
