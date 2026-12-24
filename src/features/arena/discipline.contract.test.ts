@@ -128,3 +128,26 @@ test('anti-spoiler : un tableau final ne nomme aucun qualifié des groupes tant 
   for (const match of groupMatches.filter(candidate => candidate.round !== lastDay)) assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
   assert.equal(await bracketNames(), 4, 'groupes tous vus : les demi-finales sont nommées');
 });
+
+test('anti-spoiler : le podium d’une ligue reste caché tant que toute la ligue n’a pas été vue', async () => {
+  const harness = duel();
+  const format = { phases: [{ kind: 'league' as const, legs: 1 as const, qualifiers: 2, bestOf: 1 as const }], tiebreaks: [] };
+  await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size: 4, format, rewards: NO_REWARDS });
+  assert.equal((await harness.player.saveProfile(member('1'), { power: 5 })).ok, true);
+  assert.equal((await harness.player.register(member('1'), 'join')).ok, true);
+  for (let i = 0; i < 20 && (await harness.editions.latest())!.status !== 'finished'; i++) await harness.lifecycle.forceNext();
+
+  const edition = (await harness.editions.latest())!;
+  assert.equal(edition.status, 'finished');
+  const played = edition.matches.filter(match => match.winner && !match.bye);
+  const lastDay = Math.max(...played.map(match => match.round));
+  const podium = async () => {
+    const summary = await harness.player.summary(member('1'));
+    return { champion: summary.leaderboards?.podium.champion ?? null, hall: summary.hallOfFame[0]?.champion ?? null };
+  };
+  for (const match of played.filter(candidate => candidate.round === lastDay)) assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
+  assert.deepEqual(await podium(), { champion: null, hall: null }, 'la dernière journée seule ne donne pas le classement');
+  assert.equal((await harness.player.revealFinal('1', edition.id)).ok, true);
+  const shown = await podium();
+  assert.ok(shown.champion && shown.hall, 'révéler le résultat final montre le podium');
+});
