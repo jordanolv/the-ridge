@@ -112,6 +112,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
     config: hubConfig,
     messages: new FakeHubPanelMessages(),
     cleanup: new GamesHubCleanupService(new FakeHubChannel()),
+    persistentMessages: async () => [],
     data: async () => samplePanelData(),
   });
 
@@ -283,6 +284,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
       config: hubConfig,
       panels: hubPanels,
       channels: async () => [{ id: HUB_CHANNEL, name: 'jeux' }, { id: OTHER_CHANNEL, name: 'general' }],
+      refugeChannelId: async () => CHANNEL_A,
     },
     challenges: () => challenges,
     rocketLeague: {

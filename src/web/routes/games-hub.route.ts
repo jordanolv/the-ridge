@@ -6,6 +6,7 @@ import type { GamesHubConfig } from '../../features/games-hub/games-hub.types';
 import { GamesHubConfigValidationError, type GamesHubConfigService } from '../../features/games-hub/services/games-hub-config.service';
 import type { GamesHubPanelService } from '../../features/games-hub/services/games-hub-panel.service';
 import { describeCleanup, describeGamesHubError, gamesHubConfig, gamesHubPanels } from '../../features/games-hub/services/games-hub.runtime';
+import { refugeConfig } from '../../features/refuge/services/refuge.runtime';
 
 import type { GamesHubAdminSnapshot, GamesHubChannelOption, PanelSync } from '../admin/admin-sections.types';
 
@@ -16,6 +17,7 @@ export interface GamesHubRouteDeps {
   config: Pick<GamesHubConfigService, 'load' | 'update'>;
   panels: Pick<GamesHubPanelService, 'publishOrUpdatePanel' | 'removePanel' | 'cleanNow' | 'status'>;
   channels: (guildId: string) => Promise<GamesHubChannelOption[]>;
+  refugeChannelId: (guildId: string) => Promise<string | null>;
 }
 
 const HUB_CHANNEL_TYPES = new Set<ChannelType>([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
@@ -36,8 +38,12 @@ export function gamesHubRouteDeps(client: BotClient): GamesHubRouteDeps {
       const guild = client.guilds.cache.get(guildId);
       return guild ? hubChannels(guild) : [];
     },
+    refugeChannelId: async guildId => (await refugeConfig.load(guildId)).settings.panelChannelId,
   };
 }
+
+const SHARED_WITH_REFUGE =
+  'Le panneau du Refuge est dans ce même salon. Le nettoyage de minuit ne le supprime pas, mais il sera vite noyé sous les messages des jeux : un salon à part est préférable.';
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -56,8 +62,13 @@ export function registerGamesHubRoutes(router: Router, base: string, deps: Games
 
   async function snapshot(guildId: string, config?: GamesHubConfig): Promise<GamesHubAdminSnapshot> {
     const current = config ?? (await deps.config.load(guildId));
-    const [panel, channels] = await Promise.all([deps.panels.status(guildId, current), deps.channels(guildId)]);
-    return { config: current.settings, panel, channels };
+    const [panel, channels, refugeChannelId] = await Promise.all([
+      deps.panels.status(guildId, current),
+      deps.channels(guildId),
+      deps.refugeChannelId(guildId),
+    ]);
+    const channelWarning = current.settings.channelId && current.settings.channelId === refugeChannelId ? SHARED_WITH_REFUGE : null;
+    return { config: current.settings, panel, channels, channelWarning };
   }
 
   async function syncPanel(guildId: string, before: GamesHubConfig, after: GamesHubConfig): Promise<PanelSync> {

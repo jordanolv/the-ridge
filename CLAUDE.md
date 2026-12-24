@@ -451,8 +451,12 @@ place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/ap
   (`quiz_config.lastRevealed*`), jamais `activeQuestions`. « Gagnants » écarte tout résultat d'un jeu en cours.
 - **Minuit** : `GamesMidnightCron` (`src/shared/cron/games-midnight.cron.ts`) enchaîne nettoyage du salon
   puis `planDay` de chaque jeu, l'un après l'autre : le nettoyage ne peut pas effacer un message du jour.
-  Supprime tout sauf le panneau (protégé par id) et les épinglés : `bulkDelete` par 100 sous 14 jours,
-  unitaire au-delà ; 404 ignoré, permission ou salon manquant = arrêt journalisé, jamais d'exception.
+  Supprime tout sauf le panneau, les épinglés et les messages permanents des autres features (liste unique :
+  `src/shared/games/games-hub-protected-messages.ts`, à compléter pour tout nouveau message permanent) :
+  `bulkDelete` par 100 sous 14 jours, unitaire au-delà ; 404 ignoré, permission ou salon manquant = arrêt
+  journalisé, jamais d'exception. Liste illisible : rien n'est supprimé, le panneau est seulement rafraîchi.
+  Un message permanent s'envoie et s'enregistre sous `withPersistentMessagesLock` (récap du lundi, `/bet`) :
+  le nettoyage ne peut pas le lister entre les deux.
   Puis le panneau est réédité (ou reposté en haut du salon vide). Interrupteur coupé : simple rafraîchissement.
 - **Nom dynamique** (`dynamicNameEnabled`, `nameTemplate`, `idleName`) : le salon prend le jeu du midi en
   cours ou à venir (`🕹️・bingo-12-sur-100`, `🕹️・énigme-à-12h`), sinon son nom d'origine (ou `idleName`

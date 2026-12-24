@@ -136,6 +136,7 @@ function gamesHubSnapshot(): GamesHubAdminSnapshot {
     config: { ...hubConfig },
     panel: { configuredChannelId: hubConfig.channelId, ...hubPanel },
     channels: guildMeta.channels,
+    channelWarning: null,
   };
 }
 

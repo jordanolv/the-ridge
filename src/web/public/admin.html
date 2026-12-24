@@ -351,7 +351,7 @@
       <div id="hubStatus" class="muted" style="margin-top:12px"></div>
       <div class="grid2" style="margin-top:14px">
         <label class="muted">Salon des jeux (vide = forum)<select id="hubChannel" class="cfg"></select></label>
-        <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hubCleanup" style="width:auto"> Nettoyage automatique à minuit (le panneau est toujours conservé)</label>
+        <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hubCleanup" style="width:auto"> Nettoyage automatique à minuit (panneaux permanents et messages épinglés toujours conservés)</label>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
         <button class="success" onclick="saveHub()">💾 Enregistrer</button>
@@ -1280,7 +1280,7 @@ function hubApply(data) {
         'Salon : <b>' + channel(data.config.channelId) + '</b>',
         p.published ? 'Panneau publié dans <b>' + channel(p.channelId) + '</b>' : '⚠️ panneau pas encore publié',
         data.config.midnightCleanupEnabled ? '🧹 nettoyage à minuit' : 'nettoyage à minuit désactivé',
-      ].join(' · ');
+      ].join(' · ') + (data.channelWarning ? '<br>⚠️ ' + esc(data.channelWarning) : '');
 }
 async function loadHub() { hubApply(await api('/api/games-hub/config')); }
 async function saveHub() {

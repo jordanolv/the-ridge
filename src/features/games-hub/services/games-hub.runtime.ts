@@ -1,7 +1,9 @@
 import type { Client } from 'discord.js';
 import { ChannelRenameQueue } from '../../../shared/discord/channel-rename-queue';
 import { discordPanelMessages, isMissingPermission, UnsupportedPanelChannelError } from '../../../shared/discord/panel-messages';
+import { withPersistentMessagesLock } from '../../../shared/discord/persistent-messages';
 import { readHubActivity } from '../../../shared/games/games-hub-activity';
+import { persistentMessageIds } from '../../../shared/games/games-hub-protected-messages';
 import { gamesHubSources } from '../../../shared/games/games-hub-sources';
 import { LogService } from '../../../shared/logs/logs.service';
 import { GamesHubConfigRepository } from '../repositories/games-hub-config.repository';
@@ -25,6 +27,8 @@ export function gamesHubPanels(client: Client): GamesHubPanelService {
     cleanup: new GamesHubCleanupService(discordHubMessages(client), error =>
       void LogService.warning(`Suppression d’un message du salon des jeux en échec : ${(error as Error).message}`, LOG).catch(() => {}),
     ),
+    persistentMessages: persistentMessageIds,
+    exclusive: withPersistentMessagesLock,
     data: () => gamesHubSources(client).panelData(),
   });
   return panels;
@@ -60,7 +64,7 @@ const STOP_REASONS: Record<NonNullable<CleanupReport['stoppedBy']>, string> = {
 };
 
 export function describeCleanup(report: CleanupReport): string {
-  const summary = `${report.deleted} message(s) supprimé(s), ${report.kept} conservé(s) (panneau, épinglés)${report.failed ? `, ${report.failed} en échec` : ''}`;
+  const summary = `${report.deleted} message(s) supprimé(s), ${report.kept} conservé(s) (panneaux permanents, épinglés)${report.failed ? `, ${report.failed} en échec` : ''}`;
   return report.stoppedBy ? `${summary} — arrêté : ${STOP_REASONS[report.stoppedBy]}.` : `${summary}.`;
 }
 
@@ -77,6 +81,10 @@ export async function runGamesHubMidnight(client: Client): Promise<void> {
   for (const guildId of await gamesHubConfig.guildsWithChannel()) {
     try {
       const result = await service.runMidnight(guildId);
+      if (result.outcome === 'cleanup-skipped') {
+        await LogService.error(`Nettoyage de minuit annulé, messages permanents illisibles (${guildId}) : ${(result.error as Error).message}`, LOG);
+        continue;
+      }
       if (result.outcome !== 'cleaned') continue;
       const message = `Nettoyage de minuit : ${describeCleanup(result.cleanup)}`;
       await (result.cleanup.stoppedBy ? LogService.warning(message, LOG) : LogService.info(message, LOG));

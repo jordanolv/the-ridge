@@ -86,6 +86,7 @@ export interface GamesHubAdminSnapshot {
   config: GamesHubSettings;
   panel: GamesHubPanelStatusView;
   channels: GamesHubChannelOption[];
+  channelWarning: string | null;
 }
 
 export interface GamesHubSaveResult extends GamesHubAdminSnapshot {
