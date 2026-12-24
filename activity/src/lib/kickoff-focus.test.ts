@@ -17,11 +17,12 @@ test('un bouton de Discord ouvre le bon onglet de la Kickoff', () => {
 });
 
 test('un replay demandé depuis Discord respecte l’anti-spoiler du tableau', () => {
-  const current = board([match('s1m0', {}), match('s2m0', { watchable: false }), match('s1m1', { state: 'revealed' })]);
+  const current = board([match('s1m0', {}), match('s2m0', { watchable: false }), match('s1m1', { state: 'revealed' }), match('gf-reset', { state: 'skipped', watchable: false })]);
   assert.deepEqual(matchFocus({ edition: 'edition-1', match: 's1m0' }, current), { kind: 'open', editionId: 'edition-1', matchId: 's1m0', revealed: false });
   assert.deepEqual(matchFocus({ edition: 'edition-1', match: 's1m1' }, current), { kind: 'open', editionId: 'edition-1', matchId: 's1m1', revealed: true });
   assert.deepEqual(matchFocus({ edition: 'edition-1', match: 's2m0' }, current), { kind: 'locked' });
   assert.deepEqual(matchFocus({ edition: 'edition-1', match: 'absent' }, current), { kind: 'locked' });
+  assert.deepEqual(matchFocus({ edition: 'edition-1', match: 'gf-reset' }, current), { kind: 'skipped' });
   assert.deepEqual(matchFocus({ edition: 'edition-0', match: 'gf' }, current), { kind: 'open', editionId: 'edition-0', matchId: 'gf', revealed: false });
   assert.deepEqual(matchFocus({ tab: 'tableau' }, current), { kind: 'none' });
 });

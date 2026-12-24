@@ -163,6 +163,10 @@ export class MemoryChannelStore implements KickoffChannelStore {
     record.posted.push(key);
     return true;
   }
+  async release(editionId: string, key: string) {
+    const record = this.records.get(editionId);
+    if (record) record.posted = record.posted.filter(candidate => candidate !== key);
+  }
   async update(editionId: string, patch: KickoffChannelPatch) {
     const record = this.records.get(editionId);
     if (record) this.records.set(editionId, { ...record, ...clone(patch) });

@@ -9,8 +9,14 @@ import { nextEventAt, scheduleView } from './kickoff-view';
 export const KICKOFF_ORANGE = 0xf97316;
 export const KICKOFF_ACTIVITY_TARGET = { view: 'rocket-league', params: { section: 'kickoff' } } as const;
 
-const text = (content: string) => new TextDisplayBuilder().setContent(content);
-const unix = (date: Date) => Math.floor(date.getTime() / 1000);
+export const text = (content: string) => new TextDisplayBuilder().setContent(content);
+export const unix = (date: Date) => Math.floor(date.getTime() / 1000);
+
+export function entrantLabel(edition: KickoffEditionRecord, id: string | null): string {
+  const entrant = id ? edition.entrants.find(candidate => candidate.id === id) : undefined;
+  if (!entrant) return '—';
+  return entrant.isBot ? `🤖 ${entrant.name}` : `<@${entrant.id}>`;
+}
 
 export function rewardsLine(edition: KickoffEditionRecord): string {
   const { champion, finalist, semifinalist } = edition.rewards;
@@ -67,15 +73,10 @@ function body(kind: KickoffAnnouncement, edition: KickoffEditionRecord): string[
       ];
     case 'awards': {
       const { champion, finalist } = placements(edition.matches);
-      const name = (id: string | null) => {
-        const entrant = edition.entrants.find(candidate => candidate.id === id);
-        if (!entrant) return '—';
-        return entrant.isBot ? `🤖 ${entrant.name}` : `<@${entrant.id}>`;
-      };
       return [
         title,
-        `🏆 **Champion : ${name(champion)}**`,
-        `🥈 Finaliste : ${name(finalist)}`,
+        `🏆 **Champion : ${entrantLabel(edition, champion)}**`,
+        `🥈 Finaliste : ${entrantLabel(edition, finalist)}`,
         'Les récompenses sont versées. Hall of Fame, meilleurs buteurs et rois des démos dans l’Activity.',
       ];
     }

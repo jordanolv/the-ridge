@@ -123,28 +123,27 @@ type Viewing = { editionId: string; matchId: string; revealed: boolean };
 
 const viewingOf = (editionId: string, match: KickoffMatchView): Viewing => ({ editionId, matchId: match.id, revealed: match.state === 'revealed' });
 
-export function KickoffSection({ session, focus }: { session: Session; focus?: KickoffFocus }) {
+export function KickoffSection({ session, focus, onFocusUsed }: { session: Session; focus?: KickoffFocus; onFocusUsed?: () => void }) {
   const load = useCallback(() => fetchKickoff(session), [session]);
   const { resource, reload } = useResource(load);
   const [tab, setTab] = useState<Tab | null>(() => focusedTab(focus));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [viewing, setViewing] = useState<Viewing | null>(null);
-  const [pendingFocus, setPendingFocus] = useState<KickoffFocus | undefined>(focus);
 
   useEffect(() => {
     const wanted = focusedTab(focus);
     if (wanted) setTab(wanted);
-    setPendingFocus(focus);
   }, [focus]);
 
   useEffect(() => {
-    if (!pendingFocus || resource.status !== 'ready') return;
-    setPendingFocus(undefined);
-    const target = matchFocus(pendingFocus, resource.data.board);
+    if (!focus || resource.status !== 'ready') return;
+    onFocusUsed?.();
+    const target = matchFocus(focus, resource.data.board);
     if (target.kind === 'open') setViewing({ editionId: target.editionId, matchId: target.matchId, revealed: target.revealed });
     if (target.kind === 'locked') setNotice({ tone: 'error', text: 'Ce match se débloque quand tu as vu les matchs précédents de ses pilotes.' });
-  }, [pendingFocus, resource]);
+    if (target.kind === 'skipped') setNotice({ tone: 'ok', text: 'Pas de reset : la grande finale a suffi.' });
+  }, [focus, resource, onFocusUsed]);
 
   const run = useCallback(
     async (action: () => Promise<unknown>, success?: string) => {

@@ -74,8 +74,13 @@ export function discordKickoffChannels(client: Client, options: KickoffDiscordCh
 
     async post(channelId, message) {
       const channel = await textChannel(channelId);
-      const sent = await channel.send({ components: message, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
-      return sent.id;
+      try {
+        const sent = await channel.send({ components: message, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+        return sent.id;
+      } catch (error) {
+        if (isUnknownChannel(error)) throw new KickoffChannelGoneError(channelId);
+        throw error;
+      }
     },
 
     async edit(channelId, messageId, message) {

@@ -229,7 +229,7 @@ export function editionFormatConfig(raw: KickoffFormatConfig): KickoffFormatConf
 export const CHANNEL_DELETE_DAYS: readonly number[] = [0, 1, 3, 7, 14, 30];
 export const DEFAULT_CHANNEL_SETTINGS: KickoffChannelSettings = { enabled: true, categoryId: null, archiveCategoryId: null, deleteAfterDays: 0 };
 
-const SNOWFLAKE = /^\d{17,20}$/;
+export const SNOWFLAKE = /^\d{17,20}$/;
 const isOptionalSnowflake = (value: unknown): value is string | null => value === null || (typeof value === 'string' && SNOWFLAKE.test(value));
 
 export function withChannelDefaults(raw: Partial<KickoffChannelSettings> | null | undefined): KickoffChannelSettings {

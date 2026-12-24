@@ -226,8 +226,10 @@ suppression 0 (jamais) à 30 jours après la fin.
   le cron le relit toutes les 5 min, édition seulement si le rendu change), l'annonce, le tirage (premier
   tour en clair), **un message par passage** (une section par match : code, résultat sous spoiler, bouton
   *Replay*, 10 matchs par message au plus pour rester sous les 40 composants), le palmarès (« Revoir la
-  finale »). Chaque annonce est réservée en base (`posted`) avant l'envoi : un passage n'est jamais publié
-  deux fois.
+  finale »). Chaque message est réservé en base (`posted`, une clé par message : `step:3`, `step:3:2`…)
+  avant l'envoi et rendu si l'envoi échoue : le cron republie ce qui manque, jamais deux fois. Un suivi
+  impossible à éditer ne bloque pas les annonces. Le reset garde son bouton *Replay* même s'il n'est pas
+  joué (son absence trahirait la grande finale) ; l'Activity dit alors « Pas de reset ».
 - Boutons : `activity:open:rocket-league?section=kickoff&tab=tableau|classements|pilote`, et
   `…&edition=<id>&match=<id>` pour un replay. L'Activity ouvre le match si le tableau le dit regardable ;
   sinon, message « se débloque » : l'anti-spoiler reste celui de l'API.

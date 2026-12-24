@@ -19,7 +19,19 @@ export class FakeChannelGateway implements KickoffChannelGateway<KickoffMessage>
   categories = new Set<string>(['cat-games', 'cat-kickoff', 'cat-archives']);
   gamesCategory: string | null = 'cat-games';
   denyCreation = false;
+  readonly failures: { op: 'post' | 'edit'; channelId?: string; times: number }[] = [];
   private sequence = 0;
+
+  failOn(op: 'post' | 'edit', times = 1, channelId?: string) {
+    this.failures.push({ op, channelId, times });
+  }
+
+  private maybeFail(op: 'post' | 'edit', channelId: string) {
+    const failure = this.failures.find(candidate => candidate.op === op && candidate.times > 0 && (!candidate.channelId || candidate.channelId === channelId));
+    if (!failure) return;
+    failure.times--;
+    throw new Error(`Discord indisponible (${op})`);
+  }
 
   async resolveCategory(preferredId: string | null) {
     if (preferredId && this.categories.has(preferredId)) return preferredId;
@@ -36,6 +48,7 @@ export class FakeChannelGateway implements KickoffChannelGateway<KickoffMessage>
 
   async post(channelId: string, message: KickoffMessage) {
     if (!this.existing.has(channelId)) throw new KickoffChannelGoneError(channelId);
+    this.maybeFail('post', channelId);
     const id = `message-${++this.sequence}`;
     this.messages.push({ id, channelId, json: render(message), edits: 0 });
     return id;
@@ -43,6 +56,7 @@ export class FakeChannelGateway implements KickoffChannelGateway<KickoffMessage>
 
   async edit(channelId: string, messageId: string, message: KickoffMessage) {
     if (!this.existing.has(channelId)) throw new KickoffChannelGoneError(channelId);
+    this.maybeFail('edit', channelId);
     const found = this.messages.find(candidate => candidate.id === messageId && candidate.channelId === channelId);
     if (!found) return false;
     found.json = render(message);

@@ -241,3 +241,62 @@ test('les messages de passage restent dans les limites Discord, ids de boutons c
   for (const message of messages) assert.ok(count({ components: JSON.parse(render(message)) }) <= 40);
   assert.ok(matchButtonId({ id: 'a'.repeat(24) }, { id: 'gf-reset' }).length <= 100);
 });
+
+test('un suivi impossible à éditer ne bloque pas les résultats du passage', async () => {
+  const harness = await harnessWith();
+  await harness.lifecycle.launch(launchInput());
+  await register(harness, ['1']);
+  await harness.lifecycle.forceNext();
+  const channelId = [...harness.gateway.channels.keys()][0];
+  harness.gateway.failOn('edit', 5);
+  await harness.lifecycle.forceNext();
+  assert.ok(harness.gateway.in(channelId).some(message => /## ⚔️ Swiss · tour 1/.test(message.json)));
+});
+
+test('une annonce refusée par Discord est rendue puis republiée au passage suivant du cron', async () => {
+  const harness = await harnessWith();
+  const edition = await harness.lifecycle.launch(launchInput());
+  await register(harness, ['1']);
+  await harness.lifecycle.forceNext();
+  const channelId = [...harness.gateway.channels.keys()][0];
+  harness.gateway.failOn('post', 1, channelId);
+  await harness.lifecycle.forceNext();
+  assert.equal(harness.errors.length, 1);
+  assert.ok(!harness.gateway.in(channelId).some(message => /## ⚔️ Swiss · tour 1/.test(message.json)));
+  assert.ok(!(await harness.channels.byEdition(edition.id))!.posted.includes('step:0'));
+
+  await harness.channelService.sync();
+  assert.equal(harness.gateway.in(channelId).filter(message => /## ⚔️ Swiss · tour 1/.test(message.json)).length, 1);
+  await harness.channelService.sync();
+  assert.equal(harness.gateway.in(channelId).filter(message => /## ⚔️ Swiss · tour 1/.test(message.json)).length, 1);
+});
+
+test('enregistrement du salon impossible : le salon créé est supprimé, pas laissé orphelin', async () => {
+  const harness = await harnessWith();
+  harness.channels.create = async () => {
+    throw new Error('MongoDB injoignable');
+  };
+  await harness.lifecycle.launch(launchInput());
+  assert.equal(harness.gateway.channels.size, 1);
+  assert.deepEqual(harness.gateway.deleted, [[...harness.gateway.channels.keys()][0]]);
+  assert.equal(harness.errors.length, 1);
+});
+
+test('une édition en échec n’empêche pas la maintenance des autres, et n’avertit qu’une fois', async () => {
+  const harness = await harnessWith(h => (h.settings.settings.channel = { ...h.settings.settings.channel, deleteAfterDays: 1 }));
+  const first = await harness.lifecycle.launch(launchInput({ rewards: { champion: 0, finalist: 0, semifinalist: 0 } }));
+  await harness.lifecycle.cancel();
+  const firstChannel = (await harness.channels.byEdition(first.id))!.channelId!;
+  await harness.lifecycle.launch(launchInput({ rewards: { champion: 0, finalist: 0, semifinalist: 0 } }));
+  const secondChannel = [...harness.gateway.channels.keys()].find(id => id !== firstChannel)!;
+  await register(harness, ['1']);
+  harness.channels.records.forEach(record => record.editionId === first.id || record.posted.splice(0));
+  harness.gateway.failOn('post', 10, secondChannel);
+  harness.gateway.failOn('edit', 10, secondChannel);
+
+  harness.setNow(new Date(Date.now() + 2 * DAY));
+  await harness.channelService.sync();
+  await harness.channelService.sync();
+  assert.deepEqual(harness.gateway.deleted, [firstChannel]);
+  assert.equal(harness.warnings.filter(warning => /non mis à jour/.test(warning)).length, 1);
+});

@@ -13,6 +13,7 @@ export interface KickoffFocus {
 export type MatchFocus =
   | { kind: 'open'; editionId: string; matchId: string; revealed: boolean }
   | { kind: 'locked' }
+  | { kind: 'skipped' }
   | { kind: 'none' };
 
 export const editionMatches = (edition: Pick<KickoffEditionView, 'stages'>): KickoffMatchView[] =>
@@ -27,6 +28,7 @@ export function matchFocus(focus: KickoffFocus | undefined, board: KickoffEditio
   if (!focus?.edition || !focus.match) return { kind: 'none' };
   if (board?.id !== focus.edition) return { kind: 'open', editionId: focus.edition, matchId: focus.match, revealed: false };
   const match = editionMatches(board).find(candidate => candidate.id === focus.match);
+  if (match?.state === 'skipped') return { kind: 'skipped' };
   if (!match || !match.watchable) return { kind: 'locked' };
   return { kind: 'open', editionId: board.id, matchId: match.id, revealed: match.state === 'revealed' };
 }

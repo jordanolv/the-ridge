@@ -22,13 +22,15 @@ function parseSection(raw?: string): RocketLeagueSection {
 }
 
 export function RocketLeague({ session, myId, params }: { session: Session; myId: string; params: Record<string, string> }) {
-  const initialSection = params.section;
-  const [section, setSection] = useState<RocketLeagueSection>(() => parseSection(initialSection));
+  const [section, setSection] = useState<RocketLeagueSection>(() => parseSection(params.section));
   const [override, setOverride] = useState<RocketLeagueSummary | null>(null);
+  const [kickoffFocus, setKickoffFocus] = useState<Record<string, string> | undefined>(params);
+  const clearKickoffFocus = useCallback(() => setKickoffFocus(undefined), []);
 
   useEffect(() => {
-    if (initialSection) setSection(parseSection(initialSection));
-  }, [initialSection]);
+    if (params.section) setSection(parseSection(params.section));
+    setKickoffFocus(params);
+  }, [params]);
 
   const load = useCallback(async () => {
     const fresh = await fetchRocketLeague(session);
@@ -125,7 +127,7 @@ export function RocketLeague({ session, myId, params }: { session: Session; myId
 
       {section === 'kickoff' && (
         <div className="animate-fade-in">
-          <KickoffSection session={session} focus={params} />
+          <KickoffSection session={session} focus={kickoffFocus} onFocusUsed={clearKickoffFocus} />
         </div>
       )}
 

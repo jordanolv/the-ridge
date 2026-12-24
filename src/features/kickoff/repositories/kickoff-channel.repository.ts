@@ -36,6 +36,10 @@ export const KickoffChannelRepository: KickoffChannelStore = {
     return result.modifiedCount === 1;
   },
 
+  async release(editionId, key) {
+    await KickoffChannelModel.updateOne({ editionId }, { $pull: { posted: key } });
+  },
+
   async update(editionId, patch) {
     await KickoffChannelModel.updateOne({ editionId }, { $set: patch });
   },

@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, SectionBuilder, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, SectionBuilder, SeparatorBuilder } from 'discord.js';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { getBranding } from '../../../shared/config/branding';
 import { rc } from '../../../shared/economy/currency';
@@ -6,7 +6,7 @@ import { decisiveFinal, placements, type KickoffMatch } from '../bracket/bracket
 import { matchCode } from '../bracket/tournament';
 import type { KickoffEditionRecord } from '../kickoff.ports';
 import { nextEventAt, scheduleView } from './kickoff-view';
-import { formatLine, KICKOFF_ACTIVITY_TARGET, KICKOFF_ORANGE, rewardsLine } from './kickoff.views';
+import { entrantLabel, formatLine, KICKOFF_ACTIVITY_TARGET, KICKOFF_ORANGE, rewardsLine, text, unix } from './kickoff.views';
 
 export type KickoffMessage = ContainerBuilder[];
 export type KickoffBoardTab = 'tableau' | 'classements';
@@ -16,8 +16,6 @@ export const MATCHES_PER_MESSAGE = 10;
 const REGISTRATIONS_LISTED = 30;
 const STAGE_ORDER = { swiss: 0, upper: 1, lower: 2, final: 3 } as const;
 
-const text = (content: string) => new TextDisplayBuilder().setContent(content);
-const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 const title = (edition: KickoffEditionRecord) => `# 🏆 Kickoff 1v1 · Édition #${edition.number}`;
 
 export const kickoffChannelName = (edition: Pick<KickoffEditionRecord, 'number'>) => `${KICKOFF_CHANNEL_NAME_PREFIX}${edition.number}`;
@@ -38,12 +36,6 @@ function container(lines: readonly string[], buttons: readonly ButtonBuilder[] =
   const result = new ContainerBuilder().setAccentColor(KICKOFF_ORANGE).addTextDisplayComponents(text(lines.filter(Boolean).join('\n\n')));
   if (buttons.length === 0) return result;
   return result.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons));
-}
-
-function entrantLabel(edition: KickoffEditionRecord, id: string | null): string {
-  const entrant = id ? edition.entrants.find(candidate => candidate.id === id) : undefined;
-  if (!entrant) return '—';
-  return entrant.isBot ? `🤖 ${entrant.name}` : `<@${entrant.id}>`;
 }
 
 function registeredLine(edition: KickoffEditionRecord): string {
@@ -137,11 +129,6 @@ function stepFooter(edition: KickoffEditionRecord): string {
   return next ? `Prochains matchs <t:${unix(next)}:R>.` : '';
 }
 
-export function lastResolvedStep(edition: KickoffEditionRecord): number | null {
-  const resolved = edition.rounds.filter(round => round.resolved).map(round => round.index);
-  return resolved.length > 0 ? Math.max(...resolved) : null;
-}
-
 export function stepMessages(edition: KickoffEditionRecord, step: number): KickoffMessage[] {
   const name = scheduleView(edition).find(candidate => candidate.index === step)?.name ?? `Passage ${step + 1}`;
   const matches = edition.matches.filter(match => match.step === step).sort(byBracketOrder);
@@ -155,7 +142,7 @@ export function stepMessages(edition: KickoffEditionRecord, step: number): Kicko
     const result = new ContainerBuilder().setAccentColor(KICKOFF_ORANGE);
     if (first) {
       result.addTextDisplayComponents(
-        text([`## ${isFinal ? '🏆' : '⚔️'} ${name}`, `${matches.length > 1 ? 'Les matchs sont joués' : 'Le match est joué'}. Résultats sous spoiler : regarde les replays avant de cliquer.`].join('\n')),
+        text([`## ${isFinal ? '🏆' : '⚔️'} ${name}`, `${matches.length > 1 ? 'Résultats' : 'Résultat'} sous spoiler : regarde ${matches.length > 1 ? 'les replays' : 'le replay'} avant de cliquer.`].join('\n')),
       );
     }
     for (const match of chunk) result.addSectionComponents(matchSection(edition, match));

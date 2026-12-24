@@ -132,6 +132,7 @@ export interface KickoffChannelStore {
   create(record: KickoffChannelRecord): Promise<boolean>;
   /** Vrai pour le seul appel qui réserve la clé : une annonce n'est jamais publiée deux fois. */
   claim(editionId: string, key: string): Promise<boolean>;
+  release(editionId: string, key: string): Promise<void>;
   update(editionId: string, patch: KickoffChannelPatch): Promise<void>;
   maintained(): Promise<KickoffChannelRecord[]>;
 }

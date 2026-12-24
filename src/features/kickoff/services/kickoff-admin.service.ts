@@ -1,6 +1,6 @@
 import { placements } from '../bracket/bracket';
 import type { KickoffChannelStore, KickoffEditionRecord, KickoffEditionStore, KickoffSettingsStore } from '../kickoff.ports';
-import { parseChannelSettingsPatch, parseLaunchInput, type LaunchInputError } from '../kickoff.rules';
+import { parseChannelSettingsPatch, parseLaunchInput, SNOWFLAKE, type LaunchInputError } from '../kickoff.rules';
 import type { KickoffAdminChannel, KickoffAdminEdition, KickoffAdminSettings, KickoffAdminView } from '../kickoff.types';
 import type { KickoffLifecycleService, LifecycleStep } from './kickoff-lifecycle.service';
 import { adminChannel } from './kickoff-channel.service';
@@ -15,7 +15,6 @@ export interface KickoffAdminDeps {
 }
 
 const HISTORY_SIZE = 8;
-const SNOWFLAKE = /^\d{17,20}$/;
 
 export const LAUNCH_ERRORS: Record<LaunchInputError, string> = {
   startsAt: 'La clôture des inscriptions doit être une date future.',

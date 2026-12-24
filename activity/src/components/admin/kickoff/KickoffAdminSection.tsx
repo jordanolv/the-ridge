@@ -53,7 +53,7 @@ function channelLine(channel: KickoffAdminChannel | null, meta: GuildMeta): stri
     case 'dedicated':
       return `Tout le tournoi se suit dans ${label}.`;
     case 'fallback':
-      return 'Salon dédié impossible à créer (permissions du bot) : repli sur le salon des annonces.';
+      return 'Le salon dédié n’a pas pu être créé (voir le journal) : repli sur le salon des annonces.';
     case 'lost':
       return 'Le salon du tournoi a été supprimé : la suite part dans le salon des annonces.';
     case 'archived':

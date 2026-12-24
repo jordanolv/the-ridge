@@ -11,7 +11,7 @@ import {
   type KickoffSettingsStore,
 } from '../kickoff.ports';
 import type { KickoffAdminChannel, KickoffAdminSettings, KickoffEditionStatus } from '../kickoff.types';
-import { awardsMessage, drawMessage, kickoffChannelName, lastResolvedStep, stepMessages, trackerMessage, type KickoffMessage } from './kickoff-channel.views';
+import { awardsMessage, drawMessage, kickoffChannelName, stepMessages, trackerMessage, type KickoffMessage } from './kickoff-channel.views';
 import { kickoffAnnouncement } from './kickoff.views';
 
 export interface KickoffChannelDeps {
@@ -28,26 +28,21 @@ const TERMINAL: readonly KickoffEditionStatus[] = ['finished', 'cancelled'];
 
 const signatureOf = (message: KickoffMessage) => JSON.stringify(message.map(container => container.toJSON()));
 
-export function announcementKey(kind: KickoffAnnouncement, edition: KickoffEditionRecord): string | null {
-  if (kind !== 'round') return kind;
-  const step = lastResolvedStep(edition);
-  return step === null ? null : `step:${step}`;
+export interface ChannelAnnouncement {
+  key: string;
+  message: KickoffMessage;
 }
 
-function announcementMessages(kind: KickoffAnnouncement, edition: KickoffEditionRecord): KickoffMessage[] {
-  switch (kind) {
-    case 'open':
-    case 'cancelled':
-      return [[kickoffAnnouncement(kind, edition)]];
-    case 'draw':
-      return [drawMessage(edition)];
-    case 'round': {
-      const step = lastResolvedStep(edition);
-      return step === null ? [] : stepMessages(edition, step);
-    }
-    case 'awards':
-      return [awardsMessage(edition)];
-  }
+const chunked = (key: string, messages: readonly KickoffMessage[]): ChannelAnnouncement[] =>
+  messages.map((message, index) => ({ key: index === 0 ? key : `${key}:${index + 1}`, message }));
+
+export function channelAnnouncements(edition: KickoffEditionRecord): ChannelAnnouncement[] {
+  const announcements: ChannelAnnouncement[] = [{ key: 'open', message: [kickoffAnnouncement('open', edition)] }];
+  if (edition.rounds.length > 0) announcements.push({ key: 'draw', message: drawMessage(edition) });
+  for (const round of edition.rounds.filter(candidate => candidate.resolved)) announcements.push(...chunked(`step:${round.index}`, stepMessages(edition, round.index)));
+  if (edition.status === 'finished') announcements.push({ key: 'awards', message: awardsMessage(edition) });
+  if (edition.status === 'cancelled') announcements.push({ key: 'cancelled', message: [kickoffAnnouncement('cancelled', edition)] });
+  return announcements;
 }
 
 export function adminChannel(record: KickoffChannelRecord | null): KickoffAdminChannel | null {
@@ -93,7 +88,9 @@ export class KickoffChannelService implements KickoffAnnouncer {
   async sync(): Promise<void> {
     const settings = await this.deps.settings.get();
     for (const record of await this.deps.store.maintained()) {
-      await this.serialized(record.editionId, () => this.maintain(record.editionId, settings));
+      await this.serialized(record.editionId, () => this.maintain(record.editionId, settings)).catch(error =>
+        this.warnOnce(`sync:${record.editionId}:${(error as Error).message}`, `Salon de la Kickoff non mis à jour, nouvel essai dans 5 minutes : ${(error as Error).message}`),
+      );
     }
   }
 
@@ -103,15 +100,31 @@ export class KickoffChannelService implements KickoffAnnouncer {
       if (settings.announceChannelId) await this.deps.gateway.post(settings.announceChannelId, [kickoffAnnouncement(kind, edition)]);
       return;
     }
-    const session = new ChannelSession(record, settings);
-    await this.refreshTracker(session, edition);
-    const key = announcementKey(kind, edition);
-    if (key && (await this.deps.store.claim(edition.id, key))) {
-      for (const message of announcementMessages(kind, edition)) await this.post(session, message);
-      if (kind === 'open') await this.pointToChannel(session, edition);
+    await this.bringUpToDate(new ChannelSession(record, settings), edition);
+  }
+
+  private async bringUpToDate(session: ChannelSession, edition: KickoffEditionRecord): Promise<void> {
+    if (!session.record.tracker) {
+      await this.refreshTracker(session, edition).catch(error => this.warnOnce(`tracker:${edition.id}`, `Suivi de l’édition #${edition.number} non publié : ${(error as Error).message}`));
     }
+    await this.postMissing(session, edition);
     if (TERMINAL.includes(edition.status)) await this.archive(session, edition);
     else await this.refreshTracker(session, edition);
+  }
+
+  private async postMissing(session: ChannelSession, edition: KickoffEditionRecord): Promise<void> {
+    const { editionId } = session.record;
+    for (const { key, message } of channelAnnouncements(edition)) {
+      if (session.record.posted.includes(key) || !(await this.deps.store.claim(editionId, key))) continue;
+      try {
+        await this.post(session, message);
+      } catch (error) {
+        await this.deps.store.release(editionId, key);
+        throw error;
+      }
+      session.record = { ...session.record, posted: [...session.record.posted, key] };
+      if (key === 'open') await this.pointToChannel(session, edition);
+    }
   }
 
   private async setup(edition: KickoffEditionRecord, settings: KickoffAdminSettings): Promise<KickoffChannelRecord | null> {
@@ -122,10 +135,15 @@ export class KickoffChannelService implements KickoffAnnouncer {
       const categoryId = await this.deps.gateway.resolveCategory(settings.channel.categoryId);
       record = { ...base, mode: 'dedicated', channelId: await this.deps.gateway.createChannel(kickoffChannelName(edition), categoryId) };
     } catch (error) {
-      await this.deps.warn(`Salon de l’édition #${edition.number} non créé (${(error as Error).message}) : le tournoi se suit dans le salon des annonces.`);
+      const fallback = settings.announceChannelId ? 'le tournoi se suit dans le salon des annonces' : 'aucun salon d’annonce n’est réglé, rien ne sera publié';
+      await this.deps.warn(`Salon de l’édition #${edition.number} non créé (${(error as Error).message}) : ${fallback}.`);
       record = { ...base, mode: 'fallback', channelId: null };
     }
-    if (await this.deps.store.create(record)) return record;
+    const created = await this.deps.store.create(record).catch(async error => {
+      if (record.channelId) await this.deps.gateway.delete(record.channelId).catch(() => undefined);
+      throw error;
+    });
+    if (created) return record;
     if (record.channelId) await this.deps.gateway.delete(record.channelId);
     return this.deps.store.byEdition(edition.id);
   }
@@ -140,9 +158,7 @@ export class KickoffChannelService implements KickoffAnnouncer {
       return;
     }
     const edition = await this.deps.editions.byId(editionId);
-    if (!edition) return;
-    if (TERMINAL.includes(edition.status)) await this.archive(session, edition);
-    else await this.refreshTracker(session, edition);
+    if (edition) await this.bringUpToDate(session, edition);
   }
 
   private async refreshTracker(session: ChannelSession, edition: KickoffEditionRecord): Promise<void> {
