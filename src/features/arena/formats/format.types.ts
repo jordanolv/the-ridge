@@ -104,7 +104,7 @@ export interface Standing {
   gamesWon: number;
   gamesLost: number;
   byes: number;
-  opponents: Set<string>;
+  opponents: string[];
   lastMatch: string | null;
 }
 

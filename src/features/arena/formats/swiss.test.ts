@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { entrantIds, favouritePlay, playTournament, randomPlay } from './format.testing';
 import type { ArenaMatch, FormatConfig } from './format.types';
-import { standingsOf } from './ranking';
+import { rankStandings, standingsOf } from './ranking';
 import { swissRoundCount, swissStatus } from './swiss';
 
 const swissOnly = (wins = 3, qualifiers = 8): FormatConfig => ({ phases: [{ kind: 'swiss', wins, qualifiers, bestOf: 3 }], tiebreaks: ['game-diff'] });
@@ -75,4 +75,18 @@ test('suisse 2 victoires : 3 tours au plus', () => {
   const { matches, stepsPlayed } = playTournament(swissOnly(2, 4), entrantIds(8), randomPlay('two'));
   assert.equal(stepsPlayed, 3);
   assert.ok(matches.every(match => match.step < 3));
+});
+
+test('Buchholz : un adversaire rencontré plusieurs fois compte à chaque rencontre', () => {
+  const ids = entrantIds(6);
+  const { matches } = playTournament({ ...swissOnly(4, 2), tiebreaks: ['buchholz'] }, ids, randomPlay('1'));
+  const standings = standingsOf(ids, matches);
+  const wins = new Map(standings.map(standing => [standing.id, standing.wins]));
+  const buchholz = (id: string) => standings.find(standing => standing.id === id)!.opponents.reduce((sum, opponent) => sum + wins.get(opponent)!, 0);
+  const [p5, p6] = ['p5', 'p6'].map(id => standings.find(standing => standing.id === id)!);
+  assert.deepEqual([p5.wins, p5.losses, p6.wins, p6.losses], [4, 2, 4, 2]);
+  assert.ok(p5.opponents.length > new Set(p5.opponents).size || p6.opponents.length > new Set(p6.opponents).size, 'un rematch a eu lieu');
+  assert.deepEqual([buchholz('p5'), buchholz('p6')], [20, 22]);
+  const ranked = rankStandings(standings, ['buchholz'], matches).map(standing => standing.id);
+  assert.ok(ranked.indexOf('p6') < ranked.indexOf('p5'));
 });

@@ -17,7 +17,7 @@ const REMATCH_COST = 100;
 const SEARCH_BUDGET = 200_000;
 
 function pairingCost([left, right]: Pair): number {
-  return (left.opponents.has(right.id) ? REMATCH_COST : 0) + Math.abs(left.wins - right.wins);
+  return (left.opponents.includes(right.id) ? REMATCH_COST : 0) + Math.abs(left.wins - right.wins);
 }
 
 function cheapestPairing(players: readonly Standing[]): Pair[] {
