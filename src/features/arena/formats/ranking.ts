@@ -6,7 +6,7 @@ export function isPlayed(match: ArenaMatch): boolean {
 
 export function standingsOf(ids: readonly string[], matches: readonly ArenaMatch[], counted: (match: ArenaMatch) => boolean = () => true): Standing[] {
   const standings = new Map(
-    ids.map((id, seed): [string, Standing] => [id, { id, seed, played: 0, wins: 0, losses: 0, gamesWon: 0, gamesLost: 0, byes: 0, opponents: new Set(), lastMatch: null }]),
+    ids.map((id, seed): [string, Standing] => [id, { id, seed, played: 0, wins: 0, losses: 0, gamesWon: 0, gamesLost: 0, byes: 0, opponents: [], lastMatch: null }]),
   );
   const played = matches.filter(match => isPlayed(match) && counted(match)).sort((left, right) => left.round - right.round);
   for (const match of played) {
@@ -30,7 +30,7 @@ export function standingsOf(ids: readonly string[], matches: readonly ArenaMatch
       else standing.losses += 1;
       standing.gamesWon += scored;
       standing.gamesLost += conceded;
-      standing.opponents.add(opponent);
+      standing.opponents.push(opponent);
       standing.lastMatch = match.id;
     }
   }
@@ -62,7 +62,7 @@ const TIEBREAK_CRITERIA: Record<Tiebreak, Criterion> = {
   buchholz:
     (_subset, { all }) =>
     standing =>
-      [...standing.opponents].reduce((sum, opponent) => sum + (all.get(opponent)?.wins ?? 0), 0),
+      standing.opponents.reduce((sum, opponent) => sum + (all.get(opponent)?.wins ?? 0), 0),
 };
 
 const byWins: Criterion = () => standing => standing.wins;
