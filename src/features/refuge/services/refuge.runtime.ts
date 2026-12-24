@@ -1,12 +1,13 @@
 import type { ButtonInteraction, Client } from 'discord.js';
 import { discordPanelMessages, isMissingPermission, UnsupportedPanelChannelError } from '../../../shared/discord/panel-messages';
 import { LogService } from '../../../shared/logs/logs.service';
+import { ascensionRecordsSource } from '../../../shared/refuge/ascension-records.source';
 import { refugeChannelFallbacks } from '../../../shared/refuge/refuge-channel-fallbacks';
 import { RefugeConfigRepository } from '../repositories/refuge-config.repository';
 import { RefugeActionRegistry, type RefugeActionRegistryDeps } from './refuge-action.registry';
 import { RefugeConfigService } from './refuge-config.service';
 import { RefugePanelNotConfiguredError, RefugePanelService } from './refuge-panel.service';
-import { refugePanel } from './refuge-panel.view';
+import { refugePanelRenderer } from './refuge-panel.render';
 
 export const refugeConfig = new RefugeConfigService(RefugeConfigRepository, refugeChannelFallbacks);
 
@@ -21,7 +22,7 @@ export const refugeActionDeps: RefugeActionRegistryDeps = {
 let panels: RefugePanelService | null = null;
 
 export function refugePanels(client: Client): RefugePanelService {
-  panels ??= new RefugePanelService({ config: refugeConfig, messages: discordPanelMessages(client), render: refugePanel });
+  panels ??= new RefugePanelService({ config: refugeConfig, messages: discordPanelMessages(client), render: refugePanelRenderer(ascensionRecordsSource) });
   return panels;
 }
 

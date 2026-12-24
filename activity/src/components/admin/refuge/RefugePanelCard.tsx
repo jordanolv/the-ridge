@@ -221,6 +221,13 @@ export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPub
         </p>
       </div>
 
+      <div className="mt-4 border-t border-white/10 pt-3">
+        <CheckRow checked={draft.ascensionRecordsEnabled} onChange={checked => onChange(current => ({ ...current, ascensionRecordsEnabled: checked }))}>
+          🧗 Bloc « Records Ascension » sous le panneau
+        </CheckRow>
+        <p className="mt-1.5 text-xs text-white/50">Record absolu et podium de chaque voie, mis à jour tout seul quand un nouveau chrono entre dans le top.</p>
+      </div>
+
       <div className="mt-4 flex flex-wrap gap-2">
         <ActionButton variant="primary" busy={busy === 'save'} disabled={busy !== null} icon={<Save size={15} />} onClick={onSave}>
           Enregistrer

@@ -71,6 +71,7 @@ export function defaultRefugeSettings(env: NodeJS.ProcessEnv = process.env): Ref
       ]),
     ) as RefugeSettings['actions'],
     contextualButtonsEnabled: true,
+    ascensionRecordsEnabled: true,
     highlights: {
       enabled: true,
       rlRankUpEnabled: rlEnabled,
@@ -137,6 +138,7 @@ const SETTINGS_KEYS = [
   ...REFUGE_TARGET_CHANNELS,
   'actions',
   'contextualButtonsEnabled',
+  'ascensionRecordsEnabled',
   'highlights',
 ] as const;
 const RULE_KEYS = ['enabled', 'publicEcho', 'cooldownSeconds'] as const;
@@ -216,6 +218,7 @@ export function applySettingsPatch(current: RefugeSettings, patch: unknown): Val
     for (const key of REFUGE_ACTION_KEYS) if (actions && key in actions) next.actions[key] = applyActionRule(check, key, actions[key], current.actions[key]);
   }
   if ('contextualButtonsEnabled' in raw) next.contextualButtonsEnabled = check.boolean('contextualButtonsEnabled', raw.contextualButtonsEnabled) ?? current.contextualButtonsEnabled;
+  if ('ascensionRecordsEnabled' in raw) next.ascensionRecordsEnabled = check.boolean('ascensionRecordsEnabled', raw.ascensionRecordsEnabled) ?? current.ascensionRecordsEnabled;
   if ('highlights' in raw) next.highlights = applyHighlights(check, raw.highlights, current.highlights);
 
   return check.errors.length ? { ok: false, errors: check.errors } : { ok: true, value: next };

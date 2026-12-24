@@ -41,6 +41,7 @@ export interface RefugeSettings extends Record<RefugeTargetChannel, string | nul
   activityButtons: Record<RefugeActivityButtonKey, boolean>;
   actions: Record<RefugeActionKey, RefugeActionRule>;
   contextualButtonsEnabled: boolean;
+  ascensionRecordsEnabled: boolean;
   highlights: RefugeHighlights;
 }
 
