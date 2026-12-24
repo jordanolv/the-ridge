@@ -188,6 +188,7 @@ export class ArenaLifecycleService<Profile = unknown, Settings = unknown> {
     const now = this.deps.now();
     if (!due || now < due || (await this.deps.editions.active())) return false;
     const { recurrence, defaults } = await this.deps.settings.get();
+    if (rewardsTotal(defaults.rewards) > 0 && (await this.rewardedLaunchAvailableAt())) return false;
     const startsAt = parisDayAt(now, recurrence.registrationDays, defaults.matchHours[0]);
     try {
       await this.launch({ ...defaults, startsAt: startsAt.toISOString() });

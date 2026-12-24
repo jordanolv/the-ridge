@@ -70,7 +70,8 @@ dans `activity/src/components/arena/modules/` (`ArenaModuleView` : avatar, édit
 - **Cycle de vie** (`arena-lifecycle.service.ts`) : lancement, inscriptions, tirage (`drawEntrants`,
   inscrits mélangés puis bots), passages (`playEditionStep`), remise des prix, récurrence. Une édition
   active par discipline ; **une édition récompensée par semaine toutes disciplines confondues**
-  (`economy.md` §6).
+  (`economy.md` §6) ; une récurrence récompensée attend que la place se libère, sans erreur. Discipline
+  désactivée : l'admin la consulte et l'annule, mais ne la lance ni ne la fait avancer.
 - **Joueurs** (`arena-player.service.ts`), **admin** (`arena-admin.service.ts`), **salon Discord par
   édition** (`arena-channel.service.ts`, `🏆・<channelSlug>-<n>`, sans score, boutons Replay et
   Tableau), vues (`arena-view.ts`) et annonces (`arena.views.ts`).

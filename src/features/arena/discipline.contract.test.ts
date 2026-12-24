@@ -70,6 +70,29 @@ test('la limite d’une édition récompensée par semaine vaut pour toute l’A
   assert.equal(free.discipline, 'duel');
 });
 
+test('la récurrence attend sans erreur que la semaine récompensée prise par une autre discipline se libère', async () => {
+  const stores: MemoryEditionStore[] = [];
+  const shared = (own: MemoryEditionStore) => {
+    stores.push(own);
+    return combinedLedger(stores);
+  };
+  const rl = disciplineHarness({ discipline: rocketLeague, idPrefix: 'rl', launches: own => shared(own as MemoryEditionStore) });
+  const other = duel({ idPrefix: 'duel', launches: own => shared(own as MemoryEditionStore) });
+  rl.settings.settings.recurrence = { enabled: true, registrationDays: 2 };
+  await rl.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  rl.setNow(new Date('2026-12-27T00:00:00Z'));
+  assert.deepEqual(await rl.lifecycle.tick(), ['cancelled']);
+  other.setNow(new Date('2026-12-28T10:00:00Z'));
+  await other.lifecycle.launch({ ...other.settings.settings.defaults, startsAt: '2026-12-30T19:00:00.000Z' });
+
+  rl.setNow(new Date('2026-12-31T10:00:00Z'));
+  assert.deepEqual(await rl.lifecycle.tick(), []);
+  assert.deepEqual(rl.errors, []);
+  rl.setNow(new Date('2027-01-04T10:00:00Z'));
+  assert.deepEqual(await rl.lifecycle.tick(), ['recurrence']);
+  assert.equal((await rl.editions.active())!.number, 2);
+});
+
 test('une édition active par discipline : deux disciplines tournent en même temps', async () => {
   const rl = disciplineHarness({ discipline: rocketLeague });
   const other = duel();
