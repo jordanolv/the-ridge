@@ -71,8 +71,16 @@
   top: calc(env(safe-area-inset-top, 0px) + var(--discord-overlay) + --spacing(--value(integer)));
 }
 
+@utility glass-frame {
+  @apply rounded-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.35)];
+}
+
+@utility glass-tint {
+  @apply bg-white/[0.04];
+}
+
 @utility glass {
-  @apply rounded-2xl border border-white/10 bg-white/[0.04] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl;
+  @apply glass-frame glass-tint backdrop-blur-xl;
 }
 
 @utility text-gradient {

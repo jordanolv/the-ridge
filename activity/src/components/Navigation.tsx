@@ -3,6 +3,7 @@ import { Ellipsis, X } from 'lucide-react';
 import type { ActivityUser } from '../../../src/features/activity/activity.types';
 import type { ActivityView } from '../views/view';
 import { Avatar } from './Avatar';
+import { FrostedBackdrop } from './Backdrop';
 import { DailyPill } from './daily/DailyPill';
 import { Logo } from './Logo';
 import { useBranding } from '../lib/branding';
@@ -21,7 +22,8 @@ const BOTTOM_NAV_SLOTS = 5;
 export function Sidebar({ views, active, onSelect, user, unreadViews }: NavigationProps) {
   const { brandName } = useBranding();
   return (
-    <aside className="glass m-3 mt-below-overlay-3 hidden w-60 shrink-0 flex-col p-4 md:flex">
+    <aside className="glass-frame relative isolate m-3 mt-below-overlay-3 hidden w-60 shrink-0 flex-col p-4 md:flex">
+      <FrostedBackdrop />
       <div className="flex items-center gap-3 px-2 pb-6 pt-1">
         <Logo />
         <div>
