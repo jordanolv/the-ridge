@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KickoffCar } from '../../../../../../src/features/arena/modules/rocket-league/rocket-league.types';
 import { CarSprite } from './CarSprite';
-import type { Turntable } from './stage/stage';
+import type { Turntable } from './stage/turntable';
 import { supportsWebGL } from './stage/webgl';
 
 export function CarPreview({ car }: { car: KickoffCar }) {
@@ -15,7 +15,7 @@ export function CarPreview({ car }: { car: KickoffCar }) {
     const container = containerRef.current;
     if (failed || !container) return;
     let disposed = false;
-    import('./stage/stage')
+    import('./stage/turntable')
       .then(module => {
         if (!disposed) turntableRef.current = module.createTurntable(container, carRef.current, () => !disposed && setFailed(true));
       })

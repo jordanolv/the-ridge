@@ -59,10 +59,23 @@ async function painted(page, testId) {
 const stage = page => page.getByTestId('kickoff-stage');
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
+async function drawingBuffer(page) {
+  return page.getByTestId('kickoff-stage-canvas').evaluate(canvas => ({ width: canvas.width, height: canvas.height, quality: canvas.dataset.quality }));
+}
+
+async function assertCapped720(page, label) {
+  const { width, height, quality } = await drawingBuffer(page);
+  assert.ok(width > 0 && height > 0, `${label} : canvas 3D dimensionné`);
+  assert.ok(Math.max(width, height) <= 1280 && Math.min(width, height) <= 720, `${label} : canvas 3D plafonné à 720p (${width}×${height})`);
+  assert.equal(quality, 'eco', `${label} : rendu logiciel (SwiftShader) en qualité éco`);
+  assert.equal(await stage(page).getAttribute('data-quality'), quality);
+}
+
 async function replay3d(page) {
   await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
   await page.waitForTimeout(2500);
-  assert.ok((await painted(page, 'kickoff-stage')) > 12, 'l’arène 3D, les voitures et la balle sont dessinées');
+  assert.ok((await painted(page, 'kickoff-stage')) > 12, 'le stade alpin, les voitures et la balle sont dessinés');
+  await assertCapped720(page, 'bureau');
   assert.ok((await page.getByTestId('kickoff-caster').locator('li').count()) > 0, 'le caster commente');
   await page.screenshot({ path: `${OUT}/2-replay-3d-vue-large.png` });
 
@@ -74,7 +87,8 @@ async function replay3d(page) {
   }
   await page.getByRole('group', { name: 'Suivre' }).getByRole('button').last().click();
   await page.waitForTimeout(800);
-  await button(page, 'Vue large').click();
+  await button(page, 'Retransmission').click();
+  assert.equal(await stage(page).getAttribute('data-camera'), 'broadcast');
 
   await page.getByRole('button', { name: '×4' }).click();
   assert.equal(await page.getByRole('button', { name: '×4' }).getAttribute('aria-pressed'), 'true');
@@ -91,6 +105,13 @@ async function replay3d(page) {
   await stage(page).screenshot({ path: `${OUT}/2e-replay-2d.png` });
   await button(page, '3D').click();
   await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
+  await page.waitForTimeout(800);
+
+  await page.getByTestId('kickoff-stage-canvas').evaluate(canvas => (canvas.getContext('webgl2') ?? canvas.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext());
+  await page.locator('[data-testid="kickoff-stage"][data-renderer="2d"] canvas').waitFor();
+  await page.getByText('Vue 3D indisponible sur cet appareil').waitFor();
+  assert.ok(await button(page, '3D').isDisabled(), 'contexte WebGL perdu : repli 2D et 3D désactivée');
+  assert.equal(await page.getByTestId('kickoff-stage-canvas').count(), 0, 'le canvas 3D est retiré');
 }
 
 async function filmedReplay(browser, problems) {
@@ -105,7 +126,7 @@ async function filmedReplay(browser, problems) {
   await button(page, 'Ballcam').click();
   await page.waitForTimeout(8000);
   await context.close();
-  step('2bis. replay 3D filmé (e2e-shots/video) et séquence d’images en vue large');
+  step('2bis. replay 3D filmé (e2e-shots/video) et séquence d’images en retransmission');
 }
 
 async function bracketAndReplay(browser, problems) {
@@ -130,7 +151,7 @@ async function bracketAndReplay(browser, problems) {
   await page.getByTestId('arena-match-s0m3').click();
   await page.getByTestId('kickoff-replay').waitFor();
   await replay3d(page);
-  step('2. replay 3D : arène dessinée, caméras large/ballcam/carcam, ralenti sur but, caster, repli 2D');
+  step('2. replay 3D alpin : stade dessiné, canvas ≤ 720p, caméras retransmission/ballcam/carcam, ralenti sur but, caster, repli 2D');
 
   await page.getByRole('button', { name: 'Passer la manche' }).click();
   await page.getByTestId('arena-stats').first().waitFor();
@@ -246,6 +267,7 @@ async function mobile(browser, problems) {
   await page.locator('[data-testid="kickoff-stage"][data-renderer="3d"] canvas').waitFor();
   await page.waitForTimeout(2500);
   assert.ok((await painted(page, 'kickoff-stage')) > 12, 'replay 3D dessiné sur mobile');
+  await assertCapped720(page, 'mobile');
   const replayOverflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.ok(replayOverflow <= 0, `débordement horizontal du replay mobile : ${replayOverflow}px`);
   await page.screenshot({ path: `${OUT}/12-replay-3d-mobile.png` });

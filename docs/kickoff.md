@@ -181,11 +181,30 @@ tout le monde voit le même match.
 
 ### Replay 3D
 
-`activity/src/components/kickoff/stage/` (three.js, chargé à la demande) : arène, buts, murs,
-pads de boost, caméras Vue large / Ballcam / Carcam, flammes de boost, explosions de but et de
-démo, ralenti sur les buts, sous-titres du caster. Repli 2D automatique sans WebGL ou à la perte
-du contexte, et bouton 2D / 3D (mémorisé sur l'appareil). Les tests navigateur tournent sur le
-runner GitHub (`e2e/kickoff.mjs`, SwiftShader), jamais sur le VPS.
+`activity/src/components/arena/modules/rocket-league/stage-alpine/` (three.js, chargé à la demande par
+`ReplayPlayer`) : stade alpin enneigé, véhicules et ballon originaux, public et sapins instanciés, panneau
+de score, traînées de boost, effets de but, d'arrêt, de touche et de démolition (éclair, poudreuse, onde,
+puis onde aux couleurs de l'équipe à la réapparition, repérée par `demolitions.ts`), ralenti sur les buts,
+sous-titres du caster.
+
+- **Caméras** (`camera-rig.ts`) : Retransmission (`broadcast-camera.ts`, tribune côté touche, anticipation
+  du ballon, plan de but), Ballcam et Carcam sur le joueur choisi. Changer de caméra ou de joueur suivi
+  fait un fondu de 0,6 s ; voiture suivie démolie : la caméra attend sur place et coupe à la réapparition.
+  Les caméras embarquées restent entre les murs latéraux et au-dessus du sol.
+- **720p** (`viewport.ts`) : le canvas ne dépasse jamais 1280×720 (grand côté ≤ 1280, petit côté ≤ 720),
+  quel que soit l'écran ou sa densité. Qualité `haute` (MSAA, ombre portée 1024 px, plus de public et de
+  neige) sur un PC, `eco` (sans ombre ni MSAA, un pixel par pixel CSS) sur mobile, sur 4 cœurs ou 4 Go et
+  moins, ou sur un rendu logiciel (SwiftShader, llvmpipe). En `haute`, si le p95 dépasse 55 ms ou la
+  moyenne 40 ms sur 120 images, le stade est reconstruit en `eco` pour la session.
+- Repli 2D automatique sans WebGL, à la perte du contexte ou si un rendu lève, et bouton 2D / 3D
+  (mémorisé sur l'appareil). Le démontage (fin de manche, changement de match, passage en 2D ou en `eco`)
+  libère géométries, textures, ombre et contexte ; en dev, un reste sur le GPU est signalé en
+  `console.error`, ce qui fait échouer `e2e/kickoff.mjs`.
+- `stage/` ne garde que le repli 2D (`canvas-2d.ts`), le contrat `renderer.ts`, la détection WebGL et la
+  platine du garage (`turntable.ts` + `car-mesh.ts`).
+
+Les tests navigateur tournent sur le runner GitHub (`e2e/kickoff.mjs`, SwiftShader : qualité `eco`,
+canvas ≤ 720p, caméras, perte de contexte, repli sans WebGL), jamais sur le VPS.
 
 Équilibrage : le rendement des stats est concave (racine), donc se spécialiser coûte. Le test
 `aucun archétype ne domine` garde chaque duel d'archétypes entre 35 et 65 % de victoires ;

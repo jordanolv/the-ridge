@@ -78,7 +78,7 @@ function drawDecal(ctx: CanvasRenderingContext2D, decal: KickoffDecal, accent: s
   }
 }
 
-function decalTexture(car: KickoffCar, number: string): THREE.CanvasTexture {
+export function decalTexture(car: KickoffCar, number: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = TEXTURE_SIZE;
   canvas.height = TEXTURE_SIZE;
@@ -95,6 +95,30 @@ function profileHeight(profile: Profile): number {
   return Math.max(...profile.map(([, z]) => z));
 }
 
+export function projectDecal(geometry: THREE.BufferGeometry, length: number, width: number, height: number) {
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const uv = new Float32Array(position.count * 2);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const edge = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  for (let i = 0; i < position.count; i += 3) {
+    a.fromBufferAttribute(position, i);
+    b.fromBufferAttribute(position, i + 1);
+    c.fromBufferAttribute(position, i + 2);
+    normal.subVectors(c, b).cross(edge.subVectors(a, b)).normalize();
+    const lateral = Math.abs(normal.z) > 0.6;
+    for (let k = 0; k < 3; k++) {
+      const u = (position.getX(i + k) + length / 2) / length;
+      const v = lateral ? 0.5 * Math.min(1, Math.max(0, position.getY(i + k) / height)) : 0.5 + 0.5 * Math.min(1, Math.max(0, position.getZ(i + k) / width + 0.5));
+      uv[(i + k) * 2] = u;
+      uv[(i + k) * 2 + 1] = v;
+    }
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 function extrude(model: CarModel, profile: Profile, widthRatio: number, height: number): THREE.BufferGeometry {
   const shape = new THREE.Shape(profile.map(([x, z]) => new THREE.Vector2(x, z)));
   const width = model.width * widthRatio;
@@ -108,26 +132,7 @@ function extrude(model: CarModel, profile: Profile, widthRatio: number, height: 
     position.setZ(i, position.getZ(i) * taperAt(model, x) * (1 - 0.1 * Math.max(0, y / height)));
   }
 
-  const uv = new Float32Array(position.count * 2);
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
-  const normal = new THREE.Vector3();
-  for (let i = 0; i < position.count; i += 3) {
-    a.fromBufferAttribute(position, i);
-    b.fromBufferAttribute(position, i + 1);
-    c.fromBufferAttribute(position, i + 2);
-    normal.subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b)).normalize();
-    const lateral = Math.abs(normal.z) > 0.6;
-    for (let k = 0; k < 3; k++) {
-      const x = position.getX(i + k);
-      const u = (x + model.length / 2) / model.length;
-      const v = lateral ? 0.5 * Math.min(1, Math.max(0, position.getY(i + k) / height)) : 0.5 + 0.5 * Math.min(1, Math.max(0, position.getZ(i + k) / model.width + 0.5));
-      uv[(i + k) * 2] = u;
-      uv[(i + k) * 2 + 1] = v;
-    }
-  }
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  projectDecal(geometry, model.length, model.width, height);
   geometry.computeVertexNormals();
   return geometry;
 }
