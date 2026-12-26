@@ -349,6 +349,50 @@ test('fin : le palmarès attend que tous les résultats soient publics, puis la 
   assert.deepEqual(new Set(harness.gateway.deleted), new Set([record.channelId, record.discussionId, record.categoryId]));
 });
 
+async function finishAndSettle(harness: Harness, editionId: string) {
+  await runToEnd(harness);
+  let at = START.getTime();
+  const settled = async () => (await harness.channels.byEdition(editionId))!.posted.includes('awards');
+  for (let i = 0; i < 4 && !(await settled()); i++) {
+    at += REVEAL_DELAY_MS;
+    harness.setNow(new Date(at));
+    await harness.channelService.sync();
+  }
+  return at;
+}
+
+test('verrouillage de la discussion refusé : l’archivage attend et réessaie', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  const discussionId = channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME)!;
+  harness.gateway.failOn('lock', 1, discussionId);
+  const at = await finishAndSettle(harness, edition.id);
+  assert.ok(!(await harness.channels.byEdition(edition.id))!.archivedAt, 'pas archivée tant que la discussion reste ouverte');
+  assert.ok(harness.warnings.some(warning => /discussion .* non verrouillé/.test(warning)));
+
+  harness.setNow(new Date(at + 5 * MINUTE));
+  await harness.channelService.sync();
+  assert.ok((await harness.channels.byEdition(edition.id))!.archivedAt);
+  assert.ok(harness.gateway.channels.get(discussionId)!.locked);
+});
+
+test('salon d’infos supprimé à la main : la suite part dans les annonces, discussion et catégorie restent supprimées à l’échéance', async () => {
+  const harness = harnessWith(h => (h.settings.settings.channel = { ...h.settings.settings.channel, deleteAfterDays: 3 }));
+  const edition = await launchWithPlayers(harness);
+  const lostInfo = infoId(harness);
+  harness.gateway.removeByHand(lostInfo);
+  await finishAndSettle(harness, edition.id);
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(record.lostAt && record.archivedAt);
+  assert.ok(cards(harness, 'announce').length > 0, 'les cartes passent dans les annonces');
+
+  harness.setNow(new Date(record.archivedAt!.getTime() + 3 * 24 * 3600_000));
+  await harness.channelService.sync();
+  assert.ok(harness.gateway.deleted.includes(record.discussionId!));
+  assert.ok(harness.gateway.deleted.includes(record.categoryId!));
+  assert.ok((await harness.channels.byEdition(edition.id))!.deletedAt);
+});
+
 test('édition existante sur l’ancien salon unique : elle garde ses messages par passage après la mise à jour', async () => {
   const harness = harnessWith(() => {}, 'channel');
   const edition = await launchWithPlayers(harness);

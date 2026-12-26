@@ -98,7 +98,7 @@ export function categoryAnnouncements(edition: ArenaEditionRecord, discipline: A
   const replayable = new Set(replayableMatches(edition, record, now).map(match => match.id));
   let earlierDaysComplete = true;
   for (const day of matchDays(edition)) {
-    if (earlierDaysComplete && edition.status !== 'cancelled') items.push(...chunked(`calendar:${day.key}`, calendarMessages(edition, discipline, day, viewer)));
+    if (earlierDaysComplete && !day.complete && edition.status !== 'cancelled') items.push(...chunked(`calendar:${day.key}`, calendarMessages(edition, discipline, day, viewer)));
     const daySteps = new Set(day.steps);
     for (const match of edition.matches.filter(candidate => daySteps.has(candidate.step) && replayable.has(candidate.id)).sort(byStepThenSlot)) items.push({ key: replayKey(match), replay: match });
     earlierDaysComplete &&= day.complete;
@@ -119,7 +119,8 @@ export function adminChannel(record: ArenaChannelRecord | null): ArenaAdminChann
 }
 
 export function channelDeleteAt(record: ArenaChannelRecord, settings: Pick<ArenaAdminSettings, 'channel'>): Date | null {
-  if (record.mode !== 'dedicated' || !record.archivedAt || record.deletedAt || record.lostAt) return null;
+  if (record.mode !== 'dedicated' || !record.archivedAt || record.deletedAt) return null;
+  if (record.lostAt && record.layout !== 'category') return null;
   const days = settings.channel.deleteAfterDays;
   return days > 0 ? new Date(record.archivedAt.getTime() + days * DAY_MS) : null;
 }
@@ -411,7 +412,7 @@ export class ArenaChannelService implements ArenaAnnouncer {
 
   private async markLost(session: ChannelSession): Promise<void> {
     const now = this.deps.now();
-    const patch: ArenaChannelPatch = session.record.archivedAt ? { lostAt: now, deletedAt: now } : { lostAt: now, tracker: null };
+    const patch: ArenaChannelPatch = session.record.archivedAt && !session.byCategory ? { lostAt: now, deletedAt: now } : { lostAt: now, tracker: null };
     await this.patch(session, patch);
     if (session.record.deletedAt) return;
     await this.deps.warn(
@@ -439,19 +440,28 @@ export class ArenaChannelService implements ArenaAnnouncer {
         this.warnOnce(`lock:${edition.id}`, `Salon <#${channelId}> non reverrouillé à la fin de l’édition #${edition.number} (${(error as Error).message}) : il reste en lecture seule depuis sa création.`),
       );
     }
-    if (session.record.discussionId) await this.lockDiscussion(session.record.discussionId, edition);
+    if (session.record.discussionId && !(await this.lockDiscussion(session, edition, session.record.discussionId))) return;
     const archiveCategoryId = session.byCategory ? null : session.settings.channel.archiveCategoryId;
     if (session.ownsChannel && archiveCategoryId && !(await this.moveToArchive(session, edition, archiveCategoryId))) return;
     await this.patch(session, { archivedAt: this.deps.now() });
     await this.refreshTracker(session, edition);
   }
 
-  private async lockDiscussion(discussionId: string, edition: ArenaEditionRecord): Promise<void> {
+  private async lockDiscussion(session: ChannelSession, edition: ArenaEditionRecord, discussionId: string): Promise<boolean> {
     try {
       await this.deps.gateway.lock(discussionId);
+      return true;
     } catch (error) {
-      if (error instanceof ArenaChannelGoneError) return;
-      await this.warnOnce(`lock-discussion:${edition.id}`, `Salon de discussion <#${discussionId}> non verrouillé à la fin de l’édition #${edition.number} : ${(error as Error).message}`);
+      if (error instanceof ArenaChannelGoneError) return true;
+      const attempts = session.record.archiveAttempts + 1;
+      await this.patch(session, { archiveAttempts: attempts });
+      const reason = (error as Error).message;
+      if (attempts < MAX_ARCHIVE_ATTEMPTS) {
+        await this.warnOnce(`lock-discussion:${edition.id}`, `Salon de discussion <#${discussionId}> non verrouillé à la fin de l’édition #${edition.number} (${reason}), nouvel essai dans 5 minutes.`);
+        return false;
+      }
+      await this.deps.warn(`Salon de discussion <#${discussionId}> toujours ouvert après ${attempts} essais (${reason}) : édition #${edition.number} archivée quand même, à verrouiller à la main.`);
+      return true;
     }
   }
 

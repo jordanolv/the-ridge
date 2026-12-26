@@ -195,6 +195,6 @@ export class MemoryChannelStore implements ArenaChannelStore {
     if (post) post.revealedAt = new Date(at);
   }
   async maintained() {
-    return [...this.records.values()].filter(record => !record.deletedAt && (!record.archivedAt || (record.mode === 'dedicated' && !record.lostAt))).map(clone);
+    return [...this.records.values()].filter(record => !record.deletedAt && (!record.archivedAt || (record.mode === 'dedicated' && (!record.lostAt || record.layout === 'category')))).map(clone);
   }
 }
