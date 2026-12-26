@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { KickoffCar, KickoffCarBody } from '../../../../../../../src/features/arena/modules/rocket-league/rocket-league.types';
 import { merge } from './geometry';
+import { decalTexture, projectDecal } from '../stage/car-mesh';
 
 export const WHEEL_RADIUS = 0.62;
 const PIVOT_HEIGHT = 0.9;
@@ -62,6 +63,18 @@ function flameGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
+const PAINT_BOTTOM = 0.41;
+const PAINT_HEIGHT = 0.76;
+const PAINT_WIDTH = 2.42;
+
+function paintable(geometry: THREE.BufferGeometry, length: number): THREE.BufferGeometry {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  if (flat !== geometry) geometry.dispose();
+  flat.translate(0, -PAINT_BOTTOM, 0);
+  projectDecal(flat, length, PAINT_WIDTH, PAINT_HEIGHT);
+  return flat.translate(0, PAINT_BOTTOM, 0);
+}
+
 export function buildRidgeRunner(car: KickoffCar, team: string, number: string, standard: boolean): RidgeRunner {
   const shape = PROPORTIONS[car.body] ?? PROPORTIONS.octane;
   const length = 4.6 * shape.length;
@@ -79,7 +92,7 @@ export function buildRidgeRunner(car: KickoffCar, team: string, number: string, 
     return item;
   };
   const material = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) =>
-    keep(standard ? new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.15, flatShading: true, ...extra }) : new THREE.MeshLambertMaterial({ color, flatShading: true, emissive: extra.emissive ?? 0x000000 }));
+    keep(standard ? new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.15, flatShading: true, ...extra }) : new THREE.MeshLambertMaterial({ color, flatShading: true, emissive: extra.emissive ?? 0x000000, map: extra.map ?? null }));
 
   const body: THREE.BufferGeometry[] = [
     new THREE.BoxGeometry(length, 0.62, 2.3).translate(0, 0.72, 0),
@@ -111,13 +124,14 @@ export function buildRidgeRunner(car: KickoffCar, team: string, number: string, 
   hub.dispose();
 
   const parts: [THREE.BufferGeometry[], THREE.Material][] = [
-    [body.concat(roof), material(car.primary)],
+    [body.concat(roof), material(0xffffff, { map: keep(decalTexture(car, number)) })],
     [accent, material(car.accent)],
     [dark, material(0x161b24, { roughness: 0.3, metalness: 0.35 })],
   ];
   const meshes: THREE.Mesh[] = [];
-  for (const [geometries, surface] of parts) {
-    const mesh = new THREE.Mesh(keep(merge(geometries)), surface);
+  for (const [index, [geometries, surface]] of parts.entries()) {
+    const merged = keep(index === 0 ? paintable(merge(geometries), length) : merge(geometries));
+    const mesh = new THREE.Mesh(merged, surface);
     geometries.forEach(geometry => geometry.dispose());
     meshes.push(mesh);
     chassis.add(mesh);
