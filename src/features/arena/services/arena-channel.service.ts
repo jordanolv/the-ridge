@@ -181,7 +181,8 @@ export class ArenaChannelService implements ArenaAnnouncer {
     await this.postMissing(session, edition);
     if (!TERMINAL.includes(edition.status)) return this.refreshTracker(session, edition);
     await this.refreshTrackerSafely(session, edition);
-    const closed = !session.target || ['awards', 'cancelled'].some(key => session.record.posted.includes(key));
+    const revealed = session.record.replays.every(post => post.revealedAt);
+    const closed = !session.target || (revealed && ['awards', 'cancelled'].some(key => session.record.posted.includes(key)));
     if (session.byCategory && !closed) return;
     await this.archive(session, edition);
   }
@@ -285,14 +286,15 @@ export class ArenaChannelService implements ArenaAnnouncer {
     try {
       const channelId = session.byCategory ? await this.createCategoryLayout(session, edition, resuming) : await this.createSingleChannel(session, edition, resuming);
       await this.patch(session, { mode: 'dedicated', channelId });
-      if (session.byCategory) await this.openDiscussion(session, edition, resuming);
     } catch (error) {
       const reason = (error as Error).message;
       const fallback = session.settings.announceChannelId ? 'le tournoi se suit dans le salon des annonces' : 'aucun salon d’annonce n’est réglé, rien ne sera publié';
       await this.deps.warn(`Salon de l’édition #${edition.number} non créé (${reason}) : ${fallback}.`);
       await this.patch(session, { mode: 'fallback', fallbackReason: reason });
       await this.dropEmptyCategory(session);
+      return;
     }
+    if (session.record.discussionId) await this.welcomeDiscussion(session, edition, session.record.discussionId);
   }
 
   private async createSingleChannel(session: ChannelSession, edition: ArenaEditionRecord, resuming: boolean): Promise<string> {
@@ -307,20 +309,28 @@ export class ArenaChannelService implements ArenaAnnouncer {
     const adopted = session.record.categoryId ?? (resuming ? await gateway.findCategory(name) : null);
     const categoryId = adopted ?? (await gateway.createCategory(name, await gateway.resolveCategory(session.settings.channel.categoryId)));
     if (categoryId !== session.record.categoryId) await this.patch(session, { categoryId });
-    return (resuming ? await gateway.findChannel(ARENA_INFO_CHANNEL_NAME, categoryId) : null) ?? (await gateway.createChannel(ARENA_INFO_CHANNEL_NAME, categoryId, 'readonly'));
+    const infoId = (resuming ? await gateway.findChannel(ARENA_INFO_CHANNEL_NAME, categoryId) : null) ?? (await gateway.createChannel(ARENA_INFO_CHANNEL_NAME, categoryId, 'readonly'));
+    await this.openDiscussion(session, edition, categoryId, infoId, resuming);
+    return infoId;
   }
 
-  private async openDiscussion(session: ChannelSession, edition: ArenaEditionRecord, resuming: boolean): Promise<void> {
+  private async openDiscussion(session: ChannelSession, edition: ArenaEditionRecord, categoryId: string, infoId: string, resuming: boolean): Promise<void> {
+    if (session.record.discussionId) return;
     const { gateway } = this.deps;
-    const categoryId = session.record.categoryId!;
     try {
       const adopted = resuming ? await gateway.findChannel(ARENA_DISCUSSION_CHANNEL_NAME, categoryId) : null;
-      const discussionId = adopted ?? (await gateway.createChannel(ARENA_DISCUSSION_CHANNEL_NAME, categoryId, 'discussion'));
-      await this.patch(session, { discussionId });
-      if (!(await this.deps.store.claim(session.record.editionId, 'discussion'))) return;
-      await gateway.post(discussionId, discussionWelcome(edition, session.discipline, session.record.channelId!));
+      await this.patch(session, { discussionId: adopted ?? (await gateway.createChannel(ARENA_DISCUSSION_CHANNEL_NAME, categoryId, 'discussion')) });
     } catch (error) {
-      await this.deps.warn(`Salon de discussion de l’édition #${edition.number} non ouvert (${(error as Error).message}) : le tournoi se suit quand même dans <#${session.record.channelId}>.`);
+      await this.deps.warn(`Salon de discussion de l’édition #${edition.number} non ouvert (${(error as Error).message}) : le tournoi se suit quand même dans <#${infoId}>.`);
+    }
+  }
+
+  private async welcomeDiscussion(session: ChannelSession, edition: ArenaEditionRecord, discussionId: string): Promise<void> {
+    if (session.record.posted.includes('discussion') || !(await this.deps.store.claim(session.record.editionId, 'discussion'))) return;
+    try {
+      await this.deps.gateway.post(discussionId, discussionWelcome(edition, session.discipline, session.record.channelId!));
+    } catch (error) {
+      await this.deps.warn(`Message d’accueil de la discussion de l’édition #${edition.number} non publié : ${(error as Error).message}`);
     }
   }
 

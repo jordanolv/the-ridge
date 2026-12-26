@@ -316,6 +316,38 @@ test('redémarrage pendant la création : catégorie et salons du même nom repr
   assert.equal(record.discussionId, channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME));
 });
 
+test('arrêt entre le salon d’infos et la discussion : la reprise crée la discussion manquante', async () => {
+  const harness = harnessWith();
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  const info = infoId(harness);
+  harness.gateway.removeByHand(channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME)!);
+  harness.gateway.channels.delete(channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME)!);
+  await harness.channels.update(edition.id, { mode: 'creating', channelId: null, discussionId: null });
+  await restartedService(harness).sync();
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(record.mode, 'dedicated');
+  assert.equal(record.channelId, info, 'le salon d’infos est repris');
+  assert.ok(record.discussionId && harness.gateway.existing.has(record.discussionId), 'la discussion est créée à la reprise');
+  assert.equal(harness.gateway.createdCategories.size, 1);
+});
+
+test('annulation en cours de tournoi : les cartes déjà publiées sont révélées avant l’archivage', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  await playDays(harness, 1);
+  await harness.lifecycle.cancel();
+  const cancelled = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(cancelled.posted.includes('cancelled'));
+  assert.ok(!cancelled.archivedAt, 'pas archivée tant que des cartes attendent leur score');
+
+  harness.setNow(new Date(START.getTime() + REVEAL_DELAY_MS));
+  await harness.channelService.sync();
+  const archived = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(archived.archivedAt);
+  assert.ok(cards(harness).every(card => SCORE.test(card.json)));
+});
+
 test('fin : le palmarès attend que tous les résultats soient publics, puis la discussion est verrouillée', async () => {
   const harness = harnessWith(h => (h.settings.settings.channel = { ...h.settings.settings.channel, archiveCategoryId: 'cat-archives', deleteAfterDays: 3 }));
   const edition = await launchWithPlayers(harness);

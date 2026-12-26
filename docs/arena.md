@@ -91,7 +91,8 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
 
 - **Journée** = les passages d'un même jour de Paris (`matchDays`). Le programme d'une journée
   (`calendar:<jour>`) part avec le tirage pour la première, sinon quand la journée précédente est
-  terminée : rencontres et heures, jamais de message par passage.
+  terminée : rencontres et heures, jamais de message par passage. Le programme d'une journée déjà
+  finie (bot arrêté pendant) n'est pas publié.
 - **Fin de journée** : une carte par rencontre jouée (`replay:<match>`), sans score ni vainqueur,
   boutons « Regarder le replay » (Activity) et « Révéler les résultats » (`arena:reveal:<édition>:<match>`).
   Ce bouton répond tout de suite, en éphémère, avec le score de ce seul match (`arena-reveal.service.ts`,
@@ -109,8 +110,10 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   avant tout renvoi ; elle garde l'heure de publication du message retrouvé. Une création interrompue reprend la catégorie et les salons du même nom.
 - **Repli** : sans permission ou si Discord refuse, tout part dans le salon des annonces (la catégorie
   vide est retirée) ; discussion impossible à créer : avertissement, le reste continue.
-- **Fin** : les deux salons sont verrouillés et restent dans la catégorie (la catégorie d'archive ne
-  sert qu'aux salons uniques), puis salons et catégorie sont supprimés après le délai réglé.
+- **Fin** (palmarès ou annulation, et toutes les cartes publiées éditées) : les deux salons sont
+  verrouillés (un échec sur la discussion est retenté, 3 essais) et restent dans la catégorie (la catégorie d'archive ne
+  sert qu'aux salons uniques), puis salons et catégorie sont supprimés après le délai réglé, même si
+  `📢・infos` a été supprimé à la main.
 - **Éditions existantes** : un document `kickoff_channels` sans `layout` (`channel`) garde le salon
   unique `🏆・<channelSlug>-<n>` et un message par passage, sans score.
 
