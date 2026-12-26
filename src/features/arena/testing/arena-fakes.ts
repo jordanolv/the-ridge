@@ -19,7 +19,11 @@ export class RecordingAnnouncer implements ArenaAnnouncer {
 }
 
 export class RecordingChannelCleanup {
+  readonly requested: string[] = [];
   readonly purged: string[] = [];
+  async requestPurge(editionId: string) {
+    this.requested.push(editionId);
+  }
   async purge(editionId: string): Promise<ArenaChannelCleanup> {
     this.purged.push(editionId);
     return { status: 'none', reason: null, keptCategory: false };

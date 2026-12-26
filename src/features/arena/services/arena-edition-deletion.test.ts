@@ -163,7 +163,7 @@ test('échec partiel : identifiants gardés, reprise par le cron ou depuis l’a
   assert.deepEqual((await adminOf(harness).view()).pendingCleanup, []);
 });
 
-test('demande de nettoyage jamais enregistrée (base indisponible) : l’édition supprimée reste proposée à la reprise', async () => {
+test('demande de nettoyage impossible à enregistrer : l’édition n’est pas masquée, un nouveau clic aboutit', async () => {
   const harness = harnessWith();
   const edition = await cancelledEdition(harness);
   const update = harness.channels.update.bind(harness.channels);
@@ -172,11 +172,34 @@ test('demande de nettoyage jamais enregistrée (base indisponible) : l’éditio
   };
   await assert.rejects(adminOf(harness).deleteEdition(edition.id), /Mongo indisponible/);
   harness.channels.update = update;
-  assert.equal(await harness.editions.byId(edition.id), null);
-  assert.deepEqual((await adminOf(harness).view()).pendingCleanup, [{ id: edition.id, number: 1 }]);
+  assert.equal((await harness.editions.byId(edition.id))?.status, 'cancelled');
+  assert.deepEqual(harness.gateway.deleted, []);
   const retried = await adminOf(harness).deleteEdition(edition.id);
-  assert.equal(retried.ok && retried.channels.status, 'done');
+  assert.deepEqual(retried, { ok: true, alreadyDeleted: false, channels: { status: 'done', reason: null, keptCategory: false } });
+});
+
+test('arrêt juste après avoir masqué l’édition : la demande est déjà en base, le cron efface les salons', async () => {
+  const harness = harnessWith();
+  const edition = await cancelledEdition(harness);
+  const { channelId, discussionId, categoryId } = await recordOf(harness, edition.id);
+  await harness.channelService.requestPurge(edition.id, await harness.settings.get());
+  assert.equal(await harness.editions.markDeleted(edition.id, harness.now()), 'deleted');
+  assert.deepEqual((await adminOf(harness).view()).pendingCleanup, [{ id: edition.id, number: 1 }]);
+  await harness.channelService.sync();
+  assert.deepEqual(harness.gateway.deleted, [channelId, discussionId, categoryId]);
   assert.deepEqual((await adminOf(harness).view()).pendingCleanup, []);
+});
+
+test('une purge en échec reste proposée à la reprise, quel que soit le nombre d’éditions supprimées depuis', async () => {
+  const harness = harnessWith();
+  const stuck = await cancelledEdition(harness);
+  harness.gateway.failOn('delete', 1000, (await recordOf(harness, stuck.id)).discussionId!);
+  await adminOf(harness).deleteEdition(stuck.id);
+  for (let i = 0; i < 9; i++) {
+    const edition = await cancelledEdition(harness);
+    await adminOf(harness).deleteEdition(edition.id);
+  }
+  assert.deepEqual((await adminOf(harness).view()).pendingCleanup, [{ id: stuck.id, number: 1 }]);
 });
 
 test('échec puis reprise par le seul cron', async () => {

@@ -55,7 +55,7 @@ export interface ArenaEditionStore<Settings = unknown, Profile = unknown> {
   lastLaunchedAt(): Promise<Date | null>;
   /** Seule une édition terminée ou annulée se supprime ; ses données restent en base. */
   markDeleted(id: string, at: Date): Promise<ArenaEditionDeletion>;
-  deleted(limit: number): Promise<ArenaDeletedEdition[]>;
+  deletedAmong(ids: readonly string[]): Promise<ArenaDeletedEdition[]>;
   create(edition: NewArenaEdition<Settings, Profile>): Promise<ArenaEditionRecord<Settings, Profile>>;
   save(edition: ArenaEditionRecord<Settings, Profile>): Promise<boolean>;
   addRegistration(editionId: string, entrant: ArenaEntrant<Profile>, capacity: number): Promise<boolean>;
@@ -181,6 +181,8 @@ export interface ArenaChannelStore {
   addReplay(editionId: string, post: ArenaReplayPost): Promise<boolean>;
   markRevealed(editionId: string, matchId: string, at: Date): Promise<void>;
   maintained(): Promise<ArenaChannelRecord[]>;
+  /** Éditions dont la suppression des salons est demandée et pas encore faite. */
+  purging(): Promise<string[]>;
 }
 
 export class ArenaChannelGoneError extends Error {}

@@ -52,8 +52,10 @@ export function arenaEditionRepository<Profile, Settings>(discipline: ArenaDisci
       return (await ArenaEditionModel.exists({ ...everyEdition, _id: id, deletedAt: { $ne: null } })) ? 'already-deleted' : 'refused';
     },
 
-    async deleted(limit) {
-      const docs = (await ArenaEditionModel.find({ ...everyEdition, deletedAt: { $ne: null } }).sort({ deletedAt: -1 }).limit(limit).select({ number: 1, deletedAt: 1 }).lean()) as { _id: unknown; number: number; deletedAt: Date }[];
+    async deletedAmong(ids) {
+      const valid = ids.filter(id => EDITION_ID.test(id));
+      if (valid.length === 0) return [];
+      const docs = (await ArenaEditionModel.find({ ...everyEdition, _id: { $in: valid }, deletedAt: { $ne: null } }).sort({ number: -1 }).select({ number: 1, deletedAt: 1 }).lean()) as { _id: unknown; number: number; deletedAt: Date }[];
       return docs.map(doc => ({ id: String(doc._id), number: doc.number, deletedAt: new Date(doc.deletedAt) }));
     },
 

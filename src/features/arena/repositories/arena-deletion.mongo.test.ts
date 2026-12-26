@@ -48,7 +48,7 @@ describe('suppression logique des éditions sur une vraie Mongo', { skip: MONGO_
     assert.equal(await repository.byId(idOf(1)), null);
     assert.deepEqual((await repository.finished(10)).map(edition => edition.number), [2]);
     assert.deepEqual((await repository.closed(10)).map(edition => edition.number), [2]);
-    assert.deepEqual(await repository.deleted(10), [{ id: idOf(1), number: 1, deletedAt: at }]);
+    assert.deepEqual(await repository.deletedAmong([idOf(1), idOf(2), 'pas-un-id']), [{ id: idOf(1), number: 1, deletedAt: at }]);
 
     const stored = await editions().findOne({ _id: new mongoose.Types.ObjectId(idOf(1)) });
     assert.equal(stored!.status, 'finished');
@@ -100,7 +100,9 @@ describe('suppression logique des éditions sur une vraie Mongo', { skip: MONGO_
     const [record] = await ArenaChannelRepository.maintained();
     assert.equal(record.editionId, idOf(1));
     assert.deepEqual(record.purge, { requestedAt: at, keep: ['222'] });
+    assert.deepEqual(await ArenaChannelRepository.purging(), [idOf(1)]);
     await ArenaChannelRepository.update(idOf(1), { deletedAt: at });
     assert.deepEqual(await ArenaChannelRepository.maintained(), []);
+    assert.deepEqual(await ArenaChannelRepository.purging(), []);
   });
 });

@@ -126,8 +126,9 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   et pour la récurrence, le numéro n'est jamais réutilisé. Les salons partent ensuite
   (`ArenaChannelService.purge`) : seulement les ids enregistrés sur l'édition (`📢・infos` ou ancien salon
   unique, `💬・discussion`), puis sa catégorie si elle est vide ; salon des annonces, catégorie réglée et
-  catégorie d'archive sont figés dans `purge.keep` et jamais supprimés. Un échec garde les ids et
-  `purge`, le cron réessaie toutes les 5 minutes et l'admin affiche « Réessayer ». Annuler et la fin
+  catégorie d'archive sont figés dans `purge.keep` et jamais supprimés. La demande (`purge`) est écrite
+  avant de masquer l'édition : un arrêt entre les deux ne perd pas le nettoyage. Un échec garde les ids et
+  `purge`, le cron réessaie toutes les 5 minutes et l'admin affiche « Réessayer » pour chaque purge en attente. Annuler et la fin
   normale ne suppriment rien de plus qu'avant.
 - **Éditions existantes** : un document `kickoff_channels` sans `layout` (`channel`) garde le salon
   unique `🏆・<channelSlug>-<n>` et un message par passage, sans score.

@@ -174,15 +174,27 @@ export class ArenaChannelService implements ArenaAnnouncer {
     }
   }
 
+  requestPurge(editionId: string, settings: ArenaAdminSettings): Promise<void> {
+    return this.serialized(editionId, async () => {
+      await this.savePurgeRequest(editionId, settings);
+    });
+  }
+
   purge(editionId: string, settings: ArenaAdminSettings): Promise<ArenaChannelCleanup> {
     return this.serialized(editionId, async () => {
-      const record = await this.deps.store.byEdition(editionId);
-      if (!record) return { status: 'none', reason: null, keptCategory: false };
-      if (record.deletedAt) return { status: 'done', reason: null, keptCategory: false };
-      const purge: ArenaChannelPurge = { requestedAt: record.purge?.requestedAt ?? this.deps.now(), keep: [...new Set([...(record.purge?.keep ?? []), ...sharedChannelIds(settings)])] };
-      await this.deps.store.update(editionId, { purge });
-      return this.purgeChannels(record, purge);
+      const requested = await this.savePurgeRequest(editionId, settings);
+      if (!requested) return { status: 'none', reason: null, keptCategory: false };
+      if (requested.record.deletedAt) return { status: 'done', reason: null, keptCategory: false };
+      return this.purgeChannels(requested.record, requested.purge);
     });
+  }
+
+  private async savePurgeRequest(editionId: string, settings: ArenaAdminSettings): Promise<{ record: ArenaChannelRecord; purge: ArenaChannelPurge } | null> {
+    const record = await this.deps.store.byEdition(editionId);
+    if (!record) return null;
+    const purge: ArenaChannelPurge = { requestedAt: record.purge?.requestedAt ?? this.deps.now(), keep: [...new Set([...(record.purge?.keep ?? []), ...sharedChannelIds(settings)])] };
+    if (!record.deletedAt) await this.deps.store.update(editionId, { purge });
+    return { record, purge };
   }
 
   private async purgeChannels(record: ArenaChannelRecord, purge: ArenaChannelPurge): Promise<ArenaChannelCleanup> {

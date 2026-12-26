@@ -67,11 +67,11 @@ export class MemoryEditionStore<Settings = unknown, Profile = unknown> implement
     return 'deleted';
   }
 
-  async deleted(limit: number) {
-    return [...this.deletedAt.entries()]
-      .map(([id, deletedAt]) => ({ id, number: this.editions.find(edition => edition.id === id)!.number, deletedAt: new Date(deletedAt) }))
-      .sort((left, right) => right.deletedAt.getTime() - left.deletedAt.getTime())
-      .slice(0, limit);
+  async deletedAmong(ids: readonly string[]) {
+    return this.editions
+      .filter(edition => ids.includes(edition.id) && this.deletedAt.has(edition.id))
+      .map(edition => ({ id: edition.id, number: edition.number, deletedAt: new Date(this.deletedAt.get(edition.id)!) }))
+      .sort((left, right) => right.number - left.number);
   }
 
   async rewardedLaunchesAfter(since: Date) {
@@ -228,5 +228,8 @@ export class MemoryChannelStore implements ArenaChannelStore {
     return [...this.records.values()]
       .filter(record => !record.deletedAt && (!record.archivedAt || record.purge || (record.mode === 'dedicated' && (!record.lostAt || record.layout === 'category'))))
       .map(clone);
+  }
+  async purging() {
+    return [...this.records.values()].filter(record => record.purge && !record.deletedAt).map(record => record.editionId);
   }
 }

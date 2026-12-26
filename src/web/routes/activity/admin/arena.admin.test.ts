@@ -61,11 +61,13 @@ test('admin Arène : suppression d’une édition, refusée tant qu’elle est e
     const edition = (await harness.editions.active())!;
     const refused = await remove(edition.id);
     assert.equal(refused.status, 409);
+    assert.deepEqual(harness.channelCleanup.requested, []);
     assert.deepEqual(harness.channelCleanup.purged, []);
     assert.equal((await post('/arena/rocket-league/cancel')).status, 200);
     const deleted = await remove(edition.id);
     assert.equal(deleted.status, 200);
     assert.deepEqual(await deleted.json(), { alreadyDeleted: false, channels: { status: 'none', reason: null, keptCategory: false } });
+    assert.deepEqual(harness.channelCleanup.requested, [edition.id]);
     assert.deepEqual(harness.channelCleanup.purged, [edition.id]);
     assert.equal((await remove(edition.id)).status, 200, 'une reprise après échec repasse par la même route');
   } finally {
