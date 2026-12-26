@@ -79,7 +79,9 @@ function planned(rawPlan: unknown) {
   const fields = illustrationPlanFields(rawPlan);
   if (fields.ok === false) return fail(fields.error);
   const plan: TcgIllustrationPlan = fields.value;
-  const { items, combinations } = expandIllustrationPlan(plan, state.generation);
+  const expanded = expandIllustrationPlan(plan, state.generation);
+  if ('error' in expanded) return fail(expanded.error);
+  const { items, combinations } = expanded;
   const references = items.map(item => ({ referenceImages: (item.memberId ? 1 : 0) + state.styleReferences.length }));
   return { plan, items, estimate: estimateIllustrationItems(references, combinations, state.generation, false) };
 }

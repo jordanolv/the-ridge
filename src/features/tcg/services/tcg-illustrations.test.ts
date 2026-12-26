@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TCG_ILLUSTRATION_CONSENT_VERSION, type TcgIllustrationPlan } from '../tcg-illustration.types';
-import type { TcgCardView, TcgSetView } from '../tcg.types';
+import { TCG_RARITIES, type TcgCardView, type TcgSetView } from '../tcg.types';
 import { FakeIllustrationProvider, FAKE_PHOTO, fakeIllustrationImages, MemoryIllustrationCards, MemoryTcgIllustrationStore } from '../testing/tcg-illustration-fakes';
 import { TcgIllustrationBatchesService, TCG_ILLUSTRATION_POLL_MS } from './tcg-illustration-batches.service';
-import { buildIllustrationPrompt } from './tcg-illustration.plan';
+import { buildIllustrationPrompt, expandIllustrationPlan } from './tcg-illustration.plan';
 import { TcgIllustrationProviderError, unavailableIllustrationProvider, type TcgIllustrationProvider } from './tcg-illustration.provider';
-import { defaultIllustrationCatalog } from './tcg-illustration.rules';
+import { defaultIllustrationCatalog, defaultIllustrationGeneration } from './tcg-illustration.rules';
 import { TcgIllustrationStudioService } from './tcg-illustration-studio.service';
 
 const GUILD = 'guilde-fictive';
@@ -147,6 +147,40 @@ test('illustrations : estimation transparente, lot pilote réparti entre les mem
   assert.equal(tooMany.ok, false);
   assert.match((tooMany as { error: string }).error, /3 au maximum/);
   assert.equal((await w.studio.estimate(GUILD, plan({ sceneIds: ['inconnue'] }))).ok, false);
+});
+
+test('illustrations : la plus grande sélection admise est comptée sans construire ses combinaisons', () => {
+  const ids = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+  const huge: TcgIllustrationPlan = {
+    kind: 'pilot',
+    memberIds: ids('membre', 50),
+    sceneIds: ids('scene', 40),
+    outfitIds: ids('tenue', 40),
+    settingIds: ids('decor', 40),
+    rarities: [...TCG_RARITIES],
+    framings: ['classic', 'fullArt'],
+    variants: 4,
+  };
+  const generation = defaultIllustrationGeneration();
+  const started = performance.now();
+  const pilot = expandIllustrationPlan(huge, generation);
+  const full = expandIllustrationPlan({ ...huge, kind: 'full' }, generation);
+  assert.ok(performance.now() - started < 50);
+  assert.ok(!('error' in pilot));
+  assert.equal(pilot.combinations, 204_800_000);
+  assert.deepEqual(
+    pilot.items.map(item => item.key),
+    ['membre-0|scene-0|tenue-0|decor-0|common|classic|1', 'membre-1|scene-0|tenue-0|decor-0|common|classic|1', 'membre-2|scene-0|tenue-0|decor-0|common|classic|1', 'membre-3|scene-0|tenue-0|decor-0|common|classic|1'],
+  );
+  assert.ok('error' in full);
+  assert.match(full.error, /204800000 images demandées : 120 au maximum/);
+
+  const small = expandIllustrationPlan({ ...huge, kind: 'full', memberIds: ['a', 'b'], sceneIds: ['s'], outfitIds: [], settingIds: [], rarities: ['rare'], variants: 2 }, generation);
+  assert.ok(!('error' in small));
+  assert.deepEqual(
+    small.items.map(item => item.key),
+    ['a|s|-|-|rare|classic|1', 'a|s|-|-|rare|classic|2', 'a|s|-|-|rare|fullArt|1', 'a|s|-|-|rare|fullArt|2', 'b|s|-|-|rare|classic|1', 'b|s|-|-|rare|classic|2', 'b|s|-|-|rare|fullArt|1', 'b|s|-|-|rare|fullArt|2'],
+  );
 });
 
 test('illustrations : aucune dépense sans confirmation explicite ni au mauvais montant, un double clic crée un seul lot', async () => {
@@ -390,6 +424,13 @@ test('illustrations : annuler un lot arrête la file et le lot fournisseur', asy
   w.advance(TCG_ILLUSTRATION_POLL_MS);
   await w.batches.tick();
   assert.equal(w.store.fileRows.filter(row => row.kind === 'candidate').length, 0);
+
+  const [item] = cancelled.items;
+  const refused = await w.studio.regenerate(GUILD, item.id, { confirm: true, attempt: item.attempt, expectedUsd: 0 });
+  assert.equal((refused as { status: number }).status, 409);
+  assert.match((refused as { error: string }).error, /lot a été annulé/);
+  assert.equal((await w.studio.regenerationEstimate(GUILD, item.id)).ok, false);
+  assert.equal((await w.store.item(GUILD, item.id))?.status, 'cancelled');
 });
 
 test('illustrations : le texte envoyé garde la ressemblance et interdit cadres, textes et effets', () => {

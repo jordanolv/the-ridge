@@ -105,7 +105,17 @@ function AssignForm({ context, item, onDone }: { context: StudioContext; item: T
   );
 }
 
-function ItemCard({ context, item, onChange }: { context: StudioContext; item: TcgIllustrationItemView; onChange: (item: TcgIllustrationItemView) => void }) {
+function ItemCard({
+  context,
+  item,
+  lotCancelled,
+  onChange,
+}: {
+  context: StudioContext;
+  item: TcgIllustrationItemView;
+  lotCancelled: boolean;
+  onChange: (item: TcgIllustrationItemView) => void;
+}) {
   const { api, notify, confirm, session } = context;
   const [assigning, setAssigning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -168,7 +178,7 @@ function ItemCard({ context, item, onChange }: { context: StudioContext; item: T
             Refuser
           </ActionButton>
         )}
-        {!inFlight && item.status !== 'assigned' && (
+        {!inFlight && !lotCancelled && item.status !== 'assigned' && (
           <ActionButton size="sm" variant="ghost" icon={<RefreshCw size={12} />} disabled={busy} onClick={() => void regenerate()}>
             Régénérer
           </ActionButton>
@@ -290,7 +300,11 @@ export function IllustrationLotPanel({ context, openLot, onOpenLot }: { context:
                 key={item.id}
                 context={context}
                 item={item}
-                onChange={updated => onOpenLot({ ...openLot, items: openLot.items.map(candidate => (candidate.id === updated.id ? updated : candidate)) })}
+                lotCancelled={openLot.lot.status === 'cancelled'}
+                onChange={updated => {
+                  onOpenLot({ ...openLot, items: openLot.items.map(candidate => (candidate.id === updated.id ? updated : candidate)) });
+                  void refresh().then(reload);
+                }}
               />
             ))}
           </div>

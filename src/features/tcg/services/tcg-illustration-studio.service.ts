@@ -61,6 +61,7 @@ const COST_TOLERANCE_USD = 0.00005;
 const REVIEWABLE: readonly TcgIllustrationItemStatus[] = ['ready', 'approved', 'rejected'];
 const REGENERABLE: readonly TcgIllustrationItemStatus[] = ['ready', 'failed', 'rejected', 'approved', 'cancelled'];
 const IN_FLIGHT: readonly TcgIllustrationItemStatus[] = ['queued', 'submitted'];
+const LOT_CANCELLED = 'Ce lot a été annulé : lance un nouveau lot pour régénérer cette image';
 
 const fileView = (file: TcgIllustrationFileRecord): TcgIllustrationFileView => ({
   id: file.id,
@@ -252,6 +253,7 @@ export class TcgIllustrationStudioService {
     if (item.attempt === Number(raw.attempt) + 1 && IN_FLIGHT.includes(item.status)) return ok(await this.itemView(guildId, item));
     if (item.attempt !== raw.attempt) return fail(409, 'L’illustration a changé entre-temps : recharge le lot');
     if (!REGENERABLE.includes(item.status)) return fail(409, 'Cette illustration ne peut pas être régénérée');
+    if (await this.lotCancelled(guildId, item)) return fail(409, LOT_CANCELLED);
     const context = await this.context(guildId);
     const error = this.itemError(item, context);
     if (error) return fail(400, error);
@@ -272,11 +274,16 @@ export class TcgIllustrationStudioService {
   async regenerationEstimate(guildId: string, itemId: string): Promise<Result<TcgIllustrationEstimate>> {
     const item = await this.deps.store.item(guildId, itemId);
     if (!item) return fail(404, 'Illustration introuvable');
+    if (await this.lotCancelled(guildId, item)) return fail(409, LOT_CANCELLED);
     const context = await this.context(guildId);
     const error = this.itemError(item, context);
     if (error) return fail(400, error);
     const references = this.newItem(guildId, item.lotId, item, context).referenceIds.length;
     return ok(await this.regenerationCost(guildId, item, references, context));
+  }
+
+  private async lotCancelled(guildId: string, item: TcgIllustrationItemRecord) {
+    return Boolean((await this.deps.store.lot(guildId, item.lotId))?.cancelledAt);
   }
 
   /** Une image régénérée repart dans le lot d'origine, donc avec son modèle, sa taille et son tarif figés. */
@@ -350,10 +357,11 @@ export class TcgIllustrationStudioService {
     const plan = fields.value;
     const context = await this.context(guildId);
     const { generation } = context.studio;
-    const { items, combinations } = expandIllustrationPlan(plan, generation);
+    const expanded = expandIllustrationPlan(plan, generation);
+    if ('error' in expanded) return fail(400, expanded.error);
+    const { items, combinations } = expanded;
     const error = items.map(item => this.itemError(item, context)).find(Boolean);
     if (error) return fail(400, error);
-    if (items.length > generation.maxImagesPerLot) return fail(400, `${items.length} images demandées : ${generation.maxImagesPerLot} au maximum par lot (réglage « Images par lot »)`);
     const references = items.map(item => ({ referenceImages: this.referenceIds(item, context).length }));
     return ok({ plan, estimate: estimateIllustrationItems(references, combinations, generation, this.deps.provider.status.billable), items, context });
   }

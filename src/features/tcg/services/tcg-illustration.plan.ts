@@ -27,38 +27,45 @@ const optional = (ids: string[]): (string | null)[] => (ids.length ? ids : [null
 export const illustrationItemKey = (item: Omit<TcgIllustrationPlannedItem, 'key'>) =>
   [item.memberId ?? '-', item.sceneId, item.outfitId ?? '-', item.settingId ?? '-', item.rarity, item.framing, item.variant].join('|');
 
-function combinations(plan: TcgIllustrationPlan): TcgIllustrationPlannedItem[][] {
-  return optional(plan.memberIds).map(memberId => {
-    const items: TcgIllustrationPlannedItem[] = [];
-    for (const sceneId of plan.sceneIds)
-      for (const outfitId of optional(plan.outfitIds))
-        for (const settingId of optional(plan.settingIds))
-          for (const rarity of plan.rarities)
-            for (const framing of plan.framings)
-              for (let variant = 1; variant <= plan.variants; variant++) {
-                const item = { memberId, sceneId, outfitId, settingId, rarity, framing, variant };
-                items.push({ key: illustrationItemKey(item), ...item });
-              }
-    return items;
-  });
+function planDimensions(plan: TcgIllustrationPlan) {
+  const variants = Array.from({ length: plan.variants }, (_, index) => index + 1);
+  return {
+    members: optional(plan.memberIds),
+    axes: [plan.sceneIds, optional(plan.outfitIds), optional(plan.settingIds), plan.rarities, plan.framings, variants] as const,
+  };
 }
 
-/** Le lot pilote prend les premières combinaisons de chaque membre à tour de rôle : un aperçu de tout le monde avant la série complète. */
-function roundRobin(groups: TcgIllustrationPlannedItem[][], limit: number): TcgIllustrationPlannedItem[] {
-  const picked: TcgIllustrationPlannedItem[] = [];
-  for (let index = 0; picked.length < limit; index++) {
-    const row = groups.filter(group => index < group.length).map(group => group[index]);
-    if (row.length === 0) break;
-    picked.push(...row.slice(0, limit - picked.length));
+function combinationAt(memberId: string | null, axes: ReturnType<typeof planDimensions>['axes'], index: number): TcgIllustrationPlannedItem {
+  const picked: unknown[] = [];
+  for (let axis = axes.length - 1; axis >= 0; axis--) {
+    picked[axis] = axes[axis][index % axes[axis].length];
+    index = Math.floor(index / axes[axis].length);
   }
-  return picked;
+  const [sceneId, outfitId, settingId, rarity, framing, variant] = picked as [string, string | null, string | null, TcgRarity, TcgIllustrationFraming, number];
+  const item = { memberId, sceneId, outfitId, settingId, rarity, framing, variant };
+  return { key: illustrationItemKey(item), ...item };
 }
 
-export function expandIllustrationPlan(plan: TcgIllustrationPlan, generation: TcgIllustrationGeneration): { items: TcgIllustrationPlannedItem[]; combinations: number } {
-  const groups = combinations(plan);
-  const total = groups.reduce((sum, group) => sum + group.length, 0);
-  const items = plan.kind === 'pilot' ? roundRobin(groups, generation.pilotSize) : groups.flat();
-  return { items, combinations: total };
+/**
+ * Les combinaisons sont comptées sans être construites : seules les images demandées sont générées. Le lot pilote prend
+ * les premières combinaisons de chaque membre à tour de rôle, pour un aperçu de tout le monde avant la série complète.
+ */
+export function expandIllustrationPlan(
+  plan: TcgIllustrationPlan,
+  generation: TcgIllustrationGeneration,
+): { items: TcgIllustrationPlannedItem[]; combinations: number } | { error: string; combinations: number } {
+  const { members, axes } = planDimensions(plan);
+  const perMember = axes.reduce((product, axis) => product * axis.length, 1);
+  const combinations = members.length * perMember;
+  const requested = plan.kind === 'pilot' ? Math.min(generation.pilotSize, combinations) : combinations;
+  if (requested > generation.maxImagesPerLot)
+    return { error: `${requested} images demandées : ${generation.maxImagesPerLot} au maximum par lot (réglage « Images par lot »)`, combinations };
+  const items = Array.from({ length: requested }, (_, position) =>
+    plan.kind === 'pilot'
+      ? combinationAt(members[position % members.length], axes, Math.floor(position / members.length))
+      : combinationAt(members[Math.floor(position / perMember)], axes, position % perMember),
+  );
+  return { items, combinations };
 }
 
 export interface TcgIllustrationCostInput {
