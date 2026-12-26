@@ -237,7 +237,7 @@ export class FakeIllustrationProvider implements TcgIllustrationProvider {
   failNextCreate: TcgIllustrationProviderError | null = null;
   loseNextCreateResponse = false;
   failNextCancel: TcgIllustrationProviderError | null = null;
-  /** Joué pendant la création, avant la réponse : simule ce qui arrive pendant que Google répond. */
+  /** Joué pendant la création, avant que le lot soit visible et avant la réponse : simule ce qui arrive pendant que Google répond. */
   duringCreate: (() => Promise<void>) | null = null;
 
   async createBatch(input: Parameters<TcgIllustrationProvider['createBatch']>[0]) {
@@ -248,10 +248,10 @@ export class FakeIllustrationProvider implements TcgIllustrationProvider {
     }
     this.created.push(clone(input));
     const name = `batches/fake-${this.created.length}`;
-    this.batches.set(name, { displayName: input.displayName, requests: input.requests, state: 'running' });
     const during = this.duringCreate;
     this.duringCreate = null;
     await during?.();
+    this.batches.set(name, { displayName: input.displayName, requests: input.requests, state: 'running' });
     if (this.loseNextCreateResponse) {
       this.loseNextCreateResponse = false;
       throw new TcgIllustrationProviderError('connexion coupée', null);

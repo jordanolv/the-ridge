@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { TCG_ILLUSTRATION_CONSENT_VERSION, type TcgIllustrationPlan } from '../tcg-illustration.types';
 import { TCG_RARITIES, type TcgCardView, type TcgSetView } from '../tcg.types';
 import { FakeIllustrationProvider, FAKE_PHOTO, fakeIllustrationImages, MemoryIllustrationCards, MemoryTcgIllustrationStore } from '../testing/tcg-illustration-fakes';
-import { TcgIllustrationBatchesService, TCG_ILLUSTRATION_MAX_CANCEL_ATTEMPTS, TCG_ILLUSTRATION_POLL_MS } from './tcg-illustration-batches.service';
+import {
+  TcgIllustrationBatchesService,
+  TCG_ILLUSTRATION_LEASE_MS,
+  TCG_ILLUSTRATION_MAX_CANCEL_ATTEMPTS,
+  TCG_ILLUSTRATION_POLL_MS,
+} from './tcg-illustration-batches.service';
 import { buildIllustrationPrompt, expandIllustrationPlan } from './tcg-illustration.plan';
 import { TcgIllustrationProviderError, unavailableIllustrationProvider, type TcgIllustrationProvider } from './tcg-illustration.provider';
 import { defaultIllustrationCatalog, defaultIllustrationGeneration } from './tcg-illustration.rules';
@@ -549,6 +554,22 @@ test('illustrations : une annulation pendant la création du lot annule le lot d
   w.advance(TCG_ILLUSTRATION_POLL_MS);
   await w.batches.tick();
   assert.equal(w.provider.created.length, 1);
+});
+
+test('illustrations : un envoi plus long que le bail ne laisse jamais un second lot distant sans suivi', async () => {
+  const w = world();
+  await withMember(w, ALICE, 'Alice');
+  const lot = await launch(w, plan());
+  w.provider.duringCreate = async () => {
+    w.advance(TCG_ILLUSTRATION_LEASE_MS + 1);
+    await w.batches.tick();
+  };
+  await w.batches.tick();
+  assert.equal(w.provider.created.length, 2, 'le second passage n’a pas encore vu le premier lot');
+  assert.equal(w.store.submissionRows[0].providerName, 'batches/fake-2');
+  assert.deepEqual(w.provider.cancelled, ['batches/fake-1'], 'le doublon est annulé');
+  await runUntilReady(w);
+  assert.equal(data(await w.studio.lot(GUILD, lot.lot.id)).items[0].status, 'ready');
 });
 
 test('illustrations : une annulation refusée par le fournisseur est réessayée, puis signalée si elle n’aboutit jamais', async () => {

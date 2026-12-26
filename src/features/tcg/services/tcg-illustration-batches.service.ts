@@ -23,7 +23,8 @@ export interface TcgIllustrationBatchesDeps {
   warn: (message: string) => Promise<void>;
 }
 
-export const TCG_ILLUSTRATION_LEASE_MS = 2 * 60_000;
+/** Plus long que l'envoi le plus lent (création ou téléchargement des résultats, 120 s chacun chez Gemini). */
+export const TCG_ILLUSTRATION_LEASE_MS = 10 * 60_000;
 export const TCG_ILLUSTRATION_POLL_MS = 60_000;
 export const TCG_ILLUSTRATION_MAX_CREATE_ATTEMPTS = 5;
 export const TCG_ILLUSTRATION_MAX_CANCEL_ATTEMPTS = 20;
@@ -154,7 +155,7 @@ export class TcgIllustrationBatchesService {
         { state: 'submitted', providerName: name, error: null, leaseUntil: this.deps.now(), nextPollAt: new Date(this.deps.now().getTime() + TCG_ILLUSTRATION_POLL_MS) },
         ['creating'],
       );
-      if (!submitted) await this.cancelCreatedDuringCancellation(submission, name);
+      if (!submitted) await this.reconcileLostCreate(submission, name);
     } catch (error) {
       const status = providerStatus(error);
       if ((status !== null && PERMANENT_STATUSES.has(status)) || attempts >= TCG_ILLUSTRATION_MAX_CREATE_ATTEMPTS) {
@@ -169,11 +170,26 @@ export class TcgIllustrationBatchesService {
     }
   }
 
-  /** Le lot a été annulé pendant que Google créait le sien : le lot distant, désormais nommé, est annulé à son tour. */
-  private async cancelCreatedDuringCancellation(submission: TcgIllustrationSubmissionRecord, name: string): Promise<void> {
-    await this.deps.store.updateSubmission(submission.id, { state: 'cancelling', providerName: name, error: null }, ['cancelling', 'cancelled']);
-    const current = (await this.deps.store.lotSubmissions(submission.guildId, submission.lotId)).find(row => row.id === submission.id);
-    if (current?.state === 'cancelling') await cancelIllustrationSubmission(this.deps, current);
+  /**
+   * L'écriture qui suit la création a été perdue. Lot annulé pendant l'envoi : le lot distant, désormais nommé, est annulé
+   * à son tour. Soumission reprise par un autre passage qui a gardé un autre lot : celui-ci est un doublon, annulé aussitôt.
+   */
+  private async reconcileLostCreate(submission: TcgIllustrationSubmissionRecord, name: string): Promise<void> {
+    const current = await this.currentSubmission(submission);
+    if (!current || current.providerName === name) return;
+    if (current.providerName === null && (current.state === 'cancelling' || current.state === 'cancelled')) {
+      await this.deps.store.updateSubmission(submission.id, { state: 'cancelling', providerName: name, error: null }, [current.state]);
+      const adopted = await this.currentSubmission(submission);
+      if (adopted?.state === 'cancelling' && adopted.providerName === name) await cancelIllustrationSubmission(this.deps, adopted);
+      return;
+    }
+    await this.deps.provider
+      .cancelBatch(name)
+      .catch(error => this.deps.warn(`Lot d’illustrations en double ${name} (${submission.displayName}) : annulation impossible, à vérifier dans Google AI Studio (${errorMessage(error)})`));
+  }
+
+  private async currentSubmission(submission: TcgIllustrationSubmissionRecord) {
+    return (await this.deps.store.lotSubmissions(submission.guildId, submission.lotId)).find(row => row.id === submission.id) ?? null;
   }
 
   private async send(submission: TcgIllustrationSubmissionRecord): Promise<string | null> {

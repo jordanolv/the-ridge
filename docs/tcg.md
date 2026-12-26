@@ -265,7 +265,9 @@ réel affiché sur chaque image.
   un lot annulé.
 - **Envoi** (`TcgIllustrationsCron`, toutes les 30 s) : les images en file sont groupées en lots Gemini inline de 50
   demandes et 18 Mo au plus (limite de 20 Mo). Chaque lot est enregistré **avant** l'appel ; si la réponse se perd, le
-  passage suivant le retrouve par son nom dans `GET /v1beta/batches` au lieu de le recréer. 400 / 401 / 403 / 404 ou 5
+  passage suivant le retrouve par son nom dans `GET /v1beta/batches` au lieu de le recréer. Le bail (10 min) dépasse
+  l'envoi le plus lent ; si un passage repris après le bail crée quand même un second lot, celui dont l'écriture est
+  perdue est annulé chez Google aussitôt (`warning` si l'annulation échoue). 400 / 401 / 403 / 404 ou 5
   échecs : images en échec, `warning` au journal. Relevé toutes les 60 s ; une image se règle une seule fois (statut,
   tentative et lot vérifiés dans l'écriture), une erreur sur une image n'empêche pas les autres.
 - **Revue** : valider, refuser, régénérer une seule image (nouvelle tentative avec le catalogue actuel, coût confirmé,
