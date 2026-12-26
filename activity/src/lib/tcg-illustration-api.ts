@@ -14,7 +14,7 @@ import type {
 } from '../../../src/features/tcg/tcg-illustration.types';
 import { AdminActionError, adminCall, type AdminMethod } from './admin-sections-api';
 import type { Session } from './session';
-import { previewIllustrationCall } from './tcg-illustration-preview';
+import { previewIllustrationCall } from './tcg-illustration.sample';
 
 const BASE = '/tcg/illustrations';
 

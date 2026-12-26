@@ -135,7 +135,7 @@ export function IllustrationSubjectsPanel({ context }: { context: StudioContext 
       <div className="rounded-xl border border-dashed border-white/15 p-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Identifiant Discord du membre">
-            <Input value={memberId} inputMode="numeric" placeholder="123456789012345678" onChange={event => setMemberId(event.target.value)} />
+            <Input value={memberId} inputMode="numeric" placeholder="17 à 20 chiffres" onChange={event => setMemberId(event.target.value)} />
           </Field>
           <Field label="Nom affiché dans l’atelier">
             <Input value={displayName} maxLength={60} onChange={event => setDisplayName(event.target.value)} />

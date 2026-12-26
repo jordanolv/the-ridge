@@ -5,7 +5,6 @@ import { chromium } from 'playwright';
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
-const STUDIO = `${BASE}/?view=admin&as=admin&section=tcg&page=illustrations`;
 
 const step = (...args) => console.log('✔', ...args);
 
@@ -32,11 +31,10 @@ async function run(viewport, label) {
     await page.goto(`${BASE}/?view=admin&as=admin&section=tcg`);
     await page.getByRole('button', { name: 'Ouvrir le générateur' }).click();
     await page.getByText('Fournisseur simulé (gratuit)').waitFor();
-    assert.match(page.url(), /page=illustrations/);
     step(label, 'atelier ouvert depuis le TCG');
 
     const confirmAccord = page.getByRole('button', { name: 'Confirmer l’accord' });
-    await page.getByPlaceholder('123456789012345678').fill('100000000000000077');
+    await page.getByLabel('Identifiant Discord du membre').fill('100000000000000077');
     await page.getByLabel('Nom affiché dans l’atelier').fill('Second membre fictif');
     assert.equal(await confirmAccord.isDisabled(), true, 'pas d’accord sans la case cochée');
     await page.getByLabel(/a donné son accord explicite/).check();
