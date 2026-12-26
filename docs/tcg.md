@@ -204,6 +204,71 @@ confirmation, rien n'est renvoyé et l'échec est journalisé. Sans salon ou san
 - Une illustration ou un overlay remplacé, ou la carte supprimée, est effacé s'il n'est plus référencé
   par aucune carte, série ni config.
 
+## Générateur d'illustrations
+
+⚙️ Admin → TCG → *Générateur d'illustrations* (`?view=admin&section=tcg&page=illustrations`). Gemini peint les
+illustrations des cartes à partir des photos des membres, par la **Batch API** (tarif −50 %, résultat en 24 h au plus,
+expiré à 48 h). Rien ne part sans confirmation du montant estimé, et une illustration n'est posée sur une carte que sur
+demande.
+
+### Configuration
+
+| Variable | Effet |
+|---|---|
+| `GEMINI_API_KEY` | Clé de l'API Gemini (offre payante, facturation activée sur le projet Google). Lue **uniquement côté serveur**, envoyée en en-tête `x-goog-api-key`, jamais au front ni dans une URL. Absente : estimation possible, lancement refusé (503). |
+| `TCG_ILLUSTRATION_PROVIDER` | `simulated` : fournisseur local gratuit (dégradés « SIMULATION », prêts au 2e passage du cron, perdus au redémarrage) pour le développement et le staging. `none` : coupe le générateur même avec une clé. Vide : Gemini si la clé est posée. |
+
+Le modèle (`gemini-nano-banana-3` par défaut, version stable, fiche mise à jour en décembre 2026) et les tarifs se règlent dans l'atelier
+(*Modèle et tarifs*), sans redéploiement. Tarifs Batch par défaut, relevés sur ai.google.dev/pricing le 2026-12-26 :
+0,75 $ / M jetons en entrée (texte et images), 3,75 $ / M en sortie texte et réflexion, 15 $ / M en sortie image, soit
+0,0168 $ une image 1K (1 120 jetons), 0,0252 $ en 2K (1 680), 0,0567 $ en 4K (3 780). Une image de référence est
+comptée 1 120 jetons, le texte 800, la réflexion 1 500 : ce sont des estimations prudentes, à ajuster d'après le coût
+réel affiché sur chaque image.
+
+### Données (privées)
+
+| Collection | Contenu |
+|---|---|
+| `tcg_illustration_studios` | un document par serveur : thème de l'extension, style, scènes, tenues, décors, ambiance par rareté, modèle et tarifs, références de style |
+| `tcg_illustration_subjects` | un membre par serveur : nom affiché, consentement (version, admin qui l'a confirmé, date), photos |
+| `tcg_illustration_files` | photos, références de style et images générées, en binaire ; **jamais** dans `tcg_assets` ni sur la route publique |
+| `tcg_illustration_lots` | un lot par serveur et `requestId` : plan, estimation figée (tarifs compris), auteur |
+| `tcg_illustration_items` | une image par combinaison : texte envoyé figé, références figées, tentative, statut, coût réel, association |
+| `tcg_illustration_submissions` | un lot Gemini (`batches/…`) : nom `the-ridge-tcg-<id>`, images envoyées, bail, prochain relevé |
+
+### Règles
+
+- **Consentement** : un membre n'a de photos qu'après la case d'accord cochée par un admin (texte versionné,
+  `TCG_ILLUSTRATION_CONSENT_VERSION`) ; l'admin et la date sont enregistrés. 4 photos au plus (limite de Nano Banana 3
+  pour garder un personnage), 3 références de style. À l'import, chaque image est décodée puis réencodée en JPEG
+  (orientation appliquée, EXIF et GPS retirés, 1 536 px au plus) ; SVG et HTML refusés, 10 Mo au plus.
+- **Retrait d'un membre** : photos effacées, demandes en file annulées, images non associées effacées ; les cartes déjà
+  illustrées gardent leur image et sont listées pour être remplacées à la main. Un lot déjà parti chez Google ne peut pas
+  être rappelé : ses images sont écartées à l'arrivée.
+- **Fichiers** : `GET /api/activity/admin/tcg/illustrations/files/:id`, admin seulement, `no-store`, `nosniff`, CSP
+  `sandbox`. Le front les charge en `fetch` avec le jeton puis les affiche en `blob:`.
+- **Texte envoyé** (`buildIllustrationPrompt`) : thème, style, scène, tenue, décor, ambiance de la rareté, plus des
+  règles fixes : peinture de montagne, ressemblance gardée (visage, peau, cheveux, lunettes, sans embellir), cadrage
+  standard 5:4 (fenêtre du cadre) ou full art 2:3 (bas de carte calme pour les textes), **ni cadre, ni texte, ni logo, ni
+  effet holo ou doré** : le jeu les ajoute. Le nom du membre n'est jamais envoyé. Sans membre, aucune personne
+  reconnaissable. Le texte exact est visible sous chaque image.
+- **Lots** : combinaisons membres × scènes × tenues × décors × raretés × cadrages × variantes, plafonnées par « Images par
+  lot » (120). Le pilote prend `pilotSize` images (4) à tour de rôle entre les membres. L'estimation est recalculée au
+  serveur à la création : un montant confirmé différent est refusé (409), sans confirmation 400.
+- **Envoi** (`TcgIllustrationsCron`, toutes les 30 s) : les images en file sont groupées en lots Gemini inline de 50
+  demandes et 18 Mo au plus (limite de 20 Mo). Chaque lot est enregistré **avant** l'appel ; si la réponse se perd, le
+  passage suivant le retrouve par son nom dans `GET /v1beta/batches` au lieu de le recréer. 400 / 401 / 403 / 404 ou 5
+  échecs : images en échec, `warning` au journal. Relevé toutes les 60 s ; une image se règle une seule fois (statut,
+  tentative et lot vérifiés dans l'écriture), une erreur sur une image n'empêche pas les autres.
+- **Revue** : valider, refuser, régénérer une seule image (nouvelle tentative avec le catalogue actuel, coût confirmé,
+  double clic sans effet ; l'ancienne image reste jusqu'à l'arrivée de la nouvelle).
+- **Association** : une image validée est convertie en WebP (≤ 2 Mo), enregistrée comme illustration de carte
+  (`tcg_assets`) et posée sur la carte choisie. Le statut de la série ne change jamais ; une carte d'une série publiée
+  demande une confirmation de plus (409 sinon). Rejouer l'association ne crée pas de seconde illustration.
+- Aucun mouvement d'argent du jeu : les coûts sont ceux du compte Google, en dollars, affichés dans l'atelier.
+- Tests : fournisseur factice et photos fictives uniquement (`testing/tcg-illustration-fakes.ts`), aucun appel réseau ;
+  E2E `activity/e2e/tcg-illustrations.mjs` sur l'aperçu.
+
 ## Overlays
 
 Un cadre se remplace par un PNG transparent 5:7 ou par du CSS (`tcg_styles`, un document par serveur ×

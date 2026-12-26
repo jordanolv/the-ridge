@@ -91,6 +91,8 @@ import { tcgCatalog, tcgTransition } from '../../../../features/tcg/services/tcg
 import type { TcgBoosterCatalogService } from '../../../../features/tcg/services/tcg-booster-catalog.service';
 import { tcgBoosterCatalog } from '../../../../features/tcg/services/tcg-boosters.runtime';
 import { tcgTradeLog } from '../../../../features/tcg/services/tcg-trades.runtime';
+import type { TcgIllustrationStudioService } from '../../../../features/tcg/services/tcg-illustration-studio.service';
+import { tcgIllustrationStudio } from '../../../../features/tcg/services/tcg-illustration.runtime';
 import type { TcgTradeLogEntry } from '../../../../features/tcg/tcg.types';
 
 export interface GuildAdminDeps {
@@ -168,6 +170,7 @@ export interface TcgAdminDeps {
   transition: Pick<TcgTransitionService, 'preview' | 'activate'>;
   boosters: Pick<TcgBoosterCatalogService, 'list' | 'create' | 'update' | 'remove' | 'updateConfig'>;
   tradeLog: (guildId: string) => Promise<TcgTradeLogEntry[]>;
+  illustrations: TcgIllustrationStudioService;
 }
 
 export interface ActivityAdminServices {
@@ -254,6 +257,6 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       addJoinChannel: (channelId) => addVoiceJoinChannel(client, channelId),
       removeJoinChannel: removeVoiceJoinChannel,
     },
-    tcg: { guildId: () => process.env.GUILD_ID ?? null, catalog: tcgCatalog(), transition: tcgTransition(client), boosters: tcgBoosterCatalog(), tradeLog: tcgTradeLog(client) },
+    tcg: { guildId: () => process.env.GUILD_ID ?? null, catalog: tcgCatalog(), transition: tcgTransition(client), boosters: tcgBoosterCatalog(), tradeLog: tcgTradeLog(client), illustrations: tcgIllustrationStudio() },
   };
 }

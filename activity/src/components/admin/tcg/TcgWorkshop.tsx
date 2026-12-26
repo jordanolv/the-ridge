@@ -1,4 +1,4 @@
-import { ArrowRightLeft, FolderPlus, Layers, Package, Paintbrush, Plus, Sparkles } from 'lucide-react';
+import { ArrowRightLeft, FolderPlus, Layers, Package, Paintbrush, Plus, Sparkles, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   TCG_SET_STATUS_LABELS,
@@ -28,7 +28,7 @@ const STATUS_TONES = { draft: 'warn', active: 'ok', archived: 'off' } as const;
 
 type Editing = { kind: 'card'; card: TcgCardView | null } | null;
 
-export function TcgWorkshop({ session, onOpenStyles }: { session: Session; onOpenStyles: () => void }) {
+export function TcgWorkshop({ session, onOpenStyles, onOpenIllustrations }: { session: Session; onOpenStyles: () => void; onOpenIllustrations: () => void }) {
   const api = useMemo(() => tcgAdminApi(session), [session]);
   const { notice, notify, clear } = useNotice();
   const [workshop, setWorkshop] = useState<TcgWorkshopView | null>(null);
@@ -249,6 +249,22 @@ export function TcgWorkshop({ session, onOpenStyles }: { session: Session; onOpe
           )}
         </Card>
       )}
+
+      <Card delay={90}>
+        <CardTitle
+          icon={<Wand2 size={16} />}
+          aside={
+            <ActionButton size="sm" icon={<Wand2 size={13} />} onClick={onOpenIllustrations}>
+              Ouvrir le générateur
+            </ActionButton>
+          }
+        >
+          Générateur d’illustrations
+        </CardTitle>
+        <p className="text-sm text-white/60">
+          Peint les membres qui ont donné leur accord dans le style montagne de The Ridge, en lot pilote ou en série, avec le coût estimé avant chaque lancement.
+        </p>
+      </Card>
 
       <Card delay={100}>
         <CardTitle icon={<Package size={16} />}>Boosters et boutique</CardTitle>
