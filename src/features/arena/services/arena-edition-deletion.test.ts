@@ -163,6 +163,22 @@ test('échec partiel : identifiants gardés, reprise par le cron ou depuis l’a
   assert.deepEqual((await adminOf(harness).view()).pendingCleanup, []);
 });
 
+test('demande de nettoyage jamais enregistrée (base indisponible) : l’édition supprimée reste proposée à la reprise', async () => {
+  const harness = harnessWith();
+  const edition = await cancelledEdition(harness);
+  const update = harness.channels.update.bind(harness.channels);
+  harness.channels.update = async () => {
+    throw new Error('Mongo indisponible');
+  };
+  await assert.rejects(adminOf(harness).deleteEdition(edition.id), /Mongo indisponible/);
+  harness.channels.update = update;
+  assert.equal(await harness.editions.byId(edition.id), null);
+  assert.deepEqual((await adminOf(harness).view()).pendingCleanup, [{ id: edition.id, number: 1 }]);
+  const retried = await adminOf(harness).deleteEdition(edition.id);
+  assert.equal(retried.ok && retried.channels.status, 'done');
+  assert.deepEqual((await adminOf(harness).view()).pendingCleanup, []);
+});
+
 test('échec puis reprise par le seul cron', async () => {
   const harness = harnessWith();
   const edition = await cancelledEdition(harness);

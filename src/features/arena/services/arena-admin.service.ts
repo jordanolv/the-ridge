@@ -86,7 +86,7 @@ export class ArenaAdminService<Profile = unknown, Settings = unknown> {
     const pendingCleanup: ArenaAdminView['pendingCleanup'] = [];
     for (const edition of deleted) {
       const record = await this.deps.channels.byEdition(edition.id);
-      if (record?.purge && !record.deletedAt) pendingCleanup.push({ id: edition.id, number: edition.number });
+      if (record && !record.deletedAt) pendingCleanup.push({ id: edition.id, number: edition.number });
     }
     return {
       discipline: adminDiscipline(this.deps.discipline),

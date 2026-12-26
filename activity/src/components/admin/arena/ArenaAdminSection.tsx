@@ -464,7 +464,7 @@ export function ArenaAdminSection({ session }: { session: Session }) {
       {view.pendingCleanup.length > 0 && (
         <Card>
           <CardTitle>🧹 Salons à effacer</CardTitle>
-          <p className="mb-2 text-xs text-white/50">Éditions supprimées dont Discord a refusé d’effacer les salons. Le bot réessaie toutes les 5 minutes.</p>
+          <p className="mb-2 text-xs text-white/50">Éditions supprimées dont les salons n’ont pas encore pu être effacés. Le bot réessaie toutes les 5 minutes.</p>
           <ul className="flex flex-col gap-1.5 text-sm" data-testid="arena-admin-pending-cleanup">
             {view.pendingCleanup.map(edition => (
               <li key={edition.id} className="flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-1.5">
