@@ -42,7 +42,7 @@ export interface TcgIllustrationCards {
   findCard(guildId: string, cardId: string): Promise<TcgCardView | null>;
   findSet(guildId: string, setId: string): Promise<TcgSetView | null>;
   uploadImage(guildId: string, data: Buffer): Promise<TcgResult<TcgAssetUploadView>>;
-  setCardImage(guildId: string, cardId: string, assetId: string): Promise<TcgResult<TcgCardView>>;
+  setCardImage(guildId: string, cardId: string, assetId: string | null): Promise<TcgResult<TcgCardView>>;
   assetExists(guildId: string, assetId: string): Promise<boolean>;
 }
 
@@ -361,6 +361,7 @@ export class TcgIllustrationStudioService {
     );
     if (!pending) return fail(409, 'L’illustration a changé entre-temps : recharge le lot');
     await this.deps.store.recordAssignedCard(guildId, itemId, { cardId: card.id, assetId: assetId.data });
+    const previousAssetId = card.imageAssetId;
     const updatedCard = await this.deps.cards.setCardImage(guildId, card.id, assetId.data);
     if (updatedCard.ok === false) return updatedCard;
     const done = await this.deps.store.updateItem(
@@ -369,7 +370,20 @@ export class TcgIllustrationStudioService {
       { statuses: ['approved', 'assigned'], attempt: item.attempt },
       { status: 'assigned', assignment: { cardId: card.id, assetId: assetId.data, done: true } },
     );
-    return ok(await this.assignResult(guildId, done ?? pending, card.id, assetId.data));
+    const consents = await this.memberStillConsents(guildId, item);
+    if (!done?.candidateFileId || !consents) {
+      await this.undoCardImage(guildId, card.id, assetId.data, previousAssetId);
+      return fail(409, consents ? 'L’illustration a changé entre-temps : recharge le lot' : CONSENT_WITHDRAWN);
+    }
+    return ok(await this.assignResult(guildId, done, card.id, assetId.data));
+  }
+
+  /** Le retrait du membre (ou une régénération) a gagné la course pendant la pose : la carte retrouve son image d'avant, ou aucune si elle a disparu. */
+  private async undoCardImage(guildId: string, cardId: string, assetId: string, previousAssetId: string | null): Promise<void> {
+    const current = await this.deps.cards.findCard(guildId, cardId);
+    if (current?.imageAssetId !== assetId) return;
+    const previous = previousAssetId && (await this.deps.cards.assetExists(guildId, previousAssetId)) ? previousAssetId : null;
+    await this.deps.cards.setCardImage(guildId, cardId, previous);
   }
 
   async file(guildId: string, fileId: string) {

@@ -420,6 +420,29 @@ test('illustrations : retirer un membre annule ses demandes, efface ses images e
   assert.equal(w.provider.created.length, 1, 'rien n’est renvoyé pour le membre retiré');
 });
 
+test('illustrations : un retrait du membre pendant la pose sur la carte annule la pose', async () => {
+  const w = world();
+  await withMember(w, ALICE, 'Alice');
+  const lot = await launch(w, plan());
+  await runUntilReady(w);
+  const [item] = data(await w.studio.lot(GUILD, lot.lot.id)).items;
+  await w.studio.review(GUILD, item.id, 'approve');
+  w.cards.sets = [set('active')];
+  w.cards.cards = [card({})];
+  const setCardImage = w.cards.setCardImage.bind(w.cards);
+  let removal: Awaited<ReturnType<typeof w.studio.removeSubject>> | null = null;
+  w.cards.setCardImage = async (guildId, cardId, assetId) => {
+    w.cards.setCardImage = setCardImage;
+    removal = await w.studio.removeSubject(GUILD, ALICE);
+    return setCardImage(guildId, cardId, assetId);
+  };
+
+  const assigned = await w.studio.assign(GUILD, item.id, { cardId: 'carte-1', confirmLive: true });
+  assert.equal((assigned as { status: number }).status, 409);
+  assert.equal(w.cards.cards[0].imageAssetId, null, 'la carte ne garde pas l’image du membre retiré');
+  assert.deepEqual(data(removal!).cardsToReview, []);
+});
+
 test('illustrations : une image qui arrive pendant le retrait du membre est quand même effacée', async () => {
   const w = world();
   await withMember(w, ALICE, 'Alice');

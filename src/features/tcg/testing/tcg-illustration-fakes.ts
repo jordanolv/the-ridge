@@ -332,10 +332,10 @@ export class MemoryIllustrationCards implements TcgIllustrationCards {
     return { ok: true as const, data: { id, url: tcgAssetUrl(id), contentType: 'image/webp' as const, byteSize: data.length } };
   }
 
-  async setCardImage(_guildId: string, cardId: string, assetId: string) {
+  async setCardImage(_guildId: string, cardId: string, assetId: string | null) {
     const card = this.cards.find(candidate => candidate.id === cardId);
     if (!card) return { ok: false as const, status: 404, error: 'Carte introuvable' };
-    Object.assign(card, { imageAssetId: assetId, imageUrl: tcgAssetUrl(assetId) });
+    Object.assign(card, { imageAssetId: assetId, imageUrl: assetId ? tcgAssetUrl(assetId) : null });
     return { ok: true as const, data: clone(card) };
   }
 
