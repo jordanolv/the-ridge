@@ -623,6 +623,10 @@ Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idem
 réglés dans l'atelier, via `src/shared/tcg/` pour les autres features. Échanges asynchrones (`tcg_trades`) :
 cartes offertes réservées, règlement par reçus `tcg-trade:<id>:*` dans l'inventaire, jamais de transaction
 multi-documents ; tout ce qui retire des cartes d'un inventaire doit respecter `tcgReservedCards`.
+Générateur d'illustrations (⚙️ Admin → TCG, `page=illustrations`, `/api/activity/admin/tcg/illustrations/*`) : Gemini
+Batch API côté serveur (`GEMINI_API_KEY`, `TCG_ILLUSTRATION_PROVIDER=simulated` en dev), photos de membres avec
+consentement dans des collections privées (`tcg_illustration_*`, jamais `tcg_assets`), coût confirmé avant chaque
+lot, association à une carte sans changer le statut de la série. Règles dans `docs/tcg.md` § Générateur d'illustrations.
 
 ## Peak Hunters (montagnes)
 

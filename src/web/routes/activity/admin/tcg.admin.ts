@@ -1,19 +1,10 @@
-import express, { type NextFunction, type Request, type Response } from 'express';
+import type { Response } from 'express';
 import { TCG_IMAGE_MAX_BYTES } from '../../../../features/tcg/tcg.types';
 import { sendAdminResult } from '../../../admin/admin-result';
 import { defineActivityAdminEndpoints } from './activity-admin-endpoints';
+import { rawUpload, uploadedBody } from './raw-upload';
 
-const UPLOAD_LIMIT = TCG_IMAGE_MAX_BYTES + 64 * 1024;
-
-const rawImage = express.raw({ type: () => true, limit: UPLOAD_LIMIT });
-
-function readImage(req: Request, res: Response, next: NextFunction): void {
-  rawImage(req, res, error => {
-    if (!error) return next();
-    const status = (error as { status?: number }).status === 413 ? 413 : 400;
-    res.status(status).json({ error: status === 413 ? 'Image trop lourde (2 Mo maximum)' : 'Fichier illisible' });
-  });
-}
+const readImage = rawUpload(TCG_IMAGE_MAX_BYTES, 'Image trop lourde (2 Mo maximum)');
 
 export default defineActivityAdminEndpoints((router, { services: { tcg } }) => {
   function guildOf(res: Response): string | null {
@@ -60,7 +51,7 @@ export default defineActivityAdminEndpoints((router, { services: { tcg } }) => {
   router.post('/tcg/assets', readImage, async (req, res) => {
     const guildId = guildOf(res);
     const kind = req.query.kind === 'overlay' ? 'overlay' : 'illustration';
-    if (guildId) sendAdminResult(res, await tcg.catalog.uploadImage(guildId, Buffer.isBuffer(req.body) ? req.body : null, kind));
+    if (guildId) sendAdminResult(res, await tcg.catalog.uploadImage(guildId, uploadedBody(req.body), kind));
   });
 
   router.put('/tcg/overlays', async (req, res) => {

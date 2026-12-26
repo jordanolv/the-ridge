@@ -6,6 +6,8 @@ import type { TcgStyleView } from '../tcg-style';
 import { tcgConversionRates } from '../services/tcg-transition.rates';
 import { TcgTransitionService, type TcgFrozenStock, type TcgMemberStock, type TcgTransitionDeps } from '../services/tcg-transition.service';
 import { TCG_DEFAULT_DUPLICATE_FRAGMENTS, tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgImageType, type TcgOverlaySlot, type TcgSetView, type TcgTransitionResult } from '../tcg.types';
+import { TcgIllustrationStudioService } from '../services/tcg-illustration-studio.service';
+import { FakeIllustrationProvider, fakeIllustrationImages, MemoryIllustrationCards, MemoryTcgIllustrationStore } from './tcg-illustration-fakes';
 
 export const TCG_GUILD = 'guild-tcg';
 
@@ -337,9 +339,12 @@ export class MemoryTcgTransitionWorld {
 
 export function fakeTcgAdminServices(guildId: string | null = TCG_GUILD) {
   const world = new MemoryTcgTransitionWorld();
+  const illustrations = fakeIllustrationStudio();
   return {
     world,
+    illustrations,
     deps: {
+      illustrations: illustrations.studio,
       guildId: () => guildId,
       catalog: new TcgCatalogService({ catalog: world.catalog, assets: new MemoryTcgAssets(), styles: world.styles }),
       transition: world.service(),
@@ -347,4 +352,12 @@ export function fakeTcgAdminServices(guildId: string | null = TCG_GUILD) {
       tradeLog: async () => [],
     },
   };
+}
+
+export function fakeIllustrationStudio() {
+  const store = new MemoryTcgIllustrationStore();
+  const provider = new FakeIllustrationProvider();
+  const cards = new MemoryIllustrationCards();
+  const studio = new TcgIllustrationStudioService({ store, provider, images: fakeIllustrationImages, cards, now: () => new Date(), warn: async () => undefined });
+  return { store, provider, cards, studio };
 }
