@@ -728,8 +728,11 @@ récompenses, palmarès) et une discipline par jeu dans `modules/<id>/`, nommée
 Rocket League** : moteurs et formats déterministes gardés par des tests, anti-spoiler fait par l'API,
 récompenses par `ArenaPrizeGranter`, une édition récompensée par semaine toutes disciplines confondues.
 Rocket League : sous-onglet `🏆 Arène` de l'onglet Rocket League (`section=kickoff`, lien inchangé) ;
-admin : section *Arène* (discipline + constructeur de formats). Salon par édition
-(`arena-channel.service.ts`, aucun score dans Discord, replays dans l'Activity, repli sur le salon des annonces).
+admin : section *Arène* (discipline + constructeur de formats). Une catégorie Discord par édition
+(`arena-channel.service.ts`, `📢・infos` en lecture seule + `💬・discussion`) : programme avant chaque journée,
+une carte par rencontre en fin de journée avec « Révéler les résultats » (éphémère, jamais d'édition publique au
+clic), score édité en place 24 h après, palmarès une fois tout public, repli sur le salon des annonces.
+Les éditions déjà sur un salon unique le gardent. Détails dans `docs/arena.md` § Discord.
 
 ## Système de patchnotes
 

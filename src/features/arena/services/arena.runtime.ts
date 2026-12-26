@@ -12,9 +12,10 @@ import { ArenaChannelRepository } from '../repositories/arena-channel.repository
 import { arenaEditionRepository, arenaSettingsRepository, ArenaLaunchRepository, ArenaViewerRepository } from '../repositories/arena.repository';
 import { ArenaAdminService } from './arena-admin.service';
 import { discordArenaChannels } from './arena-channel.discord';
-import { ArenaChannelService } from './arena-channel.service';
+import { ArenaChannelService, type ArenaChannelContext } from './arena-channel.service';
 import { ArenaLifecycleService } from './arena-lifecycle.service';
 import { ArenaPlayerService } from './arena-player.service';
+import { ArenaRevealService } from './arena-reveal.service';
 
 export const ARENA_LOG = { feature: 'arena', title: '🏆 Arène' };
 
@@ -61,18 +62,26 @@ export function enabledDisciplines(): AnyDiscipline[] {
 }
 
 let channels: ArenaChannelService | null = null;
+let reveals: ArenaRevealService | null = null;
+
+async function resolveEdition(editionId: string): Promise<ArenaChannelContext | null> {
+  for (const discipline of ARENA_DISCIPLINES) {
+    const runtime = runtimeOf(discipline);
+    const edition = await runtime.editions.byId(editionId);
+    if (edition) return { edition, discipline, settings: await runtime.settings.get() };
+  }
+  return null;
+}
+
+export function arenaReveals(): ArenaRevealService {
+  reveals ??= new ArenaRevealService({ store: ArenaChannelRepository, resolve: resolveEdition, now });
+  return reveals;
+}
 
 export function arenaChannels(client: Client): ArenaChannelService {
   channels ??= new ArenaChannelService({
     store: ArenaChannelRepository,
-    async resolve(editionId) {
-      for (const discipline of ARENA_DISCIPLINES) {
-        const runtime = runtimeOf(discipline);
-        const edition = await runtime.editions.byId(editionId);
-        if (edition) return { edition, discipline, settings: await runtime.settings.get() };
-      }
-      return null;
-    },
+    resolve: resolveEdition,
     disciplineOf: findDiscipline,
     gateway: discordArenaChannels(client, { guildId: getGuildId(), gamesChannelId: () => gamesHubChannelId() }),
     now,

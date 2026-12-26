@@ -1,6 +1,6 @@
 import { ChannelType, DiscordAPIError, MessageFlags, PermissionFlagsBits, PermissionsBitField, RESTJSONErrorCodes, type Client, type Guild, type PermissionOverwriteOptions, type TextChannel } from 'discord.js';
 import { isMissingPermission } from '../../../shared/discord/panel-messages';
-import { ArenaChannelGoneError, ArenaChannelPermissionError, type ArenaChannelGateway } from '../arena.ports';
+import { ArenaChannelGoneError, ArenaChannelPermissionError, type ArenaChannelAccess, type ArenaChannelGateway } from '../arena.ports';
 import type { ArenaMessage } from './arena-channel.views';
 
 const REASON = 'Arène : salon du tournoi';
@@ -17,6 +17,13 @@ export const MEMBERS_CANNOT = [
   PermissionFlagsBits.AddReactions,
   PermissionFlagsBits.UseApplicationCommands,
   PermissionFlagsBits.UseExternalApps,
+];
+export const DISCUSSION_MEMBERS_CAN = [
+  PermissionFlagsBits.ViewChannel,
+  PermissionFlagsBits.ReadMessageHistory,
+  PermissionFlagsBits.SendMessages,
+  PermissionFlagsBits.SendMessagesInThreads,
+  PermissionFlagsBits.AddReactions,
 ];
 export const BOT_CAN = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory];
 
@@ -65,15 +72,49 @@ export function discordArenaChannels(client: Client, options: ArenaDiscordChanne
       return [...channels.values()].filter(channel => channel?.parentId === categoryId).map(channel => channel!.id);
     },
 
-    async findChannel(name) {
+    async findChannel(name, categoryId) {
       const channels = await (await guild()).channels.fetch();
-      return [...channels.values()].find(channel => channel?.type === ChannelType.GuildText && channel.name === name)?.id ?? null;
+      const inScope = (parentId: string | null) => categoryId === undefined || parentId === categoryId;
+      return [...channels.values()].find(channel => channel?.type === ChannelType.GuildText && channel.name === name && inScope(channel.parentId))?.id ?? null;
     },
 
-    async createChannel(name, categoryId) {
+    async findCategory(name) {
+      const channels = await (await guild()).channels.fetch();
+      return [...channels.values()].find(channel => channel?.type === ChannelType.GuildCategory && channel.name === name)?.id ?? null;
+    },
+
+    async createCategory(name, anchorId) {
+      const target = await guild();
+      const me = await target.members.fetchMe();
+      if (!me.permissions.has(PermissionFlagsBits.ManageChannels)) throw new ArenaChannelPermissionError('il manque au bot la permission Gérer les salons');
+      const anchor = anchorId ? await target.channels.fetch(anchorId).catch(() => null) : null;
+      try {
+        const created = await target.channels.create({
+          name,
+          type: ChannelType.GuildCategory,
+          ...(anchor?.type === ChannelType.GuildCategory ? { position: anchor.position + 1 } : {}),
+          reason: REASON,
+        });
+        return created.id;
+      } catch (error) {
+        if (isMissingPermission(error)) throw new ArenaChannelPermissionError('Discord refuse la création de la catégorie (permissions du bot)');
+        throw error;
+      }
+    },
+
+    async findMessageWithButton(channelId, customId) {
+      const channel = await textChannel(channelId);
+      const recent = await channel.messages.fetch({ limit: 100 });
+      const marker = `"custom_id":${JSON.stringify(customId)}`;
+      const found = [...recent.values()].find(message => message.author.id === client.user?.id && JSON.stringify(message.components.map(component => component.toJSON())).includes(marker));
+      return found?.id ?? null;
+    },
+
+    async createChannel(name, categoryId, access: ArenaChannelAccess = 'readonly') {
       const target = await guild();
       const me = await target.members.fetchMe();
       const parent = categoryId ? await target.channels.fetch(categoryId).catch(() => null) : null;
+      if (categoryId && !parent) throw new Error('catégorie introuvable');
       const scope = parent ? parent.permissionsFor(me) : me.permissions;
       if (!scope?.has(PermissionFlagsBits.ManageChannels)) throw new ArenaChannelPermissionError('il manque au bot la permission Gérer les salons');
       try {
@@ -82,7 +123,7 @@ export function discordArenaChannels(client: Client, options: ArenaDiscordChanne
           type: ChannelType.GuildText,
           parent: parent?.id,
           permissionOverwrites: [
-            { id: target.roles.everyone, allow: MEMBERS_CAN, deny: MEMBERS_CANNOT },
+            access === 'discussion' ? { id: target.roles.everyone, allow: DISCUSSION_MEMBERS_CAN } : { id: target.roles.everyone, allow: MEMBERS_CAN, deny: MEMBERS_CANNOT },
             { id: me, allow: BOT_CAN },
           ],
           reason: REASON,
@@ -131,10 +172,10 @@ export function discordArenaChannels(client: Client, options: ArenaDiscordChanne
 
     async delete(channelId) {
       try {
-        const channel = await textChannel(channelId);
-        await channel.delete(REASON);
+        const channel = await (await guild()).channels.fetch(channelId);
+        await channel?.delete(REASON);
       } catch (error) {
-        if (error instanceof ArenaChannelGoneError || isUnknownChannel(error)) return;
+        if (isUnknownChannel(error)) return;
         throw error;
       }
     },

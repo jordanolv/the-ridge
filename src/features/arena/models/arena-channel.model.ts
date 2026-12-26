@@ -1,5 +1,5 @@
 import { getModelForClass, index, modelOptions, prop, Severity, type DocumentType } from '@typegoose/typegoose';
-import type { ArenaChannelMode, ArenaTrackerRecord } from '../arena.ports';
+import type { ArenaChannelLayout, ArenaChannelMode, ArenaReplayPost, ArenaTrackerRecord } from '../arena.ports';
 
 @index({ editionId: 1 }, { unique: true })
 @index({ deletedAt: 1, archivedAt: 1 })
@@ -7,7 +7,11 @@ import type { ArenaChannelMode, ArenaTrackerRecord } from '../arena.ports';
 export class ArenaChannelDoc {
   @prop({ required: true }) editionId!: string;
   @prop({ required: true, type: String }) mode!: ArenaChannelMode;
+  @prop({ type: String, default: 'channel' }) layout!: ArenaChannelLayout;
   @prop({ type: String, default: null }) channelId!: string | null;
+  @prop({ type: String, default: null }) categoryId!: string | null;
+  @prop({ type: String, default: null }) discussionId!: string | null;
+  @prop({ type: [Object], default: [] }) replays!: ArenaReplayPost[];
   @prop({ type: Object, default: null }) tracker!: ArenaTrackerRecord | null;
   @prop({ type: [String], default: [] }) posted!: string[];
   @prop({ type: String, default: null }) fallbackReason!: string | null;

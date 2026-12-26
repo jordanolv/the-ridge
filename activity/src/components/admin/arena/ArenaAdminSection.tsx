@@ -370,14 +370,17 @@ export function ArenaAdminSection({ session }: { session: Session }) {
               ))}
             </Select>
           </Field>
-          <Field label="Salon du tournoi" hint="Un salon par édition, lecture seule pour les membres : suivi, tirage, un message par passage avec ses replays (aucun score), podium. Le bot a besoin de Gérer les salons.">
+          <Field
+            label="Catégorie du tournoi"
+            hint="Une catégorie par édition : 📢・infos en lecture seule (suivi, programme avant chaque journée, une carte par rencontre en fin de journée, score public 24 h après, palmarès) et 💬・discussion ouverte aux membres. Le bot a besoin de Gérer les salons."
+          >
             <CheckRow checked={settings.channel.enabled} onChange={enabled => setChannel({ enabled })}>
-              Créer un salon par édition
+              Créer une catégorie par édition
             </CheckRow>
           </Field>
-          <Field label="Catégorie du salon" hint="Vide : la catégorie du salon des jeux.">
+          <Field label="Emplacement" hint="La catégorie de l’édition se place juste sous celle-ci. Vide : sous la catégorie du salon des jeux.">
             <Select value={settings.channel.categoryId ?? ''} disabled={!settings.channel.enabled} onChange={event => setChannel({ categoryId: event.target.value || null })}>
-              <option value="">Catégorie du salon des jeux</option>
+              <option value="">Sous la catégorie du salon des jeux</option>
               {meta.categories.map(category => (
                 <option key={category.id} value={category.id}>
                   {category.name}
@@ -385,7 +388,9 @@ export function ArenaAdminSection({ session }: { session: Session }) {
               ))}
             </Select>
           </Field>
-          <Field label="À la fin du tournoi" hint="Le salon est verrouillé, peut changer de catégorie, puis est supprimé (30 jours par défaut). Une catégorie Discord tient 50 salons : les plus vieux salons archivés de l’Arène y font place aux nouveaux.">
+          <Field
+            label="À la fin du tournoi"
+            hint="Les deux salons sont verrouillés, puis supprimés avec leur catégorie (30 jours par défaut). La catégorie d’archive ne sert qu’aux éditions lancées avant, sur un salon unique : une catégorie Discord tient 50 salons, les plus vieux salons archivés de l’Arène y font place aux nouveaux.">
             <div className="flex flex-wrap items-center gap-3">
               <Select value={settings.channel.archiveCategoryId ?? ''} disabled={!settings.channel.enabled} onChange={event => setChannel({ archiveCategoryId: event.target.value || null })}>
                 <option value="">Rester dans sa catégorie</option>

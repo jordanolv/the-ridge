@@ -54,7 +54,7 @@ function programme(edition: ArenaEditionRecord): string {
   return ['### 📅 Programme', ...lines].join('\n');
 }
 
-function statusLine(edition: ArenaEditionRecord): string {
+function statusLine(edition: ArenaEditionRecord, championShown: boolean): string {
   const next = nextEventAt(edition);
   switch (edition.status) {
     case 'registration':
@@ -64,16 +64,17 @@ function statusLine(edition: ArenaEditionRecord): string {
     case 'awards':
       return `🎬 **Tous les matchs sont joués**${next ? ` · remise des prix <t:${unix(next)}:R>, le temps de regarder la finale` : ''}`;
     case 'finished':
+      if (!championShown) return '🏁 **Tous les matchs sont joués** · le palmarès sort quand les derniers résultats deviennent publics';
       return `🏁 **Terminée** · champion : ${entrantLabel(edition, placements(tournamentOf(edition)).champion)}`;
     case 'cancelled':
       return '❌ **Édition annulée**';
   }
 }
 
-export function trackerMessage(edition: ArenaEditionRecord, discipline: AnyDiscipline, archived: boolean): ArenaMessage {
+export function trackerMessage(edition: ArenaEditionRecord, discipline: AnyDiscipline, archived: boolean, championShown = true): ArenaMessage {
   const lines = [
     `# 🏆 ${editionTitle(edition, discipline)}`,
-    statusLine(edition),
+    statusLine(edition, championShown),
     edition.status === 'registration' ? registeredLine(edition, discipline) : '',
     edition.status === 'registration' ? formatLine(edition, discipline) : programme(edition),
     edition.status === 'cancelled' ? '' : rewardsLine(edition),

@@ -6,6 +6,7 @@ import type {
   ArenaEditionStore,
   ArenaLaunchLedger,
   ArenaProfileStore,
+  ArenaReplayPost,
   ArenaSettingsStore,
   ArenaViewerState,
   ArenaViewerStore,
@@ -182,6 +183,16 @@ export class MemoryChannelStore implements ArenaChannelStore {
   async update(editionId: string, patch: ArenaChannelPatch) {
     const record = this.records.get(editionId);
     if (record) this.records.set(editionId, { ...record, ...clone(patch) });
+  }
+  async addReplay(editionId: string, post: ArenaReplayPost) {
+    const record = this.records.get(editionId);
+    if (!record || record.replays.some(candidate => candidate.matchId === post.matchId)) return false;
+    record.replays.push(clone(post));
+    return true;
+  }
+  async markRevealed(editionId: string, matchId: string, at: Date) {
+    const post = this.records.get(editionId)?.replays.find(candidate => candidate.matchId === matchId && !candidate.revealedAt);
+    if (post) post.revealedAt = new Date(at);
   }
   async maintained() {
     return [...this.records.values()].filter(record => !record.deletedAt && (!record.archivedAt || (record.mode === 'dedicated' && !record.lostAt))).map(clone);
