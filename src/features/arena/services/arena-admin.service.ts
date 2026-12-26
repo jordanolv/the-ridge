@@ -1,6 +1,6 @@
 import type { ArenaChannelStore, ArenaEditionRecord, ArenaEditionStore, ArenaSettingsStore } from '../arena.ports';
 import { isRecord, parseChannelSettingsPatch, parseLaunchInput, SNOWFLAKE } from '../arena.rules';
-import type { ArenaAdminChannel, ArenaAdminEdition, ArenaAdminSettings, ArenaAdminView } from '../arena.types';
+import type { ArenaAdminChannel, ArenaAdminEdition, ArenaAdminSettings, ArenaAdminView, ArenaChannelCleanup, ArenaEditionStatus } from '../arena.types';
 import { adminDiscipline, type ArenaDiscipline } from '../discipline';
 import { describeFormat } from '../formats/format.rules';
 import { placements } from '../formats/tournament';
@@ -11,13 +11,21 @@ import { nextEventAt, scheduleView, tournamentOf } from './arena-view';
 export interface ArenaAdminDeps<Profile, Settings> {
   discipline: ArenaDiscipline<Profile, Settings>;
   editions: ArenaEditionStore<Settings, Profile>;
-  channels: Pick<ArenaChannelStore, 'byEdition'>;
+  channels: Pick<ArenaChannelStore, 'byEdition' | 'purging'>;
+  channelCleanup: {
+    requestPurge(editionId: string, settings: ArenaAdminSettings): Promise<void>;
+    purge(editionId: string, settings: ArenaAdminSettings): Promise<ArenaChannelCleanup>;
+  };
   settings: ArenaSettingsStore<Settings>;
   lifecycle: Pick<ArenaLifecycleService<Profile, Settings>, 'launch' | 'forceNext' | 'cancel' | 'nextRecurrenceAt'>;
   now: () => Date;
 }
 
 const HISTORY_SIZE = 8;
+const CLOSED: readonly ArenaEditionStatus[] = ['finished', 'cancelled'];
+const DELETE_REFUSED = 'Seule une édition terminée ou annulée de cette discipline peut être supprimée.';
+
+export type ArenaEditionDeleteResult = { ok: true; alreadyDeleted: boolean; channels: ArenaChannelCleanup } | { ok: false; error: string };
 
 function adminEdition<Settings>(edition: ArenaEditionRecord<Settings, unknown>, discipline: ArenaDiscipline<unknown, Settings>, channel: ArenaAdminChannel | null): ArenaAdminEdition<Settings> {
   return {
@@ -73,10 +81,11 @@ export class ArenaAdminService<Profile = unknown, Settings = unknown> {
   constructor(private readonly deps: ArenaAdminDeps<Profile, Settings>) {}
 
   async view(): Promise<ArenaAdminView<Settings>> {
-    const [settings, active, finished, nextRecurrenceAt] = await Promise.all([
+    const [settings, active, closed, pending, nextRecurrenceAt] = await Promise.all([
       this.deps.settings.get(),
       this.deps.editions.active(),
-      this.deps.editions.finished(HISTORY_SIZE),
+      this.deps.editions.closed(HISTORY_SIZE),
+      this.deps.channels.purging().then(ids => this.deps.editions.deletedAmong(ids)),
       this.deps.lifecycle.nextRecurrenceAt(),
     ]);
     return {
@@ -84,8 +93,9 @@ export class ArenaAdminService<Profile = unknown, Settings = unknown> {
       settings,
       current: active ? await this.adminEdition(active) : null,
       nextRecurrenceAt: nextRecurrenceAt?.toISOString() ?? null,
-      history: finished.map(edition => {
-        const { champion } = placements(tournamentOf(edition));
+      pendingCleanup: pending.map(edition => ({ id: edition.id, number: edition.number })),
+      history: closed.map(edition => {
+        const champion = edition.status === 'finished' ? placements(tournamentOf(edition)).champion : null;
         return {
           id: edition.id,
           number: edition.number,
@@ -117,6 +127,16 @@ export class ArenaAdminService<Profile = unknown, Settings = unknown> {
 
   async cancel(): Promise<boolean> {
     return (await this.deps.lifecycle.cancel()) !== null;
+  }
+
+  async deleteEdition(editionId: string): Promise<ArenaEditionDeleteResult> {
+    const [edition, settings] = await Promise.all([this.deps.editions.byId(editionId), this.deps.settings.get()]);
+    if (edition && !CLOSED.includes(edition.status)) return { ok: false, error: DELETE_REFUSED };
+    if (edition) await this.deps.channelCleanup.requestPurge(editionId, settings);
+    const deletion = await this.deps.editions.markDeleted(editionId, this.deps.now());
+    if (deletion === 'refused') return { ok: false, error: DELETE_REFUSED };
+    const channels = await this.deps.channelCleanup.purge(editionId, settings);
+    return { ok: true, alreadyDeleted: deletion === 'already-deleted', channels };
   }
 
   private async adminEdition(edition: ArenaEditionRecord<Settings, Profile>): Promise<ArenaAdminEdition<Settings>> {

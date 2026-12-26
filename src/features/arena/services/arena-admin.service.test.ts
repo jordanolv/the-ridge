@@ -8,11 +8,12 @@ import { arenaHarness, defaultSettings, disciplineHarness, kickoffLaunch } from 
 import { duelDiscipline } from '../testing/duel.module';
 import { ArenaAdminService, parseSettingsPatch } from './arena-admin.service';
 
-const service = <Profile, Settings>(harness: Pick<ReturnType<typeof disciplineHarness<Profile, Settings>>, 'discipline' | 'editions' | 'channels' | 'settings' | 'lifecycle'>) =>
+const service = <Profile, Settings>(harness: Pick<ReturnType<typeof disciplineHarness<Profile, Settings>>, 'discipline' | 'editions' | 'channels' | 'channelCleanup' | 'settings' | 'lifecycle'>) =>
   new ArenaAdminService<Profile, Settings>({
     discipline: harness.discipline,
     editions: harness.editions,
     channels: harness.channels,
+    channelCleanup: harness.channelCleanup,
     settings: harness.settings,
     lifecycle: harness.lifecycle,
     now: () => new Date('2026-12-24T10:00:00Z'),
@@ -123,6 +124,6 @@ test('la vue admin indique où se suit l’édition en cours', async () => {
   await service(harness).launch(launch);
   assert.equal((await service(harness).view()).current?.channel, null);
   const edition = (await harness.editions.active())!;
-  await harness.channels.create({ editionId: edition.id, mode: 'dedicated', layout: 'channel', channelId: '123456789012345678', categoryId: null, discussionId: null, replays: [], tracker: null, posted: [], fallbackReason: null, archiveAttempts: 0, lostAt: null, archivedAt: null, deletedAt: null, createdAt: new Date() });
+  await harness.channels.create({ editionId: edition.id, mode: 'dedicated', layout: 'channel', channelId: '123456789012345678', categoryId: null, discussionId: null, replays: [], tracker: null, posted: [], fallbackReason: null, archiveAttempts: 0, lostAt: null, archivedAt: null, deletedAt: null, purge: null, createdAt: new Date() });
   assert.deepEqual((await service(harness).view()).current?.channel, { status: 'dedicated', channelId: '123456789012345678', reason: null });
 });

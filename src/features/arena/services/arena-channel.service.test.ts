@@ -37,17 +37,17 @@ async function runToEnd(harness: Harness) {
 
 const SCORE = /\d+\s*[–-]\s*\d+/;
 
-test('lancement : un salon 🏆・kickoff-<n> dans la catégorie du salon des jeux, suivi puis annonce, et un renvoi depuis le salon des annonces', async () => {
+test('lancement : un salon 🏆・kickoff-<n> dans la catégorie du salon des jeux, un seul panneau, et un renvoi depuis le salon des annonces', async () => {
   const harness = await harnessWith();
   const edition = await harness.lifecycle.launch(launchInput());
 
   const [[channelId, channel]] = [...harness.gateway.channels.entries()];
   assert.deepEqual(channel, { name: '🏆・kickoff-1', categoryId: 'cat-games' });
   const inChannel = harness.gateway.in(channelId);
-  assert.equal(inChannel.length, 2);
+  assert.equal(inChannel.length, 1);
   assert.match(inChannel[0].json, /Inscriptions ouvertes/);
   assert.match(inChannel[0].json, /tab=profil/);
-  assert.match(inChannel[1].json, /Les inscriptions sont ouvertes/);
+  assert.match(inChannel[0].json, /tab=classements/);
   const pointer = harness.gateway.in('announce');
   assert.equal(pointer.length, 1);
   assert.match(pointer[0].json, new RegExp(`<#${channelId}>`));
@@ -70,10 +70,10 @@ test('tout le tournoi dans le salon : tirage, un message par passage sans score 
   const messages = harness.gateway.in(channelId);
   const finished = (await harness.editions.byId(edition.id))!;
   const steps = finished.rounds.length;
-  assert.equal(messages.length, 2 + 1 + steps + 1, 'suivi + annonce + tirage + un message par passage + podium');
+  assert.equal(messages.length, 1 + 1 + steps + 1, 'suivi + tirage + un message par passage + podium');
   assert.equal(harness.gateway.in('announce').length, 1, 'le salon des annonces ne reçoit que le renvoi');
 
-  const [tracker, , draw, ...rest] = messages;
+  const [tracker, draw, ...rest] = messages;
   const results = rest.slice(0, steps);
   const podium = rest[steps];
   assert.ok(tracker.edits > 0, 'le suivi est édité en place');

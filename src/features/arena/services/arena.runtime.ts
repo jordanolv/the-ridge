@@ -119,6 +119,7 @@ export function arenaAdmin(client: Client, discipline: AnyDiscipline): ArenaAdmi
     discipline,
     editions: runtime.editions,
     channels: ArenaChannelRepository,
+    channelCleanup: arenaChannels(client),
     settings: runtime.settings,
     lifecycle: arenaLifecycle(client, discipline),
     now,

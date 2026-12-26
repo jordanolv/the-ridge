@@ -105,8 +105,13 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   sinon « Vainqueur U1.1 », « Qualifié du Swiss »… La carte d'un reset de grande finale attend que la
   grande finale soit publique. Le suivi tait le champion et le palmarès n'est publié qu'une fois toutes les
   cartes éditées (une édition en échec est retentée et bloque palmarès et archivage). Aucun pronostic.
-- **Doublons et reprise** : chaque clé est réservée en base avant l'envoi. Une carte réservée sans
-  enregistrement (crash, accusé perdu) est retrouvée parmi les 100 derniers messages par son bouton
+- **Panneau** : `📢・infos` s'ouvre sur un seul message, le suivi (`trackerMessage`), édité en place à
+  chaque passage du cron : introduction, compteur d'inscrits, échéance, format, récompenses et les boutons
+  « Créer mon pilote », « Tableau » et « Classements ». La clé `open` ne sert plus qu'au renvoi publié une
+  fois dans le salon des annonces ; aucune carte d'ouverture n'est postée dans le salon de l'édition.
+- **Doublons et reprise** : chaque clé est réservée en base avant l'envoi. Un suivi réservé (`tracker`)
+  sans message enregistré est retrouvé par son bouton « Classements » dans le salon de l'édition, puis édité. Une carte de
+  match réservée sans enregistrement (crash, accusé perdu) est retrouvée parmi les 100 derniers messages par son bouton
   avant tout renvoi ; elle garde l'heure de publication du message retrouvé. Une création interrompue reprend la catégorie et les salons du même nom.
 - **Repli** : sans permission ou si Discord refuse, tout part dans le salon des annonces (la catégorie
   vide est retirée) ; discussion impossible à créer : avertissement, le reste continue.
@@ -114,6 +119,17 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   verrouillés (un échec sur la discussion est retenté, 3 essais) et restent dans la catégorie (la catégorie d'archive ne
   sert qu'aux salons uniques), puis salons et catégorie sont supprimés après le délai réglé, même si
   `📢・infos` a été supprimé à la main.
+- **Suppression d'une édition** (⚙️ Admin → Arène, « Supprimer » sur une édition terminée ou annulée,
+  `DELETE /api/activity/admin/arena/:discipline/editions/:id`) : suppression logique (`deletedAt` sur
+  `kickoff_editions`), l'édition sort de l'Activity, de l'admin et de `byId` ; inscriptions, matchs,
+  replays et récompenses versées restent en base, le lancement compte toujours pour la semaine récompensée
+  et pour la récurrence, le numéro n'est jamais réutilisé. Les salons partent ensuite
+  (`ArenaChannelService.purge`) : seulement les ids enregistrés sur l'édition (`📢・infos` ou ancien salon
+  unique, `💬・discussion`), puis sa catégorie si elle est vide ; salon des annonces, catégorie réglée et
+  catégorie d'archive sont figés dans `purge.keep` et jamais supprimés. La demande (`purge`) est écrite
+  avant de masquer l'édition : un arrêt entre les deux ne perd pas le nettoyage. Un échec garde les ids et
+  `purge`, le cron réessaie toutes les 5 minutes et l'admin affiche « Réessayer » pour chaque purge en attente. Annuler et la fin
+  normale ne suppriment rien de plus qu'avant.
 - **Éditions existantes** : un document `kickoff_channels` sans `layout` (`channel`) garde le salon
   unique `🏆・<channelSlug>-<n>` et un message par passage, sans score.
 

@@ -249,6 +249,12 @@ export interface ArenaAdminChannel {
   reason: string | null;
 }
 
+export interface ArenaChannelCleanup {
+  status: 'none' | 'done' | 'pending';
+  reason: string | null;
+  keptCategory: boolean;
+}
+
 export interface ArenaAdminEdition<Settings = unknown> {
   id: string;
   number: number;
@@ -285,6 +291,7 @@ export interface ArenaAdminView<Settings = unknown> {
   current: ArenaAdminEdition<Settings> | null;
   nextRecurrenceAt: string | null;
   history: { id: string; number: number; status: ArenaEditionStatus; champion: string | null; finishedAt: string | null }[];
+  pendingCleanup: { id: string; number: number }[];
 }
 
 export interface ArenaFormatPreset {

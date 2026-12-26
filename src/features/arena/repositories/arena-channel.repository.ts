@@ -18,6 +18,7 @@ const toRecord = (doc: ArenaChannelDoc): ArenaChannelRecord => ({
   lostAt: doc.lostAt ?? null,
   archivedAt: doc.archivedAt ?? null,
   deletedAt: doc.deletedAt ?? null,
+  purge: doc.purge ?? null,
   createdAt: doc.createdAt,
 });
 
@@ -60,7 +61,12 @@ export const ArenaChannelRepository: ArenaChannelStore = {
   },
 
   async maintained() {
-    const docs = await ArenaChannelModel.find({ deletedAt: null, $or: [{ archivedAt: null }, { mode: 'dedicated', lostAt: null }, { mode: 'dedicated', layout: 'category' }] }).lean<ArenaChannelDoc[]>();
+    const docs = await ArenaChannelModel.find({ deletedAt: null, $or: [{ archivedAt: null }, { mode: 'dedicated', lostAt: null }, { mode: 'dedicated', layout: 'category' }, { purge: { $ne: null } }] }).lean<ArenaChannelDoc[]>();
     return docs.map(toRecord);
+  },
+
+  async purging() {
+    const docs = await ArenaChannelModel.find({ deletedAt: null, purge: { $ne: null } }).select({ editionId: 1 }).lean<Pick<ArenaChannelDoc, 'editionId'>[]>();
+    return docs.map(doc => doc.editionId);
   },
 };

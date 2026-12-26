@@ -732,7 +732,9 @@ admin : section *Arène* (discipline + constructeur de formats). Une catégorie 
 (`arena-channel.service.ts`, `📢・infos` en lecture seule + `💬・discussion`) : programme avant chaque journée,
 une carte par rencontre en fin de journée avec « Révéler les résultats » (éphémère, jamais d'édition publique au
 clic), score édité en place 24 h après, palmarès une fois tout public, repli sur le salon des annonces.
-Les éditions déjà sur un salon unique le gardent. Détails dans `docs/arena.md` § Discord.
+Les éditions déjà sur un salon unique le gardent. Une édition terminée ou annulée se supprime depuis l'admin :
+suppression logique en base, salons dédiés et catégorie vide effacés, repris par le cron en cas d'échec. Détails dans
+`docs/arena.md` § Discord.
 
 ## Système de patchnotes
 
