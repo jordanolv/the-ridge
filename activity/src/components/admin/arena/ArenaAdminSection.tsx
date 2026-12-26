@@ -1,10 +1,11 @@
-import { Ban, FastForward, Rocket, Save } from 'lucide-react';
+import { Ban, FastForward, RotateCcw, Rocket, Save, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHANNEL_DELETE_DAYS, MAX_MATCH_HOURS, REWARD_BUDGET_PER_EDITION, REWARD_CAP_PER_PLACE, rewardsTotal } from '../../../../../src/features/arena/arena.rules';
 import type {
   ArenaAdminCatalog,
   ArenaAdminChannel,
   ArenaAdminView,
+  ArenaChannelCleanup,
   ArenaChannelSettings,
   ArenaLaunchInput,
   ArenaLifecycleStep,
@@ -59,6 +60,21 @@ function channelLine(channel: ArenaAdminChannel | null, meta: GuildMeta): string
       return `${label} est archivé, en lecture seule.`;
     case 'deleted':
       return 'Le salon du tournoi a été supprimé.';
+  }
+}
+
+const DELETE_WARNING =
+  'Elle disparaît de l’Activity et de cet écran. Sur Discord, ses salons dédiés (📢・infos, 💬・discussion ou l’ancien salon 🏆・…) sont supprimés, puis sa catégorie si elle est vide ; le salon des annonces, la catégorie d’archive et les autres éditions ne sont pas touchés. Les récompenses versées restent acquises, les données restent en base et le numéro n’est jamais réutilisé. Irréversible depuis l’admin.';
+
+function cleanupNotice(number: number, { alreadyDeleted, channels }: { alreadyDeleted: boolean; channels: ArenaChannelCleanup }): string {
+  const head = alreadyDeleted ? `Édition #${number} déjà supprimée.` : `Édition #${number} supprimée.`;
+  switch (channels.status) {
+    case 'none':
+      return `${head} Aucun salon dédié à effacer.`;
+    case 'done':
+      return `${head} Salons dédiés effacés${channels.keptCategory ? ', catégorie gardée car elle contient d’autres salons' : ''}.`;
+    case 'pending':
+      return `${head} Salons pas encore effacés (${channels.reason}) : nouvel essai automatique dans 5 minutes, ou « Réessayer » ci-dessous.`;
   }
 }
 
@@ -445,15 +461,56 @@ export function ArenaAdminSection({ session }: { session: Session }) {
         </div>
       </Card>
 
+      {view.pendingCleanup.length > 0 && (
+        <Card>
+          <CardTitle>🧹 Salons à effacer</CardTitle>
+          <p className="mb-2 text-xs text-white/50">Éditions supprimées dont Discord a refusé d’effacer les salons. Le bot réessaie toutes les 5 minutes.</p>
+          <ul className="flex flex-col gap-1.5 text-sm" data-testid="arena-admin-pending-cleanup">
+            {view.pendingCleanup.map(edition => (
+              <li key={edition.id} className="flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-1.5">
+                <span className="flex-1 text-xs font-bold text-white/45">Édition #{edition.number}</span>
+                <ActionButton
+                  size="sm"
+                  variant="ghost"
+                  icon={<RotateCcw size={13} />}
+                  busy={busy === `delete:${edition.id}`}
+                  onClick={() => act(`delete:${edition.id}`, async () => cleanupNotice(edition.number, await api.deleteEdition(selected, edition.id)))}
+                >
+                  Réessayer
+                </ActionButton>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {view.history.length > 0 && (
         <Card>
           <CardTitle>📜 Éditions passées</CardTitle>
-          <ul className="flex flex-col gap-1.5 text-sm">
+          <ul className="flex flex-col gap-1.5 text-sm" data-testid="arena-admin-history">
             {view.history.map(edition => (
               <li key={edition.id} className="flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-1.5">
                 <span className="text-xs font-bold text-white/45">#{edition.number}</span>
-                <span className="flex-1 truncate">🏆 {edition.champion ?? '—'}</span>
+                <span className="flex-1 truncate">{edition.status === 'cancelled' ? '❌ Annulée' : `🏆 ${edition.champion ?? '—'}`}</span>
                 {edition.finishedAt && <span className="text-xs text-white/40">{dateLabel(edition.finishedAt)}</span>}
+                <ActionButton
+                  size="sm"
+                  variant="danger"
+                  icon={<Trash2 size={13} />}
+                  busy={busy === `delete:${edition.id}`}
+                  data-testid="arena-admin-delete"
+                  onClick={() =>
+                    setConfirm({
+                      title: `Supprimer l’édition #${edition.number} ?`,
+                      message: DELETE_WARNING,
+                      confirmLabel: 'Supprimer l’édition',
+                      tone: 'danger',
+                      onConfirm: () => act(`delete:${edition.id}`, async () => cleanupNotice(edition.number, await api.deleteEdition(selected, edition.id))),
+                    })
+                  }
+                >
+                  Supprimer
+                </ActionButton>
               </li>
             ))}
           </ul>

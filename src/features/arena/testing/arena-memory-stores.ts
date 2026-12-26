@@ -2,6 +2,7 @@ import type {
   ArenaChannelPatch,
   ArenaChannelRecord,
   ArenaChannelStore,
+  ArenaEditionDeletion,
   ArenaEditionRecord,
   ArenaEditionStore,
   ArenaLaunchLedger,
@@ -22,26 +23,55 @@ const clone = <T>(value: T): T => structuredClone(value);
 export class MemoryEditionStore<Settings = unknown, Profile = unknown> implements ArenaEditionStore<Settings, Profile>, ArenaLaunchLedger {
   readonly editions: ArenaEditionRecord<Settings, Profile>[] = [];
   readonly replays = new Map<string, ArenaGame[]>();
+  readonly deletedAt = new Map<string, Date>();
 
   constructor(private readonly idPrefix = 'edition') {}
 
+  private get listed() {
+    return this.editions.filter(edition => !this.deletedAt.has(edition.id));
+  }
+
   async active() {
-    const found = this.editions.find(edition => ['registration', 'running', 'awards'].includes(edition.status));
+    const found = this.listed.find(edition => ['registration', 'running', 'awards'].includes(edition.status));
     return found ? clone(found) : null;
   }
 
   async byId(id: string) {
-    const found = this.editions.find(edition => edition.id === id);
+    const found = this.listed.find(edition => edition.id === id);
     return found ? clone(found) : null;
   }
 
   async finished(limit: number) {
-    return clone(this.editions.filter(edition => edition.status === 'finished').reverse().slice(0, limit));
+    return clone(this.listed.filter(edition => edition.status === 'finished').reverse().slice(0, limit));
+  }
+
+  async closed(limit: number) {
+    return clone(this.listed.filter(edition => edition.status === 'finished' || edition.status === 'cancelled').reverse().slice(0, limit));
   }
 
   async latest() {
-    const last = this.editions[this.editions.length - 1];
+    const last = this.listed[this.listed.length - 1];
     return last ? clone(last) : null;
+  }
+
+  async lastLaunchedAt() {
+    const last = this.editions[this.editions.length - 1];
+    return last ? new Date(last.createdAt) : null;
+  }
+
+  async markDeleted(id: string, at: Date): Promise<ArenaEditionDeletion> {
+    if (this.deletedAt.has(id)) return 'already-deleted';
+    const edition = this.editions.find(candidate => candidate.id === id);
+    if (!edition || (edition.status !== 'finished' && edition.status !== 'cancelled')) return 'refused';
+    this.deletedAt.set(id, new Date(at));
+    return 'deleted';
+  }
+
+  async deleted(limit: number) {
+    return [...this.deletedAt.entries()]
+      .map(([id, deletedAt]) => ({ id, number: this.editions.find(edition => edition.id === id)!.number, deletedAt: new Date(deletedAt) }))
+      .sort((left, right) => right.deletedAt.getTime() - left.deletedAt.getTime())
+      .slice(0, limit);
   }
 
   async rewardedLaunchesAfter(since: Date) {
@@ -195,6 +225,8 @@ export class MemoryChannelStore implements ArenaChannelStore {
     if (post) post.revealedAt = new Date(at);
   }
   async maintained() {
-    return [...this.records.values()].filter(record => !record.deletedAt && (!record.archivedAt || (record.mode === 'dedicated' && (!record.lostAt || record.layout === 'category')))).map(clone);
+    return [...this.records.values()]
+      .filter(record => !record.deletedAt && (!record.archivedAt || record.purge || (record.mode === 'dedicated' && (!record.lostAt || record.layout === 'category'))))
+      .map(clone);
   }
 }

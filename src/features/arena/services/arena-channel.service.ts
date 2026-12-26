@@ -6,6 +6,7 @@ import {
   type ArenaChannelGateway,
   type ArenaChannelLayout,
   type ArenaChannelPatch,
+  type ArenaChannelPurge,
   type ArenaChannelRecord,
   type ArenaChannelStore,
   type ArenaEditionRecord,
@@ -13,7 +14,7 @@ import {
   type ArenaTrackerRecord,
 } from '../arena.ports';
 import { DEFAULT_CHANNEL_SETTINGS } from '../arena.rules';
-import type { ArenaAdminChannel, ArenaAdminSettings, ArenaEditionStatus } from '../arena.types';
+import type { ArenaAdminChannel, ArenaAdminSettings, ArenaChannelCleanup, ArenaEditionStatus } from '../arena.types';
 import type { AnyDiscipline } from '../discipline';
 import type { ArenaMatch } from '../formats/format.types';
 import {
@@ -112,6 +113,10 @@ export function categoryAnnouncements(edition: ArenaEditionRecord, discipline: A
   return items;
 }
 
+export function sharedChannelIds(settings: Pick<ArenaAdminSettings, 'announceChannelId' | 'channel'>): string[] {
+  return [settings.announceChannelId, settings.channel.categoryId, settings.channel.archiveCategoryId].filter((id): id is string => Boolean(id));
+}
+
 export function adminChannel(record: ArenaChannelRecord | null): ArenaAdminChannel | null {
   if (!record) return null;
   const channelId = record.mode === 'dedicated' ? record.channelId : null;
@@ -169,8 +174,41 @@ export class ArenaChannelService implements ArenaAnnouncer {
     }
   }
 
+  purge(editionId: string, settings: ArenaAdminSettings): Promise<ArenaChannelCleanup> {
+    return this.serialized(editionId, async () => {
+      const record = await this.deps.store.byEdition(editionId);
+      if (!record) return { status: 'none', reason: null, keptCategory: false };
+      if (record.deletedAt) return { status: 'done', reason: null, keptCategory: false };
+      const purge: ArenaChannelPurge = { requestedAt: record.purge?.requestedAt ?? this.deps.now(), keep: [...new Set([...(record.purge?.keep ?? []), ...sharedChannelIds(settings)])] };
+      await this.deps.store.update(editionId, { purge });
+      return this.purgeChannels(record, purge);
+    });
+  }
+
+  private async purgeChannels(record: ArenaChannelRecord, purge: ArenaChannelPurge): Promise<ArenaChannelCleanup> {
+    const keep = new Set(purge.keep);
+    const owned = [record.channelId, record.discussionId].filter((id): id is string => Boolean(id) && !keep.has(id!));
+    const categoryId = record.layout === 'category' && record.categoryId && !keep.has(record.categoryId) ? record.categoryId : null;
+    let keptCategory = false;
+    try {
+      for (const id of owned) await this.deps.gateway.delete(id);
+      if (categoryId) {
+        keptCategory = (await this.deps.gateway.channelsIn(categoryId)).length > 0;
+        if (!keptCategory) await this.deps.gateway.delete(categoryId);
+      }
+    } catch (error) {
+      const reason = (error as Error).message;
+      await this.warnOnce(`purge:${record.editionId}:${reason}`, `Salons d’une édition supprimée de l’Arène non effacés (${reason}) : nouvel essai dans 5 minutes, ou depuis l’admin.`);
+      return { status: 'pending', reason, keptCategory: false };
+    }
+    if (keptCategory) await this.deps.warn(`Catégorie <#${categoryId}> d’une édition supprimée de l’Arène gardée : elle contient des salons qui ne viennent pas de l’Arène.`);
+    await this.deps.store.update(record.editionId, { deletedAt: this.deps.now() });
+    return { status: owned.length > 0 || categoryId ? 'done' : 'none', reason: null, keptCategory };
+  }
+
   private async publish(kind: ArenaAnnouncement, edition: ArenaEditionRecord, discipline: AnyDiscipline, settings: ArenaAdminSettings): Promise<void> {
     const record = (await this.deps.store.byEdition(edition.id)) ?? (kind === 'open' ? await this.setup(edition, discipline, settings) : null);
+    if (record?.purge) return;
     if (!record) {
       if (settings.announceChannelId) await this.deps.gateway.post(settings.announceChannelId, [arenaAnnouncement(kind, edition, discipline)]);
       return;
@@ -290,6 +328,7 @@ export class ArenaChannelService implements ArenaAnnouncer {
       lostAt: null,
       archivedAt: null,
       deletedAt: null,
+      purge: null,
       createdAt: this.deps.now(),
     };
     if (!(await this.deps.store.create(record))) return this.deps.store.byEdition(edition.id);
@@ -387,6 +426,10 @@ export class ArenaChannelService implements ArenaAnnouncer {
   private async maintain(editionId: string): Promise<void> {
     const record = await this.deps.store.byEdition(editionId);
     if (!record || record.deletedAt) return;
+    if (record.purge) {
+      await this.purgeChannels(record, record.purge);
+      return;
+    }
     const context = await this.deps.resolve(editionId);
     if (record.archivedAt || !context) {
       const deleteAt = channelDeleteAt(record, context?.settings ?? { channel: DEFAULT_CHANNEL_SETTINGS });

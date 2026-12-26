@@ -4,6 +4,7 @@ import type {
   ArenaAdminEdition,
   ArenaAdminSettings,
   ArenaAdminView,
+  ArenaChannelCleanup,
   ArenaLaunchInput,
   ArenaLifecycleStep,
   ArenaSettingsPatch,
@@ -34,6 +35,7 @@ const previews = new Map<string, PreviewState>(
         current: null,
         nextRecurrenceAt: null,
         history: [{ id: 'apercu-1', number: 1, status: 'finished', champion: 'Emma', finishedAt: new Date(Date.now() - 6 * DAY).toISOString() }],
+        pendingCleanup: [],
       },
     },
   ]),
@@ -123,6 +125,12 @@ export function arenaAdminApi(session: Session) {
       const cancelled = state.view.current !== null;
       state.view.current = null;
       return { cancelled };
+    },
+    deleteEdition: async (discipline: string, editionId: string): Promise<{ alreadyDeleted: boolean; channels: ArenaChannelCleanup }> => {
+      if (!isPreview) return adminCall(session, 'DELETE', path(discipline, `/editions/${encodeURIComponent(editionId)}`));
+      const state = previewOf(discipline);
+      state.view.history = state.view.history.filter(edition => edition.id !== editionId);
+      return { alreadyDeleted: false, channels: { status: 'done', reason: null, keptCategory: false } };
     },
   };
 }

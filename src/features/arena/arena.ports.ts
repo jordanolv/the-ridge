@@ -48,7 +48,14 @@ export interface ArenaEditionStore<Settings = unknown, Profile = unknown> {
   active(): Promise<ArenaEditionRecord<Settings, Profile> | null>;
   byId(id: string): Promise<ArenaEditionRecord<Settings, Profile> | null>;
   finished(limit: number): Promise<ArenaEditionRecord<Settings, Profile>[]>;
+  /** Terminées ou annulées, sans les éditions supprimées. */
+  closed(limit: number): Promise<ArenaEditionRecord<Settings, Profile>[]>;
   latest(): Promise<ArenaEditionRecord<Settings, Profile> | null>;
+  /** Éditions supprimées comprises : la récurrence se cale toujours sur le dernier lancement. */
+  lastLaunchedAt(): Promise<Date | null>;
+  /** Seule une édition terminée ou annulée se supprime ; ses données restent en base. */
+  markDeleted(id: string, at: Date): Promise<ArenaEditionDeletion>;
+  deleted(limit: number): Promise<ArenaDeletedEdition[]>;
   create(edition: NewArenaEdition<Settings, Profile>): Promise<ArenaEditionRecord<Settings, Profile>>;
   save(edition: ArenaEditionRecord<Settings, Profile>): Promise<boolean>;
   addRegistration(editionId: string, entrant: ArenaEntrant<Profile>, capacity: number): Promise<boolean>;
@@ -57,6 +64,14 @@ export interface ArenaEditionStore<Settings = unknown, Profile = unknown> {
   saveGames(editionId: string, games: readonly PlayedGame[]): Promise<void>;
   games(editionId: string, matchId: string): Promise<ArenaGame[]>;
   gameStats(editionId: string): Promise<ArenaGameStatsRow[]>;
+}
+
+export type ArenaEditionDeletion = 'deleted' | 'already-deleted' | 'refused';
+
+export interface ArenaDeletedEdition {
+  id: string;
+  number: number;
+  deletedAt: Date;
 }
 
 export interface ArenaLaunchLedger {
@@ -127,6 +142,12 @@ export interface ArenaReplayPost {
   revealedAt: Date | null;
 }
 
+export interface ArenaChannelPurge {
+  requestedAt: Date;
+  /** Salons et catégories partagés au moment de la demande, jamais supprimés. */
+  keep: string[];
+}
+
 export interface ArenaChannelRecord {
   editionId: string;
   mode: ArenaChannelMode;
@@ -142,10 +163,11 @@ export interface ArenaChannelRecord {
   lostAt: Date | null;
   archivedAt: Date | null;
   deletedAt: Date | null;
+  purge: ArenaChannelPurge | null;
   createdAt: Date;
 }
 
-export type ArenaChannelPatch = Partial<Pick<ArenaChannelRecord, 'mode' | 'channelId' | 'categoryId' | 'discussionId' | 'tracker' | 'fallbackReason' | 'archiveAttempts' | 'lostAt' | 'archivedAt' | 'deletedAt'>>;
+export type ArenaChannelPatch = Partial<Pick<ArenaChannelRecord, 'mode' | 'channelId' | 'categoryId' | 'discussionId' | 'tracker' | 'fallbackReason' | 'archiveAttempts' | 'lostAt' | 'archivedAt' | 'deletedAt' | 'purge'>>;
 
 export interface ArenaChannelStore {
   byEdition(editionId: string): Promise<ArenaChannelRecord | null>;

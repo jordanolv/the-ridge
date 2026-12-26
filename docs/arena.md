@@ -119,6 +119,16 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   verrouillés (un échec sur la discussion est retenté, 3 essais) et restent dans la catégorie (la catégorie d'archive ne
   sert qu'aux salons uniques), puis salons et catégorie sont supprimés après le délai réglé, même si
   `📢・infos` a été supprimé à la main.
+- **Suppression d'une édition** (⚙️ Admin → Arène, « Supprimer » sur une édition terminée ou annulée,
+  `DELETE /api/activity/admin/arena/:discipline/editions/:id`) : suppression logique (`deletedAt` sur
+  `kickoff_editions`), l'édition sort de l'Activity, de l'admin et de `byId` ; inscriptions, matchs,
+  replays et récompenses versées restent en base, le lancement compte toujours pour la semaine récompensée
+  et pour la récurrence, le numéro n'est jamais réutilisé. Les salons partent ensuite
+  (`ArenaChannelService.purge`) : seulement les ids enregistrés sur l'édition (`📢・infos` ou ancien salon
+  unique, `💬・discussion`), puis sa catégorie si elle est vide ; salon des annonces, catégorie réglée et
+  catégorie d'archive sont figés dans `purge.keep` et jamais supprimés. Un échec garde les ids et
+  `purge`, le cron réessaie toutes les 5 minutes et l'admin affiche « Réessayer ». Annuler et la fin
+  normale ne suppriment rien de plus qu'avant.
 - **Éditions existantes** : un document `kickoff_channels` sans `layout` (`channel`) garde le salon
   unique `🏆・<channelSlug>-<n>` et un message par passage, sans score.
 

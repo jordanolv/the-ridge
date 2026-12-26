@@ -11,11 +11,14 @@ import ArenaSettingsModel from '../models/arena-settings.model';
 import ArenaViewerModel from '../models/arena-viewer.model';
 
 const ACTIVE_STATUSES: ArenaEditionStatus[] = ['registration', 'running', 'awards'];
+const CLOSED_STATUSES: ArenaEditionStatus[] = ['finished', 'cancelled'];
+const EDITION_ID = /^[a-f0-9]{24}$/i;
 
 const storedEntrant = (entrant: ArenaEntrant) => ({ id: entrant.id, name: entrant.name, isBot: entrant.isBot, profile: entrant.profile });
 
 export function arenaEditionRepository<Profile, Settings>(discipline: ArenaDiscipline<Profile, Settings>): ArenaEditionStore<Settings, Profile> {
-  const scope = { discipline: { $in: storedIds(discipline) } };
+  const everyEdition = { discipline: { $in: storedIds(discipline) } };
+  const scope = { ...everyEdition, deletedAt: null };
   const toRecord = (doc: StoredEdition) => toEditionRecord(doc, discipline);
   const one = async (query: { lean(): unknown }) => {
     const doc = (await query.lean()) as StoredEdition | null;
@@ -27,16 +30,35 @@ export function arenaEditionRepository<Profile, Settings>(discipline: ArenaDisci
     active: () => one(ArenaEditionModel.findOne({ ...scope, status: { $in: ACTIVE_STATUSES } }).sort({ number: -1 })),
 
     async byId(id) {
-      if (!/^[a-f0-9]{24}$/i.test(id)) return null;
+      if (!EDITION_ID.test(id)) return null;
       return one(ArenaEditionModel.findOne({ ...scope, _id: id }));
     },
 
     finished: limit => many(ArenaEditionModel.find({ ...scope, status: 'finished' }).sort({ number: -1 }).limit(limit)),
 
+    closed: limit => many(ArenaEditionModel.find({ ...scope, status: { $in: CLOSED_STATUSES } }).sort({ number: -1 }).limit(limit)),
+
     latest: () => one(ArenaEditionModel.findOne(scope).sort({ number: -1 })),
 
+    async lastLaunchedAt() {
+      const last = (await ArenaEditionModel.findOne(everyEdition).sort({ number: -1 }).select({ createdAt: 1 }).lean()) as { createdAt: Date } | null;
+      return last ? new Date(last.createdAt) : null;
+    },
+
+    async markDeleted(id, at) {
+      if (!EDITION_ID.test(id)) return 'refused';
+      const result = await ArenaEditionModel.updateOne({ ...scope, _id: id, status: { $in: CLOSED_STATUSES } }, { $set: { deletedAt: at }, $inc: { revision: 1 } });
+      if (result.matchedCount === 1) return 'deleted';
+      return (await ArenaEditionModel.exists({ ...everyEdition, _id: id, deletedAt: { $ne: null } })) ? 'already-deleted' : 'refused';
+    },
+
+    async deleted(limit) {
+      const docs = (await ArenaEditionModel.find({ ...everyEdition, deletedAt: { $ne: null } }).sort({ deletedAt: -1 }).limit(limit).select({ number: 1, deletedAt: 1 }).lean()) as { _id: unknown; number: number; deletedAt: Date }[];
+      return docs.map(doc => ({ id: String(doc._id), number: doc.number, deletedAt: new Date(doc.deletedAt) }));
+    },
+
     async create(edition: NewArenaEdition<Settings, Profile>) {
-      const last = (await ArenaEditionModel.findOne(scope).sort({ number: -1 }).select({ number: 1 }).lean()) as { number: number } | null;
+      const last = (await ArenaEditionModel.findOne(everyEdition).sort({ number: -1 }).select({ number: 1 }).lean()) as { number: number } | null;
       const { format, registrations, entrants, ...fields } = edition;
       const created = await ArenaEditionModel.create({
         ...fields,

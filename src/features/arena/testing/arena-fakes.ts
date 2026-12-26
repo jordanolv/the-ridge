@@ -1,6 +1,6 @@
 import type { ArenaAnnouncement, ArenaAnnouncer, ArenaAward, ArenaEditionRecord, ArenaLaunchLedger, ArenaPrizeGranter } from '../arena.ports';
 import { DEFAULT_REWARDS } from '../arena.rules';
-import type { ArenaLaunchInput, ArenaRewards } from '../arena.types';
+import type { ArenaChannelCleanup, ArenaLaunchInput, ArenaRewards } from '../arena.types';
 import type { ArenaDiscipline } from '../discipline';
 import { legacyStructure } from '../legacy';
 import { rocketLeague } from '../modules/rocket-league/rocket-league.module';
@@ -15,6 +15,14 @@ export class RecordingAnnouncer implements ArenaAnnouncer {
   readonly calls: { kind: ArenaAnnouncement; editionId: string; status: string }[] = [];
   async announce(kind: ArenaAnnouncement, edition: ArenaEditionRecord) {
     this.calls.push({ kind, editionId: edition.id, status: edition.status });
+  }
+}
+
+export class RecordingChannelCleanup {
+  readonly purged: string[] = [];
+  async purge(editionId: string): Promise<ArenaChannelCleanup> {
+    this.purged.push(editionId);
+    return { status: 'none', reason: null, keptCategory: false };
   }
 }
 
@@ -45,6 +53,7 @@ export function disciplineHarness<Profile, Settings>({ discipline, start = new D
   const settings = new MemorySettingsStore<Settings>(defaultSettings(discipline));
   const channels = new MemoryChannelStore();
   const announcer = new RecordingAnnouncer();
+  const channelCleanup = new RecordingChannelCleanup();
   const prizes = new RecordingPrizes();
   const errors: string[] = [];
   const clock = () => now;
@@ -55,6 +64,7 @@ export function disciplineHarness<Profile, Settings>({ discipline, start = new D
     viewers,
     settings,
     channels,
+    channelCleanup,
     announcer,
     prizes,
     errors,

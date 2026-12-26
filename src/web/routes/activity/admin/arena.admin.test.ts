@@ -26,7 +26,7 @@ async function startServer(enabled: boolean) {
   const base = `http://127.0.0.1:${(listening.address() as AddressInfo).port}`;
   const post = (path: string, body?: unknown) =>
     realFetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-  return { harness, post, get: (path: string) => realFetch(`${base}${path}`), close: () => listening.close() };
+  return { harness, post, base, get: (path: string) => realFetch(`${base}${path}`), close: () => listening.close() };
 }
 
 const launch = kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z' });
@@ -50,5 +50,25 @@ test('admin Arène : une discipline désactivée ne se lance ni n’avance, mais
     assert.equal((await live.post('/arena/rocket-league/force')).status, 200);
   } finally {
     live.close();
+  }
+});
+
+test('admin Arène : suppression d’une édition, refusée tant qu’elle est en cours', async () => {
+  const { harness, post, base, close } = await startServer(true);
+  const remove = (id: string) => realFetch(`${base}/arena/rocket-league/editions/${id}`, { method: 'DELETE' });
+  try {
+    assert.equal((await post('/arena/rocket-league/launch', launch)).status, 200);
+    const edition = (await harness.editions.active())!;
+    const refused = await remove(edition.id);
+    assert.equal(refused.status, 409);
+    assert.deepEqual(harness.channelCleanup.purged, []);
+    assert.equal((await post('/arena/rocket-league/cancel')).status, 200);
+    const deleted = await remove(edition.id);
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(await deleted.json(), { alreadyDeleted: false, channels: { status: 'none', reason: null, keptCategory: false } });
+    assert.deepEqual(harness.channelCleanup.purged, [edition.id]);
+    assert.equal((await remove(edition.id)).status, 200, 'une reprise après échec repasse par la même route');
+  } finally {
+    close();
   }
 });
