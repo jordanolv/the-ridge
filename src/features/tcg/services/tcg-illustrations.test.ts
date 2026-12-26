@@ -420,6 +420,52 @@ test('illustrations : retirer un membre annule ses demandes, efface ses images e
   assert.equal(w.provider.created.length, 1, 'rien n’est renvoyé pour le membre retiré');
 });
 
+test('illustrations : un collecteur qui perd la course ne supprime pas l’image adoptée par l’autre', async () => {
+  const w = world();
+  await withMember(w, ALICE, 'Alice');
+  const lot = await launch(w, plan());
+  await w.batches.tick();
+  w.provider.finish('batches/fake-1');
+  w.advance(TCG_ILLUSTRATION_POLL_MS);
+  const updateItem = w.store.updateItem.bind(w.store);
+  let raced = false;
+  w.store.updateItem = async (guildId, itemId, expected, patch) => {
+    if (raced || patch.status !== 'ready') return updateItem(guildId, itemId, expected, patch);
+    raced = true;
+    await updateItem(guildId, itemId, expected, patch);
+    return null;
+  };
+  await w.batches.tick();
+  const [item] = data(await w.studio.lot(GUILD, lot.lot.id)).items;
+  assert.equal(item.status, 'ready');
+  assert.ok(w.store.fileRows.some(row => row.id === item.candidate!.id), 'la candidate adoptée reste en base');
+});
+
+test('illustrations : une régénération oublie l’asset préparé pour l’ancienne image', async () => {
+  const w = world();
+  await withMember(w, ALICE, 'Alice');
+  const lot = await launch(w, plan());
+  await runUntilReady(w);
+  const [item] = data(await w.studio.lot(GUILD, lot.lot.id)).items;
+  await w.studio.review(GUILD, item.id, 'approve');
+  w.cards.sets = [set('draft')];
+  w.cards.cards = [card({})];
+  const setCardImage = w.cards.setCardImage.bind(w.cards);
+  w.cards.setCardImage = async () => ({ ok: false as const, status: 500, error: 'panne simulée' });
+  assert.equal((await w.studio.assign(GUILD, item.id, { cardId: 'carte-1' })).ok, false);
+  w.cards.setCardImage = setCardImage;
+  const stale = (await w.store.item(GUILD, item.id))!.assignment!.assetId;
+
+  const cost = data(await w.studio.regenerationEstimate(GUILD, item.id));
+  data(await w.studio.regenerate(GUILD, item.id, { attempt: 1, confirm: true, expectedUsd: cost.totalUsd }));
+  assert.equal((await w.store.item(GUILD, item.id))!.assignment, null);
+  await runUntilReady(w);
+  await w.studio.review(GUILD, item.id, 'approve');
+  const assigned = data(await w.studio.assign(GUILD, item.id, { cardId: 'carte-1' }));
+  assert.notEqual(assigned.assetId, stale);
+  assert.equal(w.cards.uploads, 2);
+});
+
 test('illustrations : un retrait du membre pendant la pose sur la carte annule la pose', async () => {
   const w = world();
   await withMember(w, ALICE, 'Alice');

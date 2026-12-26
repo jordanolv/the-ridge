@@ -248,8 +248,10 @@ export class TcgIllustrationBatchesService {
       { statuses: ['submitted'], attempt: ref.attempt, submissionId: submission.id },
       { status: 'ready', candidateFileId: file.id, error: null, costUsd, submissionId: null },
     );
-    if (!updated) await this.deps.store.removeFiles(item.guildId, [file.id]);
-    else if (item.candidateFileId && item.candidateFileId !== file.id) await this.deps.store.removeFiles(item.guildId, [item.candidateFileId]);
+    if (!updated) {
+      const current = await this.deps.store.item(item.guildId, item.id);
+      if (current?.candidateFileId !== file.id) await this.deps.store.removeFiles(item.guildId, [file.id]);
+    } else if (item.candidateFileId && item.candidateFileId !== file.id) await this.deps.store.removeFiles(item.guildId, [item.candidateFileId]);
   }
 
   private async failItem(item: TcgIllustrationItemRecord, submissionId: string, error: string, costUsd = item.costUsd): Promise<void> {

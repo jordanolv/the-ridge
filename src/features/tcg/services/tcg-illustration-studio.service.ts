@@ -301,7 +301,7 @@ export class TcgIllustrationStudioService {
       guildId,
       itemId,
       { statuses: REGENERABLE, attempt: item.attempt },
-      { attempt: item.attempt + 1, status: 'queued', submissionId: null, error: null, prompt: fresh.prompt, referenceIds: fresh.referenceIds },
+      { attempt: item.attempt + 1, status: 'queued', submissionId: null, error: null, prompt: fresh.prompt, referenceIds: fresh.referenceIds, assignment: null },
     );
     if (updated) return ok(await this.itemView(guildId, updated));
     const current = await this.deps.store.item(guildId, itemId);
