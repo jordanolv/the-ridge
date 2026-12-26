@@ -105,8 +105,13 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   sinon « Vainqueur U1.1 », « Qualifié du Swiss »… La carte d'un reset de grande finale attend que la
   grande finale soit publique. Le suivi tait le champion et le palmarès n'est publié qu'une fois toutes les
   cartes éditées (une édition en échec est retentée et bloque palmarès et archivage). Aucun pronostic.
-- **Doublons et reprise** : chaque clé est réservée en base avant l'envoi. Une carte réservée sans
-  enregistrement (crash, accusé perdu) est retrouvée parmi les 100 derniers messages par son bouton
+- **Panneau** : `📢・infos` s'ouvre sur un seul message, le suivi (`trackerMessage`), édité en place à
+  chaque passage du cron : introduction, compteur d'inscrits, échéance, format, récompenses et les boutons
+  « Créer mon pilote », « Tableau » et « Classements ». La clé `open` ne sert plus qu'au renvoi publié une
+  fois dans le salon des annonces ; aucune carte d'ouverture n'est postée dans le salon de l'édition.
+- **Doublons et reprise** : chaque clé est réservée en base avant l'envoi. Un suivi réservé (`tracker`)
+  sans message enregistré est retrouvé par son bouton « Classements » dans le salon de l'édition, puis édité. Une carte de
+  match réservée sans enregistrement (crash, accusé perdu) est retrouvée parmi les 100 derniers messages par son bouton
   avant tout renvoi ; elle garde l'heure de publication du message retrouvé. Une création interrompue reprend la catégorie et les salons du même nom.
 - **Repli** : sans permission ou si Discord refuse, tout part dans le salon des annonces (la catégorie
   vide est retirée) ; discussion impossible à créer : avertissement, le reste continue.

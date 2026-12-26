@@ -29,8 +29,10 @@ export const matchButtonId = (edition: Pick<ArenaEditionRecord, 'id'>, match: Pi
 const button = (label: string, emoji: string, customId: string, style = ButtonStyle.Secondary) =>
   new ButtonBuilder().setCustomId(customId).setLabel(label).setEmoji(emoji).setStyle(style);
 
+export const boardButtonId = (discipline: AnyDiscipline, tab: ArenaBoardTab) => arenaButtonId(discipline, { tab });
+
 const boardButton = (discipline: AnyDiscipline, tab: ArenaBoardTab) =>
-  tab === 'tableau' ? button('Tableau', '🗂️', arenaButtonId(discipline, { tab })) : button('Classements', '🏅', arenaButtonId(discipline, { tab }));
+  tab === 'tableau' ? button('Tableau', '🗂️', boardButtonId(discipline, tab)) : button('Classements', '🏅', boardButtonId(discipline, tab));
 
 function container(accent: number, lines: readonly string[], buttons: readonly ButtonBuilder[] = []): ContainerBuilder {
   const result = new ContainerBuilder().setAccentColor(accent).addTextDisplayComponents(text(lines.filter(Boolean).join('\n\n')));
@@ -74,6 +76,7 @@ function statusLine(edition: ArenaEditionRecord, championShown: boolean): string
 export function trackerMessage(edition: ArenaEditionRecord, discipline: AnyDiscipline, archived: boolean, championShown = true): ArenaMessage {
   const lines = [
     `# 🏆 ${editionTitle(edition, discipline)}`,
+    edition.status === 'registration' ? discipline.texts.pitch : '',
     statusLine(edition, championShown),
     edition.status === 'registration' ? registeredLine(edition, discipline) : '',
     edition.status === 'registration' ? formatLine(edition, discipline) : programme(edition),

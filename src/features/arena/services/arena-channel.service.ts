@@ -10,6 +10,7 @@ import {
   type ArenaChannelStore,
   type ArenaEditionRecord,
   type ArenaReplayPost,
+  type ArenaTrackerRecord,
 } from '../arena.ports';
 import { DEFAULT_CHANNEL_SETTINGS } from '../arena.rules';
 import type { ArenaAdminChannel, ArenaAdminSettings, ArenaEditionStatus } from '../arena.types';
@@ -29,7 +30,7 @@ import {
   revealButtonId,
   revealedReplayCard,
 } from './arena-matchday.views';
-import { awardsMessage, drawMessage, arenaChannelName, stepMessages, trackerMessage, type ArenaMessage } from './arena-channel.views';
+import { awardsMessage, boardButtonId, drawMessage, arenaChannelName, stepMessages, trackerMessage, type ArenaMessage } from './arena-channel.views';
 import { arenaAnnouncement } from './arena.views';
 
 export interface ArenaChannelContext {
@@ -64,8 +65,11 @@ type ChannelItem = ChannelAnnouncement | { key: string; replay: ArenaMatch };
 const chunked = (key: string, messages: readonly ArenaMessage[]): ChannelAnnouncement[] =>
   messages.map((message, index) => ({ key: index === 0 ? key : `${key}:${index + 1}`, message }));
 
+const OPEN_KEY = 'open';
+const TRACKER_KEY = 'tracker';
+
 export function channelAnnouncements(edition: ArenaEditionRecord, discipline: AnyDiscipline): ChannelAnnouncement[] {
-  const announcements: ChannelAnnouncement[] = [{ key: 'open', message: [arenaAnnouncement('open', edition, discipline)] }];
+  const announcements: ChannelAnnouncement[] = [];
   if (edition.rounds.length > 0) announcements.push({ key: 'draw', message: drawMessage(edition, discipline) });
   for (const round of edition.rounds.filter(candidate => candidate.resolved)) announcements.push(...chunked(`step:${round.index}`, stepMessages(edition, discipline, round.index)));
   if (edition.status === 'finished') announcements.push({ key: 'awards', message: awardsMessage(edition, discipline) });
@@ -92,7 +96,7 @@ export function resultsSettled(edition: ArenaEditionRecord, record: ArenaChannel
 }
 
 export function categoryAnnouncements(edition: ArenaEditionRecord, discipline: AnyDiscipline, record: ArenaChannelRecord, now: Date): ChannelItem[] {
-  const items: ChannelItem[] = [{ key: 'open', message: [arenaAnnouncement('open', edition, discipline)] }];
+  const items: ChannelItem[] = [];
   if (edition.rounds.length > 0) items.push({ key: 'draw', message: drawMessage(edition, discipline) });
   const viewer = publicViewer(edition, record.replays, now);
   const replayable = new Set(replayableMatches(edition, record, now).map(match => match.id));
@@ -197,6 +201,7 @@ export class ArenaChannelService implements ArenaAnnouncer {
 
   private async postMissing(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
     const { editionId } = session.record;
+    await this.pointToChannelOnce(session, edition);
     for (const item of this.items(session, edition)) {
       if ('replay' in item) {
         await this.postReplay(session, edition, item.replay);
@@ -211,8 +216,19 @@ export class ArenaChannelService implements ArenaAnnouncer {
         throw error;
       }
       session.record = { ...session.record, posted: [...session.record.posted, key] };
-      if (key === 'open') await this.pointToChannel(session, edition);
     }
+  }
+
+  private async pointToChannelOnce(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
+    if (!(await this.claimOnce(session, OPEN_KEY))) return;
+    await this.pointToChannel(session, edition);
+  }
+
+  private async claimOnce(session: ChannelSession, key: string): Promise<boolean> {
+    if (session.record.posted.includes(key)) return false;
+    const claimed = await this.deps.store.claim(session.record.editionId, key);
+    session.record = { ...session.record, posted: [...session.record.posted, key] };
+    return claimed;
   }
 
   private async postReplay(session: ChannelSession, edition: ArenaEditionRecord, match: ArenaMatch): Promise<void> {
@@ -384,9 +400,9 @@ export class ArenaChannelService implements ArenaAnnouncer {
     const championShown = !session.byCategory || session.record.posted.includes('awards');
     const message = trackerMessage(edition, session.discipline, Boolean(session.record.archivedAt), championShown);
     const signature = signatureOf(message);
-    const { tracker, deletedAt } = session.record;
     const target = session.target;
-    if (!target || deletedAt) return;
+    if (!target || session.record.deletedAt) return;
+    const tracker = session.record.tracker ?? (await this.adoptTracker(session, target));
     if (tracker?.channelId === target) {
       if (tracker.signature === signature) return;
       const edited = await this.onChannel(session, () => this.deps.gateway.edit(target, tracker.messageId, message));
@@ -399,6 +415,12 @@ export class ArenaChannelService implements ArenaAnnouncer {
     }
     const posted = await this.post(session, message);
     if (posted) await this.patch(session, { tracker: posted === 'gone' ? null : { channelId: posted.channelId, messageId: posted.messageId, signature } });
+  }
+
+  private async adoptTracker(session: ChannelSession, target: string): Promise<ArenaTrackerRecord | null> {
+    if (!session.ownsChannel || (await this.claimOnce(session, TRACKER_KEY)) || session.record.posted.includes('awards')) return null;
+    const found = await this.onChannel(session, () => this.deps.gateway.findMessageWithButton(target, boardButtonId(session.discipline, 'classements')));
+    return found && found !== 'gone' ? { channelId: target, messageId: found.messageId, signature: '' } : null;
   }
 
   private async post(session: ChannelSession, message: ArenaMessage): Promise<{ channelId: string; messageId: string } | 'gone' | null> {
