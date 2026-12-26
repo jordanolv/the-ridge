@@ -1,4 +1,4 @@
-import { ArenaChannelGoneError, ArenaChannelPermissionError, type ArenaChannelGateway } from '../arena.ports';
+import { ArenaChannelGoneError, ArenaChannelPermissionError, type ArenaChannelAccess, type ArenaChannelGateway, type ArenaChannelLayout } from '../arena.ports';
 import { ArenaChannelService } from '../services/arena-channel.service';
 import { ArenaLifecycleService } from '../services/arena-lifecycle.service';
 import type { ArenaMessage } from '../services/arena-channel.views';
@@ -13,12 +13,16 @@ export interface FakeMessage {
   channelId: string;
   json: string;
   edits: number;
+  postedAt: Date;
 }
 
-type FailingOp = 'post' | 'edit' | 'move' | 'lock';
+type FailingOp = 'post' | 'post-lost-ack' | 'edit' | 'move' | 'lock' | 'create' | 'find';
 
 export class FakeChannelGateway implements ArenaChannelGateway<ArenaMessage> {
-  readonly channels = new Map<string, { name: string; categoryId: string | null; locked?: boolean }>();
+  readonly channels = new Map<string, { name: string; categoryId: string | null; access?: ArenaChannelAccess; locked?: boolean }>();
+  readonly createdCategories = new Map<string, { name: string; anchorId: string | null }>();
+  denyCategory = false;
+  clock: () => Date = () => new Date();
   readonly foreignInCategory = new Map<string, number>();
   readonly messages: FakeMessage[] = [];
   readonly deleted: string[] = [];
@@ -50,23 +54,49 @@ export class FakeChannelGateway implements ArenaChannelGateway<ArenaMessage> {
     return [...ours, ...Array.from({ length: this.foreignInCategory.get(categoryId) ?? 0 }, (_, index) => `foreign-${categoryId}-${index}`)];
   }
 
-  async findChannel(name: string) {
-    return [...this.channels.entries()].find(([id, channel]) => channel.name === name && this.existing.has(id))?.[0] ?? null;
+  async findChannel(name: string, categoryId?: string | null) {
+    return (
+      [...this.channels.entries()].find(([id, channel]) => channel.name === name && this.existing.has(id) && (categoryId === undefined || channel.categoryId === categoryId))?.[0] ?? null
+    );
   }
 
-  async createChannel(name: string, categoryId: string | null) {
-    if (this.denyCreation) throw new ArenaChannelPermissionError('il manque au bot la permission Gérer les salons');
-    const id = `channel-${++this.sequence}`;
-    this.channels.set(id, { name, categoryId });
+  async findCategory(name: string) {
+    return [...this.createdCategories.entries()].find(([id, category]) => category.name === name && this.existing.has(id))?.[0] ?? null;
+  }
+
+  async createCategory(name: string, anchorId: string | null) {
+    if (this.denyCategory) throw new ArenaChannelPermissionError('il manque au bot la permission Gérer les salons');
+    const id = `category-${++this.sequence}`;
+    this.createdCategories.set(id, { name, anchorId });
+    this.categories.add(id);
     this.existing.add(id);
     return id;
+  }
+
+  async createChannel(name: string, categoryId: string | null, access?: ArenaChannelAccess) {
+    if (this.denyCreation) throw new ArenaChannelPermissionError('il manque au bot la permission Gérer les salons');
+    if (categoryId && !this.existing.has(categoryId) && this.createdCategories.has(categoryId)) throw new Error('catégorie introuvable');
+    this.maybeFail('create', name);
+    const id = `channel-${++this.sequence}`;
+    this.channels.set(id, { name, categoryId, ...(access ? { access } : {}) });
+    this.existing.add(id);
+    return id;
+  }
+
+  async findMessageWithButton(channelId: string, customId: string) {
+    if (!this.existing.has(channelId)) throw new ArenaChannelGoneError(channelId);
+    this.maybeFail('find', channelId);
+    const marker = `"custom_id":${JSON.stringify(customId)}`;
+    const found = this.in(channelId).find(message => message.json.includes(marker));
+    return found ? { messageId: found.id, postedAt: found.postedAt } : null;
   }
 
   async post(channelId: string, message: ArenaMessage) {
     if (!this.existing.has(channelId)) throw new ArenaChannelGoneError(channelId);
     this.maybeFail('post', channelId);
     const id = `message-${++this.sequence}`;
-    this.messages.push({ id, channelId, json: render(message), edits: 0 });
+    this.messages.push({ id, channelId, json: render(message), edits: 0, postedAt: this.clock() });
+    this.maybeFail('post-lost-ack', channelId);
     return id;
   }
 
@@ -112,12 +142,14 @@ export const render = (message: ArenaMessage) => JSON.stringify(message.map(cont
 export function arenaChannelHarness<Profile = KickoffProfile, Settings = KickoffSettings>(
   start?: Date,
   discipline: ArenaDiscipline<Profile, Settings> = rocketLeague as unknown as ArenaDiscipline<Profile, Settings>,
+  layout: ArenaChannelLayout = 'category',
 ) {
   const harness = disciplineHarness<Profile, Settings>({ discipline, start });
   const gateway = new FakeChannelGateway();
   const warnings: string[] = [];
   let now = start ?? new Date('2026-12-24T10:00:00Z');
   const clock = () => now;
+  gateway.clock = clock;
   const channelService = new ArenaChannelService({
     store: harness.channels,
     async resolve(editionId) {
@@ -128,6 +160,7 @@ export function arenaChannelHarness<Profile = KickoffProfile, Settings = Kickoff
     gateway,
     now: () => clock(),
     warn: message => void warnings.push(message),
+    layout,
   });
   const lifecycle = new ArenaLifecycleService<Profile, Settings>({
     discipline,
@@ -145,6 +178,7 @@ export function arenaChannelHarness<Profile = KickoffProfile, Settings = Kickoff
     gateway,
     warnings,
     channelService,
+    now: clock,
     setNow: (date: Date) => {
       now = date;
       harness.setNow(date);

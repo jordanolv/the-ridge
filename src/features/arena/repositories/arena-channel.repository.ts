@@ -6,7 +6,11 @@ const DUPLICATE_KEY = 11000;
 const toRecord = (doc: ArenaChannelDoc): ArenaChannelRecord => ({
   editionId: doc.editionId,
   mode: doc.mode,
+  layout: doc.layout ?? 'channel',
   channelId: doc.channelId ?? null,
+  categoryId: doc.categoryId ?? null,
+  discussionId: doc.discussionId ?? null,
+  replays: (doc.replays ?? []).map(post => ({ ...post, revealedAt: post.revealedAt ?? null })),
   tracker: doc.tracker ?? null,
   posted: doc.posted ?? [],
   fallbackReason: doc.fallbackReason ?? null,
@@ -46,8 +50,17 @@ export const ArenaChannelRepository: ArenaChannelStore = {
     await ArenaChannelModel.updateOne({ editionId }, { $set: patch });
   },
 
+  async addReplay(editionId, post) {
+    const result = await ArenaChannelModel.updateOne({ editionId, 'replays.matchId': { $ne: post.matchId } }, { $push: { replays: post } });
+    return result.modifiedCount === 1;
+  },
+
+  async markRevealed(editionId, matchId, at) {
+    await ArenaChannelModel.updateOne({ editionId, replays: { $elemMatch: { matchId, revealedAt: null } } }, { $set: { 'replays.$.revealedAt': at } });
+  },
+
   async maintained() {
-    const docs = await ArenaChannelModel.find({ deletedAt: null, $or: [{ archivedAt: null }, { mode: 'dedicated', lostAt: null }] }).lean<ArenaChannelDoc[]>();
+    const docs = await ArenaChannelModel.find({ deletedAt: null, $or: [{ archivedAt: null }, { mode: 'dedicated', lostAt: null }, { mode: 'dedicated', layout: 'category' }] }).lean<ArenaChannelDoc[]>();
     return docs.map(toRecord);
   },
 };

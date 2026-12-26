@@ -72,9 +72,8 @@ dans `activity/src/components/arena/modules/` (`ArenaModuleView` : avatar, édit
   active par discipline ; **une édition récompensée par semaine toutes disciplines confondues**
   (`economy.md` §6) ; une récurrence récompensée attend que la place se libère, sans erreur. Discipline
   désactivée : l'admin la consulte et l'annule, mais ne la lance ni ne la fait avancer.
-- **Joueurs** (`arena-player.service.ts`), **admin** (`arena-admin.service.ts`), **salon Discord par
-  édition** (`arena-channel.service.ts`, `🏆・<channelSlug>-<n>`, sans score, boutons Replay et
-  Tableau), vues (`arena-view.ts`) et annonces (`arena.views.ts`).
+- **Joueurs** (`arena-player.service.ts`), **admin** (`arena-admin.service.ts`), **Discord par
+  édition** (`arena-channel.service.ts`, voir ci-dessous), vues (`arena-view.ts`) et annonces (`arena.views.ts`).
 - API : `/api/activity/arena/:discipline/*` ; `/api/activity/kickoff/*` reste servi pour Rocket League
   (anciens liens). Admin : `/api/activity/admin/arena` (catalogue des disciplines et préréglages) puis
   `/api/activity/admin/arena/:discipline/*`, section ⚙️ Admin → *Arène* (alias `section=kickoff`).
@@ -82,6 +81,41 @@ dans `activity/src/components/arena/modules/` (`ArenaModuleView` : avatar, édit
   au module), constructeur de formats dans `activity/src/components/admin/arena/FormatBuilder.tsx`.
 - Banc d'essai local : `npm run dev:arena -- [discipline] [--open|--next|--phase|--all|--status]`
   (refuse `NODE_ENV=production` et toute Mongo non locale).
+
+## Discord : une catégorie par édition
+
+Publier une édition crée la catégorie `🏆 <discipline> #<n>` (placée sous la catégorie réglée, sinon
+sous celle du salon des jeux) avec `📢・infos`, en lecture seule (seul le bot écrit), et
+`💬・discussion`, où tout le monde écrit et réagit. Le bot a besoin de *Gérer les salons* sur le
+serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.service.ts`.
+
+- **Journée** = les passages d'un même jour de Paris (`matchDays`). Le programme d'une journée
+  (`calendar:<jour>`) part avec le tirage pour la première, sinon quand la journée précédente est
+  terminée : rencontres et heures, jamais de message par passage. Le programme d'une journée déjà
+  finie (bot arrêté pendant) n'est pas publié.
+- **Fin de journée** : une carte par rencontre jouée (`replay:<match>`), sans score ni vainqueur,
+  boutons « Regarder le replay » (Activity) et « Révéler les résultats » (`arena:reveal:<édition>:<match>`).
+  Ce bouton répond tout de suite, en éphémère, avec le score de ce seul match (`arena-reveal.service.ts`,
+  rien si la carte n'est pas publiée) ; il ne modifie jamais le message public.
+- **24 h après sa publication** (`revealAt`), la carte est éditée en place : score, vainqueur, manches,
+  « Regarder le replay » gardé, bouton de révélation retiré. Le cron (5 min) s'en charge, redémarrage compris.
+- **Anti-spoiler public** : un match est public quand sa carte a passé `revealAt` (`publicViewer`). Le
+  programme et les cartes nomment un participant seulement si son affiche ne dépend d'aucun résultat
+  encore caché (`matchView` avec ce spectateur, plus les tours suisses tirés d'après le tour d'avant) ;
+  sinon « Vainqueur U1.1 », « Qualifié du Swiss »… La carte d'un reset de grande finale attend que la
+  grande finale soit publique. Le suivi tait le champion et le palmarès n'est publié qu'une fois toutes les
+  cartes éditées (une édition en échec est retentée et bloque palmarès et archivage). Aucun pronostic.
+- **Doublons et reprise** : chaque clé est réservée en base avant l'envoi. Une carte réservée sans
+  enregistrement (crash, accusé perdu) est retrouvée parmi les 100 derniers messages par son bouton
+  avant tout renvoi ; elle garde l'heure de publication du message retrouvé. Une création interrompue reprend la catégorie et les salons du même nom.
+- **Repli** : sans permission ou si Discord refuse, tout part dans le salon des annonces (la catégorie
+  vide est retirée) ; discussion impossible à créer : avertissement, le reste continue.
+- **Fin** (palmarès ou annulation, et toutes les cartes publiées éditées) : les deux salons sont
+  verrouillés (un échec sur la discussion est retenté, 3 essais) et restent dans la catégorie (la catégorie d'archive ne
+  sert qu'aux salons uniques), puis salons et catégorie sont supprimés après le délai réglé, même si
+  `📢・infos` a été supprimé à la main.
+- **Éditions existantes** : un document `kickoff_channels` sans `layout` (`channel`) garde le salon
+  unique `🏆・<channelSlug>-<n>` et un message par passage, sans score.
 
 ## Données et compatibilité
 

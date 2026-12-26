@@ -109,6 +109,8 @@ export interface ArenaAnnouncer {
 }
 
 export type ArenaChannelMode = 'creating' | 'dedicated' | 'fallback';
+export type ArenaChannelLayout = 'channel' | 'category';
+export type ArenaChannelAccess = 'readonly' | 'discussion';
 
 export interface ArenaTrackerRecord {
   channelId: string;
@@ -116,10 +118,23 @@ export interface ArenaTrackerRecord {
   signature: string;
 }
 
+export interface ArenaReplayPost {
+  matchId: string;
+  channelId: string;
+  messageId: string;
+  postedAt: Date;
+  revealAt: Date;
+  revealedAt: Date | null;
+}
+
 export interface ArenaChannelRecord {
   editionId: string;
   mode: ArenaChannelMode;
+  layout: ArenaChannelLayout;
   channelId: string | null;
+  categoryId: string | null;
+  discussionId: string | null;
+  replays: ArenaReplayPost[];
   tracker: ArenaTrackerRecord | null;
   posted: string[];
   fallbackReason: string | null;
@@ -130,7 +145,7 @@ export interface ArenaChannelRecord {
   createdAt: Date;
 }
 
-export type ArenaChannelPatch = Partial<Pick<ArenaChannelRecord, 'mode' | 'channelId' | 'tracker' | 'fallbackReason' | 'archiveAttempts' | 'lostAt' | 'archivedAt' | 'deletedAt'>>;
+export type ArenaChannelPatch = Partial<Pick<ArenaChannelRecord, 'mode' | 'channelId' | 'categoryId' | 'discussionId' | 'tracker' | 'fallbackReason' | 'archiveAttempts' | 'lostAt' | 'archivedAt' | 'deletedAt'>>;
 
 export interface ArenaChannelStore {
   byEdition(editionId: string): Promise<ArenaChannelRecord | null>;
@@ -140,6 +155,9 @@ export interface ArenaChannelStore {
   claim(editionId: string, key: string): Promise<boolean>;
   release(editionId: string, key: string): Promise<void>;
   update(editionId: string, patch: ArenaChannelPatch): Promise<void>;
+  /** Faux si le match a déjà sa carte enregistrée. */
+  addReplay(editionId: string, post: ArenaReplayPost): Promise<boolean>;
+  markRevealed(editionId: string, matchId: string, at: Date): Promise<void>;
   maintained(): Promise<ArenaChannelRecord[]>;
 }
 
@@ -151,16 +169,20 @@ export const DISCORD_CATEGORY_LIMIT = 50;
 export interface ArenaChannelGateway<Message> {
   resolveCategory(preferredId: string | null): Promise<string | null>;
   channelsIn(categoryId: string): Promise<string[]>;
-  findChannel(name: string): Promise<string | null>;
+  findChannel(name: string, categoryId?: string | null): Promise<string | null>;
+  findCategory(name: string): Promise<string | null>;
   /** Lève `ArenaChannelPermissionError` si le bot ne peut pas créer le salon. */
-  createChannel(name: string, categoryId: string | null): Promise<string>;
+  createChannel(name: string, categoryId: string | null, access?: ArenaChannelAccess): Promise<string>;
+  /** Placée juste sous `anchorId` quand il existe ; lève `ArenaChannelPermissionError` sans *Gérer les salons*. */
+  createCategory(name: string, anchorId: string | null): Promise<string>;
+  findMessageWithButton(channelId: string, customId: string): Promise<{ messageId: string; postedAt: Date } | null>;
   /** Lève `ArenaChannelGoneError` si le salon n'existe plus. */
   post(channelId: string, message: Message): Promise<string>;
   /** Faux si le message n'existe plus ; lève `ArenaChannelGoneError` si le salon n'existe plus. */
   edit(channelId: string, messageId: string, message: Message): Promise<boolean>;
   lock(channelId: string): Promise<void>;
   move(channelId: string, categoryId: string): Promise<void>;
-  /** Un salon déjà supprimé compte comme supprimé. */
+  /** Salon ou catégorie ; un salon déjà supprimé compte comme supprimé. */
   delete(channelId: string): Promise<void>;
 }
 

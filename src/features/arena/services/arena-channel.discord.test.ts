@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
+import { ArenaChannelPermissionError } from '../arena.ports';
 import { discordArenaChannels } from './arena-channel.discord';
 
 function fakeClient() {
@@ -34,4 +35,65 @@ test('création : @everyone lit sans écrire ni lancer de commande, le bot écri
   }
   assert.ok(options.permissionOverwrites.find(overwrite => overwrite.id === me)!.allow!.includes(PermissionFlagsBits.SendMessages));
   assert.equal((options as unknown as { type: ChannelType }).type, ChannelType.GuildText);
+});
+
+function guildWith(channels: Record<string, unknown>, canManage = true) {
+  const created: Record<string, unknown>[] = [];
+  const everyone = { id: 'everyone' };
+  const me = { id: 'bot', permissions: { has: () => canManage } };
+  const guild = {
+    roles: { everyone },
+    members: { fetchMe: async () => me },
+    channels: {
+      fetch: async (id?: string) => (id === undefined ? new Map(Object.entries(channels)) : (channels[id] ?? null)),
+      create: async (options: Record<string, unknown>) => {
+        created.push(options);
+        return { id: `nouveau-${created.length}` };
+      },
+    },
+  };
+  const client = { user: { id: 'bot' }, guilds: { fetch: async () => guild } } as unknown as Client;
+  return { gateway: discordArenaChannels(client, { guildId: 'guild', gamesChannelId: async () => null }), created, everyone, me };
+}
+
+test('discussion : @everyone peut écrire et réagir, le bot aussi', async () => {
+  const category = { id: 'cat', type: ChannelType.GuildCategory, position: 4, permissionsFor: () => ({ has: () => true }) };
+  const { gateway, created, everyone } = guildWith({ cat: category });
+  await gateway.createChannel('💬・discussion', 'cat', 'discussion');
+  const [options] = created as { parent?: string; permissionOverwrites: { id: unknown; allow?: bigint[]; deny?: bigint[] }[] }[];
+  assert.equal(options.parent, 'cat');
+  const members = options.permissionOverwrites.find(overwrite => overwrite.id === everyone)!;
+  for (const flag of [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AddReactions]) assert.ok(members.allow!.includes(flag));
+  assert.equal(members.deny, undefined);
+});
+
+test('salon demandé dans une catégorie disparue : erreur, jamais créé à la racine', async () => {
+  const { gateway, created } = guildWith({});
+  await assert.rejects(gateway.createChannel('📢・infos', 'disparue', 'readonly'), /catégorie introuvable/);
+  assert.equal(created.length, 0);
+});
+
+test('catégorie : placée sous l’ancre, refusée sans Gérer les salons', async () => {
+  const anchor = { id: 'ancre', type: ChannelType.GuildCategory, position: 4 };
+  const { gateway, created } = guildWith({ ancre: anchor });
+  await gateway.createCategory('🏆 Rocket League #2', 'ancre');
+  assert.deepEqual({ ...created[0], reason: undefined }, { name: '🏆 Rocket League #2', type: ChannelType.GuildCategory, position: 5, reason: undefined });
+
+  const denied = guildWith({ ancre: anchor }, false);
+  await assert.rejects(denied.gateway.createCategory('🏆 Rocket League #2', 'ancre'), ArenaChannelPermissionError);
+  assert.equal(denied.created.length, 0);
+});
+
+test('reprise d’une carte : seul un message du bot portant ce bouton est retenu', async () => {
+  const createdAt = new Date('2026-12-27T21:00:00Z');
+  const message = (id: string, author: string, customId: string) => ({ id, author: { id: author }, createdAt, components: [{ toJSON: () => ({ type: 17, components: [{ type: 1, components: [{ type: 2, custom_id: customId }] }] }) }] });
+  const recent = new Map([
+    ['m1', message('m1', 'membre', 'arena:reveal:e:U1.1')],
+    ['m2', message('m2', 'bot', 'arena:reveal:e:U1.10')],
+    ['m3', message('m3', 'bot', 'arena:reveal:e:U1.1')],
+  ]);
+  const info = { id: 'info', type: ChannelType.GuildText, messages: { fetch: async () => recent } };
+  const { gateway } = guildWith({ info });
+  assert.deepEqual(await gateway.findMessageWithButton('info', 'arena:reveal:e:U1.1'), { messageId: 'm3', postedAt: createdAt });
+  assert.equal(await gateway.findMessageWithButton('info', 'arena:reveal:e:U2.1'), null);
 });

@@ -18,7 +18,7 @@ const launchInput = (overrides: Partial<KickoffLaunch> = {}) => kickoffLaunch({ 
 const DAY = 24 * 3600_000;
 
 async function harnessWith(configure: (harness: Harness) => void = () => {}) {
-  const harness = arenaChannelHarness();
+  const harness = arenaChannelHarness(undefined, undefined, 'channel');
   harness.settings.settings.announceChannelId = 'announce';
   configure(harness);
   return harness;

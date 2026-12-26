@@ -1,0 +1,449 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ARCHETYPES, DEFAULT_CAR } from '../modules/rocket-league/rocket-league.rules';
+import { kickoffLaunch } from '../testing/arena-fakes';
+import { arenaChannelHarness, render, type FakeMessage } from '../testing/arena-channel-fakes';
+import { ArenaChannelService } from './arena-channel.service';
+import { ArenaRevealService } from './arena-reveal.service';
+import { ARENA_DISCUSSION_CHANNEL_NAME, ARENA_INFO_CHANNEL_NAME, parseRevealButtonId, REVEAL_DELAY_MS, revealButtonId } from './arena-matchday.views';
+import { findDiscipline } from '../disciplines';
+import { rocketLeague } from '../modules/rocket-league/rocket-league.module';
+import type { AnyDiscipline } from '../discipline';
+
+type Harness = ReturnType<typeof arenaChannelHarness>;
+
+const SCORE = /\*\*\d+ – \d+\*\*/;
+const START = new Date('2026-12-24T10:00:00Z');
+const MINUTE = 60_000;
+
+function harnessWith(configure: (harness: Harness) => void = () => {}, layout: 'channel' | 'category' = 'category') {
+  const harness = arenaChannelHarness(START, undefined, layout);
+  harness.settings.settings.announceChannelId = 'announce';
+  configure(harness);
+  return harness;
+}
+
+async function launchWithPlayers(harness: Harness) {
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  for (const id of ['1', '2', '3']) {
+    await harness.player.saveProfile({ id, displayName: `Membre ${id}` }, { stats: ARCHETYPES[0].stats, car: DEFAULT_CAR });
+    await harness.player.register({ id, displayName: `Membre ${id}` }, 'join');
+  }
+  return edition;
+}
+
+async function runToEnd(harness: Harness) {
+  for (let i = 0; i < 14 && (await harness.editions.latest())?.status !== 'finished'; i++) await harness.lifecycle.forceNext();
+}
+
+async function playDays(harness: Harness, days: number) {
+  for (let day = 0; day < days; day++) {
+    const edition = (await harness.editions.latest())!;
+    const pending = edition.rounds.filter(round => !round.resolved);
+    const dayKey = pending[0]?.resolvesAt.toISOString().slice(0, 10);
+    for (const round of pending.filter(candidate => candidate.resolvesAt.toISOString().slice(0, 10) === dayKey)) {
+      assert.equal(round.index, (await harness.editions.latest())!.rounds.find(candidate => !candidate.resolved)!.index);
+      await harness.lifecycle.forceNext();
+    }
+  }
+}
+
+const channelNamed = (harness: Harness, name: string) => [...harness.gateway.channels.entries()].find(([, channel]) => channel.name === name)?.[0];
+const infoId = (harness: Harness) => channelNamed(harness, ARENA_INFO_CHANNEL_NAME)!;
+const cards = (harness: Harness, channelId = infoId(harness)) => harness.gateway.in(channelId).filter(message => message.json.includes('### ⚔️ '));
+const calendars = (harness: Harness) => harness.gateway.in(infoId(harness)).filter(message => message.json.includes('Programme du'));
+const revealIdOf = (message: FakeMessage) => parseRevealButtonId(/"custom_id":"(arena:reveal:[^"]+)"/.exec(message.json)![1])!;
+
+function serviceDeps(harness: Harness) {
+  return {
+    store: harness.channels,
+    async resolve(editionId: string) {
+      const edition = await harness.editions.byId(editionId);
+      return edition ? { edition, discipline: rocketLeague as AnyDiscipline, settings: await harness.settings.get() } : null;
+    },
+    disciplineOf: (id: string) => findDiscipline(id),
+    gateway: harness.gateway,
+    now: () => harness.now(),
+    warn: (message: string) => void harness.warnings.push(message),
+  };
+}
+
+const revealService = (harness: Harness) => new ArenaRevealService(serviceDeps(harness));
+const restartedService = (harness: Harness) => new ArenaChannelService(serviceDeps(harness));
+
+test('publication : une catégorie par édition, infos en lecture seule et discussion ouverte, sous la catégorie des jeux', async () => {
+  const harness = harnessWith();
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+
+  const [[categoryId, category]] = [...harness.gateway.createdCategories.entries()];
+  assert.deepEqual(category, { name: '🏆 Rocket League #1', anchorId: 'cat-games' });
+  const info = harness.gateway.channels.get(infoId(harness))!;
+  const discussionId = channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME)!;
+  assert.deepEqual(info, { name: ARENA_INFO_CHANNEL_NAME, categoryId, access: 'readonly' });
+  assert.deepEqual(harness.gateway.channels.get(discussionId), { name: ARENA_DISCUSSION_CHANNEL_NAME, categoryId, access: 'discussion' });
+
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(record.layout, 'category');
+  assert.equal(record.categoryId, categoryId);
+  assert.equal(record.discussionId, discussionId);
+  assert.match(harness.gateway.in(discussionId)[0].json, new RegExp(`<#${infoId(harness)}>`));
+  assert.equal(harness.gateway.in(infoId(harness)).length, 2, 'suivi + annonce');
+  assert.match(harness.gateway.in('announce')[0].json, new RegExp(`<#${infoId(harness)}>`));
+});
+
+test('la catégorie réglée dans l’admin sert d’ancre à la catégorie de l’édition', async () => {
+  const harness = harnessWith(h => (h.settings.settings.channel = { ...h.settings.settings.channel, categoryId: 'cat-kickoff' }));
+  await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  assert.equal([...harness.gateway.createdCategories.values()][0].anchorId, 'cat-kickoff');
+});
+
+test('journée : programme avant, une carte par rencontre sans score à la fin, aucun message par passage', async () => {
+  const harness = harnessWith();
+  await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  assert.equal(calendars(harness).length, 1, 'le programme de la première journée part avec le tirage');
+  assert.equal(cards(harness).length, 0);
+
+  const edition = (await harness.editions.latest())!;
+  const firstDay = edition.rounds.filter(round => round.resolvesAt.toISOString().slice(0, 10) === edition.rounds[0].resolvesAt.toISOString().slice(0, 10));
+  assert.ok(firstDay.length > 1, 'le format de test joue plusieurs passages par journée');
+  await harness.lifecycle.forceNext();
+  assert.equal(cards(harness).length, 0, 'rien n’est publié avant la fin de la journée');
+  assert.equal(calendars(harness).length, 1);
+
+  for (let i = 1; i < firstDay.length; i++) await harness.lifecycle.forceNext();
+  const played = (await harness.editions.latest())!;
+  const dayMatches = played.matches.filter(match => firstDay.some(round => round.index === match.step) && !match.bye);
+  const posted = cards(harness);
+  assert.equal(posted.length, dayMatches.length, 'une carte par rencontre de la journée');
+  for (const card of posted) {
+    assert.doesNotMatch(card.json, SCORE);
+    assert.doesNotMatch(card.json, /Vainqueur :/);
+    assert.match(card.json, /Regarder le replay/);
+    assert.match(card.json, /Révéler les résultats/);
+    assert.doesNotMatch(card.json, /pronostic|\bparis?\b|\bcotes?\b/i);
+  }
+  assert.equal(calendars(harness).length, 2, 'le programme de la journée suivante suit les cartes');
+  const infoMessages = harness.gateway.in(infoId(harness));
+  assert.ok(infoMessages.indexOf(calendars(harness)[1]) > infoMessages.indexOf(posted.at(-1)!));
+});
+
+test('programme et cartes ne trahissent aucun qualifié tant que les résultats ne sont pas publics', async () => {
+  const harness = harnessWith();
+  await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  await playDays(harness, 2);
+
+  const edition = (await harness.editions.latest())!;
+  const secondDayCards = cards(harness).slice(edition.matches.filter(match => match.step < 2 && !match.bye).length);
+  assert.ok(secondDayCards.length > 0);
+  for (const card of secondDayCards) assert.doesNotMatch(card.json, /<@\d+>|🤖/, 'aucun nom sur une carte dont l’affiche dépend de résultats cachés');
+  const laterCalendar = calendars(harness).at(-1)!;
+  assert.doesNotMatch(laterCalendar.json, /<@\d+>|🤖/);
+  assert.match(laterCalendar.json, /Appariement tiré d’après les résultats encore cachés|Qualifié|Vainqueur|Perdant/);
+});
+
+test('révélation : réponse éphémère avec le score au seul cliqueur, aucune modification publique', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  const service = revealService(harness);
+
+  const firstMatch = (await harness.editions.byId(edition.id))!.matches.find(match => match.step === 0 && !match.bye)!;
+  assert.match(render([await service.reveal(edition.id, firstMatch.id)]), /pas disponible/, 'pas de résultat avant la publication de la carte');
+
+  await playDays(harness, 1);
+  const card = cards(harness)[0];
+  const before = harness.gateway.messages.map(message => ({ ...message }));
+  const { editionId, matchId } = revealIdOf(card);
+  assert.equal(editionId, edition.id);
+  const reply = render([await service.reveal(editionId, matchId)]);
+  assert.match(reply, SCORE);
+  assert.match(reply, /Vainqueur :/);
+  assert.match(reply, /Visible par toi seul/);
+  assert.doesNotMatch(reply, /custom_id/, 'pas de bouton dans la réponse');
+  const played = (await harness.editions.byId(edition.id))!.matches.find(match => match.id === matchId)!;
+  const [left, right] = played.wins!;
+  assert.match(reply, new RegExp(`\\*\\*${left} – ${right}\\*\\*`));
+  assert.deepEqual(harness.gateway.messages, before, 'aucun message posté ni édité au clic');
+  assert.match(render([await service.reveal(edition.id, 'inconnu')]), /pas disponible/);
+});
+
+test('24 h après sa publication, chaque carte est éditée en place avec score et vainqueur, replay gardé', async () => {
+  const harness = harnessWith();
+  await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  await playDays(harness, 1);
+  const posted = cards(harness);
+  const ids = posted.map(card => card.id);
+
+  harness.setNow(new Date(START.getTime() + REVEAL_DELAY_MS - MINUTE));
+  await harness.channelService.sync();
+  for (const card of cards(harness).filter(candidate => ids.includes(candidate.id))) {
+    assert.equal(card.edits, 0, 'rien avant 24 h');
+    assert.doesNotMatch(card.json, SCORE);
+  }
+
+  harness.setNow(new Date(START.getTime() + REVEAL_DELAY_MS));
+  await harness.channelService.sync();
+  for (const id of ids) {
+    const card = harness.gateway.messages.find(message => message.id === id)!;
+    assert.equal(card.edits, 1, 'édité en place, une seule fois');
+    assert.match(card.json, SCORE);
+    assert.match(card.json, /Vainqueur :/);
+    assert.match(card.json, /Regarder le replay/);
+    assert.doesNotMatch(card.json, /arena:reveal/, 'le bouton de révélation n’a plus lieu d’être');
+  }
+  assert.equal(cards(harness).filter(card => !ids.includes(card.id) && card.json.includes('⚔️')).length, 0, 'aucune nouvelle carte pour ces matchs');
+
+  await harness.channelService.sync();
+  for (const id of ids) assert.equal(harness.gateway.messages.find(message => message.id === id)!.edits, 1, 'pas de seconde édition');
+});
+
+test('redémarrage : un nouveau service reprend les révélations sans republier ni doubler', async () => {
+  const harness = harnessWith();
+  await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  await playDays(harness, 1);
+  const count = harness.gateway.messages.length;
+
+  const restarted = restartedService(harness);
+  await restarted.sync();
+  assert.equal(harness.gateway.messages.length, count, 'rien n’est reposté au redémarrage');
+
+  harness.setNow(new Date(START.getTime() + REVEAL_DELAY_MS + MINUTE));
+  await restarted.sync();
+  assert.ok(cards(harness).every(card => card.edits === 1 && SCORE.test(card.json)));
+  assert.equal(harness.gateway.messages.length, count);
+});
+
+test('accusé perdu : une carte envoyée mais non enregistrée est retrouvée par son bouton, jamais doublée', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  harness.gateway.failOn('post-lost-ack', 1, infoId(harness));
+  await playDays(harness, 1);
+  assert.ok(harness.errors.some(error => /non publiée/.test(error)), 'l’envoi a paru échouer');
+  const stranded = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(stranded.replays.length, 0);
+  assert.equal(cards(harness).length, 1, 'la carte est pourtant partie');
+
+  harness.setNow(new Date(START.getTime() + 3 * 3600_000));
+  await restartedService(harness).sync();
+  const posted = cards(harness);
+  const matchIds = posted.map(card => revealIdOf(card).matchId);
+  assert.equal(new Set(matchIds).size, matchIds.length, 'une seule carte par match');
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(record.replays.length, posted.length);
+  for (const post of record.replays) assert.ok(posted.some(card => card.id === post.messageId), 'chaque carte enregistrée est celle publiée');
+  const adopted = record.replays.find(post => post.messageId === posted[0].id)!;
+  assert.equal(adopted.revealAt.getTime(), START.getTime() + REVEAL_DELAY_MS, 'la carte retrouvée garde l’échéance de sa publication');
+});
+
+test('une révélation en échec bloque le palmarès et l’archivage jusqu’à sa réussite', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  await runToEnd(harness);
+  harness.gateway.failOn('edit', 1000, infoId(harness));
+  let at = START.getTime();
+  const advance = async (by: number) => {
+    at += by;
+    harness.setNow(new Date(at));
+    await harness.channelService.sync();
+  };
+  for (let i = 0; i < 4; i++) await advance(REVEAL_DELAY_MS);
+  const blocked = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(blocked.replays.length > 0 && blocked.replays.every(post => !post.revealedAt), 'rien n’est tenu pour révélé tant que l’édition échoue');
+  assert.ok(!blocked.archivedAt);
+  assert.ok(!harness.gateway.in(infoId(harness)).some(message => message.json.includes('Palmarès')));
+  assert.ok(harness.warnings.some(warning => /non révélé, nouvel essai/.test(warning)));
+
+  harness.gateway.failures.length = 0;
+  for (let i = 0; i < 4 && !(await harness.channels.byEdition(edition.id))!.archivedAt; i++) await advance(i === 0 ? 5 * MINUTE : REVEAL_DELAY_MS);
+  const settled = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(settled.replays.every(post => post.revealedAt));
+  assert.ok(settled.archivedAt);
+  assert.equal(harness.gateway.in(infoId(harness)).filter(message => message.json.includes('Palmarès')).length, 1);
+  assert.ok(cards(harness).every(card => SCORE.test(card.json)));
+});
+
+test('sans Gérer les salons : repli sur le salon des annonces, cartes et révélations comprises', async () => {
+  const harness = harnessWith(h => (h.gateway.denyCategory = true));
+  const edition = await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  await playDays(harness, 1);
+
+  assert.equal(harness.gateway.createdCategories.size, 0);
+  assert.equal((await harness.channels.byEdition(edition.id))!.mode, 'fallback');
+  assert.ok(harness.warnings.some(warning => /Gérer les salons/.test(warning)));
+  const announced = cards(harness, 'announce');
+  assert.ok(announced.length > 0);
+
+  harness.setNow(new Date(START.getTime() + REVEAL_DELAY_MS));
+  await harness.channelService.sync();
+  assert.ok(cards(harness, 'announce').every(card => SCORE.test(card.json)));
+});
+
+test('salon d’infos impossible à créer : la catégorie vide est retirée, repli sur les annonces', async () => {
+  const harness = harnessWith(h => h.gateway.failOn('create', 1, ARENA_INFO_CHANNEL_NAME));
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(record.mode, 'fallback');
+  assert.equal(record.categoryId, null);
+  assert.equal(harness.gateway.deleted.length, 1);
+});
+
+test('discussion impossible à créer : avertissement, le tournoi se suit quand même dans les infos', async () => {
+  const harness = harnessWith(h => h.gateway.failOn('create', 1, ARENA_DISCUSSION_CHANNEL_NAME));
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(record.mode, 'dedicated');
+  assert.equal(record.discussionId, null);
+  assert.ok(harness.warnings.some(warning => /discussion/.test(warning)));
+  assert.equal(harness.gateway.in(infoId(harness)).length, 2);
+});
+
+test('redémarrage pendant la création : catégorie et salons du même nom repris, jamais recréés', async () => {
+  const harness = harnessWith();
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  await harness.channels.update(edition.id, { mode: 'creating', categoryId: null, channelId: null, discussionId: null });
+  const restarted = restartedService(harness);
+  await restarted.sync();
+  assert.equal(harness.gateway.createdCategories.size, 1);
+  assert.equal(harness.gateway.channels.size, 2);
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(record.channelId, infoId(harness));
+  assert.equal(record.discussionId, channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME));
+});
+
+test('arrêt entre le salon d’infos et la discussion : la reprise crée la discussion manquante', async () => {
+  const harness = harnessWith();
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  const info = infoId(harness);
+  harness.gateway.removeByHand(channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME)!);
+  harness.gateway.channels.delete(channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME)!);
+  await harness.channels.update(edition.id, { mode: 'creating', channelId: null, discussionId: null });
+  await restartedService(harness).sync();
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(record.mode, 'dedicated');
+  assert.equal(record.channelId, info, 'le salon d’infos est repris');
+  assert.ok(record.discussionId && harness.gateway.existing.has(record.discussionId), 'la discussion est créée à la reprise');
+  assert.equal(harness.gateway.createdCategories.size, 1);
+});
+
+test('annulation en cours de tournoi : les cartes déjà publiées sont révélées avant l’archivage', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  await playDays(harness, 1);
+  await harness.lifecycle.cancel();
+  const cancelled = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(cancelled.posted.includes('cancelled'));
+  assert.ok(!cancelled.archivedAt, 'pas archivée tant que des cartes attendent leur score');
+
+  harness.setNow(new Date(START.getTime() + REVEAL_DELAY_MS));
+  await harness.channelService.sync();
+  const archived = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(archived.archivedAt);
+  assert.ok(cards(harness).every(card => SCORE.test(card.json)));
+});
+
+test('fin : le palmarès attend que tous les résultats soient publics, puis la discussion est verrouillée', async () => {
+  const harness = harnessWith(h => (h.settings.settings.channel = { ...h.settings.settings.channel, archiveCategoryId: 'cat-archives', deleteAfterDays: 3 }));
+  const edition = await launchWithPlayers(harness);
+  await runToEnd(harness);
+  const finished = (await harness.editions.byId(edition.id))!;
+  assert.equal(finished.status, 'finished');
+
+  const tracker = harness.gateway.in(infoId(harness))[0];
+  assert.doesNotMatch(tracker.json, /champion : (<@|🤖)/i, 'le suivi ne trahit pas le champion');
+  assert.ok(!harness.gateway.in(infoId(harness)).some(message => message.json.includes('Palmarès')));
+
+  let at = START.getTime();
+  for (let i = 0; i < 4 && !(await harness.channels.byEdition(edition.id))!.archivedAt; i++) {
+    at += REVEAL_DELAY_MS;
+    harness.setNow(new Date(at));
+    await harness.channelService.sync();
+  }
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(record.archivedAt, 'archivée une fois le palmarès publié');
+  const palmares = harness.gateway.in(infoId(harness)).filter(message => message.json.includes('Palmarès'));
+  assert.equal(palmares.length, 1);
+  const playedMatches = finished.matches.filter(match => !match.bye && !match.skipped && match.winner);
+  assert.equal(record.replays.length, playedMatches.length, 'chaque match joué a sa carte');
+  assert.ok(record.replays.every(post => post.revealedAt));
+  assert.ok(harness.gateway.channels.get(record.discussionId!)!.locked, 'discussion en lecture seule');
+  assert.equal(harness.gateway.channels.get(infoId(harness))!.categoryId, record.categoryId, 'les salons restent dans la catégorie de l’édition');
+  assert.match(harness.gateway.in(infoId(harness))[0].json, /champion : (<@|🤖)/i);
+
+  harness.setNow(new Date(record.archivedAt!.getTime() + 3 * 24 * 3600_000));
+  await harness.channelService.sync();
+  assert.deepEqual(new Set(harness.gateway.deleted), new Set([record.channelId, record.discussionId, record.categoryId]));
+});
+
+async function finishAndSettle(harness: Harness, editionId: string) {
+  await runToEnd(harness);
+  let at = START.getTime();
+  const settled = async () => (await harness.channels.byEdition(editionId))!.posted.includes('awards');
+  for (let i = 0; i < 4 && !(await settled()); i++) {
+    at += REVEAL_DELAY_MS;
+    harness.setNow(new Date(at));
+    await harness.channelService.sync();
+  }
+  return at;
+}
+
+test('verrouillage de la discussion refusé : l’archivage attend et réessaie', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  const discussionId = channelNamed(harness, ARENA_DISCUSSION_CHANNEL_NAME)!;
+  harness.gateway.failOn('lock', 1, discussionId);
+  const at = await finishAndSettle(harness, edition.id);
+  assert.ok(!(await harness.channels.byEdition(edition.id))!.archivedAt, 'pas archivée tant que la discussion reste ouverte');
+  assert.ok(harness.warnings.some(warning => /discussion .* non verrouillé/.test(warning)));
+
+  harness.setNow(new Date(at + 5 * MINUTE));
+  await harness.channelService.sync();
+  assert.ok((await harness.channels.byEdition(edition.id))!.archivedAt);
+  assert.ok(harness.gateway.channels.get(discussionId)!.locked);
+});
+
+test('salon d’infos supprimé à la main : la suite part dans les annonces, discussion et catégorie restent supprimées à l’échéance', async () => {
+  const harness = harnessWith(h => (h.settings.settings.channel = { ...h.settings.settings.channel, deleteAfterDays: 3 }));
+  const edition = await launchWithPlayers(harness);
+  const lostInfo = infoId(harness);
+  harness.gateway.removeByHand(lostInfo);
+  await finishAndSettle(harness, edition.id);
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(record.lostAt && record.archivedAt);
+  assert.ok(cards(harness, 'announce').length > 0, 'les cartes passent dans les annonces');
+
+  harness.setNow(new Date(record.archivedAt!.getTime() + 3 * 24 * 3600_000));
+  await harness.channelService.sync();
+  assert.ok(harness.gateway.deleted.includes(record.discussionId!));
+  assert.ok(harness.gateway.deleted.includes(record.categoryId!));
+  assert.ok((await harness.channels.byEdition(edition.id))!.deletedAt);
+});
+
+test('édition existante sur l’ancien salon unique : elle garde ses messages par passage après la mise à jour', async () => {
+  const harness = harnessWith(() => {}, 'channel');
+  const edition = await launchWithPlayers(harness);
+  const updated = new ArenaChannelService({ ...serviceDeps(harness), layout: 'category' });
+  await harness.lifecycle.forceNext();
+  await harness.lifecycle.forceNext();
+  await updated.sync();
+  const record = (await harness.channels.byEdition(edition.id))!;
+  assert.equal(record.layout, 'channel');
+  assert.equal(harness.gateway.createdCategories.size, 0);
+  const channelId = record.channelId!;
+  assert.ok(harness.gateway.in(channelId).some(message => /Replay/.test(message.json) && !message.json.includes('arena:reveal')));
+  assert.equal(cards(harness, channelId).filter(card => card.json.includes('arena:reveal')).length, 0);
+});
+
+test('bouton de révélation : identifiant court et relu tel quel', () => {
+  const id = revealButtonId('6763a1b2c3d4e5f6a7b8c9d0', 'U2.1');
+  assert.ok(id.length <= 100);
+  assert.deepEqual(parseRevealButtonId(id), { editionId: '6763a1b2c3d4e5f6a7b8c9d0', matchId: 'U2.1' });
+  assert.equal(parseRevealButtonId('arena:other:a:b'), null);
+  assert.equal(parseRevealButtonId('arena:reveal:a'), null);
+});

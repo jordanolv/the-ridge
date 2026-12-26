@@ -4,14 +4,31 @@ import {
   type ArenaAnnouncement,
   type ArenaAnnouncer,
   type ArenaChannelGateway,
+  type ArenaChannelLayout,
   type ArenaChannelPatch,
   type ArenaChannelRecord,
   type ArenaChannelStore,
   type ArenaEditionRecord,
+  type ArenaReplayPost,
 } from '../arena.ports';
 import { DEFAULT_CHANNEL_SETTINGS } from '../arena.rules';
 import type { ArenaAdminChannel, ArenaAdminSettings, ArenaEditionStatus } from '../arena.types';
 import type { AnyDiscipline } from '../discipline';
+import type { ArenaMatch } from '../formats/format.types';
+import {
+  ARENA_DISCUSSION_CHANNEL_NAME,
+  ARENA_INFO_CHANNEL_NAME,
+  arenaCategoryName,
+  calendarMessages,
+  discussionWelcome,
+  hiddenReplayCard,
+  isPubliclyPostable,
+  matchDays,
+  publicViewer,
+  REVEAL_DELAY_MS,
+  revealButtonId,
+  revealedReplayCard,
+} from './arena-matchday.views';
 import { awardsMessage, drawMessage, arenaChannelName, stepMessages, trackerMessage, type ArenaMessage } from './arena-channel.views';
 import { arenaAnnouncement } from './arena.views';
 
@@ -28,6 +45,7 @@ export interface ArenaChannelDeps {
   gateway: ArenaChannelGateway<ArenaMessage>;
   now: () => Date;
   warn: (message: string) => Promise<void> | void;
+  layout?: ArenaChannelLayout;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -41,6 +59,8 @@ export interface ChannelAnnouncement {
   message: ArenaMessage;
 }
 
+type ChannelItem = ChannelAnnouncement | { key: string; replay: ArenaMatch };
+
 const chunked = (key: string, messages: readonly ArenaMessage[]): ChannelAnnouncement[] =>
   messages.map((message, index) => ({ key: index === 0 ? key : `${key}:${index + 1}`, message }));
 
@@ -51,6 +71,41 @@ export function channelAnnouncements(edition: ArenaEditionRecord, discipline: An
   if (edition.status === 'finished') announcements.push({ key: 'awards', message: awardsMessage(edition, discipline) });
   if (edition.status === 'cancelled') announcements.push({ key: 'cancelled', message: [arenaAnnouncement('cancelled', edition, discipline)] });
   return announcements;
+}
+
+const replayKey = (match: Pick<ArenaMatch, 'id'>) => `replay:${match.id}`;
+
+function byStepThenSlot(left: ArenaMatch, right: ArenaMatch): number {
+  return left.step - right.step || left.phase - right.phase || left.round - right.round || (left.group ?? 0) - (right.group ?? 0) || left.slot - right.slot;
+}
+
+function replayableMatches(edition: ArenaEditionRecord, record: ArenaChannelRecord, now: Date): ArenaMatch[] {
+  const viewer = publicViewer(edition, record.replays, now);
+  const completedSteps = new Set(matchDays(edition).filter(day => day.complete).flatMap(day => day.steps));
+  return edition.matches.filter(match => completedSteps.has(match.step) && isPubliclyPostable(edition, match, viewer)).sort(byStepThenSlot);
+}
+
+export function resultsSettled(edition: ArenaEditionRecord, record: ArenaChannelRecord): boolean {
+  const posted = new Map(record.replays.map(post => [post.matchId, post]));
+  const pending = edition.matches.filter(match => !match.bye && !match.skipped && match.winner);
+  return pending.every(match => Boolean(posted.get(match.id)?.revealedAt));
+}
+
+export function categoryAnnouncements(edition: ArenaEditionRecord, discipline: AnyDiscipline, record: ArenaChannelRecord, now: Date): ChannelItem[] {
+  const items: ChannelItem[] = [{ key: 'open', message: [arenaAnnouncement('open', edition, discipline)] }];
+  if (edition.rounds.length > 0) items.push({ key: 'draw', message: drawMessage(edition, discipline) });
+  const viewer = publicViewer(edition, record.replays, now);
+  const replayable = new Set(replayableMatches(edition, record, now).map(match => match.id));
+  let earlierDaysComplete = true;
+  for (const day of matchDays(edition)) {
+    if (earlierDaysComplete && !day.complete && edition.status !== 'cancelled') items.push(...chunked(`calendar:${day.key}`, calendarMessages(edition, discipline, day, viewer)));
+    const daySteps = new Set(day.steps);
+    for (const match of edition.matches.filter(candidate => daySteps.has(candidate.step) && replayable.has(candidate.id)).sort(byStepThenSlot)) items.push({ key: replayKey(match), replay: match });
+    earlierDaysComplete &&= day.complete;
+  }
+  if (edition.status === 'finished' && resultsSettled(edition, record)) items.push({ key: 'awards', message: awardsMessage(edition, discipline) });
+  if (edition.status === 'cancelled') items.push({ key: 'cancelled', message: [arenaAnnouncement('cancelled', edition, discipline)] });
+  return items;
 }
 
 export function adminChannel(record: ArenaChannelRecord | null): ArenaAdminChannel | null {
@@ -64,7 +119,8 @@ export function adminChannel(record: ArenaChannelRecord | null): ArenaAdminChann
 }
 
 export function channelDeleteAt(record: ArenaChannelRecord, settings: Pick<ArenaAdminSettings, 'channel'>): Date | null {
-  if (record.mode !== 'dedicated' || !record.archivedAt || record.deletedAt || record.lostAt) return null;
+  if (record.mode !== 'dedicated' || !record.archivedAt || record.deletedAt) return null;
+  if (record.lostAt && record.layout !== 'category') return null;
   const days = settings.channel.deleteAfterDays;
   return days > 0 ? new Date(record.archivedAt.getTime() + days * DAY_MS) : null;
 }
@@ -82,6 +138,10 @@ class ChannelSession {
 
   get target(): string | null {
     return this.ownsChannel ? this.record.channelId : this.settings.announceChannelId;
+  }
+
+  get byCategory(): boolean {
+    return this.record.layout === 'category';
   }
 }
 
@@ -117,10 +177,18 @@ export class ArenaChannelService implements ArenaAnnouncer {
   private async bringUpToDate(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
     if (session.record.mode === 'creating') await this.createChannel(session, edition, true);
     if (!session.record.tracker) await this.refreshTrackerSafely(session, edition);
+    if (session.byCategory) await this.revealDue(session, edition);
     await this.postMissing(session, edition);
     if (!TERMINAL.includes(edition.status)) return this.refreshTracker(session, edition);
     await this.refreshTrackerSafely(session, edition);
+    const revealed = session.record.replays.every(post => post.revealedAt);
+    const closed = !session.target || (revealed && ['awards', 'cancelled'].some(key => session.record.posted.includes(key)));
+    if (session.byCategory && !closed) return;
     await this.archive(session, edition);
+  }
+
+  private items(session: ChannelSession, edition: ArenaEditionRecord): ChannelItem[] {
+    return session.byCategory ? categoryAnnouncements(edition, session.discipline, session.record, this.deps.now()) : channelAnnouncements(edition, session.discipline);
   }
 
   private refreshTrackerSafely(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
@@ -129,7 +197,12 @@ export class ArenaChannelService implements ArenaAnnouncer {
 
   private async postMissing(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
     const { editionId } = session.record;
-    for (const { key, message } of channelAnnouncements(edition, session.discipline)) {
+    for (const item of this.items(session, edition)) {
+      if ('replay' in item) {
+        await this.postReplay(session, edition, item.replay);
+        continue;
+      }
+      const { key, message } = item;
       if (session.record.posted.includes(key) || !(await this.deps.store.claim(editionId, key))) continue;
       try {
         await this.post(session, message);
@@ -142,12 +215,58 @@ export class ArenaChannelService implements ArenaAnnouncer {
     }
   }
 
+  private async postReplay(session: ChannelSession, edition: ArenaEditionRecord, match: ArenaMatch): Promise<void> {
+    const key = replayKey(match);
+    const target = session.target;
+    if (!target || session.record.deletedAt || session.record.replays.some(post => post.matchId === match.id)) return;
+    const resumed = session.record.posted.includes(key);
+    if (!resumed && !(await this.deps.store.claim(session.record.editionId, key))) return;
+    session.record = resumed ? session.record : { ...session.record, posted: [...session.record.posted, key] };
+    const adopted = resumed ? await this.onChannel(session, () => this.deps.gateway.findMessageWithButton(target, revealButtonId(edition.id, match.id))) : null;
+    const found = adopted && adopted !== 'gone' ? adopted : null;
+    const postedAt = found?.postedAt ?? this.deps.now();
+    const revealAt = new Date(postedAt.getTime() + REVEAL_DELAY_MS);
+    const posted = found
+      ? { channelId: target, messageId: found.messageId }
+      : await this.post(session, hiddenReplayCard(edition, session.discipline, match, publicViewer(edition, session.record.replays, postedAt), revealAt));
+    if (!posted || posted === 'gone') return;
+    const post: ArenaReplayPost = { matchId: match.id, channelId: posted.channelId, messageId: posted.messageId, postedAt, revealAt, revealedAt: null };
+    await this.deps.store.addReplay(session.record.editionId, post);
+    session.record = { ...session.record, replays: [...session.record.replays, post] };
+  }
+
+  private async revealDue(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
+    const now = this.deps.now();
+    for (const post of session.record.replays.filter(candidate => !candidate.revealedAt && candidate.revealAt <= now)) {
+      const match = edition.matches.find(candidate => candidate.id === post.matchId);
+      const outcome = match ? await this.editReplay(post, revealedReplayCard(edition, session.discipline, match)) : 'missing';
+      if (outcome === 'retry') continue;
+      if (outcome !== 'edited') await this.warnOnce(`reveal:${edition.id}:${post.matchId}`, `Résultat ${match ? `du match ${post.matchId}` : `inconnu (${post.matchId})`} de l’édition #${edition.number} non révélé dans <#${post.channelId}> : message ou salon supprimé.`);
+      await this.deps.store.markRevealed(session.record.editionId, post.matchId, now);
+      session.record = { ...session.record, replays: session.record.replays.map(candidate => (candidate.matchId === post.matchId ? { ...candidate, revealedAt: now } : candidate)) };
+    }
+  }
+
+  private async editReplay(post: ArenaReplayPost, message: ArenaMessage): Promise<'edited' | 'missing' | 'retry'> {
+    try {
+      return (await this.deps.gateway.edit(post.channelId, post.messageId, message)) ? 'edited' : 'missing';
+    } catch (error) {
+      if (error instanceof ArenaChannelGoneError) return 'missing';
+      await this.warnOnce(`reveal-retry:${post.matchId}:${(error as Error).message}`, `Résultat du match ${post.matchId} non révélé, nouvel essai dans 5 minutes : ${(error as Error).message}`);
+      return 'retry';
+    }
+  }
+
   private async setup(edition: ArenaEditionRecord, discipline: AnyDiscipline, settings: ArenaAdminSettings): Promise<ArenaChannelRecord | null> {
     if (!settings.channel.enabled) return null;
     const record: ArenaChannelRecord = {
       editionId: edition.id,
       mode: 'creating',
+      layout: this.deps.layout ?? 'category',
       channelId: null,
+      categoryId: null,
+      discussionId: null,
+      replays: [],
       tracker: null,
       posted: [],
       fallbackReason: null,
@@ -164,16 +283,65 @@ export class ArenaChannelService implements ArenaAnnouncer {
   }
 
   private async createChannel(session: ChannelSession, edition: ArenaEditionRecord, resuming: boolean): Promise<void> {
-    const name = arenaChannelName(edition, session.discipline);
     try {
-      const adopted = resuming ? await this.deps.gateway.findChannel(name) : null;
-      const channelId = adopted ?? (await this.createInCategory(session, name));
+      const channelId = session.byCategory ? await this.createCategoryLayout(session, edition, resuming) : await this.createSingleChannel(session, edition, resuming);
       await this.patch(session, { mode: 'dedicated', channelId });
     } catch (error) {
       const reason = (error as Error).message;
       const fallback = session.settings.announceChannelId ? 'le tournoi se suit dans le salon des annonces' : 'aucun salon d’annonce n’est réglé, rien ne sera publié';
       await this.deps.warn(`Salon de l’édition #${edition.number} non créé (${reason}) : ${fallback}.`);
       await this.patch(session, { mode: 'fallback', fallbackReason: reason });
+      await this.dropEmptyCategory(session);
+      return;
+    }
+    if (session.record.discussionId) await this.welcomeDiscussion(session, edition, session.record.discussionId);
+  }
+
+  private async createSingleChannel(session: ChannelSession, edition: ArenaEditionRecord, resuming: boolean): Promise<string> {
+    const name = arenaChannelName(edition, session.discipline);
+    const adopted = resuming ? await this.deps.gateway.findChannel(name) : null;
+    return adopted ?? (await this.createInCategory(session, name));
+  }
+
+  private async createCategoryLayout(session: ChannelSession, edition: ArenaEditionRecord, resuming: boolean): Promise<string> {
+    const { gateway } = this.deps;
+    const name = arenaCategoryName(edition, session.discipline);
+    const adopted = session.record.categoryId ?? (resuming ? await gateway.findCategory(name) : null);
+    const categoryId = adopted ?? (await gateway.createCategory(name, await gateway.resolveCategory(session.settings.channel.categoryId)));
+    if (categoryId !== session.record.categoryId) await this.patch(session, { categoryId });
+    const infoId = (resuming ? await gateway.findChannel(ARENA_INFO_CHANNEL_NAME, categoryId) : null) ?? (await gateway.createChannel(ARENA_INFO_CHANNEL_NAME, categoryId, 'readonly'));
+    await this.openDiscussion(session, edition, categoryId, infoId, resuming);
+    return infoId;
+  }
+
+  private async openDiscussion(session: ChannelSession, edition: ArenaEditionRecord, categoryId: string, infoId: string, resuming: boolean): Promise<void> {
+    if (session.record.discussionId) return;
+    const { gateway } = this.deps;
+    try {
+      const adopted = resuming ? await gateway.findChannel(ARENA_DISCUSSION_CHANNEL_NAME, categoryId) : null;
+      await this.patch(session, { discussionId: adopted ?? (await gateway.createChannel(ARENA_DISCUSSION_CHANNEL_NAME, categoryId, 'discussion')) });
+    } catch (error) {
+      await this.deps.warn(`Salon de discussion de l’édition #${edition.number} non ouvert (${(error as Error).message}) : le tournoi se suit quand même dans <#${infoId}>.`);
+    }
+  }
+
+  private async welcomeDiscussion(session: ChannelSession, edition: ArenaEditionRecord, discussionId: string): Promise<void> {
+    if (session.record.posted.includes('discussion') || !(await this.deps.store.claim(session.record.editionId, 'discussion'))) return;
+    try {
+      await this.deps.gateway.post(discussionId, discussionWelcome(edition, session.discipline, session.record.channelId!));
+    } catch (error) {
+      await this.deps.warn(`Message d’accueil de la discussion de l’édition #${edition.number} non publié : ${(error as Error).message}`);
+    }
+  }
+
+  private async dropEmptyCategory(session: ChannelSession): Promise<void> {
+    const { categoryId } = session.record;
+    if (!categoryId) return;
+    try {
+      await this.deps.gateway.delete(categoryId);
+      await this.patch(session, { categoryId: null });
+    } catch (error) {
+      await this.deps.warn(`Catégorie vide <#${categoryId}> non supprimée : ${(error as Error).message}`);
     }
   }
 
@@ -213,7 +381,8 @@ export class ArenaChannelService implements ArenaAnnouncer {
   }
 
   private async refreshTracker(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
-    const message = trackerMessage(edition, session.discipline, Boolean(session.record.archivedAt));
+    const championShown = !session.byCategory || session.record.posted.includes('awards');
+    const message = trackerMessage(edition, session.discipline, Boolean(session.record.archivedAt), championShown);
     const signature = signatureOf(message);
     const { tracker, deletedAt } = session.record;
     const target = session.target;
@@ -253,7 +422,7 @@ export class ArenaChannelService implements ArenaAnnouncer {
 
   private async markLost(session: ChannelSession): Promise<void> {
     const now = this.deps.now();
-    const patch: ArenaChannelPatch = session.record.archivedAt ? { lostAt: now, deletedAt: now } : { lostAt: now, tracker: null };
+    const patch: ArenaChannelPatch = session.record.archivedAt && !session.byCategory ? { lostAt: now, deletedAt: now } : { lostAt: now, tracker: null };
     await this.patch(session, patch);
     if (session.record.deletedAt) return;
     await this.deps.warn(
@@ -281,10 +450,29 @@ export class ArenaChannelService implements ArenaAnnouncer {
         this.warnOnce(`lock:${edition.id}`, `Salon <#${channelId}> non reverrouillé à la fin de l’édition #${edition.number} (${(error as Error).message}) : il reste en lecture seule depuis sa création.`),
       );
     }
-    const archiveCategoryId = session.settings.channel.archiveCategoryId;
+    if (session.record.discussionId && !(await this.lockDiscussion(session, edition, session.record.discussionId))) return;
+    const archiveCategoryId = session.byCategory ? null : session.settings.channel.archiveCategoryId;
     if (session.ownsChannel && archiveCategoryId && !(await this.moveToArchive(session, edition, archiveCategoryId))) return;
     await this.patch(session, { archivedAt: this.deps.now() });
     await this.refreshTracker(session, edition);
+  }
+
+  private async lockDiscussion(session: ChannelSession, edition: ArenaEditionRecord, discussionId: string): Promise<boolean> {
+    try {
+      await this.deps.gateway.lock(discussionId);
+      return true;
+    } catch (error) {
+      if (error instanceof ArenaChannelGoneError) return true;
+      const attempts = session.record.archiveAttempts + 1;
+      await this.patch(session, { archiveAttempts: attempts });
+      const reason = (error as Error).message;
+      if (attempts < MAX_ARCHIVE_ATTEMPTS) {
+        await this.warnOnce(`lock-discussion:${edition.id}`, `Salon de discussion <#${discussionId}> non verrouillé à la fin de l’édition #${edition.number} (${reason}), nouvel essai dans 5 minutes.`);
+        return false;
+      }
+      await this.deps.warn(`Salon de discussion <#${discussionId}> toujours ouvert après ${attempts} essais (${reason}) : édition #${edition.number} archivée quand même, à verrouiller à la main.`);
+      return true;
+    }
   }
 
   private async moveToArchive(session: ChannelSession, edition: ArenaEditionRecord, categoryId: string): Promise<boolean> {
@@ -307,8 +495,9 @@ export class ArenaChannelService implements ArenaAnnouncer {
   }
 
   private async deleteChannel(record: ArenaChannelRecord): Promise<void> {
+    const owned = [record.channelId, record.discussionId, record.categoryId].filter((id): id is string => Boolean(id));
     try {
-      await this.deps.gateway.delete(record.channelId!);
+      for (const id of owned) await this.deps.gateway.delete(id);
     } catch (error) {
       await this.warnOnce(`delete:${record.editionId}`, `Salon <#${record.channelId}> non supprimé, nouvel essai dans 5 minutes : ${(error as Error).message}`);
       return;
