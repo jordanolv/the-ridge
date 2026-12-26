@@ -64,6 +64,26 @@ test('la balle disparaît dans le but et revient au kickoff suivant', () => {
   if (reset) assert.equal(motionAt(prepared, reset.t + 0.1).ballVisible, true);
 });
 
+test('une démolition fait disparaître la victime puis la fait réapparaître', () => {
+  let checked = 0;
+  for (let seed = 1; seed < 200 && checked < 3; seed++) {
+    const replay = simulateGame(seed, 0, player('demolisseur'), player('demolisseur'));
+    const demos = replay.events.filter(event => event.kind === 'demo' && event.side);
+    if (demos.length === 0) continue;
+    const prepared = prepareMotion(replay);
+    for (const demo of demos) {
+      const victim = demo.side === 'a' ? 'b' : 'a';
+      assert.equal(motionAt(prepared, demo.t - 0.1).cars[victim].visible, true);
+      assert.equal(motionAt(prepared, demo.t + 0.2).cars[victim].visible, false);
+      let back = false;
+      for (let t = demo.t; t < Math.min(replay.duration, demo.t + 8) && !back; t += 0.05) back = motionAt(prepared, t).cars[victim].visible && t > demo.t + 0.2;
+      assert.ok(back || demo.t + 8 > replay.duration, `la victime revient après la démo de ${demo.t} s`);
+    }
+    checked++;
+  }
+  assert.ok(checked > 0, 'au moins un replay avec démolition');
+});
+
 test('le ralenti encadre chaque but et la lecture reprend à vitesse normale', () => {
   const { replay, prepared } = sample(3);
   const goal = replay.events.find(event => event.kind === 'goal')!;

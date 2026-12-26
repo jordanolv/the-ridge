@@ -8,9 +8,9 @@ import { clockLabel, eventsUntil, GAME_SECONDS_PER_SECOND, prepareReplay, scoreA
 import { createCanvasRenderer } from './stage/canvas-2d';
 import { CAMERA_LABELS, CAMERA_MODES, type CameraMode, type ReplayRenderer, type StageView } from './stage/renderer';
 import { supportsWebGL } from './stage/webgl';
+import { deviceQuality, rememberSlowDevice } from './stage-alpine/device-quality';
+import type { AlpineQuality } from './stage-alpine/quality';
 import { REPLAY_SPEEDS as SPEEDS, type ReplaySpeed } from '../module';
-
-
 
 type RenderMode = '3d' | '2d';
 
@@ -67,7 +67,8 @@ export function ReplayPlayer({
   const [mode, setMode] = useState<RenderMode>(storedMode);
   const [unavailable, setUnavailable] = useState(() => !supportsWebGL());
   const [loading, setLoading] = useState(false);
-  const [camera, setCamera] = useState<CameraMode>('wide');
+  const [quality, setQuality] = useState<AlpineQuality>(deviceQuality);
+  const [camera, setCamera] = useState<CameraMode>('broadcast');
   const [focus, setFocus] = useState<KickoffSide>(players.b.isMe && !players.a.isMe ? 'b' : 'a');
   const viewRef = useRef<StageView>({ camera, focus });
   const [playing, setPlaying] = useState(true);
@@ -100,10 +101,15 @@ export function ReplayPlayer({
       rendererRef.current = current;
     } else {
       setLoading(true);
-      import('./stage/stage')
+      const slowDown = () => {
+        if (disposed) return;
+        rememberSlowDevice();
+        setQuality('eco');
+      };
+      import('./stage-alpine/alpine-stage')
         .then(module => {
           if (disposed) return;
-          current = module.createStage({ ...input, onLost: fallback });
+          current = module.createAlpineStage({ ...input, quality, onLost: fallback, onSlow: slowDown });
           rendererRef.current = current;
         })
         .catch(fallback)
@@ -114,7 +120,7 @@ export function ReplayPlayer({
       rendererRef.current = null;
       current?.dispose();
     };
-  }, [mode, prepared, players]);
+  }, [mode, quality, prepared, players]);
 
   useEffect(() => {
     let last = performance.now();
@@ -162,7 +168,7 @@ export function ReplayPlayer({
   const live = seen.at(-1);
   const showLive = live && live.kind !== 'end' && timeRef.current - live.t < LIVE_SECONDS;
   const finished = timeRef.current >= replay.duration;
-  const chaseCam = mode === '3d' && camera !== 'wide';
+  const chaseCam = mode === '3d' && camera !== 'broadcast';
 
   return (
     <div className="flex flex-col gap-3" data-testid="kickoff-replay">
@@ -178,14 +184,15 @@ export function ReplayPlayer({
       </div>
 
       <div
-        className={`relative overflow-hidden rounded-2xl border border-white/10 bg-[#070b18] ${mode === '3d' ? 'aspect-[4/3] sm:aspect-[16/10]' : ''}`}
+        className={`relative overflow-hidden rounded-2xl border border-white/10 bg-[#070b18] ${mode === '3d' ? 'aspect-[4/3] sm:aspect-video' : ''}`}
         style={mode === '2d' ? { aspectRatio: `${WORLD_WIDTH} / ${WORLD_HEIGHT}` } : undefined}
         data-testid="kickoff-stage"
         data-renderer={mode}
         data-camera={mode === '3d' ? camera : undefined}
+        data-quality={mode === '3d' ? quality : undefined}
         data-slowmo={progress.slow ? 'on' : 'off'}
       >
-        <div ref={stageRef} key={mode} className="absolute inset-0" />
+        <div ref={stageRef} key={`${mode}:${quality}`} className="absolute inset-0" />
         {loading && <p className="absolute inset-0 flex items-center justify-center text-sm text-white/55">Chargement de l’arène 3D…</p>}
         {progress.slow && mode === '3d' && <span className="absolute left-3 top-3 rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">Ralenti</span>}
         {showLive && (
