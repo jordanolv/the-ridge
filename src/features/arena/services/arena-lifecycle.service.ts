@@ -179,8 +179,8 @@ export class ArenaLifecycleService<Profile = unknown, Settings = unknown> {
   async nextRecurrenceAt(): Promise<Date | null> {
     const { recurrence } = await this.deps.settings.get();
     if (!recurrence.enabled) return null;
-    const last = await this.deps.editions.latest();
-    return last ? new Date(last.createdAt.getTime() + ARENA_WEEK_MS) : null;
+    const last = await this.deps.editions.lastLaunchedAt();
+    return last ? new Date(last.getTime() + ARENA_WEEK_MS) : null;
   }
 
   private async recur(): Promise<boolean> {

@@ -72,6 +72,15 @@ export function registerArenaAdminRoutes(router: Router, base: string, deps: Are
   router.post(`${base}/:discipline/cancel`, scoped(async (_req, res, service) => {
     res.json({ cancelled: await service.cancel() });
   }));
+
+  router.delete(`${base}/:discipline/editions/:edition`, scoped(async (req, res, service) => {
+    const result = await service.deleteEdition(String(req.params.edition));
+    if ('error' in result) {
+      res.status(409).json({ error: result.error });
+      return;
+    }
+    res.json({ alreadyDeleted: result.alreadyDeleted, channels: result.channels });
+  }));
 }
 
 export default defineActivityAdminEndpoints((router, { client }) =>

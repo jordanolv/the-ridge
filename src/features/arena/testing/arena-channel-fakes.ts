@@ -16,7 +16,7 @@ export interface FakeMessage {
   postedAt: Date;
 }
 
-type FailingOp = 'post' | 'post-lost-ack' | 'edit' | 'move' | 'lock' | 'create' | 'find';
+type FailingOp = 'post' | 'post-lost-ack' | 'edit' | 'move' | 'lock' | 'create' | 'find' | 'delete';
 
 export class FakeChannelGateway implements ArenaChannelGateway<ArenaMessage> {
   readonly channels = new Map<string, { name: string; categoryId: string | null; access?: ArenaChannelAccess; locked?: boolean }>();
@@ -124,6 +124,7 @@ export class FakeChannelGateway implements ArenaChannelGateway<ArenaMessage> {
 
   async delete(channelId: string) {
     if (!this.existing.has(channelId)) return;
+    this.maybeFail('delete', channelId);
     this.existing.delete(channelId);
     this.deleted.push(channelId);
   }

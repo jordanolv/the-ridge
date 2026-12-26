@@ -87,8 +87,49 @@ test('publication : une catégorie par édition, infos en lecture seule et discu
   assert.equal(record.categoryId, categoryId);
   assert.equal(record.discussionId, discussionId);
   assert.match(harness.gateway.in(discussionId)[0].json, new RegExp(`<#${infoId(harness)}>`));
-  assert.equal(harness.gateway.in(infoId(harness)).length, 2, 'suivi + annonce');
+  assert.equal(harness.gateway.in(infoId(harness)).length, 1, 'un seul panneau');
   assert.match(harness.gateway.in('announce')[0].json, new RegExp(`<#${infoId(harness)}>`));
+});
+
+test('infos : un seul panneau complet à l’ouverture — introduction, compteur, échéance et trois boutons', async () => {
+  const harness = harnessWith();
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  const [panel, ...others] = harness.gateway.in(infoId(harness));
+  assert.deepEqual(others, []);
+  assert.match(panel.json, /Rocket League · Édition #1/);
+  assert.match(panel.json, new RegExp(rocketLeague.texts.pitch.slice(0, 20)));
+  assert.match(panel.json, /0 \/ 8/);
+  assert.match(panel.json, new RegExp(`clôture <t:${Math.floor(edition.startsAt.getTime() / 1000)}:R>`));
+  assert.match(panel.json, new RegExp(rocketLeague.texts.createProfile));
+  assert.match(panel.json, /tab=profil/);
+  assert.match(panel.json, /tab=tableau/);
+  assert.match(panel.json, /tab=classements/);
+  assert.equal(harness.gateway.in('announce').length, 1, 'le renvoi du salon des annonces reste');
+});
+
+test('reprise après déploiement : une édition dont la carte d’ouverture est déjà partie ne republie rien, le panneau est édité en place', async () => {
+  const harness = harnessWith();
+  const edition = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  const [panel] = harness.gateway.in(infoId(harness));
+  await harness.channels.update(edition.id, { tracker: { ...(await harness.channels.byEdition(edition.id))!.tracker!, signature: 'ancien rendu' } });
+  await restartedService(harness).sync();
+  assert.equal(harness.gateway.in(infoId(harness)).length, 1);
+  assert.equal(harness.gateway.in('announce').length, 1, 'aucun second renvoi');
+  assert.equal(panel.edits, 1);
+});
+
+test('panneau publié sans être enregistré (crash, accusé perdu) : la reprise retrouve le message au lieu d’en publier un second', async () => {
+  const harness = harnessWith();
+  const launched = await harness.lifecycle.launch(kickoffLaunch({ startsAt: '2026-12-26T19:00:00.000Z', bracketSize: 8 }));
+  await harness.channels.update(launched.id, { tracker: null });
+  await harness.player.saveProfile({ id: '1', displayName: 'Membre 1' }, { stats: ARCHETYPES[0].stats, car: DEFAULT_CAR });
+  await harness.player.register({ id: '1', displayName: 'Membre 1' }, 'join');
+  await restartedService(harness).sync();
+  const messages = harness.gateway.in(infoId(harness));
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].json, /1 \/ 8/);
+  const record = (await harness.channels.byEdition((await harness.editions.latest())!.id))!;
+  assert.equal(record.tracker?.messageId, messages[0].id);
 });
 
 test('la catégorie réglée dans l’admin sert d’ancre à la catégorie de l’édition', async () => {
@@ -300,7 +341,7 @@ test('discussion impossible à créer : avertissement, le tournoi se suit quand 
   assert.equal(record.mode, 'dedicated');
   assert.equal(record.discussionId, null);
   assert.ok(harness.warnings.some(warning => /discussion/.test(warning)));
-  assert.equal(harness.gateway.in(infoId(harness)).length, 2);
+  assert.equal(harness.gateway.in(infoId(harness)).length, 1);
 });
 
 test('redémarrage pendant la création : catégorie et salons du même nom repris, jamais recréés', async () => {

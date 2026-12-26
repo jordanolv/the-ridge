@@ -1,5 +1,5 @@
 import { getModelForClass, index, modelOptions, prop, Severity, type DocumentType } from '@typegoose/typegoose';
-import type { ArenaChannelLayout, ArenaChannelMode, ArenaReplayPost, ArenaTrackerRecord } from '../arena.ports';
+import type { ArenaChannelLayout, ArenaChannelMode, ArenaChannelPurge, ArenaReplayPost, ArenaTrackerRecord } from '../arena.ports';
 
 @index({ editionId: 1 }, { unique: true })
 @index({ deletedAt: 1, archivedAt: 1 })
@@ -19,6 +19,7 @@ export class ArenaChannelDoc {
   @prop({ type: Date, default: null }) lostAt!: Date | null;
   @prop({ type: Date, default: null }) archivedAt!: Date | null;
   @prop({ type: Date, default: null }) deletedAt!: Date | null;
+  @prop({ type: Object, default: null }) purge!: ArenaChannelPurge | null;
   @prop({ required: true }) createdAt!: Date;
 }
 

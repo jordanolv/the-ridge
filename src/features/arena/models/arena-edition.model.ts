@@ -27,6 +27,7 @@ export class ArenaEditionDoc {
   @prop({ type: Date, default: null }) awardsAt!: Date | null;
   @prop({ type: Date, default: null }) rewardsPaidAt!: Date | null;
   @prop({ type: Date, default: null }) finishedAt!: Date | null;
+  @prop({ type: Date, default: null }) deletedAt!: Date | null;
   @prop({ required: true }) engineVersion!: number;
   @prop({ default: 0 }) revision!: number;
   createdAt!: Date;
