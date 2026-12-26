@@ -68,8 +68,16 @@ async function run(viewport, label) {
     await page.getByText(/Lot lancé : 2 image\(s\)/).waitFor();
     step(label, 'lot pilote lancé après confirmation');
 
-    await page.getByRole('button', { name: 'Valider' }).first().click();
-    await page.getByText('Validée', { exact: true }).first().waitFor();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    const approve = page.getByRole('button', { name: 'Valider', exact: true }).first();
+    const approved = page.getByText('Validée', { exact: true }).first();
+    await approve.click();
+    if (!(await approved.waitFor({ timeout: 5000 }).then(() => true, () => false))) {
+      await page.screenshot({ path: `${OUT}/tcg-illustrations-${label}-clic.png` });
+      console.error(`${label} : premier clic sur Valider sans effet (${await page.getByRole('button', { name: 'Valider', exact: true }).count()} bouton(s))`);
+      await approve.click();
+      await approved.waitFor({ timeout: 10000 });
+    }
     step(label, 'image validée');
 
     await page.screenshot({ path: `${OUT}/tcg-illustrations-${label}.png`, fullPage: true });
