@@ -21,6 +21,7 @@ function watch(page, problems) {
 }
 
 async function run(viewport, label) {
+  mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch();
   const problems = [];
   try {
@@ -71,9 +72,16 @@ async function run(viewport, label) {
     await page.getByText('Validée', { exact: true }).first().waitFor();
     step(label, 'image validée');
 
-    mkdirSync(OUT, { recursive: true });
     await page.screenshot({ path: `${OUT}/tcg-illustrations-${label}.png`, fullPage: true });
     assert.deepEqual(problems, []);
+  } catch (error) {
+    const page = browser.contexts()[0]?.pages()[0];
+    if (page) {
+      await page.screenshot({ path: `${OUT}/tcg-illustrations-${label}-echec.png`, fullPage: true }).catch(() => {});
+      console.error(`--- ${label} : texte de la page ---\n${await page.locator('body').innerText().catch(() => '?')}`);
+    }
+    console.error(`--- ${label} : problèmes ---\n${problems.join('\n') || 'aucun'}`);
+    throw error;
   } finally {
     await browser.close();
   }
