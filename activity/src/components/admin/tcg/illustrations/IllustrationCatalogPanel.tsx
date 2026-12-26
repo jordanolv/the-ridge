@@ -1,5 +1,5 @@
 import { ImagePlus, Plus, Save, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { TCG_RARITY_LABELS } from '../../../../../../src/features/tcg/tcg.types';
 import {
   TCG_ILLUSTRATION_SIZES,
@@ -61,13 +61,25 @@ function EntriesEditor({ entries, onChange }: { entries: TcgIllustrationEntry[];
 
 const numberOf = (value: string) => (value.trim() === '' ? NaN : Number(value));
 
+/** Le brouillon suit le serveur tant qu'il n'a pas été modifié : un rechargement du studio n'efface jamais une saisie en cours. */
+function useDraft<T>(saved: T): [T, Dispatch<SetStateAction<T>>] {
+  const [draft, setDraft] = useState(saved);
+  const synced = useRef(JSON.stringify(saved));
+  const savedKey = JSON.stringify(saved);
+  useEffect(() => {
+    if (savedKey === synced.current) return;
+    const previous = synced.current;
+    synced.current = savedKey;
+    setDraft(current => (JSON.stringify(current) === previous ? (JSON.parse(savedKey) as T) : current));
+  }, [savedKey]);
+  return [draft, setDraft];
+}
+
 export function IllustrationCatalogPanel({ context }: { context: StudioContext }) {
   const { studio, api, notify, setStudio, reload, session } = context;
-  const [catalog, setCatalog] = useState<TcgIllustrationCatalog>(studio.catalog);
-  const [generation, setGeneration] = useState<TcgIllustrationGeneration>(studio.generation);
+  const [catalog, setCatalog] = useDraft<TcgIllustrationCatalog>(studio.catalog);
+  const [generation, setGeneration] = useDraft<TcgIllustrationGeneration>(studio.generation);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setCatalog(studio.catalog), [studio.catalog]);
-  useEffect(() => setGeneration(studio.generation), [studio.generation]);
 
   const patchCatalog = (changes: Partial<TcgIllustrationCatalog>) => setCatalog(current => ({ ...current, ...changes }));
   const patchPricing = (changes: Partial<TcgIllustrationPricing>) => setGeneration(current => ({ ...current, pricing: { ...current.pricing, ...changes } }));
@@ -75,7 +87,10 @@ export function IllustrationCatalogPanel({ context }: { context: StudioContext }
   const save = async () => {
     setBusy(true);
     try {
-      setStudio(await api.saveCatalog({ ...catalog, generation }));
+      const saved = await api.saveCatalog({ ...catalog, generation });
+      setCatalog(saved.catalog);
+      setGeneration(saved.generation);
+      setStudio(saved);
       notify('success', 'Catalogue enregistré. Les lots déjà lancés gardent leur texte et leur tarif.');
     } catch (error) {
       notify('error', errorText(error));

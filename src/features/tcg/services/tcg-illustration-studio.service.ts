@@ -16,11 +16,14 @@ import {
   type TcgIllustrationLotSummary,
   type TcgIllustrationLotView,
   type TcgIllustrationPlan,
+  type TcgIllustrationCardToReview,
   type TcgIllustrationStudioView,
+  type TcgIllustrationSubjectRemoval,
   type TcgIllustrationSubjectView,
 } from '../tcg-illustration.types';
 import type { TcgResult } from './tcg-catalog.service';
 import { isTcgRequestId } from './tcg-opening.service';
+import { cancelIllustrationSubmission, TCG_ILLUSTRATION_CANCEL_UNCONFIRMED } from './tcg-illustration-batches.service';
 import type { TcgIllustrationImages } from './tcg-illustration.images';
 import { buildIllustrationPrompt, estimateIllustrationItems, expandIllustrationPlan, type TcgIllustrationPlannedItem } from './tcg-illustration.plan';
 import type { TcgIllustrationProvider } from './tcg-illustration.provider';
@@ -49,6 +52,7 @@ export interface TcgIllustrationStudioDeps {
   images: TcgIllustrationImages;
   cards: TcgIllustrationCards;
   now: () => Date;
+  warn: (message: string) => Promise<void>;
 }
 
 type Result<T> = TcgResult<T>;
@@ -62,6 +66,8 @@ const REVIEWABLE: readonly TcgIllustrationItemStatus[] = ['ready', 'approved', '
 const REGENERABLE: readonly TcgIllustrationItemStatus[] = ['ready', 'failed', 'rejected', 'approved', 'cancelled'];
 const IN_FLIGHT: readonly TcgIllustrationItemStatus[] = ['queued', 'submitted'];
 const LOT_CANCELLED = 'Ce lot a été annulé : lance un nouveau lot pour régénérer cette image';
+const CONSENT_WITHDRAWN = 'Le membre de cette illustration a été retiré de l’atelier';
+const REMOVAL_PASSES = 5;
 
 const fileView = (file: TcgIllustrationFileRecord): TcgIllustrationFileView => ({
   id: file.id,
@@ -172,19 +178,48 @@ export class TcgIllustrationStudioService {
   }
 
   /** Retire le membre : photos, demandes en attente et illustrations non associées. Les cartes déjà illustrées sont listées pour être revues à la main. */
-  async removeSubject(guildId: string, memberId: string): Promise<Result<{ photosDeleted: number; candidatesDeleted: number; cardsToReview: string[] }>> {
+  async removeSubject(guildId: string, memberId: string): Promise<Result<TcgIllustrationSubjectRemoval>> {
     const subject = await this.deps.store.removeSubject(guildId, memberId);
-    if (!subject) return fail(404, 'Membre introuvable');
-    await this.deps.store.removeFiles(guildId, subject.photoIds);
-    const items = await this.deps.store.memberItems(guildId, memberId);
-    const candidates = items.flatMap(item => (item.candidateFileId ? [item.candidateFileId] : []));
-    for (const item of items) {
-      const status = item.status === 'assigned' ? 'assigned' : 'cancelled';
-      await this.deps.store.updateItem(guildId, item.id, { statuses: [item.status], attempt: item.attempt }, { status, candidateFileId: null, referenceIds: [], error: 'Photos du membre supprimées' });
+    if (subject) await this.deps.store.removeFiles(guildId, subject.photoIds);
+    const detached = await this.detachMemberItems(guildId, memberId);
+    if (detached.ok === false) return detached;
+    if (!subject && detached.data.candidates.length === 0 && detached.data.items.length === 0) return fail(404, 'Membre introuvable');
+    await this.deps.store.removeFiles(guildId, detached.data.candidates);
+    const cardsToReview = await this.cardsShowing(guildId, detached.data.items);
+    return ok({ photosDeleted: subject?.photoIds.length ?? 0, candidatesDeleted: detached.data.candidates.length, cardsToReview });
+  }
+
+  /** Un résultat peut arriver pendant le retrait : chaque écriture perdue est rejouée sur l'état relu, jusqu'à ce que rien ne bouge. */
+  private async detachMemberItems(guildId: string, memberId: string): Promise<Result<{ items: TcgIllustrationItemRecord[]; candidates: string[] }>> {
+    const candidates: string[] = [];
+    for (let pass = 0; pass < REMOVAL_PASSES; pass++) {
+      const items = await this.deps.store.memberItems(guildId, memberId);
+      const pending = items.filter(item => item.candidateFileId || item.referenceIds.length || (item.status !== 'assigned' && item.status !== 'cancelled'));
+      if (pending.length === 0) return ok({ items, candidates });
+      for (const item of pending) {
+        const updated = await this.deps.store.updateItem(
+          guildId,
+          item.id,
+          { statuses: [item.status], attempt: item.attempt },
+          { status: item.status === 'assigned' ? 'assigned' : 'cancelled', candidateFileId: null, referenceIds: [], submissionId: null, error: 'Photos du membre supprimées' },
+        );
+        if (updated && item.candidateFileId) candidates.push(item.candidateFileId);
+      }
     }
     await this.deps.store.removeFiles(guildId, candidates);
-    const cardsToReview = [...new Set(items.flatMap(item => (item.status === 'assigned' && item.assignment ? [item.assignment.cardId] : [])))];
-    return ok({ photosDeleted: subject.photoIds.length, candidatesDeleted: candidates.length, cardsToReview });
+    return fail(409, 'Des illustrations de ce membre changeaient pendant le retrait : relance la suppression');
+  }
+
+  private async cardsShowing(guildId: string, items: readonly TcgIllustrationItemRecord[]): Promise<TcgIllustrationCardToReview[]> {
+    const shown: TcgIllustrationCardToReview[] = [];
+    for (const { cardId, assetId } of items.flatMap(item => item.assignedCards)) {
+      if (shown.some(card => card.cardId === cardId)) continue;
+      const card = await this.deps.cards.findCard(guildId, cardId);
+      if (!card || card.imageAssetId !== assetId) continue;
+      const set = await this.deps.cards.findSet(guildId, card.setId);
+      shown.push({ cardId, label: `${set ? `${set.code} ` : ''}#${card.number} ${card.title}` });
+    }
+    return shown;
   }
 
   async estimate(guildId: string, input: unknown): Promise<Result<TcgIllustrationEstimate>> {
@@ -224,11 +259,12 @@ export class TcgIllustrationStudioService {
   async cancelLot(guildId: string, lotId: string): Promise<Result<TcgIllustrationLotView>> {
     const lot = await this.deps.store.lot(guildId, lotId);
     if (!lot) return fail(404, 'Lot introuvable');
-    await this.deps.store.markLotCancelled(guildId, lotId, this.deps.now());
+    const now = this.deps.now();
+    await this.deps.store.markLotCancelled(guildId, lotId, now);
     for (const submission of await this.deps.store.lotSubmissions(guildId, lotId)) {
       if (submission.state !== 'creating' && submission.state !== 'submitted') continue;
-      if (submission.providerName) await this.deps.provider.cancelBatch(submission.providerName).catch(() => undefined);
-      await this.deps.store.updateSubmission(submission.id, { state: 'cancelled' });
+      if (!(await this.deps.store.updateSubmission(submission.id, { state: 'cancelling', nextPollAt: now }, ['creating', 'submitted']))) continue;
+      if (submission.leaseUntil <= now) await cancelIllustrationSubmission(this.deps, { ...submission, state: 'cancelling' });
     }
     for (const item of await this.deps.store.items(guildId, [lotId]))
       if (IN_FLIGHT.includes(item.status)) await this.deps.store.updateItem(guildId, item.id, { statuses: IN_FLIGHT, attempt: item.attempt }, { status: 'cancelled', submissionId: null });
@@ -240,6 +276,7 @@ export class TcgIllustrationStudioService {
     const item = await this.deps.store.item(guildId, itemId);
     if (!item) return fail(404, 'Illustration introuvable');
     if (!REVIEWABLE.includes(item.status) || !item.candidateFileId) return fail(409, 'Cette illustration n’est pas à valider');
+    if (!(await this.memberStillConsents(guildId, item))) return fail(409, CONSENT_WITHDRAWN);
     const updated = await this.deps.store.updateItem(guildId, itemId, { statuses: REVIEWABLE, attempt: item.attempt }, { status: decision === 'approve' ? 'approved' : 'rejected' });
     return updated ? ok(await this.itemView(guildId, updated)) : fail(409, 'L’illustration a changé entre-temps : recharge le lot');
   }
@@ -282,6 +319,12 @@ export class TcgIllustrationStudioService {
     return ok(await this.regenerationCost(guildId, item, references, context));
   }
 
+  private async memberStillConsents(guildId: string, item: TcgIllustrationItemRecord) {
+    if (!item.memberId) return true;
+    const subject = await this.deps.store.subject(guildId, item.memberId);
+    return subject?.consent.version === TCG_ILLUSTRATION_CONSENT_VERSION;
+  }
+
   private async lotCancelled(guildId: string, item: TcgIllustrationItemRecord) {
     return Boolean((await this.deps.store.lot(guildId, item.lotId))?.cancelledAt);
   }
@@ -300,6 +343,7 @@ export class TcgIllustrationStudioService {
     const item = await this.deps.store.item(guildId, itemId);
     if (!item) return fail(404, 'Illustration introuvable');
     if ((item.status !== 'approved' && item.status !== 'assigned') || !item.candidateFileId) return fail(409, 'Valide d’abord cette illustration');
+    if (!(await this.memberStillConsents(guildId, item))) return fail(409, CONSENT_WITHDRAWN);
     const card = await this.deps.cards.findCard(guildId, raw.cardId);
     if (!card) return fail(404, 'Carte introuvable');
     const set = await this.deps.cards.findSet(guildId, card.setId);
@@ -316,6 +360,7 @@ export class TcgIllustrationStudioService {
       { assignment: { cardId: card.id, assetId: assetId.data, done: false } },
     );
     if (!pending) return fail(409, 'L’illustration a changé entre-temps : recharge le lot');
+    await this.deps.store.recordAssignedCard(guildId, itemId, { cardId: card.id, assetId: assetId.data });
     const updatedCard = await this.deps.cards.setCardImage(guildId, card.id, assetId.data);
     if (updatedCard.ok === false) return updatedCard;
     const done = await this.deps.store.updateItem(
@@ -421,6 +466,7 @@ export class TcgIllustrationStudioService {
       error: null,
       costUsd: 0,
       assignment: null,
+      assignedCards: [],
     };
   }
 
@@ -439,9 +485,14 @@ export class TcgIllustrationStudioService {
   }
 
   private async lotView(guildId: string, lot: TcgIllustrationLotRecord): Promise<TcgIllustrationLotView> {
-    const items = await this.deps.store.items(guildId, [lot.id]);
+    const [items, submissions] = await Promise.all([this.deps.store.items(guildId, [lot.id]), lot.cancelledAt ? this.deps.store.lotSubmissions(guildId, lot.id) : []]);
     const files = new Map((await this.deps.store.files(guildId, items.flatMap(item => (item.candidateFileId ? [item.candidateFileId] : [])))).map(file => [file.id, file]));
-    return { lot: lotSummary(lot, items), items: items.map(item => itemView(item, files)) };
+    const remoteCancel = submissions.some(submission => submission.state === 'cancelling')
+      ? 'pending'
+      : submissions.some(submission => submission.state === 'cancelled' && submission.error?.startsWith(TCG_ILLUSTRATION_CANCEL_UNCONFIRMED))
+        ? 'unconfirmed'
+        : null;
+    return { lot: lotSummary(lot, items), items: items.map(item => itemView(item, files)), remoteCancel };
   }
 
   private async itemView(guildId: string, item: TcgIllustrationItemRecord): Promise<TcgIllustrationItemView> {

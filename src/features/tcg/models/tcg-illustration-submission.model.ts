@@ -21,6 +21,7 @@ export class TcgIllustrationSubmissionDoc {
   @prop({ required: true }) leaseUntil!: Date;
   @prop({ required: true }) nextPollAt!: Date;
   @prop({ default: 0 }) attempts!: number;
+  @prop({ default: 0 }) cancelAttempts!: number;
   @prop({ type: String, default: null }) error!: string | null;
 }
 

@@ -169,6 +169,11 @@ export class MemoryTcgIllustrationStore implements TcgIllustrationStore {
     return clone(row);
   }
 
+  async recordAssignedCard(guildId: string, itemId: string, card: { cardId: string; assetId: string }) {
+    const row = this.itemRows.find(candidate => candidate.guildId === guildId && candidate.id === itemId);
+    if (row && !row.assignedCards.some(known => known.cardId === card.cardId && known.assetId === card.assetId)) row.assignedCards.push({ ...card });
+  }
+
   async queuedItems(limit: number) {
     return clone(this.itemRows.filter(row => row.status === 'queued' && !row.submissionId).slice(0, limit));
   }
@@ -194,7 +199,7 @@ export class MemoryTcgIllustrationStore implements TcgIllustrationStore {
 
   private due(row: TcgIllustrationSubmissionRecord, now: Date) {
     if (row.leaseUntil > now) return false;
-    return row.state === 'creating' || (row.state === 'submitted' && row.nextPollAt <= now);
+    return row.state === 'creating' || ((row.state === 'submitted' || row.state === 'cancelling') && row.nextPollAt <= now);
   }
 
   async submissionsDue(now: Date, limit: number) {
@@ -212,9 +217,11 @@ export class MemoryTcgIllustrationStore implements TcgIllustrationStore {
     return clone(row);
   }
 
-  async updateSubmission(id: string, patch: Parameters<TcgIllustrationStore['updateSubmission']>[1]) {
+  async updateSubmission(id: string, patch: Parameters<TcgIllustrationStore['updateSubmission']>[1], states?: Parameters<TcgIllustrationStore['updateSubmission']>[2]) {
     const row = this.submissionRows.find(candidate => candidate.id === id);
-    if (row) Object.assign(row, clone(patch));
+    if (!row || (states && !states.includes(row.state))) return false;
+    Object.assign(row, clone(patch));
+    return true;
   }
 }
 
@@ -229,6 +236,9 @@ export class FakeIllustrationProvider implements TcgIllustrationProvider {
   cancelled: string[] = [];
   failNextCreate: TcgIllustrationProviderError | null = null;
   loseNextCreateResponse = false;
+  failNextCancel: TcgIllustrationProviderError | null = null;
+  /** Joué pendant la création, avant la réponse : simule ce qui arrive pendant que Google répond. */
+  duringCreate: (() => Promise<void>) | null = null;
 
   async createBatch(input: Parameters<TcgIllustrationProvider['createBatch']>[0]) {
     if (this.failNextCreate) {
@@ -239,6 +249,9 @@ export class FakeIllustrationProvider implements TcgIllustrationProvider {
     this.created.push(clone(input));
     const name = `batches/fake-${this.created.length}`;
     this.batches.set(name, { displayName: input.displayName, requests: input.requests, state: 'running' });
+    const during = this.duringCreate;
+    this.duringCreate = null;
+    await during?.();
     if (this.loseNextCreateResponse) {
       this.loseNextCreateResponse = false;
       throw new TcgIllustrationProviderError('connexion coupée', null);
@@ -272,7 +285,14 @@ export class FakeIllustrationProvider implements TcgIllustrationProvider {
   }
 
   async cancelBatch(name: string) {
+    if (this.failNextCancel) {
+      const error = this.failNextCancel;
+      this.failNextCancel = null;
+      throw error;
+    }
     this.cancelled.push(name);
+    const batch = this.batches.get(name);
+    if (batch) batch.state = 'cancelled';
   }
 }
 

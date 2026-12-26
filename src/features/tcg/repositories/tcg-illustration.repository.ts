@@ -78,6 +78,7 @@ const itemRecord = (doc: Lean): TcgIllustrationItemRecord => ({
   error: doc.error ?? null,
   costUsd: doc.costUsd ?? 0,
   assignment: doc.assignment ? { cardId: doc.assignment.cardId, assetId: doc.assignment.assetId, done: doc.assignment.done } : null,
+  assignedCards: (doc.assignedCards ?? []).map((card: Lean) => ({ cardId: card.cardId, assetId: card.assetId })),
   updatedAt: doc.updatedAt,
 });
 
@@ -94,13 +95,14 @@ const submissionRecord = (doc: Lean): TcgIllustrationSubmissionRecord => ({
   leaseUntil: doc.leaseUntil,
   nextPollAt: doc.nextPollAt,
   attempts: doc.attempts ?? 0,
+  cancelAttempts: doc.cancelAttempts ?? 0,
   error: doc.error ?? null,
 });
 
 const due = (now: Date) => ({
   $or: [
     { state: 'creating', leaseUntil: { $lte: now } },
-    { state: 'submitted', leaseUntil: { $lte: now }, nextPollAt: { $lte: now } },
+    { state: { $in: ['submitted', 'cancelling'] }, leaseUntil: { $lte: now }, nextPollAt: { $lte: now } },
   ],
 });
 
@@ -249,6 +251,11 @@ export const TcgIllustrationRepository: TcgIllustrationStore = {
     return doc ? itemRecord(doc) : null;
   },
 
+  async recordAssignedCard(guildId, itemId, card) {
+    if (!isValidObjectId(itemId)) return;
+    await TcgIllustrationItemModel.updateOne({ guildId, _id: itemId }, { $addToSet: { assignedCards: { cardId: card.cardId, assetId: card.assetId } } });
+  },
+
   async queuedItems(limit) {
     return (await TcgIllustrationItemModel.find({ status: 'queued', submissionId: null }).sort({ updatedAt: 1, _id: 1 }).limit(limit).lean<Lean[]>()).map(itemRecord);
   },
@@ -287,7 +294,9 @@ export const TcgIllustrationRepository: TcgIllustrationStore = {
     return doc ? submissionRecord(doc) : null;
   },
 
-  async updateSubmission(id, patch) {
-    await TcgIllustrationSubmissionModel.updateOne({ submissionId: id }, { $set: patch });
+  async updateSubmission(id, patch, states) {
+    const filter: Lean = { submissionId: id };
+    if (states) filter.state = { $in: states };
+    return (await TcgIllustrationSubmissionModel.updateOne(filter, { $set: patch })).matchedCount > 0;
   },
 };

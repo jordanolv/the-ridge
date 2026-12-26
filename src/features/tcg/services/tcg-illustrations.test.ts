@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TCG_ILLUSTRATION_CONSENT_VERSION, type TcgIllustrationPlan } from '../tcg-illustration.types';
 import { TCG_RARITIES, type TcgCardView, type TcgSetView } from '../tcg.types';
 import { FakeIllustrationProvider, FAKE_PHOTO, fakeIllustrationImages, MemoryIllustrationCards, MemoryTcgIllustrationStore } from '../testing/tcg-illustration-fakes';
-import { TcgIllustrationBatchesService, TCG_ILLUSTRATION_POLL_MS } from './tcg-illustration-batches.service';
+import { TcgIllustrationBatchesService, TCG_ILLUSTRATION_MAX_CANCEL_ATTEMPTS, TCG_ILLUSTRATION_POLL_MS } from './tcg-illustration-batches.service';
 import { buildIllustrationPrompt, expandIllustrationPlan } from './tcg-illustration.plan';
 import { TcgIllustrationProviderError, unavailableIllustrationProvider, type TcgIllustrationProvider } from './tcg-illustration.provider';
 import { defaultIllustrationCatalog, defaultIllustrationGeneration } from './tcg-illustration.rules';
@@ -20,15 +20,16 @@ function world(provider: TcgIllustrationProvider = new FakeIllustrationProvider(
   const store = new MemoryTcgIllustrationStore(clock);
   const cards = new MemoryIllustrationCards();
   const warnings: string[] = [];
+  const warn = async (message: string) => void warnings.push(message);
   let ids = 0;
-  const studio = new TcgIllustrationStudioService({ store, provider, images: fakeIllustrationImages, cards, now: clock });
+  const studio = new TcgIllustrationStudioService({ store, provider, images: fakeIllustrationImages, cards, now: clock, warn });
   const batches = new TcgIllustrationBatchesService({
     store,
     provider,
     images: fakeIllustrationImages,
     newId: () => `soumission-${++ids}`,
     now: clock,
-    warn: async message => void warnings.push(message),
+    warn,
   });
   return { store, cards, studio, batches, provider: provider as FakeIllustrationProvider, warnings, advance: (ms: number) => (now += ms) };
 }
@@ -401,14 +402,44 @@ test('illustrations : retirer un membre annule ses demandes, efface ses images e
   data(await w.studio.assign(GUILD, alice.id, { cardId: 'carte-1' }));
   const queued = await launch(w, plan({ sceneIds: ['refuge'] }), 'demande-0002');
 
+  w.cards.cards.push(card({ id: 'carte-2', number: 2, title: 'Autre carte fictive' }));
+  data(await w.studio.assign(GUILD, alice.id, { cardId: 'carte-2' }));
+
   const removed = data(await w.studio.removeSubject(GUILD, ALICE));
-  assert.deepEqual(removed.cardsToReview, ['carte-1']);
+  assert.deepEqual(removed.cardsToReview, [
+    { cardId: 'carte-1', label: 'TRG #1 Carte fictive' },
+    { cardId: 'carte-2', label: 'TRG #2 Autre carte fictive' },
+  ]);
+  const afterRemoval = await w.studio.assign(GUILD, alice.id, { cardId: 'carte-1' });
+  assert.equal((afterRemoval as { status: number }).status, 409, 'plus aucune association après le retrait');
   assert.equal(removed.candidatesDeleted, 1);
   assert.equal(data(await w.studio.lot(GUILD, queued.lot.id)).items[0].status, 'cancelled');
   assert.ok(w.store.fileRows.every(row => row.ownerKey !== ALICE));
   assert.equal(data(await w.studio.lot(GUILD, lot.lot.id)).items.find(item => item.memberId === BOB)!.candidate !== null, true);
   await w.batches.tick();
   assert.equal(w.provider.created.length, 1, 'rien n’est renvoyé pour le membre retiré');
+});
+
+test('illustrations : une image qui arrive pendant le retrait du membre est quand même effacée', async () => {
+  const w = world();
+  await withMember(w, ALICE, 'Alice');
+  const lot = await launch(w, plan());
+  await w.batches.tick();
+  const stale = await w.store.memberItems(GUILD, ALICE);
+  w.provider.finish('batches/fake-1');
+  w.advance(TCG_ILLUSTRATION_POLL_MS);
+  await w.batches.tick();
+  const [arrived] = data(await w.studio.lot(GUILD, lot.lot.id)).items;
+  assert.equal(arrived.status, 'ready');
+
+  const memberItems = w.store.memberItems.bind(w.store);
+  let calls = 0;
+  w.store.memberItems = async (guildId, memberId) => (calls++ === 0 ? stale : memberItems(guildId, memberId));
+  const removed = data(await w.studio.removeSubject(GUILD, ALICE));
+  assert.equal(removed.candidatesDeleted, 1);
+  assert.equal(w.store.fileRows.filter(row => row.kind === 'candidate').length, 0);
+  assert.equal((await w.store.item(GUILD, arrived.id))?.status, 'cancelled');
+  assert.equal((await w.studio.review(GUILD, arrived.id, 'approve')).ok, false);
 });
 
 test('illustrations : annuler un lot arrête la file et le lot fournisseur', async () => {
@@ -431,6 +462,53 @@ test('illustrations : annuler un lot arrête la file et le lot fournisseur', asy
   assert.match((refused as { error: string }).error, /lot a été annulé/);
   assert.equal((await w.studio.regenerationEstimate(GUILD, item.id)).ok, false);
   assert.equal((await w.store.item(GUILD, item.id))?.status, 'cancelled');
+});
+
+test('illustrations : une annulation pendant la création du lot annule le lot distant dès qu’il a un nom', async () => {
+  const w = world();
+  await withMember(w, ALICE, 'Alice');
+  const lot = await launch(w, plan());
+  w.provider.duringCreate = async () => {
+    const cancelled = data(await w.studio.cancelLot(GUILD, lot.lot.id));
+    assert.equal(cancelled.remoteCancel, 'pending');
+  };
+  await w.batches.tick();
+  assert.deepEqual(w.provider.cancelled, ['batches/fake-1']);
+  assert.equal(w.store.submissionRows[0].state, 'cancelled');
+  assert.equal(w.store.submissionRows[0].providerName, 'batches/fake-1');
+  assert.equal(data(await w.studio.lot(GUILD, lot.lot.id)).remoteCancel, null);
+  w.advance(TCG_ILLUSTRATION_POLL_MS);
+  await w.batches.tick();
+  assert.equal(w.provider.created.length, 1);
+});
+
+test('illustrations : une annulation refusée par le fournisseur est réessayée, puis signalée si elle n’aboutit jamais', async () => {
+  const w = world();
+  await withMember(w, ALICE, 'Alice');
+  const lot = await launch(w, plan());
+  await w.batches.tick();
+  w.provider.failNextCancel = new TcgIllustrationProviderError('délai dépassé', 503);
+  const cancelled = data(await w.studio.cancelLot(GUILD, lot.lot.id));
+  assert.equal(cancelled.lot.status, 'cancelled');
+  assert.equal(cancelled.remoteCancel, 'pending');
+  assert.equal(w.warnings.length, 1);
+  w.advance(TCG_ILLUSTRATION_POLL_MS);
+  await w.batches.tick();
+  assert.deepEqual(w.provider.cancelled, ['batches/fake-1']);
+  assert.equal(data(await w.studio.lot(GUILD, lot.lot.id)).remoteCancel, null);
+
+  const second = await launch(w, plan({ sceneIds: ['refuge'] }), 'demande-0002');
+  await w.batches.tick();
+  w.provider.cancelBatch = async () => {
+    throw new TcgIllustrationProviderError('indisponible', 500);
+  };
+  data(await w.studio.cancelLot(GUILD, second.lot.id));
+  for (let attempt = 0; attempt < TCG_ILLUSTRATION_MAX_CANCEL_ATTEMPTS; attempt++) {
+    w.advance(30 * 60_000);
+    await w.batches.tick();
+  }
+  assert.equal(data(await w.studio.lot(GUILD, second.lot.id)).remoteCancel, 'unconfirmed');
+  assert.match(w.warnings.at(-1)!, /Google AI Studio/);
 });
 
 test('illustrations : le texte envoyé garde la ressemblance et interdit cadres, textes et effets', () => {

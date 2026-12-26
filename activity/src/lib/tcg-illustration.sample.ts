@@ -64,7 +64,7 @@ function counts(items: TcgIllustrationItemView[]) {
 function refreshLot(view: TcgIllustrationLotView) {
   view.lot.counts = counts(view.items);
   view.lot.spentUsd = roundUsd(view.items.reduce((sum, item) => sum + item.costUsd, 0));
-  view.lot.status = view.lot.counts.ready ? 'review' : view.lot.counts.queued ? 'running' : 'done';
+  if (view.lot.status !== 'cancelled') view.lot.status = view.lot.counts.ready ? 'review' : view.lot.counts.queued ? 'running' : 'done';
 }
 
 const findItem = (id: string) => {
@@ -135,7 +135,12 @@ export async function previewIllustrationCall(method: AdminMethod, path: string,
   if ((match = route.match(/^DELETE \/subjects\/(\d+)$/))) {
     const subject = state.subjects.find(candidate => candidate.memberId === match![1]);
     state.subjects = state.subjects.filter(candidate => candidate.memberId !== match![1]);
-    return { photosDeleted: subject?.photos.length ?? 0, candidatesDeleted: 0, cardsToReview: [] };
+    const items = state.lots.flatMap(view => view.items).filter(item => item.memberId === match![1]);
+    const cardsToReview = items.flatMap(item => (item.status === 'assigned' && item.assignedCardId ? [{ cardId: item.assignedCardId, label: `Carte d’aperçu ${item.assignedCardId}` }] : []));
+    const candidatesDeleted = items.filter(item => item.candidate && item.status !== 'assigned').length;
+    for (const item of items) if (item.status !== 'assigned') Object.assign(item, { status: 'cancelled', candidate: null, error: 'Photos du membre supprimées' });
+    state.lots.forEach(refreshLot);
+    return { photosDeleted: subject?.photos.length ?? 0, candidatesDeleted, cardsToReview };
   }
   if (route === 'POST /estimate') return planned(input.plan).estimate;
   if (route === 'POST /lots') {
@@ -144,6 +149,7 @@ export async function previewIllustrationCall(method: AdminMethod, path: string,
     const lotId = nextId();
     const view: TcgIllustrationLotView = {
       lot: { id: lotId, kind: plan.kind, status: 'review', createdBy: 'aperçu', createdAt: now(), estimate, spentUsd: 0, counts: counts([]) },
+      remoteCancel: null,
       items: items.map((item, index) => ({
         id: nextId(),
         lotId,

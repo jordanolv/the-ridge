@@ -242,9 +242,11 @@ réel affiché sur chaque image.
   `TCG_ILLUSTRATION_CONSENT_VERSION`) ; l'admin et la date sont enregistrés. 4 photos au plus (limite de Nano Banana 3
   pour garder un personnage), 3 références de style. À l'import, chaque image est décodée puis réencodée en JPEG
   (orientation appliquée, EXIF et GPS retirés, 1 536 px au plus) ; SVG et HTML refusés, 10 Mo au plus.
-- **Retrait d'un membre** : photos effacées, demandes en file annulées, images non associées effacées ; les cartes déjà
-  illustrées gardent leur image et sont listées pour être remplacées à la main. Un lot déjà parti chez Google ne peut pas
-  être rappelé : ses images sont écartées à l'arrivée.
+- **Retrait d'un membre** : photos effacées, demandes en file annulées, images non associées effacées ; une image arrivée
+  pendant le retrait est rattrapée (écritures rejouées sur l'état relu). Les cartes qui montrent encore une de ses
+  illustrations (toutes celles reçues par « Autre carte », `assignedCards`) gardent leur image et sont listées par nom dans
+  l'atelier pour être remplacées à la main. Ses images ne peuvent plus être validées ni associées. Un lot déjà parti chez
+  Google ne peut pas être rappelé : ses images sont écartées à l'arrivée.
 - **Fichiers** : `GET /api/activity/admin/tcg/illustrations/files/:id`, admin seulement, `no-store`, `nosniff`, CSP
   `sandbox`. Le front les charge en `fetch` avec le jeton puis les affiche en `blob:`.
 - **Texte envoyé** (`buildIllustrationPrompt`) : thème, style, scène, tenue, décor, ambiance de la rareté, plus des
@@ -253,8 +255,14 @@ réel affiché sur chaque image.
   effet holo ou doré** : le jeu les ajoute. Le nom du membre n'est jamais envoyé. Sans membre, aucune personne
   reconnaissable. Le texte exact est visible sous chaque image.
 - **Lots** : combinaisons membres × scènes × tenues × décors × raretés × cadrages × variantes, plafonnées par « Images par
-  lot » (120). Le pilote prend `pilotSize` images (4) à tour de rôle entre les membres. L'estimation est recalculée au
-  serveur à la création : un montant confirmé différent est refusé (409), sans confirmation 400.
+  lot » (120), comptées sans être construites : seules les images demandées sont générées. Le pilote prend `pilotSize`
+  images (4) à tour de rôle entre les membres. L'estimation est recalculée au serveur à la création : un montant confirmé
+  différent est refusé (409), sans confirmation 400.
+- **Annulation** : la soumission passe en `cancelling` jusqu'à ce que Google confirme (`batches/…:cancel`, nom retrouvé
+  par `GET /v1beta/batches` s'il manque). Annulé pendant la création, le lot distant est annulé dès que Google rend son
+  nom. Un échec est réessayé par le cron (délai croissant, 20 essais) avec un `warning` au premier ; au-delà, l'atelier
+  affiche « annulation non confirmée » et le journal demande de vérifier dans Google AI Studio. Pas de régénération dans
+  un lot annulé.
 - **Envoi** (`TcgIllustrationsCron`, toutes les 30 s) : les images en file sont groupées en lots Gemini inline de 50
   demandes et 18 Mo au plus (limite de 20 Mo). Chaque lot est enregistré **avant** l'appel ; si la réponse se perd, le
   passage suivant le retrouve par son nom dans `GET /v1beta/batches` au lieu de le recréer. 400 / 401 / 403 / 404 ou 5

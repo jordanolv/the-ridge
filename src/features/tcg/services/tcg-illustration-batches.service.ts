@@ -26,6 +26,10 @@ export interface TcgIllustrationBatchesDeps {
 export const TCG_ILLUSTRATION_LEASE_MS = 2 * 60_000;
 export const TCG_ILLUSTRATION_POLL_MS = 60_000;
 export const TCG_ILLUSTRATION_MAX_CREATE_ATTEMPTS = 5;
+export const TCG_ILLUSTRATION_MAX_CANCEL_ATTEMPTS = 20;
+export const TCG_ILLUSTRATION_CANCEL_UNCONFIRMED = 'Annulation non confirmée par le fournisseur';
+
+const CANCEL_BACKOFF_CAP_MS = 30 * 60_000;
 
 const QUEUE_SCAN = 200;
 const DUE_SCAN = 20;
@@ -39,6 +43,39 @@ const BATCH_FAILURES: Partial<Record<TcgIllustrationBatchStatus['state'], string
 };
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300);
+const providerStatus = (error: unknown) => (error instanceof TcgIllustrationProviderError ? error.status : null);
+
+/**
+ * Annule le lot chez le fournisseur. Sans nom connu, il est cherché par son nom d'affichage, sauf si rien n'a jamais été
+ * envoyé. Un échec laisse la soumission en `cancelling` : le cron réessaie jusqu'à confirmation.
+ */
+export async function cancelIllustrationSubmission(
+  deps: Pick<TcgIllustrationBatchesDeps, 'store' | 'provider' | 'now' | 'warn'>,
+  submission: TcgIllustrationSubmissionRecord,
+): Promise<void> {
+  const done = (patch: { providerName?: string | null; error?: string | null }) =>
+    deps.store.updateSubmission(submission.id, { state: 'cancelled', error: null, leaseUntil: deps.now(), ...patch }, ['cancelling']);
+  const attempts = submission.cancelAttempts + 1;
+  try {
+    const name = submission.providerName ?? (submission.attempts > 0 ? await deps.provider.findBatch(submission.displayName) : null);
+    if (name) await deps.provider.cancelBatch(name);
+    await done({ providerName: name });
+  } catch (error) {
+    if (providerStatus(error) === 404) return void (await done({}));
+    if (attempts >= TCG_ILLUSTRATION_MAX_CANCEL_ATTEMPTS) {
+      await done({ error: `${TCG_ILLUSTRATION_CANCEL_UNCONFIRMED} : ${errorMessage(error)}` });
+      await deps.warn(`Lot d’illustrations ${submission.displayName} : ${TCG_ILLUSTRATION_CANCEL_UNCONFIRMED.toLowerCase()} après ${attempts} essais, à vérifier dans Google AI Studio (${errorMessage(error)})`);
+      return;
+    }
+    const now = deps.now();
+    await deps.store.updateSubmission(
+      submission.id,
+      { cancelAttempts: attempts, error: errorMessage(error), leaseUntil: now, nextPollAt: new Date(now.getTime() + Math.min(TCG_ILLUSTRATION_POLL_MS * attempts, CANCEL_BACKOFF_CAP_MS)) },
+      ['cancelling'],
+    );
+    if (attempts === 1) await deps.warn(`Annulation du lot d’illustrations ${submission.displayName} chez le fournisseur en échec, nouvel essai automatique : ${errorMessage(error)}`);
+  }
+}
 
 export class TcgIllustrationBatchesService {
   constructor(private readonly deps: TcgIllustrationBatchesDeps) {}
@@ -80,6 +117,7 @@ export class TcgIllustrationBatchesService {
           leaseUntil: new Date(now.getTime() + TCG_ILLUSTRATION_LEASE_MS),
           nextPollAt: now,
           attempts: 0,
+          cancelAttempts: 0,
           error: null,
         });
         const claimed = await this.deps.store.claimItems(
@@ -102,6 +140,7 @@ export class TcgIllustrationBatchesService {
     if (!submission) return;
     if (submission.state === 'creating') await this.create(submission);
     else if (submission.state === 'submitted') await this.poll(submission);
+    else if (submission.state === 'cancelling') await cancelIllustrationSubmission(this.deps, submission);
   }
 
   private async create(submission: TcgIllustrationSubmissionRecord): Promise<void> {
@@ -110,24 +149,31 @@ export class TcgIllustrationBatchesService {
     try {
       const name = (submission.attempts > 0 ? await this.deps.provider.findBatch(submission.displayName) : null) ?? (await this.send(submission));
       if (!name) return;
-      await this.deps.store.updateSubmission(submission.id, {
-        state: 'submitted',
-        providerName: name,
-        error: null,
-        leaseUntil: this.deps.now(),
-        nextPollAt: new Date(this.deps.now().getTime() + TCG_ILLUSTRATION_POLL_MS),
-      });
+      const submitted = await this.deps.store.updateSubmission(
+        submission.id,
+        { state: 'submitted', providerName: name, error: null, leaseUntil: this.deps.now(), nextPollAt: new Date(this.deps.now().getTime() + TCG_ILLUSTRATION_POLL_MS) },
+        ['creating'],
+      );
+      if (!submitted) await this.cancelCreatedDuringCancellation(submission, name);
     } catch (error) {
-      const status = error instanceof TcgIllustrationProviderError ? error.status : null;
+      const status = providerStatus(error);
       if ((status !== null && PERMANENT_STATUSES.has(status)) || attempts >= TCG_ILLUSTRATION_MAX_CREATE_ATTEMPTS) {
         await this.failSubmission(submission, `Envoi refusé : ${errorMessage(error)}`);
         return;
       }
-      await this.deps.store.updateSubmission(submission.id, {
-        error: errorMessage(error),
-        leaseUntil: new Date(this.deps.now().getTime() + TCG_ILLUSTRATION_POLL_MS * attempts),
-      });
+      await this.deps.store.updateSubmission(
+        submission.id,
+        { error: errorMessage(error), leaseUntil: new Date(this.deps.now().getTime() + TCG_ILLUSTRATION_POLL_MS * attempts) },
+        ['creating'],
+      );
     }
+  }
+
+  /** Le lot a été annulé pendant que Google créait le sien : le lot distant, désormais nommé, est annulé à son tour. */
+  private async cancelCreatedDuringCancellation(submission: TcgIllustrationSubmissionRecord, name: string): Promise<void> {
+    await this.deps.store.updateSubmission(submission.id, { state: 'cancelling', providerName: name, error: null }, ['cancelling', 'cancelled']);
+    const current = (await this.deps.store.lotSubmissions(submission.guildId, submission.lotId)).find(row => row.id === submission.id);
+    if (current?.state === 'cancelling') await cancelIllustrationSubmission(this.deps, current);
   }
 
   private async send(submission: TcgIllustrationSubmissionRecord): Promise<string | null> {
@@ -153,7 +199,7 @@ export class TcgIllustrationBatchesService {
     }
     await this.deps.store.updateSubmission(submission.id, { items: sent });
     if (requests.length === 0) {
-      await this.deps.store.updateSubmission(submission.id, { state: 'collected', leaseUntil: this.deps.now() });
+      await this.deps.store.updateSubmission(submission.id, { state: 'collected', leaseUntil: this.deps.now() }, ['creating']);
       return null;
     }
     const { name } = await this.deps.provider.createBatch({ displayName: submission.displayName, model: submission.model, requests });
@@ -166,11 +212,11 @@ export class TcgIllustrationBatchesService {
     try {
       status = await this.deps.provider.getBatch(submission.providerName!, submission.items.map(providerKey));
     } catch (error) {
-      await this.deps.store.updateSubmission(submission.id, { error: errorMessage(error), nextPollAt: later(), leaseUntil: this.deps.now() });
+      await this.deps.store.updateSubmission(submission.id, { error: errorMessage(error), nextPollAt: later(), leaseUntil: this.deps.now() }, ['submitted']);
       return;
     }
     if (!isFinishedBatchState(status.state)) {
-      await this.deps.store.updateSubmission(submission.id, { error: null, nextPollAt: later(), leaseUntil: this.deps.now() });
+      await this.deps.store.updateSubmission(submission.id, { error: null, nextPollAt: later(), leaseUntil: this.deps.now() }, ['submitted']);
       return;
     }
     if (status.state !== 'succeeded' || !status.results) {
@@ -180,7 +226,7 @@ export class TcgIllustrationBatchesService {
     const lot = await this.deps.store.lot(submission.guildId, submission.lotId);
     const results = new Map(status.results.map(result => [result.key, result]));
     for (const ref of submission.items) await this.collect(submission, ref, results.get(providerKey(ref)), lot?.estimate.pricing ?? null);
-    await this.deps.store.updateSubmission(submission.id, { state: 'collected', error: null, leaseUntil: this.deps.now() });
+    await this.deps.store.updateSubmission(submission.id, { state: 'collected', error: null, leaseUntil: this.deps.now() }, ['submitted']);
   }
 
   private async collect(
@@ -212,7 +258,7 @@ export class TcgIllustrationBatchesService {
 
   private async failSubmission(submission: TcgIllustrationSubmissionRecord, error: string): Promise<void> {
     for (const item of await this.deps.store.submissionItems(submission.id)) await this.failItem(item, submission.id, error);
-    await this.deps.store.updateSubmission(submission.id, { state: 'failed', error, leaseUntil: this.deps.now() });
+    if (!(await this.deps.store.updateSubmission(submission.id, { state: 'failed', error, leaseUntil: this.deps.now() }, ['creating', 'submitted']))) return;
     await this.deps.warn(`Lot d’illustrations ${submission.displayName} en échec (${submission.items.length} image(s)) : ${error}`);
   }
 }

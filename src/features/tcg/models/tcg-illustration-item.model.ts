@@ -13,6 +13,11 @@ export class TcgIllustrationAssignmentDoc {
   @prop({ required: true }) done!: boolean;
 }
 
+export class TcgIllustrationAssignedCardDoc {
+  @prop({ required: true }) cardId!: string;
+  @prop({ required: true }) assetId!: string;
+}
+
 @index({ lotId: 1, key: 1 }, { unique: true })
 @index({ status: 1, submissionId: 1, updatedAt: 1 })
 @index({ submissionId: 1 })
@@ -38,6 +43,7 @@ export class TcgIllustrationItemDoc {
   @prop({ type: String, default: null }) error!: string | null;
   @prop({ default: 0 }) costUsd!: number;
   @prop({ type: () => TcgIllustrationAssignmentDoc, _id: false, default: null }) assignment!: TcgIllustrationAssignmentDoc | null;
+  @prop({ type: () => [TcgIllustrationAssignedCardDoc], _id: false, default: [] }) assignedCards!: TcgIllustrationAssignedCardDoc[];
   @prop({ required: true }) updatedAt!: Date;
 }
 

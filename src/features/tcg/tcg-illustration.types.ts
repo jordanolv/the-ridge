@@ -194,6 +194,19 @@ export interface TcgIllustrationLotSummary {
 export interface TcgIllustrationLotView {
   lot: TcgIllustrationLotSummary;
   items: TcgIllustrationItemView[];
+  /** `pending` : l'annulation chez Google est réessayée par le cron ; `unconfirmed` : abandonnée, à vérifier à la main. */
+  remoteCancel: 'pending' | 'unconfirmed' | null;
+}
+
+export interface TcgIllustrationCardToReview {
+  cardId: string;
+  label: string;
+}
+
+export interface TcgIllustrationSubjectRemoval {
+  photosDeleted: number;
+  candidatesDeleted: number;
+  cardsToReview: TcgIllustrationCardToReview[];
 }
 
 export interface TcgIllustrationStudioView {

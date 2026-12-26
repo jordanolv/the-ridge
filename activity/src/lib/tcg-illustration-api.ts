@@ -10,6 +10,7 @@ import type {
   TcgIllustrationPlan,
   TcgIllustrationStudioView,
   TcgIllustrationSubjectInput,
+  TcgIllustrationSubjectRemoval,
   TcgIllustrationSubjectView,
 } from '../../../src/features/tcg/tcg-illustration.types';
 import { AdminActionError, adminCall, type AdminMethod } from './admin-sections-api';
@@ -44,7 +45,7 @@ export function tcgIllustrationApi(session: Session) {
     saveSubject: (body: TcgIllustrationSubjectInput) => call<TcgIllustrationSubjectView>(session, 'POST', '/subjects', body),
     addPhoto: (memberId: string, file: Blob) => upload(session, `/subjects/${memberId}/photos`, file),
     removePhoto: (memberId: string, id: string) => call<{ removed: true }>(session, 'DELETE', `/subjects/${memberId}/photos/${id}`),
-    removeSubject: (memberId: string) => call<{ photosDeleted: number; candidatesDeleted: number; cardsToReview: string[] }>(session, 'DELETE', `/subjects/${memberId}`),
+    removeSubject: (memberId: string) => call<TcgIllustrationSubjectRemoval>(session, 'DELETE', `/subjects/${memberId}`),
     estimate: (plan: TcgIllustrationPlan) => call<TcgIllustrationEstimate>(session, 'POST', '/estimate', { plan }),
     createLot: (body: TcgIllustrationLotInput) => call<TcgIllustrationLotView>(session, 'POST', '/lots', body),
     lot: (id: string) => call<TcgIllustrationLotView>(session, 'GET', `/lots/${id}`),

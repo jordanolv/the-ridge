@@ -358,6 +358,6 @@ export function fakeIllustrationStudio() {
   const store = new MemoryTcgIllustrationStore();
   const provider = new FakeIllustrationProvider();
   const cards = new MemoryIllustrationCards();
-  const studio = new TcgIllustrationStudioService({ store, provider, images: fakeIllustrationImages, cards, now: () => new Date() });
+  const studio = new TcgIllustrationStudioService({ store, provider, images: fakeIllustrationImages, cards, now: () => new Date(), warn: async () => undefined });
   return { store, provider, cards, studio };
 }

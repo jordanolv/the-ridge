@@ -31,10 +31,12 @@ const cards: TcgIllustrationCards = {
   assetExists: async (guildId, assetId) => (await TcgAssetRepository.contentType(guildId, assetId)) !== null,
 };
 
+const warn = (message: string) => LogService.warning(message, TCG_LOG);
+
 let studio: TcgIllustrationStudioService | null = null;
 
 export function tcgIllustrationStudio(): TcgIllustrationStudioService {
-  studio ??= new TcgIllustrationStudioService({ store: TcgIllustrationRepository, provider: sharedProvider(), images: tcgIllustrationImages, cards, now: () => new Date() });
+  studio ??= new TcgIllustrationStudioService({ store: TcgIllustrationRepository, provider: sharedProvider(), images: tcgIllustrationImages, cards, now: () => new Date(), warn });
   return studio;
 }
 
@@ -47,7 +49,7 @@ export function tcgIllustrationBatches(): TcgIllustrationBatchesService {
     images: tcgIllustrationImages,
     newId: () => new Types.ObjectId().toHexString(),
     now: () => new Date(),
-    warn: message => LogService.warning(message, TCG_LOG),
+    warn,
   });
   return batches;
 }

@@ -22,7 +22,7 @@ function world() {
   let now = Date.now();
   const clock = () => new Date(now);
   const provider = new FakeIllustrationProvider();
-  const studio = new TcgIllustrationStudioService({ store: TcgIllustrationRepository, provider, images: fakeIllustrationImages, cards: new MemoryIllustrationCards(), now: clock });
+  const studio = new TcgIllustrationStudioService({ store: TcgIllustrationRepository, provider, images: fakeIllustrationImages, cards: new MemoryIllustrationCards(), now: clock, warn: async () => undefined });
   const batches = new TcgIllustrationBatchesService({
     store: TcgIllustrationRepository,
     provider,

@@ -211,6 +211,7 @@ export function IllustrationLotPanel({ context, openLot, onOpenLot }: { context:
   const { studio, api, notify, confirm, reload } = context;
   const lotId = openLot?.lot.id ?? null;
   const running = openLot?.lot.status === 'running';
+  const tracking = running || openLot?.remoteCancel === 'pending';
 
   const refresh = useCallback(async () => {
     if (!lotId) return;
@@ -222,10 +223,10 @@ export function IllustrationLotPanel({ context, openLot, onOpenLot }: { context:
   }, [api, lotId, notify, onOpenLot]);
 
   useEffect(() => {
-    if (!running) return;
+    if (!tracking) return;
     const timer = window.setInterval(() => void refresh(), POLL_MS);
     return () => window.clearInterval(timer);
-  }, [running, refresh]);
+  }, [tracking, refresh]);
 
   const open = async (id: string) => {
     try {
@@ -294,6 +295,16 @@ export function IllustrationLotPanel({ context, openLot, onOpenLot }: { context:
               )}
             </div>
           </div>
+          {openLot.remoteCancel === 'pending' && (
+            <p className="text-xs text-amber-200/80" role="status">
+              Google n’a pas encore confirmé l’annulation : nouvel essai automatique toutes les quelques minutes.
+            </p>
+          )}
+          {openLot.remoteCancel === 'unconfirmed' && (
+            <p className="text-xs text-rose-200/90" role="alert">
+              Google n’a jamais confirmé l’annulation : vérifie dans Google AI Studio que le lot ne tourne plus, il peut encore être facturé.
+            </p>
+          )}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3">
             {openLot.items.map(item => (
               <ItemCard

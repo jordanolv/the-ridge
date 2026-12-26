@@ -63,6 +63,8 @@ export interface TcgIllustrationAssignment {
   done: boolean;
 }
 
+export type TcgIllustrationAssignedCard = Pick<TcgIllustrationAssignment, 'cardId' | 'assetId'>;
+
 export interface TcgIllustrationItemRecord {
   id: string;
   guildId: string;
@@ -85,6 +87,8 @@ export interface TcgIllustrationItemRecord {
   error: string | null;
   costUsd: number;
   assignment: TcgIllustrationAssignment | null;
+  /** Toutes les cartes qui ont reçu cette illustration, même remplacée depuis par « Autre carte ». */
+  assignedCards: TcgIllustrationAssignedCard[];
   updatedAt: Date;
 }
 
@@ -100,7 +104,7 @@ export type TcgIllustrationItemPatch = Partial<
   Pick<TcgIllustrationItemRecord, 'attempt' | 'status' | 'prompt' | 'referenceIds' | 'submissionId' | 'candidateFileId' | 'error' | 'costUsd' | 'assignment'>
 >;
 
-export const TCG_ILLUSTRATION_SUBMISSION_STATES = ['creating', 'submitted', 'collected', 'failed', 'cancelled'] as const;
+export const TCG_ILLUSTRATION_SUBMISSION_STATES = ['creating', 'submitted', 'cancelling', 'collected', 'failed', 'cancelled'] as const;
 export type TcgIllustrationSubmissionState = (typeof TCG_ILLUSTRATION_SUBMISSION_STATES)[number];
 
 export interface TcgIllustrationSubmissionRecord {
@@ -116,10 +120,13 @@ export interface TcgIllustrationSubmissionRecord {
   leaseUntil: Date;
   nextPollAt: Date;
   attempts: number;
+  cancelAttempts: number;
   error: string | null;
 }
 
-export type TcgIllustrationSubmissionPatch = Partial<Pick<TcgIllustrationSubmissionRecord, 'items' | 'state' | 'providerName' | 'leaseUntil' | 'nextPollAt' | 'attempts' | 'error'>>;
+export type TcgIllustrationSubmissionPatch = Partial<
+  Pick<TcgIllustrationSubmissionRecord, 'items' | 'state' | 'providerName' | 'leaseUntil' | 'nextPollAt' | 'attempts' | 'cancelAttempts' | 'error'>
+>;
 
 export interface TcgIllustrationStore {
   studio(guildId: string): Promise<TcgIllustrationStudioRecord | null>;
@@ -149,6 +156,7 @@ export interface TcgIllustrationStore {
   item(guildId: string, itemId: string): Promise<TcgIllustrationItemRecord | null>;
   memberItems(guildId: string, memberId: string): Promise<TcgIllustrationItemRecord[]>;
   updateItem(guildId: string, itemId: string, expected: TcgIllustrationItemExpectation, patch: TcgIllustrationItemPatch): Promise<TcgIllustrationItemRecord | null>;
+  recordAssignedCard(guildId: string, itemId: string, card: TcgIllustrationAssignedCard): Promise<void>;
   queuedItems(limit: number): Promise<TcgIllustrationItemRecord[]>;
   claimItems(items: readonly { itemId: string; attempt: number }[], submissionId: string): Promise<TcgIllustrationItemRecord[]>;
   submissionItems(submissionId: string): Promise<TcgIllustrationItemRecord[]>;
@@ -158,5 +166,6 @@ export interface TcgIllustrationStore {
   lotSubmissions(guildId: string, lotId: string): Promise<TcgIllustrationSubmissionRecord[]>;
   /** Bail : une seule exécution traite un lot fournisseur à la fois, une exécution interrompue est reprise à son expiration. */
   takeSubmission(id: string, now: Date, leaseUntil: Date): Promise<TcgIllustrationSubmissionRecord | null>;
-  updateSubmission(id: string, patch: TcgIllustrationSubmissionPatch): Promise<void>;
+  /** Sans `states`, écrit sans condition ; avec, seulement si la soumission est encore dans l'un d'eux. */
+  updateSubmission(id: string, patch: TcgIllustrationSubmissionPatch, states?: readonly TcgIllustrationSubmissionState[]): Promise<boolean>;
 }

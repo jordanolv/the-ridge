@@ -1,6 +1,10 @@
 import { ImagePlus, Trash2, UserPlus, X } from 'lucide-react';
 import { useState } from 'react';
-import { TCG_ILLUSTRATION_PHOTOS_PER_MEMBER, type TcgIllustrationSubjectView } from '../../../../../../src/features/tcg/tcg-illustration.types';
+import {
+  TCG_ILLUSTRATION_PHOTOS_PER_MEMBER,
+  type TcgIllustrationCardToReview,
+  type TcgIllustrationSubjectView,
+} from '../../../../../../src/features/tcg/tcg-illustration.types';
 import { errorText } from '../../../../lib/admin-sections-api';
 import { ActionButton, CheckRow, Field, Input } from '../../shared/AdminControls';
 import { PrivateImage } from './PrivateImage';
@@ -8,7 +12,9 @@ import type { StudioContext } from './studio-context';
 
 const MEMBER_ID = /^\d{15,21}$/;
 
-function SubjectRow({ context, subject }: { context: StudioContext; subject: TcgIllustrationSubjectView }) {
+type CardsToReview = { memberName: string; cards: TcgIllustrationCardToReview[] };
+
+function SubjectRow({ context, subject, onRemoved }: { context: StudioContext; subject: TcgIllustrationSubjectView; onRemoved: (review: CardsToReview) => void }) {
   const { api, notify, confirm, reload, session } = context;
   const [busy, setBusy] = useState(false);
   const full = subject.photos.length >= TCG_ILLUSTRATION_PHOTOS_PER_MEMBER;
@@ -37,11 +43,9 @@ function SubjectRow({ context, subject }: { context: StudioContext; subject: Tcg
       onConfirm: async () => {
         try {
           const result = await api.removeSubject(subject.memberId);
+          onRemoved({ memberName: subject.displayName, cards: result.cardsToReview });
           await reload();
-          notify(
-            result.cardsToReview.length ? 'info' : 'success',
-            `${result.photosDeleted} photo(s) et ${result.candidatesDeleted} illustration(s) supprimées.${result.cardsToReview.length ? ` ${result.cardsToReview.length} carte(s) gardent une illustration de ce membre.` : ''}`,
-          );
+          notify('success', `${result.photosDeleted} photo(s) et ${result.candidatesDeleted} illustration(s) supprimées.`);
         } catch (error) {
           notify('error', errorText(error));
         }
@@ -99,6 +103,7 @@ export function IllustrationSubjectsPanel({ context }: { context: StudioContext 
   const [displayName, setDisplayName] = useState('');
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<CardsToReview | null>(null);
   const valid = MEMBER_ID.test(memberId.trim()) && displayName.trim().length > 0 && consent;
 
   const save = async () => {
@@ -123,12 +128,27 @@ export function IllustrationSubjectsPanel({ context }: { context: StudioContext 
         Photos privées : jamais publiées, servies seulement aux admins, réencodées à l’import (métadonnées et position GPS retirées). Une photo nette du visage,
         de face, suffit ; jusqu’à {TCG_ILLUSTRATION_PHOTOS_PER_MEMBER} par membre.
       </p>
+      {review && review.cards.length > 0 && (
+        <div className="rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-sm text-amber-100" role="status">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-semibold">Ces cartes montrent encore {review.memberName} : remplace leur illustration dans l’atelier des cartes.</p>
+            <button type="button" aria-label="Fermer la liste" className="shrink-0 text-amber-100/70 hover:text-amber-50" onClick={() => setReview(null)}>
+              <X size={14} />
+            </button>
+          </div>
+          <ul className="mt-1.5 list-disc pl-5 text-xs">
+            {review.cards.map(card => (
+              <li key={card.cardId}>{card.label}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {studio.subjects.length === 0 ? (
         <p className="text-sm text-white/45">Aucun membre pour l’instant.</p>
       ) : (
         <div className="grid gap-2 lg:grid-cols-2">
           {studio.subjects.map(subject => (
-            <SubjectRow key={subject.memberId} context={context} subject={subject} />
+            <SubjectRow key={subject.memberId} context={context} subject={subject} onRemoved={setReview} />
           ))}
         </div>
       )}
