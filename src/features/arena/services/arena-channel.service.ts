@@ -226,14 +226,17 @@ export class ArenaChannelService implements ArenaAnnouncer {
     const adopted = resumed ? await this.onChannel(session, () => this.deps.gateway.findMessageWithButton(target, revealButtonId(edition.id, match.id))) : null;
     const now = this.deps.now();
     const revealAt = new Date(now.getTime() + REVEAL_DELAY_MS);
-    const posted =
-      adopted && adopted !== 'gone'
-        ? { channelId: target, messageId: adopted }
-        : await this.post(session, hiddenReplayCard(edition, session.discipline, match, publicViewer(edition, session.record.replays, now), revealAt));
+    const card = hiddenReplayCard(edition, session.discipline, match, publicViewer(edition, session.record.replays, now), revealAt);
+    const posted = adopted && adopted !== 'gone' ? await this.adoptReplay(target, adopted, card) : await this.post(session, card);
     if (!posted || posted === 'gone') return;
     const post: ArenaReplayPost = { matchId: match.id, channelId: posted.channelId, messageId: posted.messageId, postedAt: now, revealAt, revealedAt: null };
     await this.deps.store.addReplay(session.record.editionId, post);
     session.record = { ...session.record, replays: [...session.record.replays, post] };
+  }
+
+  private async adoptReplay(channelId: string, messageId: string, card: ArenaMessage): Promise<{ channelId: string; messageId: string } | null> {
+    if (!(await this.deps.gateway.edit(channelId, messageId, card))) return null;
+    return { channelId, messageId };
   }
 
   private async revealDue(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
