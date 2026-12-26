@@ -102,11 +102,11 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   programme et les cartes nomment un participant seulement si son affiche ne dépend d'aucun résultat
   encore caché (`matchView` avec ce spectateur, plus les tours suisses tirés d'après le tour d'avant) ;
   sinon « Vainqueur U1.1 », « Qualifié du Swiss »… La carte d'un reset de grande finale attend que la
-  grande finale soit publique. Le suivi tait le champion et le palmarès n'est publié qu'une fois tous les
-  résultats publics ; l'archivage suit. Aucun pronostic.
+  grande finale soit publique. Le suivi tait le champion et le palmarès n'est publié qu'une fois toutes les
+  cartes éditées (une édition en échec est retentée et bloque palmarès et archivage). Aucun pronostic.
 - **Doublons et reprise** : chaque clé est réservée en base avant l'envoi. Une carte réservée sans
   enregistrement (crash, accusé perdu) est retrouvée parmi les 100 derniers messages par son bouton
-  avant tout renvoi. Une création interrompue reprend la catégorie et les salons du même nom.
+  avant tout renvoi ; elle garde l'heure de publication du message retrouvé. Une création interrompue reprend la catégorie et les salons du même nom.
 - **Repli** : sans permission ou si Discord refuse, tout part dans le salon des annonces (la catégorie
   vide est retirée) ; discussion impossible à créer : avertissement, le reste continue.
 - **Fin** : les deux salons sont verrouillés et restent dans la catégorie (la catégorie d'archive ne

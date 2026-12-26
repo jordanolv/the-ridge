@@ -107,7 +107,7 @@ export function discordArenaChannels(client: Client, options: ArenaDiscordChanne
       const recent = await channel.messages.fetch({ limit: 100 });
       const marker = `"custom_id":${JSON.stringify(customId)}`;
       const found = [...recent.values()].find(message => message.author.id === client.user?.id && JSON.stringify(message.components.map(component => component.toJSON())).includes(marker));
-      return found?.id ?? null;
+      return found ? { messageId: found.id, postedAt: found.createdAt } : null;
     },
 
     async createChannel(name, categoryId, access: ArenaChannelAccess = 'readonly') {

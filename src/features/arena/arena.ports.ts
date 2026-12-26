@@ -175,7 +175,7 @@ export interface ArenaChannelGateway<Message> {
   createChannel(name: string, categoryId: string | null, access?: ArenaChannelAccess): Promise<string>;
   /** Placée juste sous `anchorId` quand il existe ; lève `ArenaChannelPermissionError` sans *Gérer les salons*. */
   createCategory(name: string, anchorId: string | null): Promise<string>;
-  findMessageWithButton(channelId: string, customId: string): Promise<string | null>;
+  findMessageWithButton(channelId: string, customId: string): Promise<{ messageId: string; postedAt: Date } | null>;
   /** Lève `ArenaChannelGoneError` si le salon n'existe plus. */
   post(channelId: string, message: Message): Promise<string>;
   /** Faux si le message n'existe plus ; lève `ArenaChannelGoneError` si le salon n'existe plus. */

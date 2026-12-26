@@ -228,6 +228,7 @@ test('accusé perdu : une carte envoyée mais non enregistrée est retrouvée pa
   assert.equal(stranded.replays.length, 0);
   assert.equal(cards(harness).length, 1, 'la carte est pourtant partie');
 
+  harness.setNow(new Date(START.getTime() + 3 * 3600_000));
   await restartedService(harness).sync();
   const posted = cards(harness);
   const matchIds = posted.map(card => revealIdOf(card).matchId);
@@ -235,6 +236,35 @@ test('accusé perdu : une carte envoyée mais non enregistrée est retrouvée pa
   const record = (await harness.channels.byEdition(edition.id))!;
   assert.equal(record.replays.length, posted.length);
   for (const post of record.replays) assert.ok(posted.some(card => card.id === post.messageId), 'chaque carte enregistrée est celle publiée');
+  const adopted = record.replays.find(post => post.messageId === posted[0].id)!;
+  assert.equal(adopted.revealAt.getTime(), START.getTime() + REVEAL_DELAY_MS, 'la carte retrouvée garde l’échéance de sa publication');
+});
+
+test('une révélation en échec bloque le palmarès et l’archivage jusqu’à sa réussite', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  await runToEnd(harness);
+  harness.gateway.failOn('edit', 1000, infoId(harness));
+  let at = START.getTime();
+  const advance = async (by: number) => {
+    at += by;
+    harness.setNow(new Date(at));
+    await harness.channelService.sync();
+  };
+  for (let i = 0; i < 4; i++) await advance(REVEAL_DELAY_MS);
+  const blocked = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(blocked.replays.length > 0 && blocked.replays.every(post => !post.revealedAt), 'rien n’est tenu pour révélé tant que l’édition échoue');
+  assert.ok(!blocked.archivedAt);
+  assert.ok(!harness.gateway.in(infoId(harness)).some(message => message.json.includes('Palmarès')));
+  assert.ok(harness.warnings.some(warning => /non révélé, nouvel essai/.test(warning)));
+
+  harness.gateway.failures.length = 0;
+  for (let i = 0; i < 4 && !(await harness.channels.byEdition(edition.id))!.archivedAt; i++) await advance(i === 0 ? 5 * MINUTE : REVEAL_DELAY_MS);
+  const settled = (await harness.channels.byEdition(edition.id))!;
+  assert.ok(settled.replays.every(post => post.revealedAt));
+  assert.ok(settled.archivedAt);
+  assert.equal(harness.gateway.in(infoId(harness)).filter(message => message.json.includes('Palmarès')).length, 1);
+  assert.ok(cards(harness).every(card => SCORE.test(card.json)));
 });
 
 test('sans Gérer les salons : repli sur le salon des annonces, cartes et révélations comprises', async () => {

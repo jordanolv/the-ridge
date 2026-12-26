@@ -85,13 +85,10 @@ function replayableMatches(edition: ArenaEditionRecord, record: ArenaChannelReco
   return edition.matches.filter(match => completedSteps.has(match.step) && isPubliclyPostable(edition, match, viewer)).sort(byStepThenSlot);
 }
 
-export function resultsSettled(edition: ArenaEditionRecord, record: ArenaChannelRecord, now: Date): boolean {
+export function resultsSettled(edition: ArenaEditionRecord, record: ArenaChannelRecord): boolean {
   const posted = new Map(record.replays.map(post => [post.matchId, post]));
   const pending = edition.matches.filter(match => !match.bye && !match.skipped && match.winner);
-  return pending.every(match => {
-    const post = posted.get(match.id);
-    return post && post.revealAt <= now;
-  });
+  return pending.every(match => Boolean(posted.get(match.id)?.revealedAt));
 }
 
 export function categoryAnnouncements(edition: ArenaEditionRecord, discipline: AnyDiscipline, record: ArenaChannelRecord, now: Date): ChannelItem[] {
@@ -106,7 +103,7 @@ export function categoryAnnouncements(edition: ArenaEditionRecord, discipline: A
     for (const match of edition.matches.filter(candidate => daySteps.has(candidate.step) && replayable.has(candidate.id)).sort(byStepThenSlot)) items.push({ key: replayKey(match), replay: match });
     earlierDaysComplete &&= day.complete;
   }
-  if (edition.status === 'finished' && resultsSettled(edition, record, now)) items.push({ key: 'awards', message: awardsMessage(edition, discipline) });
+  if (edition.status === 'finished' && resultsSettled(edition, record)) items.push({ key: 'awards', message: awardsMessage(edition, discipline) });
   if (edition.status === 'cancelled') items.push({ key: 'cancelled', message: [arenaAnnouncement('cancelled', edition, discipline)] });
   return items;
 }
@@ -224,19 +221,16 @@ export class ArenaChannelService implements ArenaAnnouncer {
     if (!resumed && !(await this.deps.store.claim(session.record.editionId, key))) return;
     session.record = resumed ? session.record : { ...session.record, posted: [...session.record.posted, key] };
     const adopted = resumed ? await this.onChannel(session, () => this.deps.gateway.findMessageWithButton(target, revealButtonId(edition.id, match.id))) : null;
-    const now = this.deps.now();
-    const revealAt = new Date(now.getTime() + REVEAL_DELAY_MS);
-    const card = hiddenReplayCard(edition, session.discipline, match, publicViewer(edition, session.record.replays, now), revealAt);
-    const posted = adopted && adopted !== 'gone' ? await this.adoptReplay(target, adopted, card) : await this.post(session, card);
+    const found = adopted && adopted !== 'gone' ? adopted : null;
+    const postedAt = found?.postedAt ?? this.deps.now();
+    const revealAt = new Date(postedAt.getTime() + REVEAL_DELAY_MS);
+    const posted = found
+      ? { channelId: target, messageId: found.messageId }
+      : await this.post(session, hiddenReplayCard(edition, session.discipline, match, publicViewer(edition, session.record.replays, postedAt), revealAt));
     if (!posted || posted === 'gone') return;
-    const post: ArenaReplayPost = { matchId: match.id, channelId: posted.channelId, messageId: posted.messageId, postedAt: now, revealAt, revealedAt: null };
+    const post: ArenaReplayPost = { matchId: match.id, channelId: posted.channelId, messageId: posted.messageId, postedAt, revealAt, revealedAt: null };
     await this.deps.store.addReplay(session.record.editionId, post);
     session.record = { ...session.record, replays: [...session.record.replays, post] };
-  }
-
-  private async adoptReplay(channelId: string, messageId: string, card: ArenaMessage): Promise<{ channelId: string; messageId: string } | null> {
-    if (!(await this.deps.gateway.edit(channelId, messageId, card))) return null;
-    return { channelId, messageId };
   }
 
   private async revealDue(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {

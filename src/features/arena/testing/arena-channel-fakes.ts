@@ -13,6 +13,7 @@ export interface FakeMessage {
   channelId: string;
   json: string;
   edits: number;
+  postedAt: Date;
 }
 
 type FailingOp = 'post' | 'post-lost-ack' | 'edit' | 'move' | 'lock' | 'create' | 'find';
@@ -21,6 +22,7 @@ export class FakeChannelGateway implements ArenaChannelGateway<ArenaMessage> {
   readonly channels = new Map<string, { name: string; categoryId: string | null; access?: ArenaChannelAccess; locked?: boolean }>();
   readonly createdCategories = new Map<string, { name: string; anchorId: string | null }>();
   denyCategory = false;
+  clock: () => Date = () => new Date();
   readonly foreignInCategory = new Map<string, number>();
   readonly messages: FakeMessage[] = [];
   readonly deleted: string[] = [];
@@ -85,14 +87,15 @@ export class FakeChannelGateway implements ArenaChannelGateway<ArenaMessage> {
     if (!this.existing.has(channelId)) throw new ArenaChannelGoneError(channelId);
     this.maybeFail('find', channelId);
     const marker = `"custom_id":${JSON.stringify(customId)}`;
-    return this.in(channelId).find(message => message.json.includes(marker))?.id ?? null;
+    const found = this.in(channelId).find(message => message.json.includes(marker));
+    return found ? { messageId: found.id, postedAt: found.postedAt } : null;
   }
 
   async post(channelId: string, message: ArenaMessage) {
     if (!this.existing.has(channelId)) throw new ArenaChannelGoneError(channelId);
     this.maybeFail('post', channelId);
     const id = `message-${++this.sequence}`;
-    this.messages.push({ id, channelId, json: render(message), edits: 0 });
+    this.messages.push({ id, channelId, json: render(message), edits: 0, postedAt: this.clock() });
     this.maybeFail('post-lost-ack', channelId);
     return id;
   }
@@ -146,6 +149,7 @@ export function arenaChannelHarness<Profile = KickoffProfile, Settings = Kickoff
   const warnings: string[] = [];
   let now = start ?? new Date('2026-12-24T10:00:00Z');
   const clock = () => now;
+  gateway.clock = clock;
   const channelService = new ArenaChannelService({
     store: harness.channels,
     async resolve(editionId) {

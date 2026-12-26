@@ -85,7 +85,8 @@ test('catégorie : placée sous l’ancre, refusée sans Gérer les salons', asy
 });
 
 test('reprise d’une carte : seul un message du bot portant ce bouton est retenu', async () => {
-  const message = (id: string, author: string, customId: string) => ({ id, author: { id: author }, components: [{ toJSON: () => ({ type: 17, components: [{ type: 1, components: [{ type: 2, custom_id: customId }] }] }) }] });
+  const createdAt = new Date('2026-12-27T21:00:00Z');
+  const message = (id: string, author: string, customId: string) => ({ id, author: { id: author }, createdAt, components: [{ toJSON: () => ({ type: 17, components: [{ type: 1, components: [{ type: 2, custom_id: customId }] }] }) }] });
   const recent = new Map([
     ['m1', message('m1', 'membre', 'arena:reveal:e:U1.1')],
     ['m2', message('m2', 'bot', 'arena:reveal:e:U1.10')],
@@ -93,6 +94,6 @@ test('reprise d’une carte : seul un message du bot portant ce bouton est reten
   ]);
   const info = { id: 'info', type: ChannelType.GuildText, messages: { fetch: async () => recent } };
   const { gateway } = guildWith({ info });
-  assert.equal(await gateway.findMessageWithButton('info', 'arena:reveal:e:U1.1'), 'm3');
+  assert.deepEqual(await gateway.findMessageWithButton('info', 'arena:reveal:e:U1.1'), { messageId: 'm3', postedAt: createdAt });
   assert.equal(await gateway.findMessageWithButton('info', 'arena:reveal:e:U2.1'), null);
 });
