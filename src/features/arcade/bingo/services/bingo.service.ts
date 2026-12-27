@@ -40,7 +40,7 @@ import { discordPanelMessages } from '../../../../shared/discord/panel-messages'
 import { LivePanel } from '../../../../shared/discord/live-panel';
 import { sendTransientNotice } from '../../../../shared/discord/transient-notice';
 import { buildBingoBoard, type BingoBoardView } from './bingo-board';
-import { BingoMessageCleaner } from './bingo-message-cleaner';
+import { GameMessageCleaner } from '../../../../shared/discord/game-message-cleaner';
 import { launchBingo } from './bingo-launch';
 import {
   cooldownOf,
@@ -95,7 +95,7 @@ export class BingoService {
   private static board: LivePanel | null = null;
   private static boardKey: string | null = null;
   private static readonly lastNoticeAt = new Map<string, number>();
-  private static readonly cleaner = new BingoMessageCleaner(
+  private static readonly cleaner = new GameMessageCleaner(
     (channelId) =>
       void LogService.warning(
         `Il me manque *Gérer les messages* dans <#${channelId}> : les numéros joués restent dans le salon le temps de la partie. Le tableau, lui, est à jour.`,

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DiscordAPIError, RESTJSONErrorCodes } from 'discord.js';
-import { BingoMessageCleaner } from './bingo-message-cleaner';
+import { GameMessageCleaner } from './game-message-cleaner';
 
 const apiError = (code: number) =>
   new DiscordAPIError({ code, message: 'refus' }, code, 403, 'DELETE', 'https://discord.com/api/v10/channels/jeux/messages/1', { body: undefined });
@@ -21,20 +21,20 @@ function message(outcome: 'ok' | number) {
 }
 
 test('message de jeu supprimé', async () => {
-  const cleaner = new BingoMessageCleaner(() => assert.fail('pas d’avertissement'));
+  const cleaner = new GameMessageCleaner(() => assert.fail('pas d’avertissement'));
   const entry = message('ok');
   assert.equal(await cleaner.remove(entry), true);
   assert.equal(entry.calls, 1);
 });
 
 test('déjà supprimé par quelqu’un d’autre : rien à signaler', async () => {
-  const cleaner = new BingoMessageCleaner(() => assert.fail('pas d’avertissement'), () => assert.fail('pas d’erreur'));
+  const cleaner = new GameMessageCleaner(() => assert.fail('pas d’avertissement'), () => assert.fail('pas d’erreur'));
   assert.equal(await cleaner.remove(message(RESTJSONErrorCodes.UnknownMessage)), true);
 });
 
 test('sans « Gérer les messages » : un seul avertissement, plus aucune tentative jusqu’à la partie suivante', async () => {
   const warnings: string[] = [];
-  const cleaner = new BingoMessageCleaner((channelId) => warnings.push(channelId));
+  const cleaner = new GameMessageCleaner((channelId) => warnings.push(channelId));
 
   const first = message(RESTJSONErrorCodes.MissingPermissions);
   assert.equal(await cleaner.remove(first), false);
@@ -58,7 +58,7 @@ test('sans « Gérer les messages » : un seul avertissement, plus aucune tentat
 
 test('autre erreur Discord : signalée, la suppression reste active', async () => {
   const errors: unknown[] = [];
-  const cleaner = new BingoMessageCleaner(() => assert.fail('pas d’avertissement'), (error) => errors.push(error));
+  const cleaner = new GameMessageCleaner(() => assert.fail('pas d’avertissement'), (error) => errors.push(error));
   assert.equal(await cleaner.remove(message(RESTJSONErrorCodes.UnknownChannel)), false);
   assert.equal(errors.length, 1);
   assert.equal(cleaner.deletes, true);
