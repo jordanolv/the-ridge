@@ -152,6 +152,15 @@ export const ArenaViewerRepository: ArenaViewerStore = {
     if (keys.length === 0) return;
     await ArenaViewerModel.updateOne({ userId }, { $addToSet: { revealed: { $each: [...keys] } } }, { upsert: true });
   },
+
+  async conceal(userId, keys) {
+    if (keys === 'all') {
+      await ArenaViewerModel.updateOne({ userId }, { $set: { revealed: [] } });
+      return;
+    }
+    if (keys.length === 0) return;
+    await ArenaViewerModel.updateOne({ userId }, { $pullAll: { revealed: [...keys] } });
+  },
 };
 
 export function arenaSettingsRepository<Settings>(discipline: ArenaDiscipline<unknown, Settings>, now: () => Date): ArenaSettingsStore<Settings> {

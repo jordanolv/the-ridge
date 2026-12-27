@@ -15,8 +15,9 @@ import {
   PartyPopper,
   Sparkles,
   Trophy,
+  type LucideIcon,
 } from 'lucide-react';
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useEffect, type CSSProperties, type ReactNode } from 'react';
 import type {
   ExpeditionTierName,
   HomeActionCard,
@@ -35,6 +36,7 @@ import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
 import { birthdayKpi, RanksCard, SalaryCard, WeekCard } from '../components/profile/ProfileCards';
 import { RarityProgressList } from '../components/profile/RarityProgressList';
 import { Badge, Card, CardTitle, Kpi, LoadFailure, ProgressBar, Skeleton } from '../components/ui';
+import { useArenaSpotlights } from '../lib/arena-live';
 import { useBranding, useInstanceFeatures } from '../lib/branding';
 import { useHasUnreadChangelog } from '../lib/changelog-seen';
 import { useDaily } from '../lib/daily';
@@ -42,6 +44,7 @@ import { formatNumber, formatPartyDate, greeting, plural } from '../lib/format';
 import { fetchProfile } from '../lib/member-api';
 import type { Session } from '../lib/session';
 import { useResource, type Resource } from '../lib/use-resource';
+import { STATS_LEADERBOARDS_SECTION, STATS_VIEW_ID, TCG_PEAK_HUNTERS_SECTION, TCG_VIEW_ID } from '../lib/view-redirects';
 import { hasView, VIEWS } from '../views/registry';
 import type { Navigate } from '../views/view';
 
@@ -51,7 +54,23 @@ const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
   { id: 'sommet', label: 'Sommet', color: 'bg-tier-sommet' },
 ];
 
-const SHORTCUT_ORDER = [PEAK_HUNTERS_VIEW_ID, 'shop', 'parties', 'leaderboards', 'stats', 'inventory', 'rocket-league'] as const;
+interface Shortcut {
+  view: string;
+  params?: Record<string, string>;
+  label?: string;
+  icon?: LucideIcon;
+}
+
+const SHORTCUTS: readonly Shortcut[] = [
+  { view: TCG_VIEW_ID },
+  { view: TCG_VIEW_ID, params: { section: TCG_PEAK_HUNTERS_SECTION }, label: 'Peak Hunters', icon: Mountain },
+  { view: 'shop' },
+  { view: 'parties' },
+  { view: STATS_VIEW_ID, params: { section: STATS_LEADERBOARDS_SECTION }, label: 'Classements', icon: Trophy },
+  { view: STATS_VIEW_ID, label: 'Stats' },
+  { view: 'inventory' },
+  { view: 'rocket-league' },
+];
 
 const ACTION_ICONS: Record<HomeActionKind, ReactNode> = {
   daily: <Gift size={18} />,
@@ -236,9 +255,15 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
   const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
   const canOpenPeakHunters = hasView(PEAK_HUNTERS_VIEW_ID, features);
   const canOpenParties = hasView('parties', features);
-  const shortcutViews = SHORTCUT_ORDER.map(id => VIEWS.find(view => view.id === id && hasView(view.id, features))).filter(
-    (view): view is (typeof VIEWS)[number] => Boolean(view),
-  );
+  const shortcuts = SHORTCUTS.flatMap(shortcut => {
+    const view = VIEWS.find(candidate => candidate.id === shortcut.view && hasView(candidate.id, features));
+    return view ? [{ ...shortcut, label: shortcut.label ?? view.label, icon: shortcut.icon ?? view.icon }] : [];
+  });
+  const { spotlights, refresh: refreshArena } = useArenaSpotlights();
+  useEffect(refreshArena, [refreshArena]);
+  const hasActions = home.actions.length > 0;
+  const topColumns = ['minmax(0,1fr)', ...spotlights.map(() => 'minmax(0,1fr)'), ...(hasActions ? ['minmax(0,2fr)'] : [])].join(' ');
+  const topSingles = 1 + spotlights.length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -255,29 +280,49 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
         </div>
       </header>
 
-      <WhatsNewBanner
-        version={home.latestVersion}
-        unread={hasUnreadChangelog}
-        onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
-      />
-
-      {hasView('rocket-league', features) && <ArenaSpotlight session={session} discipline="rocket-league" onNavigate={onNavigate} />}
-
-      {home.actions.length > 0 && (
-        <Card delay={40}>
-          <CardTitle
-            icon={<Sparkles size={16} />}
-            aside={<Badge className="text-glow-cyan">{plural(home.actions.length, 'action')}</Badge>}
-          >
-            Quoi faire maintenant
-          </CardTitle>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {home.actions.map(action => (
-              <ActionTile key={action.id} action={action} onNavigate={onNavigate} />
-            ))}
-          </div>
-        </Card>
+      {shortcuts.length > 0 && (
+        <nav aria-label="Raccourcis rapides" data-testid="home-shortcuts" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
+          {shortcuts.map(({ view, params, label, icon: Icon }) => (
+            <button
+              key={`${view}:${label}`}
+              onClick={() => onNavigate(view, params)}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-white/80 transition hover:border-white/25 hover:bg-white/10 hover:text-white"
+            >
+              <Icon size={15} className="text-glow-cyan" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
       )}
+
+      <div className="@container" data-testid="home-top">
+        <div
+          className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:items-start @5xl:[grid-template-columns:var(--home-top)]"
+          style={{ '--home-top': topColumns } as CSSProperties}
+        >
+          <WhatsNewBanner
+            className={`h-full @5xl:h-auto ${topSingles % 2 === 1 ? '@2xl:@max-5xl:col-span-2' : ''}`}
+            version={home.latestVersion}
+            unread={hasUnreadChangelog}
+            onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
+          />
+          {spotlights.map(spotlight => (
+            <ArenaSpotlight key={spotlight.discipline.id} spotlight={spotlight} onNavigate={onNavigate} className="h-full @5xl:h-auto" />
+          ))}
+          {hasActions && (
+            <Card delay={40} className="@container/actions min-w-0 @2xl:col-span-2 @5xl:col-span-1">
+              <CardTitle icon={<Sparkles size={16} />} aside={<Badge className="text-glow-cyan">{plural(home.actions.length, 'action')}</Badge>}>
+                Quoi faire maintenant
+              </CardTitle>
+              <div className="grid grid-cols-1 gap-3 @xl/actions:grid-cols-2" data-testid="home-actions">
+                {home.actions.map(action => (
+                  <ActionTile key={action.id} action={action} onNavigate={onNavigate} />
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+      </div>
 
       {home.emptyState && <EmptyStateCard emptyState={home.emptyState} onNavigate={onNavigate} />}
 
@@ -410,26 +455,6 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
         </Card>
       </div>
 
-      {shortcutViews.length > 0 && (
-        <Card delay={460}>
-          <CardTitle icon={<Compass size={16} />}>Raccourcis rapides</CardTitle>
-          <div className="flex flex-wrap gap-2">
-            {shortcutViews.map(view => {
-              const Icon = view.icon;
-              return (
-                <button
-                  key={view.id}
-                  onClick={() => onNavigate(view.id)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-white/80 transition hover:border-white/25 hover:bg-white/10 hover:text-white"
-                >
-                  <Icon size={15} className="text-glow-cyan" />
-                  <span>{view.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-      )}
     </div>
   );
 }

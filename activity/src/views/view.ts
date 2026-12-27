@@ -21,9 +21,14 @@ export interface ActivityView extends ActivityViewDefinition {
   render: (context: ViewContext) => ReactNode;
   /** Un jeu plein écran : ni barre latérale, ni barre du bas. */
   fullscreen?: boolean;
+  wide?: boolean;
+  /** `false` : vue devenue sous-onglet d’une autre, encore ouverte par ses liens mais absente du menu. */
+  menu?: false;
 }
 
-export const defineView = (definition: ActivityViewDefinition, icon: LucideIcon, render: ActivityView['render'], options: { fullscreen?: boolean } = {}): ActivityView => ({
+type ViewOptions = Pick<ActivityView, 'fullscreen' | 'wide' | 'menu'>;
+
+export const defineView = (definition: ActivityViewDefinition, icon: LucideIcon, render: ActivityView['render'], options: ViewOptions = {}): ActivityView => ({
   ...definition,
   icon,
   render,

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NO_REWARDS } from './arena.rules';
-import { FORMAT_PRESETS, validateFormat } from './formats/format.rules';
+import { FORMAT_PRESETS, TIEBREAK_LABELS, validateFormat } from './formats/format.rules';
+import { planFormat, rankedPhase } from './formats/phases';
 import { rocketLeague } from './modules/rocket-league/rocket-league.module';
 import { runToEnd } from './stepwise';
 import { combinedLedger, disciplineHarness, kickoffLaunch, MemoryEditionStore, type HarnessOptions } from './testing/arena-fakes';
@@ -188,9 +189,12 @@ test('anti-spoiler : quand le classement suisse départage les qualifiés, le ta
   const swiss = edition.matches.filter(match => match.phase === 0 && match.winner && !match.bye).sort((left, right) => left.round - right.round);
   const bracketNames = async () => (await harness.player.summary(member('1'))).edition!.phases[1].sections.flatMap(section => section.rounds).flatMap(round => round.matches).flatMap(match => [match.a, match.b]).filter(slot => slot.kind === 'entrant').length;
   for (const match of swiss.slice(0, -1)) assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
+  const swissRanks = async () => (await harness.player.summary(member('1'))).edition!.phases[0].sections[0].table?.ranks;
   assert.equal(await bracketNames(), 0, 'un seul match suisse caché suffit à masquer le tableau');
+  assert.equal(await swissRanks(), 'record', 'suisse pas toute vue : rang au bilan, sans départage affirmé');
   assert.equal((await harness.player.reveal('1', { matchId: swiss.at(-1)!.id }, edition.id)).ok, true);
   assert.ok((await bracketNames()) >= 2, 'suisse vue : le tableau nomme les qualifiés');
+  assert.equal(await swissRanks(), 'position', 'suisse vue : rangs du moteur, départages compris');
 });
 
 test('anti-spoiler : une exemption suisse ne coupe pas la chaîne, le match suivant attend le match d’avant l’exemption', async () => {
@@ -280,4 +284,49 @@ test('suisse en dernière phase, tout vu : le classement suit les départages, c
       assert.deepEqual(standings.slice(0, 2).map(standing => standing.entrant.id), [podium.champion!.id, podium.finalist!.id], `${size} joueurs, ${wins} victoires`);
     }
   }
+});
+
+test('ligue : vrai classement (rang moteur, départages, seuil de qualification) et rien ne fuit tant que l’anti-spoiler masque tout', async () => {
+  const harness = duel();
+  const format = FORMAT_PRESETS.find(preset => preset.id === 'league-playoffs')!.format;
+  await harness.lifecycle.launch({ ...harness.settings.settings.defaults, startsAt: '2026-12-26T19:00:00.000Z', size: 6, format, rewards: NO_REWARDS });
+  assert.equal((await harness.player.saveProfile(member('1'), { power: 5 })).ok, true);
+  assert.equal((await harness.player.register(member('1'), 'join')).ok, true);
+  const leaguePlayed = async () => {
+    const latest = (await harness.editions.latest())!;
+    return latest.matches.some(match => match.phase === 0) && latest.matches.filter(match => match.phase === 0).every(match => match.winner);
+  };
+  for (let i = 0; i < 20 && !(await leaguePlayed()); i++) await harness.lifecycle.forceNext();
+  assert.ok(await leaguePlayed());
+  const edition = (await harness.editions.latest())!;
+  const league = async () => (await harness.player.summary(member('1'))).edition!.phases[0].sections[0];
+
+  const masked = await league();
+  assert.deepEqual(masked.table, {
+    qualifying: 4,
+    qualifyingTo: 'Élimination simple',
+    recordTarget: null,
+    tiebreaks: format.tiebreaks.map(key => ({ key, label: TIEBREAK_LABELS[key] })),
+    ranks: 'position',
+  });
+  assert.deepEqual(
+    masked.standings!.map(standing => standing.entrant.id),
+    edition.entrants.map(entrant => entrant.id),
+    'sans match vu, l’ordre est celui du tirage',
+  );
+  assert.ok(masked.standings!.every(standing => standing.wins + standing.losses + standing.gamesWon + standing.gamesLost + standing.buchholz === 0 && standing.status === 'active' && standing.behind));
+
+  assert.equal((await harness.player.reveal('1', 'all', edition.id)).ok, true);
+  const shown = await league();
+  const plans = planFormat(edition.format, edition.size);
+  const engine = rankedPhase(plans[0], edition.entrants.map(entrant => ({ id: entrant.id, lastMatch: null })), edition.matches, edition.format);
+  assert.deepEqual(shown.standings!.map(standing => standing.entrant.id), engine.map(standing => standing.id));
+  assert.deepEqual(shown.standings!.map(standing => standing.status), ['qualified', 'qualified', 'qualified', 'qualified', 'eliminated', 'eliminated']);
+  assert.deepEqual(
+    shown.standings!.map(standing => [standing.wins, standing.losses, standing.gamesWon, standing.gamesLost]),
+    engine.map(standing => [standing.wins, standing.losses, standing.gamesWon, standing.gamesLost]),
+  );
+
+  assert.equal((await harness.player.conceal('1', edition.id)).ok, true);
+  assert.deepEqual((await league()).standings!.map(standing => standing.entrant.id), edition.entrants.map(entrant => entrant.id), 'remasqué : retour à l’ordre du tirage');
 });

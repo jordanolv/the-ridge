@@ -9,7 +9,7 @@ le 2026-12-23 :
    coupure des sources Peak Hunters et ouverture de l'onglet à tous ;
 3. échanges asynchrones et album par série.
 
-**Tant que la bascule n'a pas commencé, Peak Hunters tourne comme avant.** L'onglet 🃏 Cartes est
+**Tant que la bascule n'a pas commencé, Peak Hunters tourne comme avant.** L'onglet 🃏 Ridge TCG est
 ouvert à tous ; avant l'activation il annonce seulement l'arrivée des cartes, et ses routes refusent
 achats et ouvertures (`disabled`).
 
@@ -126,7 +126,7 @@ Les valeurs par défaut sont à valider en jeu.
 
 ## Échanges
 
-Onglet 🃏 Cartes → *Échanges* (`section=trades`, badge du nombre d'offres reçues en attente) et *Album*
+Onglet 🃏 Ridge TCG → *Échanges* (`section=trades`, badge du nombre d'offres reçues en attente) et *Album*
 pour proposer : depuis son album (menu d'une carte ou sélection multiple, puis choix du membre et de ses
 cartes) ou depuis l'album d'un membre (`section=album&user=<id>`). Le compositeur affiche l'équivalence au fil
 de la sélection (`tradeBalance`, même règle que `checkTradeCards`). Routes `GET /api/activity/tcg/trades`, `POST /api/activity/tcg/trades`,

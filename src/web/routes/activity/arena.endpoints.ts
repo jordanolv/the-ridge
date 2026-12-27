@@ -90,16 +90,25 @@ export function registerArenaEndpoints(router: Router, deps: ArenaEndpointDeps):
     res.json({ antiSpoiler: req.body.enabled });
   });
 
+  const validEdition = (editionId: unknown, res: Response) => {
+    if (editionId === undefined || (typeof editionId === 'string' && EDITION_ID.test(editionId))) return true;
+    res.status(400).json({ error: 'Édition invalide' });
+    return false;
+  };
+
   route('post', '/reveal', async (req, res, member, service) => {
     const { matchId, all, finalOf, editionId } = req.body ?? {};
-    if (editionId !== undefined && !(typeof editionId === 'string' && EDITION_ID.test(editionId))) {
-      res.status(400).json({ error: 'Édition invalide' });
-      return;
-    }
+    if (!validEdition(editionId, res)) return;
     if (all === true) return reply(res, await service.reveal(member.id, 'all', editionId));
     if (typeof matchId === 'string' && ARENA_MATCH_ID.test(matchId)) return reply(res, await service.reveal(member.id, { matchId }, editionId));
     if (typeof finalOf === 'string' && EDITION_ID.test(finalOf)) return reply(res, await service.revealFinal(member.id, finalOf));
     res.status(400).json({ error: 'Match invalide' });
+  });
+
+  route('post', '/conceal', async (req, res, member, service) => {
+    const { editionId } = req.body ?? {};
+    if (!validEdition(editionId, res)) return;
+    reply(res, await service.conceal(member.id, editionId));
   });
 
   route('get', '/matches/:id', async (req, res, member, service) => {

@@ -351,16 +351,37 @@ test('double élimination : le reset de grande finale reste masqué tant que la 
   assert.deepEqual(outcomes, new Set(['skipped', 'revealed']));
 });
 
-test('anti-spoiler coupé puis réactivé : les résultats déjà affichés restent vus', async () => {
+test('anti-spoiler réactivé : tout est remasqué depuis le début de l’édition, matchs déjà vus et finales passées compris', async () => {
   const harness = arenaHarness();
   await harness.lifecycle.launch(launchInput());
   await registered(harness, ['1', '2']);
   await harness.lifecycle.forceNext();
   await harness.lifecycle.forceNext();
+  const target = allMatches(await harness.player.summary(member('1'))).find(match => match.state === 'unseen' && match.watchable)!;
+  assert.equal((await harness.player.reveal('1', { matchId: target.id })).ok, true);
   await harness.player.setAntiSpoiler('1', false);
   await harness.player.setAntiSpoiler('1', true);
-  const states = allMatches(await harness.player.summary(member('1'))).filter(match => match.stage === 'swiss' && match.round === 0).map(match => match.state);
-  assert.deepEqual(new Set(states), new Set(['revealed']));
+  const summary = await harness.player.summary(member('1'));
+  const played = allMatches(summary).filter(match => match.state !== 'scheduled' && !match.bye);
+  assert.ok(played.length > 0);
+  assert.ok(played.every(match => match.state === 'unseen' && match.wins === undefined && match.winner === undefined));
+  assert.ok(swissSection(summary.edition!).standings!.every(standing => standing.wins === 0 && standing.losses === 0));
+});
+
+test('remasquer l’édition : les résultats révélés redeviennent cachés, l’anti-spoiler reste actif', async () => {
+  const harness = arenaHarness();
+  await harness.lifecycle.launch(launchInput());
+  await registered(harness, ['1', '2']);
+  await harness.lifecycle.forceNext();
+  await harness.lifecycle.forceNext();
+  assert.equal((await harness.player.reveal('1', 'all')).ok, true);
+  assert.ok(allMatches(await harness.player.summary(member('1'))).some(match => match.state === 'revealed'));
+  const result = await harness.player.conceal('1');
+  assert.ok(result.ok && result.data.concealed > 0);
+  const summary = await harness.player.summary(member('1'));
+  assert.equal(summary.me.antiSpoiler, true);
+  assert.ok(allMatches(summary).every(match => match.state !== 'revealed'));
+  assert.equal(summary.leaderboards!.boards.every(leaderboard => leaderboard.rows.length === 0), true);
 });
 
 test('inscriptions en rafale : aucune erreur, le tableau ne déborde pas', async () => {

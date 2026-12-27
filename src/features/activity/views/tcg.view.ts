@@ -1,3 +1,3 @@
 import { defineActivityView } from '../activity-views';
 
-export default defineActivityView({ id: 'tcg', label: 'Cartes', emoji: '🃏', order: 9, params: ['section', 'user'] });
+export default defineActivityView({ id: 'tcg', label: 'Ridge TCG', emoji: '🃏', order: 9, params: ['section', 'tab', 'user'] });

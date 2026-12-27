@@ -9,7 +9,7 @@ const VIEW_FILE = /\.view\.(ts|js)$/;
 let rawViews: ActivityViewDefinition[] | null = null;
 
 function isViewEnabled(view: ActivityViewDefinition, env: NodeJS.ProcessEnv = process.env): boolean {
-  if (view.id === 'rocket-league') return isRocketLeagueEnabled(env);
+  if (view.id === 'rocket-league' || view.id === 'arena') return isRocketLeagueEnabled(env);
   return true;
 }
 

@@ -8,6 +8,13 @@ on:
       - 'activity/src/components/admin/arena/**'
       - 'activity/src/lib/arena-*.ts'
       - 'activity/src/pages/RocketLeague.tsx'
+      - 'activity/src/pages/Arena.tsx'
+      - 'activity/src/views/**'
+      - 'activity/src/App.tsx'
+      - 'activity/src/components/Navigation.tsx'
+      - 'activity/src/pages/Tcg.tsx'
+      - 'activity/src/pages/Stats.tsx'
+      - 'activity/src/pages/PeakHunters.tsx'
       - 'activity/src/pages/Home.tsx'
       - 'activity/e2e/kickoff.mjs'
       - 'src/features/arena/**'
@@ -16,7 +23,7 @@ on:
 
 jobs:
   kickoff:
-    name: Kickoff 1v1 (desktop + mobile)
+    name: Arène, accueil et menu (grand écran, bureau, mobile)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

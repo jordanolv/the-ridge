@@ -23,7 +23,9 @@ import type { Session } from '../lib/session';
 import { buyTcgBooster, claimTcgWeekly, fetchTcg, fetchTcgPendingTrades, openTcgBooster, recycleTcgDuplicates, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
 import { useResource } from '../lib/use-resource';
 import tcgView from '../../../src/features/activity/views/tcg.view';
+import { TCG_PEAK_HUNTERS_SECTION } from '../lib/view-redirects';
 import type { Navigate } from '../views/view';
+import { PeakHunters } from './PeakHunters';
 import { TcgAlbum } from './TcgAlbum';
 import { TcgTrades } from './TcgTrades';
 
@@ -438,12 +440,13 @@ function TcgBoosters({ session }: { session: Session }) {
   );
 }
 
-type TcgSection = 'boosters' | 'album' | 'trades';
+type TcgSection = 'boosters' | 'album' | 'trades' | typeof TCG_PEAK_HUNTERS_SECTION;
 
 const SECTIONS: readonly SectionTab<TcgSection>[] = [
   { id: 'boosters', emoji: '🎁', label: 'Boosters' },
   { id: 'album', emoji: '📖', label: 'Album' },
   { id: 'trades', emoji: '🔁', label: 'Échanges' },
+  { id: TCG_PEAK_HUNTERS_SECTION, emoji: '🏔️', label: 'Peak Hunters' },
 ];
 
 function usePendingTrades(session: Session, refreshKey: string): number {
@@ -454,7 +457,7 @@ function usePendingTrades(session: Session, refreshKey: string): number {
 
 const tcgSection = (value: string | undefined): TcgSection => SECTIONS.find(section => section.id === value)?.id ?? 'boosters';
 
-export function Tcg({ session, myId, params, navigate }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate }) {
+export function Tcg({ session, myId, params, navigate, peakHuntersRetired }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate; peakHuntersRetired: boolean }) {
   const section = tcgSection(params.section);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const pendingTrades = usePendingTrades(session, notice?.text ?? '');
@@ -467,14 +470,14 @@ export function Tcg({ session, myId, params, navigate }: { session: Session; myI
   };
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Cartes" subtitle="Ouvre des boosters, complète tes séries et échange tes doubles." />
-      <SectionTabs label="Cartes" tabs={tabs} active={section} onSelect={next => go(next)} />
+      <PageHeader title="Ridge TCG" subtitle="Ouvre des boosters, complète tes séries, échange tes doubles et retrouve ta collection Peak Hunters." />
+      <SectionTabs label="Ridge TCG" tabs={tabs} active={section} onSelect={next => go(next)} />
       {notice && (
         <p role="status" className={`rounded-xl px-4 py-2 text-sm ${notice.tone === 'error' ? 'bg-rose-500/15 text-rose-200' : 'bg-emerald-500/15 text-emerald-200'}`}>
           {notice.text}
         </p>
       )}
-      <div key={`${section}:${params.user ?? ''}`} className="animate-fade-in">
+      <div key={`${section}:${params.tab ?? ''}:${params.user ?? ''}`} className="animate-fade-in">
         {section === 'boosters' && <TcgBoosters session={session} />}
         {section === 'album' && (
           <TcgAlbum
@@ -486,6 +489,9 @@ export function Tcg({ session, myId, params, navigate }: { session: Session; myI
           />
         )}
         {section === 'trades' && <TcgTrades session={session} myId={myId} onNotice={(tone, text) => setNotice({ tone, text })} />}
+        {section === TCG_PEAK_HUNTERS_SECTION && (
+          <PeakHunters session={session} params={{ section: params.tab, user: params.user }} navigate={navigate} retired={peakHuntersRetired} onOpenBoosters={() => go('boosters')} />
+        )}
       </div>
     </div>
   );

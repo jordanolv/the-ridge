@@ -224,10 +224,12 @@ les matchs dont les deux pilotes sont cachés (`concealed` sur le tour) et n'exp
 match (`pool`) que si les deux pilotes sont visibles. Le classement du Swiss compte, pour chaque
 pilote, ses matchs vus d'affilée depuis le tour 1 (`behind` : il en reste à regarder). Le reset
 de grande finale reste « à venir » tant que la grande finale n'est pas vue : qu'il soit joué ou
-non, il se présente pareil. Réactiver l'anti-spoiler marque comme vus les matchs joués
-jusque-là (ils étaient affichés), pour ne pas remettre les classements à zéro. Les classements ne comptent que les matchs vus, le
-Hall of Fame cache le champion d'une finale non vue. Regarder un replay jusqu'au bout (ou
-« Révéler le résultat ») révèle le match.
+non, il se présente pareil. Réactiver l'anti-spoiler remasque tout depuis le début de l'édition, matchs
+déjà vus et finales des éditions passées compris (`conceal('all')` sur `kickoff_viewers`) ; « Remasquer tout »
+(`POST /conceal`) fait de même pour l'édition affichée sans couper le filtre. Les classements ne comptent que
+les matchs révélés, le Hall of Fame cache le champion d'une finale non vue. Regarder un replay jusqu'au bout (ou
+« Révéler le résultat ») révèle le match ; « Tout révéler » demande une confirmation. Ce réglage ne concerne que
+l'Activity : les cartes Discord et leur bouton « Révéler les résultats » suivent leur propre calendrier.
 
 Dans Discord, aucun score, même sous spoiler : un message de passage ne donne que le code et le tour de
 chaque match (`S2.3 · Swiss · tour 2`) et son bouton *Replay*, le résultat se découvre dans l'Activity.
@@ -258,7 +260,8 @@ suppression 30 jours après la fin par défaut (0 = jamais, 1 à 30).
   impossible à éditer ne bloque pas les annonces. Le reset garde son bouton *Replay* même s'il n'est pas
   joué (son absence trahirait la grande finale) ; l'Activity dit alors « Pas de reset ».
 - Boutons : `activity:open:rocket-league?section=kickoff&tab=tableau|classements|pilote`, et
-  `…&edition=<id>&match=<id>` pour un replay. L'Activity ouvre le match si le tableau le dit regardable ;
+  `…&edition=<id>&match=<id>` pour un replay. L'Activity les redirige vers la page Arène
+  (`arena?discipline=rocket-league&…`, `withoutLegacyArenaTab`) : ces liens restent valables. L'Activity ouvre le match si le tableau le dit regardable ;
   sinon, message « se débloque » : l'anti-spoiler reste celui de l'API.
 - Fin (`finished` ou `cancelled`) : verrou réappliqué (si le bot a *Gérer les permissions*, sinon il reste
   celui de la création), déplacé dans la catégorie d'archive si elle est réglée, suivi marqué archivé.
