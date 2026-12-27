@@ -86,7 +86,10 @@ dans `activity/src/components/arena/modules/` (`ArenaModuleView` : avatar, édit
   tour. Replays délégués au module, constructeur de formats dans `activity/src/components/admin/arena/FormatBuilder.tsx`.
 - Classement d'une phase (`ArenaSectionView.standings` + `table`) : tant que tout n'est pas vu, rangé par le
   moteur (`rankStandings`) sur les seuls matchs révélés, puis par ordre du tirage ; tout vu, c'est le
-  classement du moteur. Rien de masqué n'y entre : ni score, ni ordre, ni statut de qualifié.
+  classement du moteur. Rien de masqué n'y entre : ni score, ni ordre, ni statut de qualifié. Exception, la
+  phase suisse pas encore toute jouée et vue (ou qualifiante au bilan) reste rangée au bilan comme l'ancien
+  Kickoff (`legacy.test.ts` fige cet ordre) : `table.ranks = 'record'`, et le front donne le même rang à un
+  même bilan (`standingRanks`) au lieu d'affirmer un départage.
 - Banc d'essai local : `npm run dev:arena -- [discipline] [--open|--next|--phase|--all|--status]`
   (refuse `NODE_ENV=production` et toute Mongo non locale).
 

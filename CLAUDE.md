@@ -289,13 +289,15 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   `rocket-league?section=kickoff`, renvoyé vers `arena`.
 - **Accueil** : raccourcis rapides sous la salutation, puis Nouveautés, Arène (si une édition est annoncée ou en
   cours) et Quoi faire maintenant côte à côte quand le conteneur le permet (requêtes `@container`).
-  Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
+  Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
   publiés). `profile` ouvre l'Accueil, `profile?user=<id>` la fiche publique du membre (`home?user=<id>`,
   `GET /api/activity/members/:id/profile` : ni solde, ni salaire, ni anniversaire ; mêmes règles de serveur
   que la collection d'un autre membre), `discover` la sous-page `home?section=discover` avec « Retour à l'accueil ».
 - **Sous-onglets** : la page n'est remontée que quand la vue change, jamais pour un paramètre (`section`,
   `user`…). Une barre de sous-onglets reste donc fixe ; seul le conteneur du contenu porte une `key` et
-  `animate-fade-in`. Une page qui lit un paramètre doit suivre ses changements sans compter sur un remontage.
+  `animate-fade-in`, sauf s'il contient un élément `backdrop-filter` collant (barre de filtres de Stats) : le fondu y
+  laisse une bande claire au survol (`e2e/home-glass.mjs`). Une page qui lit un paramètre doit suivre ses changements
+  sans compter sur un remontage.
 - **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
   message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*
   (`LaunchIntentStore`, en mémoire, 2 min) puis répond `LAUNCH_ACTIVITY` — en toute première

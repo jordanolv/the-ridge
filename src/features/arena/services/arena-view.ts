@@ -268,20 +268,25 @@ class EditionReader<Profile> {
       qualifyingTo: next ? PHASE_LABELS[next.kind] : null,
       recordTarget: byRecord && plan.config.kind === 'swiss' ? plan.config.wins : null,
       tiebreaks: this.edition.format.tiebreaks.map(key => ({ key, label: TIEBREAK_LABELS[key] })),
+      ranks: 'position',
     };
+  }
+
+  private rankedByRecord(plan: PhasePlan, rows: readonly StandingRow[], matches: readonly ArenaMatch[]): boolean {
+    if (plan.config.kind !== 'swiss') return false;
+    const everythingSeen = rows.every(row => !row.behind) && matches.every(match => match.winner);
+    const settled = everythingSeen && matches.length > 0 && this.isComplete(plan);
+    const last = plan.index === this.edition.format.phases.length - 1;
+    return !settled || (this.qualifiesByRecord(plan) && !last);
   }
 
   private standings(plan: PhasePlan, members: readonly string[], matches: readonly ArenaMatch[]): ArenaStandingView<Profile>[] {
     const rows = this.standingRows(members, matches);
     const config = plan.config;
     const everythingSeen = rows.every(row => !row.behind) && matches.every(match => match.winner);
-    const last = plan.index === this.edition.format.phases.length - 1;
     const statusByRecord = this.qualifiesByRecord(plan);
-    if (config.kind === 'swiss') {
-      const settled = everythingSeen && matches.length > 0 && this.isComplete(plan);
-      if (!settled || (statusByRecord && !last)) {
-        return this.recordTable(rows, row => (statusByRecord ? swissStatus(row, config.wins) : 'active'));
-      }
+    if (config.kind === 'swiss' && this.rankedByRecord(plan, rows, matches)) {
+      return this.recordTable(rows, row => (statusByRecord ? swissStatus(row, config.wins) : 'active'));
     }
     const qualifying = this.qualifyingPlaces(plan);
     if (everythingSeen && matches.length > 0) {
@@ -322,8 +327,10 @@ class EditionReader<Profile> {
     const members = started ? phaseEntrants(this.state, this.plans, plan.index) : [];
     if (config.kind === 'swiss') {
       const rounds = this.rankingRounds(plan, 'swiss', swissRoundCount(config), matches, round => roundName('swiss', 'swiss', round, plan.steps));
-      const standings = ranked ? this.standings(plan, members.map(member => member.id), matches) : null;
-      return [{ key: 'swiss', title: 'Phase suisse', layout: 'rounds', rounds, standings, table: this.table(plan) }];
+      const ids = members.map(member => member.id);
+      const standings = ranked ? this.standings(plan, ids, matches) : null;
+      const ranks = !ranked || this.rankedByRecord(plan, this.standingRows(ids, matches), matches) ? 'record' : 'position';
+      return [{ key: 'swiss', title: 'Phase suisse', layout: 'rounds', rounds, standings, table: { ...this.table(plan), ranks } }];
     }
     if (config.kind === 'league') {
       const rounds = this.rankingRounds(plan, 'league', plan.steps, matches, round => `Journée ${round + 1}`);

@@ -1,4 +1,4 @@
-import type { ArenaRoundView, ArenaStandingView, Tiebreak } from '../../../src/features/arena/arena.types';
+import type { ArenaRoundView, ArenaStandingView, ArenaTableView, Tiebreak } from '../../../src/features/arena/arena.types';
 
 export const BRACKET_COLUMN_MIN_PX = 208;
 
@@ -21,6 +21,11 @@ export function focusedRound(rounds: readonly Pick<ArenaRoundView, 'matches' | '
   if (unseen >= 0) return unseen;
   const upcoming = rounds.findIndex(round => !round.resolved);
   return upcoming >= 0 ? upcoming : null;
+}
+
+export function standingRanks(standings: readonly Pick<ArenaStandingView, 'wins' | 'losses'>[], ranks: ArenaTableView['ranks']): number[] {
+  if (ranks === 'position') return standings.map((_, index) => index + 1);
+  return standings.map(standing => 1 + standings.filter(other => other.wins > standing.wins || (other.wins === standing.wins && other.losses < standing.losses)).length);
 }
 
 export const hasVisibleResults = (standings: readonly Pick<ArenaStandingView, 'wins' | 'losses'>[]) => standings.some(standing => standing.wins + standing.losses > 0);

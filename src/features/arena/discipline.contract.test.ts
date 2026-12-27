@@ -189,9 +189,12 @@ test('anti-spoiler : quand le classement suisse départage les qualifiés, le ta
   const swiss = edition.matches.filter(match => match.phase === 0 && match.winner && !match.bye).sort((left, right) => left.round - right.round);
   const bracketNames = async () => (await harness.player.summary(member('1'))).edition!.phases[1].sections.flatMap(section => section.rounds).flatMap(round => round.matches).flatMap(match => [match.a, match.b]).filter(slot => slot.kind === 'entrant').length;
   for (const match of swiss.slice(0, -1)) assert.equal((await harness.player.reveal('1', { matchId: match.id }, edition.id)).ok, true);
+  const swissRanks = async () => (await harness.player.summary(member('1'))).edition!.phases[0].sections[0].table?.ranks;
   assert.equal(await bracketNames(), 0, 'un seul match suisse caché suffit à masquer le tableau');
+  assert.equal(await swissRanks(), 'record', 'suisse pas toute vue : rang au bilan, sans départage affirmé');
   assert.equal((await harness.player.reveal('1', { matchId: swiss.at(-1)!.id }, edition.id)).ok, true);
   assert.ok((await bracketNames()) >= 2, 'suisse vue : le tableau nomme les qualifiés');
+  assert.equal(await swissRanks(), 'position', 'suisse vue : rangs du moteur, départages compris');
 });
 
 test('anti-spoiler : une exemption suisse ne coupe pas la chaîne, le match suivant attend le match d’avant l’exemption', async () => {
@@ -304,6 +307,7 @@ test('ligue : vrai classement (rang moteur, départages, seuil de qualification)
     qualifyingTo: 'Élimination simple',
     recordTarget: null,
     tiebreaks: format.tiebreaks.map(key => ({ key, label: TIEBREAK_LABELS[key] })),
+    ranks: 'position',
   });
   assert.deepEqual(
     masked.standings!.map(standing => standing.entrant.id),

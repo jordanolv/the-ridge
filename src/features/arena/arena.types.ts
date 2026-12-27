@@ -99,6 +99,7 @@ export interface ArenaTableView {
   qualifyingTo: string | null;
   recordTarget: number | null;
   tiebreaks: { key: Tiebreak; label: string }[];
+  ranks: 'record' | 'position';
 }
 
 export interface ArenaSectionView<Profile = unknown> {

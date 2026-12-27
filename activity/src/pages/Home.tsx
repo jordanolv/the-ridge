@@ -297,17 +297,17 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
 
       <div className="@container" data-testid="home-top">
         <div
-          className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:[grid-template-columns:var(--home-top)]"
+          className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:items-start @5xl:[grid-template-columns:var(--home-top)]"
           style={{ '--home-top': topColumns } as CSSProperties}
         >
           <WhatsNewBanner
-            className={`h-full ${topSingles % 2 === 1 ? '@2xl:@max-5xl:col-span-2' : ''}`}
+            className={`h-full @5xl:h-auto ${topSingles % 2 === 1 ? '@2xl:@max-5xl:col-span-2' : ''}`}
             version={home.latestVersion}
             unread={hasUnreadChangelog}
             onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
           />
           {spotlights.map(spotlight => (
-            <ArenaSpotlight key={spotlight.discipline.id} spotlight={spotlight} onNavigate={onNavigate} className="h-full" />
+            <ArenaSpotlight key={spotlight.discipline.id} spotlight={spotlight} onNavigate={onNavigate} className="h-full @5xl:h-auto" />
           ))}
           {hasActions && (
             <Card delay={40} className="@container/actions min-w-0 @2xl:col-span-2 @5xl:col-span-1">

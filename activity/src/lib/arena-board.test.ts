@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ArenaMatchView, ArenaStandingView } from '../../../src/features/arena/arena.types';
-import { bracketLayout, focusedRound, hasVisibleResults, roundProgress, TIEBREAK_COLUMNS } from './arena-board.ts';
+import { bracketLayout, focusedRound, hasVisibleResults, roundProgress, standingRanks, TIEBREAK_COLUMNS } from './arena-board.ts';
 
 const match = (state: ArenaMatchView['state']) => ({ state }) as ArenaMatchView;
 const round = (resolved: boolean, ...states: ArenaMatchView['state'][]) => ({ resolved, matches: states.map(match) });
@@ -34,4 +34,15 @@ test('le classement montre les départages du moteur et reconnaît une table san
   assert.equal(TIEBREAK_COLUMNS['head-to-head'], undefined);
   assert.equal(hasVisibleResults([{ wins: 0, losses: 0 }]), false);
   assert.equal(hasVisibleResults([{ wins: 0, losses: 1 }]), true);
+});
+
+test('classé au bilan, deux joueurs au même bilan partagent leur rang : aucun départage n’est affirmé', () => {
+  const standings = [
+    { wins: 2, losses: 0 },
+    { wins: 2, losses: 0 },
+    { wins: 1, losses: 1 },
+    { wins: 0, losses: 2 },
+  ];
+  assert.deepEqual(standingRanks(standings, 'record'), [1, 1, 3, 4]);
+  assert.deepEqual(standingRanks(standings, 'position'), [1, 2, 3, 4]);
 });
