@@ -25,8 +25,10 @@ import {
   AVALANCHE_REGISTRATION_END_HOUR,
   AVALANCHE_REWARD,
 } from '../constants/avalanche.constants';
-import { buildAvalanchePanel, panelViewFromState, survivorsOf, type AvalanchePanelView, type AvalanchePlayer } from './avalanche-panel';
-import { AvalancheLivePanel } from './avalanche-live-panel';
+import { buildAvalanchePanel, panelViewFromState, rosterOf, survivorsOf, type AvalanchePanelView, type AvalanchePlayer } from './avalanche-panel';
+import { AvalancheLivePanel, type PanelFrame } from './avalanche-live-panel';
+import { registerAvalancheEntry } from './avalanche-registration';
+import { GameMessageCleaner } from '../../../../shared/discord/game-message-cleaner';
 import { signalHubActivityChanged } from '../../../../shared/games/games-hub-signal';
 
 const TZ = 'Europe/Paris';
@@ -39,15 +41,32 @@ function todayKeyParis(): string {
 
 const PANEL_MIN_EDIT_INTERVAL_MS = 1500;
 
+const frameOf = (view: AvalanchePanelView): PanelFrame<AvalanchePlayer[]> => ({
+  panel: buildAvalanchePanel(view),
+  shown: view.phase === 'registration' ? rosterOf(view).listed : [],
+});
+
 export class AvalancheService {
   private static async isEnabled(): Promise<boolean> {
     const appConfig = await AppConfigService.getOrCreateConfig();
     return (appConfig.features.arcade as any)?.avalanche?.enabled ?? true;
   }
 
-  private static livePanel: AvalancheLivePanel | null = null;
+  private static livePanel: AvalancheLivePanel<AvalanchePlayer[]> | null = null;
+  private static readonly entryCleaner = new GameMessageCleaner(
+    (channelId) =>
+      void LogService.warning(
+        `Il me manque *Gérer les messages* dans <#${channelId}> : les positions envoyées restent dans le salon le temps des inscriptions. Le panneau, lui, est à jour.`,
+        { feature: LOG_FEATURE, title: '⚠️ Permission manquante' },
+      ).catch(() => {}),
+    (error) =>
+      void LogService.warning(`Position envoyée non supprimée : ${error instanceof Error ? error.message : String(error)}`, {
+        feature: LOG_FEATURE,
+        title: '⚠️ Suppression',
+      }).catch(() => {}),
+  );
 
-  private static panelFor(client: BotClient, channelId: string, messageId: string | null): AvalancheLivePanel {
+  private static panelFor(client: BotClient, channelId: string, messageId: string | null): AvalancheLivePanel<AvalanchePlayer[]> {
     if (this.livePanel?.channelId === channelId) return this.livePanel;
     this.livePanel = new AvalancheLivePanel({
       messages: discordPanelMessages(client),
@@ -65,15 +84,15 @@ export class AvalancheService {
     return this.livePanel;
   }
 
-  private static refreshFromState(client: BotClient, state: IAvalancheStateDoc): Promise<void> {
+  private static refreshFromState(client: BotClient, state: IAvalancheStateDoc): Promise<AvalanchePlayer[] | null> {
     return this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).refresh(async () => {
       const fresh = await AvalancheRepository.get();
-      return fresh?.activeThreadId === state.activeThreadId ? buildAvalanchePanel(panelViewFromState(fresh)) : null;
+      return fresh?.activeThreadId === state.activeThreadId ? frameOf(panelViewFromState(fresh)) : null;
     });
   }
 
   private static async showFinalPanel(client: BotClient, state: IAvalancheStateDoc, view: AvalanchePanelView): Promise<void> {
-    await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => buildAvalanchePanel(view));
+    await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => frameOf(view));
     this.livePanel = null;
   }
 
@@ -173,6 +192,7 @@ export class AvalancheService {
     });
     signalHubActivityChanged();
     this.livePanel = null;
+    this.entryCleaner.newGame();
     this.panelFor(client, post.id, message.id);
     this.scheduleTimer(registrationEndsAt, () => this.closeRegistration(client));
 
@@ -192,21 +212,23 @@ export class AvalancheService {
     if ((state.eliminationTimes ?? []).length > 0) return;
     if (!state.registrationEndsAt || state.registrationEndsAt.getTime() <= Date.now()) return;
 
-    const num = Number(message.content.trim());
-    if (!Number.isInteger(num) || num < AVALANCHE_NUMBER_MIN || num > AVALANCHE_NUMBER_MAX) return;
-
-    const taken = Object.entries(state.players ?? {}).some(([userId, n]) => userId !== message.author.id && n === num);
-    if (taken) {
-      await message.react('❌').catch(() => {});
-      await message.reply({ content: `❌ La position **${num}** est déjà prise, choisis-en une autre !` }).catch(() => {});
-      return;
-    }
-
-    const isUpdate = state.players?.[message.author.id] !== undefined;
-    await AvalancheRepository.setPlayer(message.author.id, num);
-    if (!isUpdate) await UserService.recordArcadeAttempt(message.author.id, 'avalanche');
-    await message.react(isUpdate ? '🔁' : '✅').catch(() => {});
-    void this.refreshFromState(client, state);
+    const threadId = state.activeThreadId;
+    await registerAvalancheEntry(
+      {
+        authorId: message.author.id,
+        content: message.content,
+        channelId: message.channelId,
+        delete: () => message.delete(),
+        react: (emoji) => message.react(emoji),
+        reply: (options) => message.reply(options),
+      },
+      {
+        claim: (userId, num) => AvalancheRepository.claimNumber(threadId, userId, num),
+        recordFirstEntry: (userId) => UserService.recordArcadeAttempt(userId, 'avalanche'),
+        showPlayers: () => this.refreshFromState(client, state),
+        removeEntry: (entry) => this.entryCleaner.remove(entry),
+      },
+    );
   }
 
   static async closeRegistration(client: BotClient): Promise<void> {

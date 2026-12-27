@@ -1,7 +1,12 @@
 import type { ContainerBuilder } from 'discord.js';
 import type { PanelMessages } from '../../../../shared/discord/panel-messages';
 
-export type PanelRender = () => Promise<ContainerBuilder | null>;
+export interface PanelFrame<T> {
+  panel: ContainerBuilder;
+  shown: T;
+}
+
+export type PanelRender<T> = () => Promise<PanelFrame<T> | null>;
 
 export interface AvalancheLivePanelDeps {
   messages: Pick<PanelMessages, 'post' | 'edit'>;
@@ -16,10 +21,11 @@ export interface AvalancheLivePanelDeps {
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export class AvalancheLivePanel {
-  private pending: PanelRender | null = null;
+/** `refresh` rend ce que montre le premier panneau rendu *après* l'appel, ou null s'il n'a pas pu être affiché. */
+export class AvalancheLivePanel<T> {
+  private pending: PanelRender<T> | null = null;
+  private waiters: ((shown: T | null) => void)[] = [];
   private draining = false;
-  private current: Promise<void> = Promise.resolve();
   private messageId: string | null;
   private lastAppliedAt = Number.NEGATIVE_INFINITY;
   private finished = false;
@@ -32,20 +38,21 @@ export class AvalancheLivePanel {
     return this.deps.channelId;
   }
 
-  refresh(render: PanelRender): Promise<void> {
-    if (this.finished) return this.current;
+  refresh(render: PanelRender<T>): Promise<T | null> {
+    if (this.finished) return Promise.resolve(null);
+    const shown = new Promise<T | null>((resolve) => this.waiters.push(resolve));
     this.pending = render;
     if (!this.draining) {
       this.draining = true;
-      this.current = this.drain();
+      void this.drain();
     }
-    return this.current;
+    return shown;
   }
 
-  finish(render: PanelRender): Promise<void> {
-    const done = this.refresh(render);
+  finish(render: PanelRender<T>): Promise<T | null> {
+    const shown = this.refresh(render);
     this.finished = true;
-    return done;
+    return shown;
   }
 
   private async drain(): Promise<void> {
@@ -54,9 +61,12 @@ export class AvalancheLivePanel {
         const wait = this.lastAppliedAt + this.deps.minIntervalMs - this.now();
         if (wait > 0) await (this.deps.sleep ?? defaultSleep)(wait);
         const render = this.pending!;
+        const waiters = this.waiters;
         this.pending = null;
-        await this.apply(render);
+        this.waiters = [];
+        const shown = await this.apply(render);
         this.lastAppliedAt = this.now();
+        for (const resolve of waiters) resolve(shown);
       }
     } finally {
       this.draining = false;
@@ -67,15 +77,17 @@ export class AvalancheLivePanel {
     return (this.deps.now ?? Date.now)();
   }
 
-  private async apply(render: PanelRender): Promise<void> {
+  private async apply(render: PanelRender<T>): Promise<T | null> {
     try {
-      const panel = await render();
-      if (!panel) return;
-      if (this.messageId && (await this.deps.messages.edit(this.deps.channelId, this.messageId, panel))) return;
-      this.messageId = await this.deps.messages.post(this.deps.channelId, panel, { allowedMentions: { parse: [] } });
-      await this.deps.onRecreated(this.messageId);
+      const frame = await render();
+      if (!frame) return null;
+      if (this.messageId && (await this.deps.messages.edit(this.deps.channelId, this.messageId, frame.panel))) return frame.shown;
+      this.messageId = await this.deps.messages.post(this.deps.channelId, frame.panel, { allowedMentions: { parse: [] } });
+      await this.deps.onRecreated(this.messageId).catch(this.deps.onError);
+      return frame.shown;
     } catch (error) {
       this.deps.onError(error);
+      return null;
     }
   }
 }
