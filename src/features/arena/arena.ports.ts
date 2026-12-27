@@ -92,6 +92,7 @@ export interface ArenaViewerStore {
   get(userId: string): Promise<ArenaViewerState>;
   setAntiSpoiler(userId: string, enabled: boolean): Promise<void>;
   reveal(userId: string, keys: readonly string[]): Promise<void>;
+  conceal(userId: string, keys: readonly string[] | 'all'): Promise<void>;
 }
 
 export interface ArenaSettingsStore<Settings = unknown> {

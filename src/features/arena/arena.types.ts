@@ -1,6 +1,6 @@
-import type { FormatConfig, GameSummary, PhaseKind, Side, Stage, StandingStatus } from './formats/format.types';
+import type { FormatConfig, GameSummary, PhaseKind, Side, Stage, StandingStatus, Tiebreak } from './formats/format.types';
 
-export type { FormatConfig, GameSummary, PhaseKind, Side, Stage, StandingStatus };
+export type { FormatConfig, GameSummary, PhaseKind, Side, Stage, StandingStatus, Tiebreak };
 
 export type ArenaEditionStatus = 'registration' | 'running' | 'awards' | 'finished' | 'cancelled';
 
@@ -87,9 +87,19 @@ export interface ArenaStandingView<Profile = unknown> {
   losses: number;
   status: StandingStatus;
   behind: boolean;
+  gamesWon: number;
+  gamesLost: number;
+  buchholz: number;
 }
 
 export type ArenaSectionLayout = 'rounds' | 'bracket';
+
+export interface ArenaTableView {
+  qualifying: number | null;
+  qualifyingTo: string | null;
+  recordTarget: number | null;
+  tiebreaks: { key: Tiebreak; label: string }[];
+}
 
 export interface ArenaSectionView<Profile = unknown> {
   key: string;
@@ -97,6 +107,7 @@ export interface ArenaSectionView<Profile = unknown> {
   layout: ArenaSectionLayout;
   rounds: ArenaRoundView<Profile>[];
   standings: ArenaStandingView<Profile>[] | null;
+  table: ArenaTableView | null;
 }
 
 export interface ArenaPhaseView<Profile = unknown> {

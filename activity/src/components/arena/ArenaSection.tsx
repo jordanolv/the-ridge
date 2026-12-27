@@ -1,8 +1,8 @@
 import { CalendarClock, Gauge, ListOrdered, Trophy, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ArenaEditionView, ArenaMatchView, ArenaSummary } from '../../../../src/features/arena/arena.types';
-import { fetchArena, registerArena, revealArena, saveArenaProfile, setArenaSpoiler, type RevealTarget } from '../../lib/arena-api';
-import { focusedTab, matchFocus, type ArenaFocus, type ArenaTab } from '../../lib/arena-focus';
+import { concealArena, fetchArena, registerArena, revealArena, saveArenaProfile, setArenaSpoiler, type RevealTarget } from '../../lib/arena-api';
+import { editionMatches, focusedTab, matchFocus, type ArenaFocus, type ArenaTab } from '../../lib/arena-focus';
 import { useBranding } from '../../lib/branding';
 import type { Session } from '../../lib/session';
 import { useResource } from '../../lib/use-resource';
@@ -11,6 +11,7 @@ import { ArenaLeaderboards } from './ArenaLeaderboards';
 import { BracketView } from './BracketView';
 import { MatchViewer } from './MatchViewer';
 import type { ArenaModuleView, ProfileAction } from './modules/module';
+import { SpoilerBar } from './SpoilerBar';
 
 type Tab = ArenaTab;
 
@@ -194,6 +195,7 @@ export function ArenaSection({ session, discipline, module, focus, onFocusUsed }
     }, action === 'save-and-join' ? `${saved}, tu es inscrit !` : `${saved}.`);
 
   const reveal = (target: RevealTarget) => run(() => revealArena(session, discipline, target));
+  const played = board ? editionMatches(board) : [];
 
   return (
     <div className="flex flex-col gap-4" data-testid="arena-section">
@@ -209,14 +211,26 @@ export function ArenaSection({ session, discipline, module, focus, onFocusUsed }
         </p>
       )}
 
+      {board && board.schedule.length > 0 && (
+        <SpoilerBar
+          antiSpoiler={me.antiSpoiler}
+          revealed={played.filter(match => match.state === 'revealed').length}
+          unseen={played.filter(match => match.state === 'unseen').length}
+          busy={busy}
+          onToggle={enabled => run(() => setArenaSpoiler(session, discipline, enabled))}
+          onRevealAll={() => reveal({ all: true, editionId: board.id })}
+          onConceal={() => run(() => concealArena(session, discipline, board.id))}
+        />
+      )}
+
       <div className="max-w-full overflow-x-auto pb-1">
         <Segmented<Tab>
           value={current}
           onChange={setTab}
           options={[
-            { id: 'profil', label: <><Gauge size={14} /> {summary.discipline.profileTab}</> },
             { id: 'tableau', label: <><ListOrdered size={14} /> Tableau</> },
             { id: 'classements', label: <><Trophy size={14} /> Classements</> },
+            { id: 'profil', label: <><Gauge size={14} /> {summary.discipline.profileTab}</> },
           ]}
         />
       </div>
@@ -236,14 +250,7 @@ export function ArenaSection({ session, discipline, module, focus, onFocusUsed }
             {board && board.schedule.length > 0 ? (
               <>
                 {pastBoard}
-                <BracketView
-                  edition={board}
-                  module={module}
-                  antiSpoiler={me.antiSpoiler}
-                  onToggleSpoiler={enabled => run(() => setArenaSpoiler(session, discipline, enabled))}
-                  onRevealAll={() => reveal({ all: true, editionId: board.id })}
-                  onOpen={match => setViewing(viewingOf(board.id, match))}
-                />
+                <BracketView edition={board} module={module} antiSpoiler={me.antiSpoiler} onOpen={match => setViewing(viewingOf(board.id, match))} />
               </>
             ) : (
               edition?.status !== 'registration' && (

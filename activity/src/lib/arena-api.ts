@@ -83,6 +83,14 @@ export async function revealArena(session: Session, discipline: string, target: 
   await call(session, discipline, 'POST', '/reveal', target);
 }
 
+export async function concealArena(session: Session, discipline: string, editionId: string): Promise<void> {
+  if (session.mode === 'preview') {
+    unwrap(await (await previewService(discipline)).conceal(previewMember.id, editionId));
+    return;
+  }
+  await call(session, discipline, 'POST', '/conceal', { editionId });
+}
+
 export async function fetchArenaMatch<Profile>(session: Session, discipline: string, matchId: string, editionId: string): Promise<ArenaMatchDetail<Profile, ArenaGame>> {
   if (session.mode === 'preview') return unwrap(await (await previewService(discipline)).matchDetail(previewMember.id, matchId, editionId)) as ArenaMatchDetail<Profile, ArenaGame>;
   return call(session, discipline, 'GET', `/matches/${encodeURIComponent(matchId)}?edition=${encodeURIComponent(editionId)}`);

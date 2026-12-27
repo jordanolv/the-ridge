@@ -7,6 +7,12 @@ const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
 const PREVIEW_TIMEOUT = 60_000;
 const KICKOFF = `${BASE}/?view=rocket-league&section=kickoff`;
+const ARENA_LEAGUE = `${BASE}/?view=arena&discipline=rocket-league&v=3#ligue`;
+const LAYOUTS = [
+  { name: 'grand-ecran', viewport: { width: 3053, height: 1234 } },
+  { name: 'bureau', viewport: { width: 1440, height: 900 } },
+  { name: 'mobile', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+];
 
 const step = (...args) => console.log('✔', ...args);
 
@@ -165,6 +171,7 @@ async function bracketAndReplay(browser, problems) {
   step('3. passer, fiche stats, résultat révélé puis visible dans le tableau');
 
   await page.getByTestId('arena-spoiler-toggle').click();
+  await page.getByTestId('arena-spoiler-confirm').click();
   await page.waitForFunction(() => !document.querySelector('[data-testid^="arena-match-"][data-state="unseen"]'));
   for (const pool of ['Bilan 1-0', 'Bilan 0-1', 'Bilan 2-1', 'Bilan 2-2']) await page.getByText(pool, { exact: true }).first().waitFor();
   assert.equal(await page.getByText('Qualifié caché').count(), 0, 'plus rien de caché');
@@ -229,7 +236,8 @@ async function registration(browser, problems) {
   await page.screenshot({ path: `${OUT}/9-accueil-mise-en-avant.png` });
   await page.getByTestId('arena-spotlight-rocket-league').click();
   await page.getByTestId('arena-section').waitFor();
-  step('8. Accueil : mise en avant qui mène au sous-onglet');
+  await page.getByRole('heading', { name: 'Arène', exact: true }).waitFor();
+  step('8. Accueil : mise en avant qui mène à la page Arène');
   await context.close();
 }
 
@@ -278,6 +286,70 @@ async function mobile(browser, problems) {
   await context.close();
 }
 
+async function overflowOf(page, selector) {
+  return page.locator(selector).evaluateAll(elements => elements.map(element => element.scrollWidth - element.clientWidth).filter(excess => excess > 1));
+}
+
+async function arenaLayouts(browser, problems) {
+  for (const { name, ...options } of LAYOUTS) {
+    const { context, page } = await open(browser, problems, ARENA_LEAGUE, options);
+    await page.getByTestId('arena-section-league').waitFor();
+    await page.getByTestId('arena-standings-league').waitFor();
+    assert.equal(await page.getByTestId('arena-spoiler-bar').getAttribute('data-active'), 'true', `${name} : anti-spoiler actif au premier accès`);
+    assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${name} : pas de débordement horizontal`);
+    assert.deepEqual(await overflowOf(page, '[data-testid="arena-section-league"], [data-testid="arena-calendar-league"], [data-testid^="arena-round-league-"], [data-testid^="arena-standings-"]'), [], `${name} : ligue sans défilement ni rognage`);
+    const ranks = await page.getByTestId('arena-standing-row').locator('td:first-child').allInnerTexts();
+    assert.equal(ranks.length, 8);
+    assert.ok(ranks.every(rank => rank === '–'), `${name} : aucun rang tant que tout est masqué`);
+    assert.equal(await page.locator('[data-testid="arena-section-league"] [data-slot] .tabular-nums').count(), 0, `${name} : aucun score de ligue`);
+    assert.equal(await page.getByTestId('arena-qualifying-line').count(), 0, `${name} : pas de ligne de qualification sans résultat`);
+    const nav = name === 'mobile' ? page.locator('nav.fixed') : page.locator('aside nav');
+    await nav.getByRole('button', { name: /Arène/ }).waitFor();
+    await settle(page);
+    await page.screenshot({ path: `${OUT}/20-arene-${name}-masque.png`, fullPage: true });
+
+    await page.getByTestId('arena-reveal-all').click();
+    await page.getByTestId('arena-spoiler-confirm').click();
+    await page.getByTestId('arena-qualifying-line').waitFor();
+    const revealed = await page.getByTestId('arena-standing-row').locator('td:first-child').allInnerTexts();
+    assert.deepEqual(revealed, ['1', '2', '3', '4', '5', '6', '7', '8'], `${name} : rangs après révélation`);
+    assert.ok((await page.locator('[data-testid="arena-section-league"] [data-slot] .tabular-nums').count()) > 0, `${name} : scores révélés`);
+    assert.deepEqual(await overflowOf(page, '[data-testid^="arena-round-"], [data-testid^="arena-section-"]'), [], `${name} : révélé, toujours sans rognage`);
+    await settle(page);
+    await page.screenshot({ path: `${OUT}/21-arene-${name}-revele.png`, fullPage: true });
+    await page.getByTestId('arena-phase-1').screenshot({ path: `${OUT}/22-arene-${name}-phases-finales.png` });
+    const bracketLayout = await page.getByTestId('arena-section-upper').getAttribute('data-layout');
+    assert.equal(bracketLayout, name === 'mobile' ? 'stacked' : 'columns', `${name} : tableau final adapté à la largeur`);
+
+    if (name === 'bureau') {
+      await page.getByTestId('arena-conceal').click();
+      await page.waitForFunction(() => !document.querySelector('[data-testid="arena-qualifying-line"]'));
+      await page.getByTestId('arena-spoiler-toggle').click();
+      await page.getByTestId('arena-spoiler-confirm').click();
+      await page.waitForFunction(() => document.querySelector('[data-testid="arena-spoiler-bar"]')?.getAttribute('data-active') === 'false');
+      assert.equal(await page.locator('[data-testid^="arena-match-lg"][data-state="unseen"]').count(), 0, 'anti-spoiler coupé : tout est visible');
+      await page.getByTestId('arena-spoiler-toggle').click();
+      await page.waitForFunction(() => document.querySelector('[data-testid="arena-spoiler-bar"]')?.getAttribute('data-active') === 'true');
+      assert.equal(await page.locator('[data-testid^="arena-match-lg"][data-state="revealed"]').count(), 0, 'réactivé : les matchs déjà vus sont remasqués');
+      const masked = await page.getByTestId('arena-standing-row').locator('td:first-child').allInnerTexts();
+      assert.ok(masked.every(rank => rank === '–'), 'réactivé : classement remasqué');
+    }
+    step(`12. Arène (${name}) : ligue sans défilement, vrai classement, anti-spoiler masque puis révèle ; captures`);
+    await context.close();
+  }
+
+  const { context, page } = await open(browser, problems, KICKOFF);
+  await page.getByTestId('arena-bracket').waitFor();
+  await page.getByRole('heading', { name: 'Arène', exact: true }).waitFor();
+  await page.goto(`${BASE}/?view=rocket-league&v=3`);
+  await page.getByRole('heading', { name: 'Rocket League', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: /Arène/ }).filter({ hasText: '🏆' }).count(), 0, 'plus d’onglet Arène dans Rocket League');
+  await page.getByTestId('rocket-league-arena-link').click();
+  await page.getByTestId('arena-section').waitFor();
+  step('13. anciens liens Discord (section=kickoff) et lien depuis Rocket League ouvrent la page Arène');
+  await context.close();
+}
+
 async function withoutWebGL(browser, problems) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   context.setDefaultTimeout(PREVIEW_TIMEOUT);
@@ -312,6 +384,7 @@ try {
   await admin(browser, problems);
   await mobile(browser, problems);
   await withoutWebGL(browser, problems);
+  await arenaLayouts(browser, problems);
   assert.deepEqual(problems, [], 'ni erreur, ni chargement externe');
   step('aucune erreur console, aucun chargement hors de l’origine');
 } catch (error) {

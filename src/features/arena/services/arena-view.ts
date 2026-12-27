@@ -12,13 +12,15 @@ import type {
   ArenaSlotView,
   ArenaStandingView,
   ArenaStepView,
+  ArenaTableView,
   Side,
   StandingStatus,
 } from '../arena.types';
 import type { ArenaDiscipline, ArenaEntrant } from '../discipline';
-import { decisiveFinal, isGrandFinalReset, loserId, winnerId } from '../formats/elimination';
-import { describeFormat, describePhase, PHASE_LABELS } from '../formats/format.rules';
-import type { ArenaMatch, PhaseConfig, SlotSource, Stage } from '../formats/format.types';
+import { decisiveFinal, isGrandFinalReset, loserId } from '../formats/elimination';
+import { describeFormat, describePhase, PHASE_LABELS, TIEBREAK_LABELS } from '../formats/format.rules';
+import type { ArenaMatch, PhaseConfig, SlotSource, Stage, Standing } from '../formats/format.types';
+import { rankStandings, standingsOf } from '../formats/ranking';
 import { groupLabel, groupMembers, isElimination, isPhaseComplete, isPhaseStarted, phaseMatches, planFormat, rankedPhase, roundName, roundsByStage, type PhasePlan, type TournamentState } from '../formats/phases';
 import { roundRobinRounds } from '../formats/round-robin';
 import { qualifiesByRecord, swissRoundCount, swissStatus } from '../formats/swiss';
@@ -69,9 +71,15 @@ const QUALIFIED_FROM: Record<PhaseConfig['kind'], string> = {
 
 interface StandingRow {
   id: string;
+  seed: number;
   wins: number;
   losses: number;
   behind: boolean;
+  gamesWon: number;
+  gamesLost: number;
+  buchholz: number;
+  opponents: string[];
+  seen: ArenaMatch[];
 }
 
 const SECTION_TITLES: Record<Extract<Stage, 'upper' | 'lower' | 'final'>, string> = {
@@ -206,42 +214,86 @@ class EditionReader<Profile> {
     );
   }
 
+  private standingView(row: StandingRow, status: StandingStatus, behind = row.behind): ArenaStandingView<Profile> {
+    return { entrant: this.entrant(row.id), wins: row.wins, losses: row.losses, status, behind, gamesWon: row.gamesWon, gamesLost: row.gamesLost, buchholz: row.buchholz };
+  }
+
   private recordTable(rows: readonly StandingRow[], status: (row: StandingRow) => StandingStatus): ArenaStandingView<Profile>[] {
     return rows
-      .map(row => ({ entrant: this.entrant(row.id), wins: row.wins, losses: row.losses, status: status(row), behind: row.behind }))
+      .map(row => this.standingView(row, status(row)))
       .sort((left, right) => right.wins - left.wins || left.losses - right.losses || left.entrant.name.localeCompare(right.entrant.name));
   }
 
-  private standings(plan: PhasePlan, members: readonly string[], matches: readonly ArenaMatch[]): ArenaStandingView<Profile>[] {
+  private standingRows(members: readonly string[], matches: readonly ArenaMatch[]): StandingRow[] {
     const played = matches.filter(match => match.winner).sort((left, right) => left.round - right.round);
-    const rows: StandingRow[] = members.map(id => {
+    const rows = members.map((id, seed) => {
       const own = played.filter(match => match.a === id || match.b === id);
       const firstUnseen = own.findIndex(match => !this.revealed(match));
       const seen = firstUnseen < 0 ? own : own.slice(0, firstUnseen);
-      const wins = seen.filter(match => winnerId(match) === id).length;
-      return { id, wins, losses: seen.length - wins, behind: seen.length < own.length };
+      const [counted] = standingsOf([id], seen);
+      return { id, seed, wins: counted.wins, losses: counted.losses, behind: seen.length < own.length, gamesWon: counted.gamesWon, gamesLost: counted.gamesLost, buchholz: 0, opponents: counted.opponents, seen };
     });
+    const wins = new Map(rows.map(row => [row.id, row.wins]));
+    for (const row of rows) row.buchholz = row.opponents.reduce((sum, opponent) => sum + (wins.get(opponent) ?? 0), 0);
+    return rows;
+  }
+
+  private visibleRanking(rows: readonly StandingRow[]): StandingRow[] {
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const seenBy = (id: string | null, match: ArenaMatch) => Boolean(id && byId.get(id)?.seen.includes(match));
+    const mutual = [...new Set(rows.flatMap(row => row.seen))].filter(match => seenBy(match.a, match) && (match.bye || seenBy(match.b, match)));
+    const standings: Standing[] = rows.map(row => ({ id: row.id, seed: row.seed, played: row.wins + row.losses, wins: row.wins, losses: row.losses, gamesWon: row.gamesWon, gamesLost: row.gamesLost, byes: 0, opponents: row.opponents, lastMatch: null }));
+    return rankStandings(standings, this.edition.format.tiebreaks, mutual).map(standing => byId.get(standing.id)!);
+  }
+
+  private qualifyingPlaces(plan: PhasePlan): number {
+    const { config } = plan;
+    const last = plan.index === this.edition.format.phases.length - 1;
+    if (config.kind === 'groups') return config.qualifiersPerGroup;
+    return !isElimination(config.kind) && !last ? plan.advancing : 0;
+  }
+
+  private qualifiesByRecord(plan: PhasePlan): boolean {
+    const { config } = plan;
+    const last = plan.index === this.edition.format.phases.length - 1;
+    return config.kind === 'swiss' && (last || qualifiesByRecord(config, plan.entrants));
+  }
+
+  private table(plan: PhasePlan): ArenaTableView {
+    const byRecord = this.qualifiesByRecord(plan);
+    const qualifying = byRecord ? 0 : this.qualifyingPlaces(plan);
+    const next = this.edition.format.phases[plan.index + 1];
+    return {
+      qualifying: qualifying > 0 ? qualifying : null,
+      qualifyingTo: next ? PHASE_LABELS[next.kind] : null,
+      recordTarget: byRecord && plan.config.kind === 'swiss' ? plan.config.wins : null,
+      tiebreaks: this.edition.format.tiebreaks.map(key => ({ key, label: TIEBREAK_LABELS[key] })),
+    };
+  }
+
+  private standings(plan: PhasePlan, members: readonly string[], matches: readonly ArenaMatch[]): ArenaStandingView<Profile>[] {
+    const rows = this.standingRows(members, matches);
     const config = plan.config;
     const everythingSeen = rows.every(row => !row.behind) && matches.every(match => match.winner);
     const last = plan.index === this.edition.format.phases.length - 1;
-    const statusByRecord = config.kind === 'swiss' && (last || qualifiesByRecord(config, plan.entrants));
+    const statusByRecord = this.qualifiesByRecord(plan);
     if (config.kind === 'swiss') {
       const settled = everythingSeen && matches.length > 0 && this.isComplete(plan);
       if (!settled || (statusByRecord && !last)) {
         return this.recordTable(rows, row => (statusByRecord ? swissStatus(row, config.wins) : 'active'));
       }
     }
-    const qualifying = config.kind === 'groups' ? config.qualifiersPerGroup : config.kind !== 'single-elimination' && config.kind !== 'double-elimination' && !last ? plan.advancing : 0;
+    const qualifying = this.qualifyingPlaces(plan);
     if (everythingSeen && matches.length > 0) {
       const memberSet = new Set(members);
       const ranked = rankedPhase(plan, phaseEntrants(this.state, this.plans, plan.index), this.edition.matches, this.edition.format).filter(standing => memberSet.has(standing.id));
       return ranked.map((standing, position) => {
         const row = rows.find(candidate => candidate.id === standing.id)!;
         const status: StandingStatus = config.kind === 'swiss' && statusByRecord ? swissStatus(row, config.wins) : qualifying === 0 ? 'active' : position < qualifying ? 'qualified' : 'eliminated';
-        return { entrant: this.entrant(standing.id), wins: row.wins, losses: row.losses, status, behind: false };
+        return this.standingView(row, status, false);
       });
     }
-    return this.recordTable(rows, () => 'active');
+    return this.visibleRanking(rows).map(row => this.standingView(row, 'active'));
   }
 
   private eliminationSections(plan: PhasePlan, matches: readonly ArenaMatch[]): ArenaSectionView<Profile>[] {
@@ -256,7 +308,7 @@ class EditionReader<Profile> {
           return this.round(stage, round, roundName(plan.config.kind, stage, round, total), own[0]?.step, plan.config.bestOf, own, false);
         });
         const title = plan.config.kind === 'single-elimination' ? 'Tableau' : SECTION_TITLES[stage];
-        return { key: stage, title, layout: 'bracket' as const, rounds, standings: null };
+        return { key: stage, title, layout: 'bracket' as const, rounds, standings: null, table: null };
       });
   }
 
@@ -271,12 +323,12 @@ class EditionReader<Profile> {
     if (config.kind === 'swiss') {
       const rounds = this.rankingRounds(plan, 'swiss', swissRoundCount(config), matches, round => roundName('swiss', 'swiss', round, plan.steps));
       const standings = ranked ? this.standings(plan, members.map(member => member.id), matches) : null;
-      return [{ key: 'swiss', title: 'Phase suisse', layout: 'rounds', rounds, standings }];
+      return [{ key: 'swiss', title: 'Phase suisse', layout: 'rounds', rounds, standings, table: this.table(plan) }];
     }
     if (config.kind === 'league') {
       const rounds = this.rankingRounds(plan, 'league', plan.steps, matches, round => `Journée ${round + 1}`);
       const standings = ranked ? this.standings(plan, members.map(member => member.id), matches) : null;
-      return [{ key: 'league', title: 'Ligue', layout: 'rounds', rounds, standings }];
+      return [{ key: 'league', title: 'Ligue', layout: 'rounds', rounds, standings, table: this.table(plan) }];
     }
     if (config.kind !== 'groups') return [];
     const groups = started ? groupMembers(members, config.groups) : Array.from({ length: config.groups }, () => []);
@@ -285,7 +337,7 @@ class EditionReader<Profile> {
       const count = started ? roundRobinRounds(group.length, config.legs) : plan.steps;
       const rounds = this.rankingRounds(plan, 'group', count, own, round => `Journée ${round + 1}`);
       const standings = ranked ? this.standings(plan, group.map(member => member.id), own) : null;
-      return { key: `group-${index}`, title: `Groupe ${groupLabel(index)}`, layout: 'rounds' as const, rounds, standings };
+      return { key: `group-${index}`, title: `Groupe ${groupLabel(index)}`, layout: 'rounds' as const, rounds, standings, table: this.table(plan) };
     });
   }
 

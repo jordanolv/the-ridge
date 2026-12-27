@@ -102,7 +102,7 @@ export function ArenaLeaderboards({ boards, hallOfFame, module, onRevealFinal }:
               <PodiumStep entrant={boards.podium.third} place="3" height="h-8" module={module} />
               <PodiumStep entrant={boards.podium.fourth} place="4" height="h-6" module={module} />
             </div>
-            {boards.scope === 'revealed' && <p className="mt-3 text-xs text-white/45">Anti-spoiler : seuls les matchs que tu as vus comptent.</p>}
+            {boards.scope === 'revealed' && <p className="mt-3 text-xs text-white/45">Anti-spoiler : seuls les matchs que tu as révélés comptent.</p>}
           </Card>
           <div className="grid gap-4 md:grid-cols-3">
             {boards.boards.map(board => (

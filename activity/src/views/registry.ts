@@ -1,5 +1,6 @@
 import type { ActivityFeatures } from '../../../src/features/activity/activity.types';
 import { byViewOrder, HOME_VIEW_ID, normalizeLaunchTarget, publicViews, type ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
+import { ARENA_VIEW_ID, withoutLegacyArenaTab } from '../lib/arena-disciplines';
 import type { ActivityView } from './view';
 
 const modules = import.meta.glob<{ default: ActivityView }>('./*.view.tsx', { eager: true });
@@ -11,16 +12,20 @@ const ALL_VIEWS: readonly ActivityView[] = Object.values(modules)
 /** Les vues de tous les membres. Une vue réservée aux admins n'apparaît que via `viewsFor(true)`. */
 export const VIEWS: readonly ActivityView[] = publicViews(ALL_VIEWS);
 
+const ROCKET_LEAGUE_VIEWS = new Set(['rocket-league', ARENA_VIEW_ID]);
+
 const isEnabledView = (view: ActivityView, features?: ActivityFeatures) =>
-  view.id !== 'rocket-league' || (features?.rocketLeague ?? true);
+  !ROCKET_LEAGUE_VIEWS.has(view.id) || (features?.rocketLeague ?? true);
 
 export const viewsFor = (isAdmin: boolean, features?: ActivityFeatures): readonly ActivityView[] =>
   (isAdmin ? ALL_VIEWS : VIEWS).filter(view => isEnabledView(view, features));
 
 export const HOME_TARGET: ActivityLaunchTarget = { view: HOME_VIEW_ID, params: {} };
 
-export const resolveTarget = (raw: unknown, isAdmin = false, features?: ActivityFeatures): ActivityLaunchTarget =>
-  normalizeLaunchTarget(raw, viewsFor(isAdmin, features)) ?? HOME_TARGET;
+export function resolveTarget(raw: unknown, isAdmin = false, features?: ActivityFeatures): ActivityLaunchTarget {
+  const target = normalizeLaunchTarget(raw, viewsFor(isAdmin, features));
+  return target ? withoutLegacyArenaTab(target) : HOME_TARGET;
+}
 
 export const viewOf = (target: ActivityLaunchTarget, isAdmin = false, features?: ActivityFeatures): ActivityView => {
   const views = viewsFor(isAdmin, features);

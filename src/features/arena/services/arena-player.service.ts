@@ -124,19 +124,16 @@ export class ArenaPlayerService<Profile = unknown, Settings = unknown> {
 
   async setAntiSpoiler(userId: string, enabled: boolean): Promise<void> {
     const before = await this.deps.viewers.get(userId);
+    if (enabled && !before.antiSpoiler) await this.deps.viewers.conceal(userId, 'all');
     await this.deps.viewers.setAntiSpoiler(userId, enabled);
-    if (!enabled || before.antiSpoiler) return;
-    const [edition, finished] = await Promise.all([this.currentEdition(), this.deps.editions.finished(HALL_OF_FAME_SIZE)]);
-    const shown = [edition, boardOf(edition, finished)].filter((candidate): candidate is ArenaEditionRecord<Settings, Profile> => candidate !== null);
-    const keys = [
-      ...shown.flatMap(candidate => candidate.matches.filter(match => match.winner).map(match => revealKey(candidate.id, match.id))),
-      ...finished.flatMap(past =>
-        finalMatches(past)
-          .filter(match => match.winner)
-          .map(match => revealKey(past.id, match.id)),
-      ),
-    ];
-    await this.deps.viewers.reveal(userId, [...new Set(keys)]);
+  }
+
+  async conceal(userId: string, editionId?: string): Promise<ArenaActionResult<{ concealed: number }>> {
+    const edition = await this.editionFor(editionId);
+    if (!edition) return fail('no-edition');
+    const keys = edition.matches.filter(match => match.winner).map(match => revealKey(edition.id, match.id));
+    await this.deps.viewers.conceal(userId, keys);
+    return { ok: true, data: { concealed: keys.length } };
   }
 
   async reveal(userId: string, target: ArenaRevealTarget, editionId?: string): Promise<ArenaActionResult<{ revealed: number }>> {

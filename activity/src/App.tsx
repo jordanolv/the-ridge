@@ -7,6 +7,8 @@ import { BottomNav, Sidebar, TopBar } from './components/Navigation';
 import { PackTheater } from './components/theater/PackTheater';
 import { ErrorScreen, SplashScreen } from './components/Screens';
 import { fetchHome, fetchLaunchTarget } from './lib/api';
+import { ARENA_VIEW_ID } from './lib/arena-disciplines';
+import { useArenaSpotlights } from './lib/arena-live';
 import { DEFAULT_ACTIVITY_BRANDING, DEFAULT_ACTIVITY_FEATURES, InstanceConfigProvider } from './lib/branding';
 import { useHasUnreadChangelog } from './lib/changelog-seen';
 import { DailyProvider } from './lib/daily';
@@ -68,6 +70,7 @@ export function App() {
 
   const session = state.status === 'ready' ? state.session : null;
   const user = state.status === 'ready' ? state.home.user : null;
+  const arenaLive = useArenaSpotlights(session, features).length > 0;
 
   useEffect(() => {
     if (session && user) return startLive(session, user);
@@ -91,7 +94,7 @@ export function App() {
 
   const view = viewOf(route, isAdmin, features);
   const params = view.id === route.view ? route.params : {};
-  const views = viewsFor(isAdmin, features);
+  const views = viewsFor(isAdmin, features).filter(candidate => candidate.id !== ARENA_VIEW_ID || arenaLive || candidate.id === view.id);
   const latestVersion = state.status === 'ready' ? state.home.latestVersion : null;
   const hasUnreadChangelog = useHasUnreadChangelog(latestVersion);
   const unreadViews = useMemo(() => (hasUnreadChangelog ? new Set([HOME_TARGET.view]) : undefined), [hasUnreadChangelog]);
@@ -111,7 +114,7 @@ export function App() {
             <div className="flex h-full">
               <Sidebar views={views} active={view.id} onSelect={navigate} user={state.home.user} unreadViews={unreadViews} />
               <main className="min-w-0 flex-1 overflow-y-auto pt-below-overlay-5 px-4 pb-28 md:px-8 md:pb-8">
-                <div className="mx-auto max-w-6xl">
+                <div className={`mx-auto ${view.wide ? 'max-w-[120rem]' : 'max-w-6xl'}`}>
                   <TopBar user={state.home.user} />
                   {state.session.mode === 'preview' && (
                     <p className="mb-4 inline-block rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">

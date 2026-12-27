@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { useCallback } from 'react';
 import type { ArenaSpotlight as Spotlight } from '../../../../src/features/arena/arena.types';
 import { fetchArenaSpotlight } from '../../lib/arena-api';
+import { arenaTarget } from '../../lib/arena-disciplines';
 import type { Session } from '../../lib/session';
 import { useResource } from '../../lib/use-resource';
 import type { Navigate } from '../../views/view';
@@ -28,7 +29,7 @@ export function ArenaSpotlight({ session, discipline, onNavigate }: { session: S
   if (resource.status !== 'ready' || !resource.data) return null;
   const spotlight = resource.data;
   const { title, detail } = pitch(spotlight);
-  const { view, params } = spotlight.discipline.activity;
+  const { view, params } = arenaTarget(spotlight.discipline.id);
 
   return (
     <button

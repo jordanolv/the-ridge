@@ -1,6 +1,7 @@
 import { revealKey } from '../../../../../../src/features/arena/arena.ports';
 import { DEFAULT_MATCH_HOURS, DEFAULT_REWARDS } from '../../../../../../src/features/arena/arena.rules';
 import type { ArenaEntrant } from '../../../../../../src/features/arena/discipline';
+import type { FormatConfig } from '../../../../../../src/features/arena/formats/format.types';
 import { plannedStepCount, planFormat } from '../../../../../../src/features/arena/formats/phases';
 import { drawFormat } from '../../../../../../src/features/arena/formats/tournament';
 import { ENGINE_VERSION } from '../../../../../../src/features/arena/modules/rocket-league/engine/match-engine';
@@ -16,6 +17,15 @@ import { SAMPLE_HOME } from '../../../../lib/sample';
 
 const DAY = 24 * 3600_000;
 const SWISS_AND_TWO_PLAYOFF_STEPS = 7;
+const FIVE_LEAGUE_DAYS = 5;
+const LEAGUE_SIZE = 8;
+const LEAGUE_FORMAT: FormatConfig = {
+  phases: [
+    { kind: 'league', legs: 1, qualifiers: 4, bestOf: 1 },
+    { kind: 'double-elimination', bestOf: 1, grandFinalReset: true },
+  ],
+  tiebreaks: ['head-to-head', 'game-diff'],
+};
 const ALL_STEPS = Number.POSITIVE_INFINITY;
 const PAST_EDITION_ENGINE = 2;
 
@@ -40,8 +50,20 @@ function sampleEntrants(): ArenaEntrant<KickoffProfile>[] {
   ];
 }
 
-async function runEdition(editions: Store, startsAt: Date, registrations: ArenaEntrant<KickoffProfile>[], played: number, now: Date, engineVersion = ENGINE_VERSION): Promise<string> {
-  const { size, format } = rocketLeague.defaults;
+interface EditionShape {
+  size: number;
+  format: FormatConfig;
+}
+
+async function runEdition(
+  editions: Store,
+  startsAt: Date,
+  registrations: ArenaEntrant<KickoffProfile>[],
+  played: number,
+  now: Date,
+  engineVersion = ENGINE_VERSION,
+  { size, format }: EditionShape = rocketLeague.defaults,
+): Promise<string> {
   const created = await editions.create({
     discipline: rocketLeague.id,
     status: 'registration',
@@ -102,6 +124,8 @@ export async function createRocketLeaguePreview(variant: ArenaPreviewVariant, no
 
   if (variant === 'inscriptions') {
     await runEdition(editions, new Date(now.getTime() + 2 * DAY), registrations.slice(1), 0, now);
+  } else if (variant === 'ligue') {
+    await runEdition(editions, new Date(now.getTime() - 3.4 * DAY), registrations, FIVE_LEAGUE_DAYS, now, ENGINE_VERSION, { size: LEAGUE_SIZE, format: LEAGUE_FORMAT });
   } else {
     const played = variant === 'terminee' ? ALL_STEPS : SWISS_AND_TWO_PLAYOFF_STEPS;
     const editionId = await runEdition(editions, new Date(now.getTime() - 2.4 * DAY), registrations, played, now);

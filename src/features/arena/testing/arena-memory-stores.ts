@@ -171,6 +171,12 @@ export class MemoryViewerStore implements ArenaViewerStore {
     for (const key of keys) state.revealed.add(key);
     this.states.set(userId, state);
   }
+  async conceal(userId: string, keys: readonly string[] | 'all') {
+    const state = this.states.get(userId);
+    if (!state) return;
+    if (keys === 'all') state.revealed.clear();
+    else for (const key of keys) state.revealed.delete(key);
+  }
 }
 
 export function defaultSettings<Settings>(discipline: ArenaDiscipline<unknown, Settings>): ArenaAdminSettings<Settings> {

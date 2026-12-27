@@ -21,9 +21,11 @@ export interface ActivityView extends ActivityViewDefinition {
   render: (context: ViewContext) => ReactNode;
   /** Un jeu plein écran : ni barre latérale, ni barre du bas. */
   fullscreen?: boolean;
+  /** Une page qui occupe toute la largeur disponible au lieu de la colonne centrée. */
+  wide?: boolean;
 }
 
-export const defineView = (definition: ActivityViewDefinition, icon: LucideIcon, render: ActivityView['render'], options: { fullscreen?: boolean } = {}): ActivityView => ({
+export const defineView = (definition: ActivityViewDefinition, icon: LucideIcon, render: ActivityView['render'], options: { fullscreen?: boolean; wide?: boolean } = {}): ActivityView => ({
   ...definition,
   icon,
   render,

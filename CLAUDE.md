@@ -727,7 +727,9 @@ récompenses, palmarès) et une discipline par jeu dans `modules/<id>/`, nommée
 **Lire [`docs/arena.md`](docs/arena.md) avant d'y toucher, et [`docs/kickoff.md`](docs/kickoff.md) pour
 Rocket League** : moteurs et formats déterministes gardés par des tests, anti-spoiler fait par l'API,
 récompenses par `ArenaPrizeGranter`, une édition récompensée par semaine toutes disciplines confondues.
-Rocket League : sous-onglet `🏆 Arène` de l'onglet Rocket League (`section=kickoff`, lien inchangé) ;
+Activity : page `arena` (entrée du menu dès qu'une édition est annoncée ou en cours, pleine largeur, une
+discipline par `discipline=`) ; les anciens boutons `rocket-league?section=kickoff&…` y sont redirigés côté
+front. Anti-spoiler actif par défaut ; le réactiver remasque toute l'édition, matchs vus compris (`docs/kickoff.md`) ;
 admin : section *Arène* (discipline + constructeur de formats). Une catégorie Discord par édition
 (`arena-channel.service.ts`, `📢・infos` en lecture seule + `💬・discussion`) : programme avant chaque journée,
 une carte par rencontre en fin de journée avec « Révéler les résultats » (éphémère, jamais d'édition publique au

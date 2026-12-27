@@ -77,8 +77,16 @@ dans `activity/src/components/arena/modules/` (`ArenaModuleView` : avatar, édit
 - API : `/api/activity/arena/:discipline/*` ; `/api/activity/kickoff/*` reste servi pour Rocket League
   (anciens liens). Admin : `/api/activity/admin/arena` (catalogue des disciplines et préréglages) puis
   `/api/activity/admin/arena/:discipline/*`, section ⚙️ Admin → *Arène* (alias `section=kickoff`).
-- Front : joueur générique dans `activity/src/components/arena/` (tableau par phase, replays délégués
-  au module), constructeur de formats dans `activity/src/components/admin/arena/FormatBuilder.tsx`.
+- Front : page `arena` de l'Activity (`?view=arena&discipline=<id>`, pleine largeur), entrée du menu affichée
+  dès qu'une édition est annoncée ou en cours (`useArenaSpotlights`), toujours ouverte par lien pour les
+  archives et replays. Joueur générique dans `activity/src/components/arena/` : par phase, un vrai classement
+  (`StandingsTable` : rang, J, V, D, colonnes des départages du format, ligne de qualification, joueur
+  courant) à côté d'un calendrier en grille, une carte par journée, sans défilement horizontal ; les tableaux
+  à élimination passent en colonnes seulement si chaque tour garde 208 px (`bracketLayout`), sinon tour par
+  tour. Replays délégués au module, constructeur de formats dans `activity/src/components/admin/arena/FormatBuilder.tsx`.
+- Classement d'une phase (`ArenaSectionView.standings` + `table`) : tant que tout n'est pas vu, rangé par le
+  moteur (`rankStandings`) sur les seuls matchs révélés, puis par ordre du tirage ; tout vu, c'est le
+  classement du moteur. Rien de masqué n'y entre : ni score, ni ordre, ni statut de qualifié.
 - Banc d'essai local : `npm run dev:arena -- [discipline] [--open|--next|--phase|--all|--status]`
   (refuse `NODE_ENV=production` et toute Mongo non locale).
 
