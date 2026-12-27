@@ -1,5 +1,5 @@
 import { DiscordAPIError, RESTJSONErrorCodes } from 'discord.js';
-import { isMissingPermission } from '../../../../shared/discord/panel-messages';
+import { isMissingPermission } from './panel-messages';
 
 export interface DeletableMessage {
   channelId: string;
@@ -8,7 +8,7 @@ export interface DeletableMessage {
 
 const isAlreadyGone = (error: unknown) => error instanceof DiscordAPIError && Number(error.code) === RESTJSONErrorCodes.UnknownMessage;
 
-export class BingoMessageCleaner {
+export class GameMessageCleaner {
   private blocked = false;
   private warned = false;
 
