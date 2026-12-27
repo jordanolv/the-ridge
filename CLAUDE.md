@@ -282,7 +282,14 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   les boutons déjà publiés, le Refuge et les annonces de packs les emploient toujours. Ne pas les
   remplacer par `peak-hunters?section=` dans ces messages : le Refuge dédoublonne les boutons
   Activity par vue en ignorant la query, « Ouvrir un booster » et « Ma collection » fusionneraient.
-- **Accueil** : Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
+- **Menu** : Peak Hunters est le sous-onglet `tcg?section=peak-hunters&tab=<section>` de Ridge TCG, Classements
+  le sous-onglet `stats?section=leaderboards&board=<id>` de Stats & classements. Les vues `peak-hunters` et
+  `leaderboards` restent déclarées (boutons, alias, panneau) mais sont `menu: false` côté front, et
+  `redirectTarget` (`activity/src/lib/view-redirects.ts`) y renvoie chaque lien. Idem pour l'ancien onglet
+  `rocket-league?section=kickoff`, renvoyé vers `arena`.
+- **Accueil** : raccourcis rapides sous la salutation, puis Nouveautés, Arène (si une édition est annoncée ou en
+  cours) et Quoi faire maintenant côte à côte quand le conteneur le permet (requêtes `@container`).
+  Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
   publiés). `profile` ouvre l'Accueil, `profile?user=<id>` la fiche publique du membre (`home?user=<id>`,
   `GET /api/activity/members/:id/profile` : ni solde, ni salaire, ni anniversaire ; mêmes règles de serveur
   que la collection d'un autre membre), `discover` la sous-page `home?section=discover` avec « Retour à l'accueil ».
@@ -618,7 +625,7 @@ cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis p
 un stock que plus personne ne peut dépenser.
 Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
 Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idempotents par `requestId`
-(`/api/activity/tcg/*`, onglet 🃏 Cartes ouvert à tous), reprises et annonces dans #📡・activité par
+(`/api/activity/tcg/*`, onglet 🃏 Ridge TCG ouvert à tous, Peak Hunters en sous-onglet), reprises et annonces dans #📡・activité par
 `TcgBoostersCron` toutes les 5 s. Gains (booster du lundi, fragments vocaux, jeux, recyclage des doubles)
 réglés dans l'atelier, via `src/shared/tcg/` pour les autres features. Échanges asynchrones (`tcg_trades`) :
 cartes offertes réservées, règlement par reçus `tcg-trade:<id>:*` dans l'inventaire, jamais de transaction

@@ -350,6 +350,57 @@ async function arenaLayouts(browser, problems) {
   await context.close();
 }
 
+const MENU = ['Accueil', 'Inventaire', 'Arène', 'Ridge TCG', 'Boutique', 'Soirées', 'Stats & classements', 'Ascension', 'Rocket League'];
+
+async function navigation(browser, problems) {
+  for (const { name, ...options } of LAYOUTS) {
+    const { context, page } = await open(browser, problems, `${BASE}/?view=home&v=3`, options);
+    const shortcuts = page.getByTestId('home-shortcuts');
+    await shortcuts.waitFor();
+    await page.getByTestId('arena-spotlight-rocket-league').waitFor();
+    await settle(page);
+    await page.waitForTimeout(600);
+    const [greeting, links, top] = await Promise.all([page.locator('main h1').first().boundingBox(), shortcuts.boundingBox(), page.getByTestId('home-top').boundingBox()]);
+    assert.ok(greeting.y < links.y && links.y < top.y, `${name} : raccourcis juste sous la salutation, avant Nouveautés`);
+    assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${name} : accueil sans débordement horizontal`);
+    const tops = await page
+      .getByTestId('home-top')
+      .locator(':scope > div > *')
+      .evaluateAll(cards => cards.map(card => Math.round(card.getBoundingClientRect().top)));
+    if (name === 'grand-ecran') assert.equal(new Set(tops).size, 1, 'grand écran : Nouveautés, Arène et Quoi faire maintenant côte à côte');
+    if (name === 'mobile') assert.equal(new Set(tops).size, tops.length, 'mobile : une carte par ligne');
+    await page.screenshot({ path: `${OUT}/30-accueil-${name}.png`, fullPage: true });
+
+    if (name === 'mobile') {
+      const tabs = await page.locator('nav.fixed').getByRole('button').allInnerTexts();
+      assert.deepEqual(tabs.slice(0, 3), ['Accueil', 'Inventaire', 'Arène'], 'mobile : Inventaire puis Arène en tête de la barre du bas');
+      await page.locator('nav.fixed').getByRole('button', { name: 'Plus' }).tap();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${OUT}/31-menu-mobile-plus.png` });
+    } else {
+      assert.deepEqual(await page.locator('aside nav button').allInnerTexts(), MENU, `${name} : menu sans entrée redondante`);
+      await page.locator('aside').screenshot({ path: `${OUT}/31-menu-${name}.png` });
+    }
+    await context.close();
+  }
+
+  const { context, page } = await open(browser, problems, `${BASE}/?view=peak-hunters&section=collection&v=3`);
+  await page.getByRole('heading', { name: 'Ridge TCG', exact: true }).waitFor();
+  await page.getByRole('tab', { name: /Peak Hunters/, selected: true }).waitFor();
+  await page.screenshot({ path: `${OUT}/32-ridge-tcg-peak-hunters.png`, fullPage: true });
+  await page.goto(`${BASE}/?view=leaderboards&board=voice&v=3`);
+  await page.getByRole('heading', { name: 'Stats & classements', exact: true }).waitFor();
+  await page.getByRole('tab', { name: /Classements/, selected: true }).waitFor();
+  await page.getByTestId('leaderboards-section').waitFor();
+  await page.screenshot({ path: `${OUT}/33-stats-classements.png`, fullPage: true });
+  await page.getByRole('tab', { name: /Stats/ }).first().click();
+  await page.getByRole('tab', { name: /Stats/, selected: true }).first().waitFor();
+  await page.goto(`${BASE}/?view=packs&v=3`);
+  await page.getByRole('heading', { name: 'Ridge TCG', exact: true }).waitFor();
+  step('14. accueil, menu bureau et mobile ; Peak Hunters dans Ridge TCG, Classements dans Stats, anciens liens redirigés');
+  await context.close();
+}
+
 async function withoutWebGL(browser, problems) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   context.setDefaultTimeout(PREVIEW_TIMEOUT);
@@ -385,6 +436,7 @@ try {
   await mobile(browser, problems);
   await withoutWebGL(browser, problems);
   await arenaLayouts(browser, problems);
+  await navigation(browser, problems);
   assert.deepEqual(problems, [], 'ni erreur, ni chargement externe');
   step('aucune erreur console, aucun chargement hors de l’origine');
 } catch (error) {
