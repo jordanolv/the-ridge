@@ -7,7 +7,7 @@ const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
 const PREVIEW_TIMEOUT = 60_000;
 const KICKOFF = `${BASE}/?view=rocket-league&section=kickoff`;
-const ARENA_LEAGUE = `${BASE}/?view=arena&discipline=rocket-league&v=3#ligue`;
+const ARENA_LEAGUE = `${BASE}/?view=arena&discipline=rocket-league#ligue`;
 const LAYOUTS = [
   { name: 'grand-ecran', viewport: { width: 3053, height: 1234 } },
   { name: 'bureau', viewport: { width: 1440, height: 900 } },
@@ -341,7 +341,7 @@ async function arenaLayouts(browser, problems) {
   const { context, page } = await open(browser, problems, KICKOFF);
   await page.getByTestId('arena-bracket').waitFor();
   await page.getByRole('heading', { name: 'Arène', exact: true }).waitFor();
-  await page.goto(`${BASE}/?view=rocket-league&v=3`);
+  await page.goto(`${BASE}/?view=rocket-league`);
   await page.getByRole('heading', { name: 'Rocket League', exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: /Arène/ }).filter({ hasText: '🏆' }).count(), 0, 'plus d’onglet Arène dans Rocket League');
   await page.getByTestId('rocket-league-arena-link').click();
@@ -354,7 +354,7 @@ const MENU = ['Accueil', 'Inventaire', 'Arène', 'Ridge TCG', 'Boutique', 'Soir�
 
 async function navigation(browser, problems) {
   for (const { name, ...options } of LAYOUTS) {
-    const { context, page } = await open(browser, problems, `${BASE}/?view=home&v=3`, options);
+    const { context, page } = await open(browser, problems, `${BASE}/?view=home`, options);
     const shortcuts = page.getByTestId('home-shortcuts');
     await shortcuts.waitFor();
     await page.getByTestId('arena-spotlight-rocket-league').waitFor();
@@ -384,18 +384,18 @@ async function navigation(browser, problems) {
     await context.close();
   }
 
-  const { context, page } = await open(browser, problems, `${BASE}/?view=peak-hunters&section=collection&v=3`);
+  const { context, page } = await open(browser, problems, `${BASE}/?view=peak-hunters&section=collection`);
   await page.getByRole('heading', { name: 'Ridge TCG', exact: true }).waitFor();
   await page.getByRole('tab', { name: /Peak Hunters/, selected: true }).waitFor();
   await page.screenshot({ path: `${OUT}/32-ridge-tcg-peak-hunters.png`, fullPage: true });
-  await page.goto(`${BASE}/?view=leaderboards&board=voice&v=3`);
+  await page.goto(`${BASE}/?view=leaderboards&board=voice`);
   await page.getByRole('heading', { name: 'Stats & classements', exact: true }).waitFor();
   await page.getByRole('tab', { name: /Classements/, selected: true }).waitFor();
   await page.getByTestId('leaderboards-section').waitFor();
   await page.screenshot({ path: `${OUT}/33-stats-classements.png`, fullPage: true });
   await page.getByRole('tab', { name: /Stats/ }).first().click();
   await page.getByRole('tab', { name: /Stats/, selected: true }).first().waitFor();
-  await page.goto(`${BASE}/?view=packs&v=3`);
+  await page.goto(`${BASE}/?view=packs`);
   await page.getByRole('heading', { name: 'Ridge TCG', exact: true }).waitFor();
   step('14. accueil, menu bureau et mobile ; Peak Hunters dans Ridge TCG, Classements dans Stats, anciens liens redirigés');
   await context.close();
