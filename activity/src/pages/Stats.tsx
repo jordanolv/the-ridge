@@ -5,11 +5,15 @@ import { ColumnChart } from '../components/stats/ColumnChart';
 import { GamesCard } from '../components/stats/GamesCard';
 import { LeaderboardCard } from '../components/stats/LeaderboardCard';
 import { StatsFilters } from '../components/stats/StatsFilters';
+import { SectionTabs, type SectionTab } from '../components/SectionTabs';
 import { Card, CardTitle, Kpi, LoadFailure, PageHeader, Skeleton } from '../components/ui';
 import { fetchStats, fetchStatsMembers } from '../lib/api';
 import { formatBucket, formatCompact, formatDuration, formatNumber, formatStat, plural } from '../lib/format';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
+import { STATS_LEADERBOARDS_SECTION, STATS_VIEW_ID } from '../lib/view-redirects';
+import type { Navigate } from '../views/view';
+import { Leaderboards } from './Leaderboards';
 
 const TOTAL_ICONS: Record<string, ReactNode> = {
   messages: <MessageSquare size={14} />,
@@ -136,8 +140,31 @@ function StatsSkeleton() {
   );
 }
 
-export function Stats({ session, myId }: { session: Session; myId: string }) {
+type StatsSection = 'activity' | typeof STATS_LEADERBOARDS_SECTION;
+
+const SECTIONS: readonly SectionTab<StatsSection>[] = [
+  { id: 'activity', emoji: '📊', label: 'Stats' },
+  { id: STATS_LEADERBOARDS_SECTION, emoji: '🏆', label: 'Classements' },
+];
+
+const statsSection = (value: string | undefined): StatsSection => SECTIONS.find(section => section.id === value)?.id ?? 'activity';
+
+export function Stats({ session, myId, params, navigate }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate }) {
+  const section = statsSection(params.section);
   const [filter, setFilter] = useState<StatsFilter>({ userId: myId, period: '30d' });
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Stats & classements" subtitle="L'activité, les classements et les jeux des membres." />
+      <SectionTabs label="Stats & classements" tabs={SECTIONS} active={section} onSelect={next => navigate(STATS_VIEW_ID, { section: next })} />
+      <div key={section} className="animate-fade-in">
+        {section === 'activity' ? <StatsActivity session={session} myId={myId} filter={filter} onFilter={setFilter} /> : <Leaderboards session={session} myId={myId} board={params.board} />}
+      </div>
+    </div>
+  );
+}
+
+function StatsActivity({ session, myId, filter, onFilter }: { session: Session; myId: string; filter: StatsFilter; onFilter: (update: (current: StatsFilter) => StatsFilter) => void }) {
   const load = useCallback(() => fetchStats(session, filter), [session, filter]);
   const { resource, reload, pending } = useResource(load);
   const loadMembers = useCallback(() => fetchStatsMembers(session).then(list => list.members), [session]);
@@ -152,14 +179,13 @@ export function Stats({ session, myId }: { session: Session; myId: string }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Stats" subtitle="L'activité, les classements et les jeux des membres." />
       <StatsFilters
         members={memberList}
         selected={selected}
         myId={myId}
         period={filter.period}
-        onMember={userId => setFilter(current => ({ ...current, userId }))}
-        onPeriod={period => setFilter(current => ({ ...current, period }))}
+        onMember={userId => onFilter(current => ({ ...current, userId }))}
+        onPeriod={period => onFilter(current => ({ ...current, period }))}
       />
       {resource.status === 'loading' && <StatsSkeleton />}
       {(resource.status === 'error' || (outdated && !pending)) && <LoadFailure onRetry={reload} />}

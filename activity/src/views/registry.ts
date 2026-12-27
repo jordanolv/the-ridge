@@ -1,6 +1,7 @@
 import type { ActivityFeatures } from '../../../src/features/activity/activity.types';
 import { byViewOrder, HOME_VIEW_ID, normalizeLaunchTarget, publicViews, type ActivityLaunchTarget } from '../../../src/features/activity/activity-views';
-import { ARENA_VIEW_ID, withoutLegacyArenaTab } from '../lib/arena-disciplines';
+import { ARENA_VIEW_ID } from '../lib/arena-disciplines';
+import { redirectTarget } from '../lib/view-redirects';
 import type { ActivityView } from './view';
 
 const modules = import.meta.glob<{ default: ActivityView }>('./*.view.tsx', { eager: true });
@@ -20,11 +21,13 @@ const isEnabledView = (view: ActivityView, features?: ActivityFeatures) =>
 export const viewsFor = (isAdmin: boolean, features?: ActivityFeatures): readonly ActivityView[] =>
   (isAdmin ? ALL_VIEWS : VIEWS).filter(view => isEnabledView(view, features));
 
+export const menuViews = (views: readonly ActivityView[]): ActivityView[] => views.filter(view => view.menu !== false);
+
 export const HOME_TARGET: ActivityLaunchTarget = { view: HOME_VIEW_ID, params: {} };
 
 export function resolveTarget(raw: unknown, isAdmin = false, features?: ActivityFeatures): ActivityLaunchTarget {
   const target = normalizeLaunchTarget(raw, viewsFor(isAdmin, features));
-  return target ? withoutLegacyArenaTab(target) : HOME_TARGET;
+  return target ? redirectTarget(target) : HOME_TARGET;
 }
 
 export const viewOf = (target: ActivityLaunchTarget, isAdmin = false, features?: ActivityFeatures): ActivityView => {

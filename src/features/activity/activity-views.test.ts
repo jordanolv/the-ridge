@@ -49,7 +49,7 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
   const views = activityViews();
   assert.deepEqual(
     views.map(view => view.id),
-    ['home', 'arena', 'tcg', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'inventory', 'ascension', 'rocket-league'],
+    ['home', 'inventory', 'arena', 'tcg', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'ascension', 'rocket-league'],
   );
   const pagesDir = path.resolve(__dirname, '../../../activity/src/views');
   for (const view of allActivityViews()) {
