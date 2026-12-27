@@ -157,9 +157,7 @@ export function Stats({ session, myId, params, navigate }: { session: Session; m
     <div className="flex flex-col gap-5">
       <PageHeader title="Stats & classements" subtitle="L'activité, les classements et les jeux des membres." />
       <SectionTabs label="Stats & classements" tabs={SECTIONS} active={section} onSelect={next => navigate(STATS_VIEW_ID, { section: next })} />
-      <div key={section} className="animate-fade-in">
-        {section === 'activity' ? <StatsActivity session={session} myId={myId} filter={filter} onFilter={setFilter} /> : <Leaderboards session={session} myId={myId} board={params.board} />}
-      </div>
+      {section === 'activity' ? <StatsActivity session={session} myId={myId} filter={filter} onFilter={setFilter} /> : <Leaderboards session={session} myId={myId} board={params.board} />}
     </div>
   );
 }

@@ -21,7 +21,6 @@ export interface ActivityView extends ActivityViewDefinition {
   render: (context: ViewContext) => ReactNode;
   /** Un jeu plein écran : ni barre latérale, ni barre du bas. */
   fullscreen?: boolean;
-  /** Une page qui occupe toute la largeur disponible au lieu de la colonne centrée. */
   wide?: boolean;
   /** `false` : vue devenue sous-onglet d’une autre, encore ouverte par ses liens mais absente du menu. */
   menu?: false;

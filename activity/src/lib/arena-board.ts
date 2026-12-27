@@ -4,7 +4,6 @@ export const BRACKET_COLUMN_MIN_PX = 208;
 
 export type BracketLayout = 'columns' | 'stacked';
 
-/** Un tableau à élimination ne s’affiche en colonnes que si chaque tour garde une carte lisible, sinon tour par tour. */
 export function bracketLayout(width: number, rounds: number): BracketLayout {
   return rounds > 0 && width >= rounds * BRACKET_COLUMN_MIN_PX ? 'columns' : 'stacked';
 }
@@ -17,7 +16,6 @@ export function roundProgress(round: Pick<ArenaRoundView, 'matches' | 'resolved'
   return round.resolved ? { kind: 'played' } : { kind: 'upcoming' };
 }
 
-/** La journée à mettre en avant : la première qui reste à regarder, sinon la prochaine à jouer. */
 export function focusedRound(rounds: readonly Pick<ArenaRoundView, 'matches' | 'resolved'>[]): number | null {
   const unseen = rounds.findIndex(round => roundProgress(round).kind === 'unseen');
   if (unseen >= 0) return unseen;

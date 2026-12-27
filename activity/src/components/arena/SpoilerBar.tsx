@@ -1,5 +1,6 @@
 import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
+import { plural } from '../../lib/format';
 
 type Pending = 'reveal-all' | 'disable' | null;
 
@@ -13,8 +14,6 @@ export interface SpoilerBarProps {
   onConceal: () => void;
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
-
 const actionClass = 'rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/75 transition hover:bg-white/10 hover:text-white disabled:opacity-40';
 
 export function SpoilerBar({ antiSpoiler, revealed, unseen, busy, onToggle, onRevealAll, onConceal }: SpoilerBarProps) {
@@ -27,7 +26,7 @@ export function SpoilerBar({ antiSpoiler, revealed, unseen, busy, onToggle, onRe
 
   const detail = antiSpoiler
     ? revealed > 0
-      ? `${plural(revealed, 'résultat révélé')} par toi${unseen > 0 ? `, ${plural(unseen, 'match')} encore ${unseen > 1 ? 'masqués' : 'masqué'}` : ''}. Classements et qualifiés ne comptent que ce que tu as révélé.`
+      ? `${plural(revealed, 'résultat')} ${revealed > 1 ? 'révélés' : 'révélé'} par toi${unseen > 0 ? `, ${plural(unseen, 'match')} encore ${unseen > 1 ? 'masqués' : 'masqué'}` : ''}. Classements et qualifiés ne comptent que ce que tu as révélé.`
       : 'Aucun résultat affiché depuis le début de l’édition, même ceux déjà vus : scores, vainqueurs, classements, qualifiés.'
     : 'Tous les scores et classements sont visibles. Le réactiver remasque toute l’édition, matchs déjà vus compris.';
 

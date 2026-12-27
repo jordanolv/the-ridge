@@ -425,6 +425,14 @@ async function withoutWebGL(browser, problems) {
   await context.close();
 }
 
+async function captureFailure(browser) {
+  for (const [index, page] of browser.contexts().flatMap(context => context.pages()).entries()) {
+    await page.screenshot({ path: `${OUT}/echec-${index}.png`, fullPage: true }).catch(() => undefined);
+    const testIds = await page.evaluate(() => [...document.querySelectorAll('[data-testid]')].map(element => element.getAttribute('data-testid'))).catch(() => []);
+    console.error(`Page en échec ${index} : ${page.url()}\n${testIds.join(' ')}`);
+  }
+}
+
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const problems = [];
@@ -441,6 +449,7 @@ try {
   step('aucune erreur console, aucun chargement hors de l’origine');
 } catch (error) {
   if (problems.length > 0) console.error('Erreurs relevées dans le navigateur :', problems);
+  await captureFailure(browser);
   throw error;
 } finally {
   await browser.close();

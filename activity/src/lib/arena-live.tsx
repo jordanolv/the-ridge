@@ -12,7 +12,6 @@ export interface ArenaSpotlights {
   refresh: () => void;
 }
 
-/** Les éditions annoncées ou en cours, une par discipline : l’entrée Arène du menu et l’encart de l’Accueil n’apparaissent qu’avec elles. */
 export function useArenaSpotlightsLoader(session: Session | null, features: ActivityFeatures): ArenaSpotlights {
   const [spotlights, setSpotlights] = useState<ArenaSpotlight[]>([]);
   const [version, setVersion] = useState(0);
