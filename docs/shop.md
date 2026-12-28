@@ -222,10 +222,12 @@ décrit dans CLAUDE.md, section *Profil `/me`*.
 
 **Un thème est une image de fond.** Tout `.png`/`.jpg`/`.webp`/`.svg` déposé dans
 `assets/cards/` devient un design achetable au redémarrage, l'id venant du nom du
-fichier. Les panneaux en verre dépoli, textes, icônes et logo sont posés par-dessus :
+fichier. Les panneaux (bord noir, ombre décalée), textes, icônes et logo sont posés par-dessus :
 l'image doit être **sans texte**, en 16:9 (1500×900 idéalement, sinon recadrée au centre).
 Un `<id>.json` facultatif règle le libellé et les couleurs ; une valeur invalide est
-ignorée et signalée dans les logs au démarrage, sans casser `/me` :
+ignorée et signalée dans les logs au démarrage, sans casser `/me`. Le texte prend l'encre qui
+se lit sur `panelColor` (noire sur un panneau clair, crème sur un panneau foncé) : un thème
+sombre reste lisible sans réglage de plus.
 
 ```json
 { "label": "Crépuscule", "panelColor": "#2b1d3a", "panelOpacity": 0.5, "blur": 14, "accent": "#f5a623" }
@@ -235,7 +237,7 @@ ignorée et signalée dans les logs au démarrage, sans casser `/me` :
 lancer le bot :
 
 ```bash
-node -r @swc-node/register scripts/preview-card.ts all <id>
+npm run preview:images -- --only me --theme <id>
 ```
 
 Le design acheté est stocké dans `profil.cardTheme` — pas lu depuis les locations de

@@ -1,6 +1,6 @@
 export const CARD_WIDTH = 1500;
 export const CARD_HEIGHT = 900;
-export const PANEL_RADIUS = 12;
+export const PANEL_RADIUS = 6;
 export const MARGIN = 28;
 export const GUTTER = 22;
 

@@ -49,3 +49,60 @@ export function samplePodium(test = false): PodiumView {
     },
   };
 }
+
+const LONG_NAME = 'Le_Plus_Long_Pseudo_Du_Refuge_42';
+const LONG_EPIC = 'UnPseudoEpicVraimentTrèsLong_2026';
+
+export function longRankCard(): RankCardView {
+  return {
+    member: sampleMember('1', LONG_NAME),
+    epicName: LONG_EPIC,
+    ranks: [rank('duel', 22, 0, 2345, 12), rank('doubles', 21, 3, 1987, 0), rank('standard', 19, 2, 1654, 3)],
+    totals: { wins: 123_456, mvps: 98_765 },
+  };
+}
+
+export function emptyRankCard(): RankCardView {
+  return { member: sampleMember('1', 'nouveau', false), epicName: 'nouveau', ranks: [], totals: { wins: null, mvps: null } };
+}
+
+export function longLeaderboard(): LeaderboardView {
+  const names = [LONG_NAME, 'Maëlle la grimpeuse des Écrins', 'Kenzo le très long pseudo', 'Lou', 'Sam'];
+  const members = names.map((n, i) => sampleMember(String(i + 1), n, i % 2 === 0));
+  const row = (i: number, r: PlaylistRank) => ({ member: members[i], epicName: i === 0 ? LONG_EPIC : `${members[i].name.split(' ')[0]}RL`, rank: r });
+  return {
+    linkedCount: 1234,
+    playlists: [
+      { playlist: 'duel', rows: members.map((_, i) => row(i, rank('duel', 22 - i * 3, i % 4, 2345 - i * 210))) },
+      { playlist: 'doubles', rows: members.map((_, i) => row(4 - i, rank('doubles', 21 - i * 4, 3, 1999 - i * 300))) },
+      { playlist: 'standard', rows: [row(0, rank('standard', 22, 0, 2001))] },
+    ],
+  };
+}
+
+export function emptyLeaderboard(): LeaderboardView {
+  return { linkedCount: 0, playlists: sampleLeaderboard().playlists.map((p) => ({ ...p, rows: [] })) };
+}
+
+export function longPodium(): PodiumView {
+  const members = new Map([LONG_NAME, 'Maëlle la grimpeuse des Écrins', 'Kenzo'].map((n, i) => [String(i + 1), sampleMember(String(i + 1), n, i !== 2)]));
+  const entry = (id: string, value: number, reward: number, detail: string | null = null) =>
+    ({ discordId: id, epicName: id === '1' ? LONG_EPIC : `${members.get(id)?.name}RL`, value, detail, reward, alreadyRewarded: false });
+  return {
+    test: false,
+    members,
+    podium: {
+      week: '2026-W52', fromS: Date.UTC(2026, 11, 21, 9) / 1000, toS: Date.UTC(2026, 11, 28, 9) / 1000, participants: 1234,
+      categories: [
+        { category: 'wins', entries: [entry('1', 12_345, 30), entry('2', 9876, 20), entry('3', 5432, 10)] },
+        { category: 'mmr', entries: [entry('2', 1234, 30, 'Doubles · Grand Champion III')] },
+        { category: 'mvp', entries: [entry('3', 87, 30), entry('1', 76, 20), entry('2', 65, 10)] },
+      ],
+    },
+  };
+}
+
+export function emptyPodium(): PodiumView {
+  const podium = samplePodium();
+  return { ...podium, members: new Map(), podium: { ...podium.podium, participants: 0, categories: podium.podium.categories.map((c) => ({ ...c, entries: [] })) } };
+}
