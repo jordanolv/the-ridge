@@ -8,7 +8,6 @@ const clamp = (ratio: number) => Math.min(1, Math.max(0, ratio));
 
 const track = () => box({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'currentColor', opacity: 0.13 });
 
-/** Jauge inclinée de la maquette « nuit » : libellé « / », valeur à droite, précision dans la barre. */
 export function progressBar(title: string, value: string, ratio: number, caption: string, theme: ThemeStyle): CardNode {
   const percent = clamp(ratio);
   const tone = toneOf(theme);

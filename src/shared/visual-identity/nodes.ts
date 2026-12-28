@@ -46,7 +46,6 @@ export interface SlashLabelOptions {
   color?: string;
 }
 
-/** Libellé des cartes « nuit » : capitales espacées en mono, précédées d'une barre oblique bleue. */
 export function slashLabel(label: string, { size = 15, accent = SKY, color }: SlashLabelOptions = {}): CardNode {
   return box(
     { alignItems: 'baseline', flexShrink: 0, minWidth: 0, ...(color ? { color } : {}) },

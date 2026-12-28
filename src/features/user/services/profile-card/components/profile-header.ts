@@ -26,7 +26,6 @@ export function giantName(pseudo: string, maxWidth: number, maxSize: number, acc
   );
 }
 
-/** Avatar carré à filet bleu, comme la maquette du rang. */
 export function avatarSquare(avatar: Buffer, size: number, accent: string): CardNode {
   return box(
     { width: size, height: size, flexShrink: 0, borderLeft: `4px solid ${accent}`, overflow: 'hidden' },

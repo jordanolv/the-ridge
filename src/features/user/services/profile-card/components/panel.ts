@@ -27,12 +27,10 @@ const TINT = 0.06;
 
 const tinted = (theme: ThemeStyle) => over(toneOf(theme).ink, TINT, theme.panelColor, theme.panelOpacity);
 
-/** Cadre fin teinté d'encre, comme le graphique de la maquette « nuit ». */
 export function panel(rect: Rect, theme: ThemeStyle, style: Style, ...children: Child[]): CardNode {
   return openPanel(rect, theme, { backgroundColor: tinted(theme), border: `1px solid ${toneOf(theme).frame}`, ...style }, ...children);
 }
 
-/** Pavé de chiffre clé : filet bleu à gauche, sans cadre. */
 export function tilePanel(rect: Rect, theme: ThemeStyle, style: Style, ...children: Child[]): CardNode {
   return openPanel(rect, theme, { backgroundColor: tinted(theme), borderLeft: `4px solid ${theme.accent}`, ...style }, ...children);
 }

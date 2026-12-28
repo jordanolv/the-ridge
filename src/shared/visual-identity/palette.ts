@@ -16,7 +16,6 @@ export function rgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** Une couleur translucide posée sur une autre, ramenée à une seule couleur rgba. */
 export function over(top: string, topAlpha: number, bottom: string, bottomAlpha: number): string {
   const alpha = topAlpha + bottomAlpha * (1 - topAlpha);
   if (alpha === 0) return rgba(bottom, 0);

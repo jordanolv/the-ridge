@@ -47,7 +47,6 @@ export function feltUnderline(width: number, seed = 1, strokeWidth = 5, color = 
   return `<path d="M4,${y(16)} C${x(0.19)},${y(6)} ${x(0.47)},${y(22)} ${x(0.66)},${y(11)} S${x(0.94)},${y(14)} ${n(width - 4)},${y(9)}" ${stroke(strokeWidth, color)}/>`;
 }
 
-/** Le sommet détouré des bannières, traits de feutre compris (proportions 960 × 513). */
 export const SUMMIT_STICKER_RATIO = 960 / 513;
 
 let sticker: Buffer | null = null;
@@ -59,7 +58,6 @@ export function summitSticker(): Buffer {
 
 let paper: Buffer | null = null;
 
-/** Papier crème granuleux à fumées grises et bleues de la DA (carré, à poser en `cover`). */
 export function paperTexture(): Buffer {
   paper ??= readFileSync(path.join(process.cwd(), 'assets/visual-identity', 'paper.jpg'));
   return paper;

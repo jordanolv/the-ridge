@@ -46,7 +46,6 @@ const STICKER_HEIGHT = HEADER_HEIGHT + 36;
 const STICKER_WIDTH = Math.round(STICKER_HEIGHT * SUMMIT_STICKER_RATIO);
 const EMBLEM_SIZE = 112;
 
-/** Portrait carré à filet bleu de la maquette du rang. */
 export function emblemSquare(content: CardNode, size = EMBLEM_SIZE): CardNode {
   return box(
     { width: size, height: size, flexShrink: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderLeft: `4px solid ${SKY}`, backgroundColor: rgba(INK, 0.12) },
@@ -54,10 +53,6 @@ export function emblemSquare(content: CardNode, size = EMBLEM_SIZE): CardNode {
   );
 }
 
-/**
- * En-tête posé à même le papier, comme une bannière : libellé « / », titre géant penché suivi du point bleu,
- * sommet détouré dont la base passe sous le premier panneau.
- */
 export function header(kicker: string, title: string, subtitle: string, emblem: CardNode | null, width: number): CardNode {
   const textWidth = width - STICKER_WIDTH * 0.72 - (emblem ? EMBLEM_SIZE + 26 : 0);
   return box(
