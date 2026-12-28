@@ -9,7 +9,7 @@ function fitRoles(names: string[], maxWidth: number, maxRows: number): number {
   let rows = 1;
   let rowWidth = 0;
   for (let i = 0; i < names.length; i++) {
-    const width = BADGE.paddingX * 2 + BADGE.dot + 8 + measureText(names[i], BADGE.fontSize);
+    const width = BADGE.paddingX * 2 + BADGE.dot + 8 + 4 + measureText(names[i], BADGE.fontSize, 700);
     if (rowWidth > 0 && rowWidth + BADGE.gap + width > maxWidth) {
       if (++rows > maxRows) return i;
       rowWidth = 0;
@@ -25,6 +25,10 @@ export function roleBadges(roles: { name: string; color: string }[], width: numb
   const shown = named.slice(0, fitRoles(named.map(r => r.name), width, maxRows));
   const hidden = named.length - shown.length;
 
+  if (named.length === 0) {
+    return box({ alignItems: 'center', justifyContent: 'center', width, height }, text({ fontSize: 18, opacity: 0.55 }, 'Aucun rôle pour l’instant.'));
+  }
+
   return box(
     { flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, width, height },
     box(
@@ -37,14 +41,13 @@ export function roleBadges(roles: { name: string; color: string }[], width: numb
             height: BADGE.height,
             padding: `0 ${BADGE.paddingX}px`,
             borderRadius: BADGE.height / 2,
-            backgroundColor: 'rgba(255,255,255,0.07)',
-            border: '1.5px solid rgba(255,255,255,0.15)',
+            border: '2px solid currentColor',
           },
-          box({ width: BADGE.dot, height: BADGE.dot, borderRadius: BADGE.dot / 2, backgroundColor: role.color === '#000000' ? '#5865F2' : role.color }),
-          text({ fontSize: BADGE.fontSize, color: 'rgba(255,255,255,0.85)' }, role.name),
+          box({ width: BADGE.dot, height: BADGE.dot, borderRadius: BADGE.dot / 2, border: '1.5px solid currentColor', backgroundColor: role.color === '#000000' ? '#5865F2' : role.color }),
+          text({ fontSize: BADGE.fontSize, fontWeight: 700 }, role.name),
         ),
       ),
     ),
-    hidden > 0 && text({ fontSize: 15, color: '#8892b0' }, `+${hidden} autre${hidden > 1 ? 's' : ''}`),
+    hidden > 0 && text({ fontSize: 15, opacity: 0.6 }, `+${hidden} autre${hidden > 1 ? 's' : ''}`),
   );
 }

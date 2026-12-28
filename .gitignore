@@ -39,3 +39,6 @@ uploads
 
 # Captures des tests navigateur
 activity/e2e-shots/
+
+# Aperçus des images générées (npm run preview:images)
+/tmp/

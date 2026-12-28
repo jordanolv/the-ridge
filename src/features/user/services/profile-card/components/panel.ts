@@ -1,13 +1,16 @@
-import { box, rgba, text, type CardNode, type Style } from '../engine/elements';
+import { stuck, tag } from '../../../../../shared/visual-identity/nodes';
+import { box, rgba, type CardNode, type Child, type Style } from '../engine/elements';
 import { PANEL_RADIUS, type Rect } from '../engine/geometry';
+import { withoutEmojis } from '../engine/text';
 import type { ThemeStyle } from '../engine/themes';
+import { toneOf } from '../engine/tone';
+
+export type { Child };
 
 export const SHRINK_TO_FIT: Style = { whiteSpace: 'nowrap', textFit: 'shrink' };
 
-export const MUTED = 'rgba(255,255,255,0.55)';
-export const SOFT = 'rgba(255,255,255,0.85)';
-
-export type Child = CardNode | null | false;
+export const MUTED: Style = { opacity: 0.6 };
+export const SOFT: Style = { opacity: 0.85 };
 
 export function panel(rect: Rect, theme: ThemeStyle, style: Style, ...children: Child[]): CardNode {
   return box(
@@ -19,11 +22,16 @@ export function panel(rect: Rect, theme: ThemeStyle, style: Style, ...children: 
       height: rect.height,
       borderRadius: PANEL_RADIUS,
       backgroundColor: rgba(theme.panelColor, theme.panelOpacity),
-      border: '1.5px solid rgba(255,255,255,0.18)',
+      color: toneOf(theme).ink,
+      ...stuck(5),
       ...style,
     },
     ...children,
   );
+}
+
+export function titleTag(title: string, theme: ThemeStyle, size = 21): CardNode {
+  return tag(withoutEmojis(title), { size, tilt: -2, background: theme.accent, color: toneOf(theme).onAccent });
 }
 
 /** Panneau à titre : le contenu remplit ce qu'il reste sous le titre. */
@@ -31,8 +39,8 @@ export function titledPanel(rect: Rect, theme: ThemeStyle, title: string, ...chi
   return panel(
     rect,
     theme,
-    { flexDirection: 'column', padding: '22px 28px', gap: 16 },
-    text({ fontSize: 22, fontWeight: 700, color: SOFT }, title),
+    { flexDirection: 'column', padding: '20px 28px 22px', gap: 14 },
+    titleTag(title, theme),
     box({ flexDirection: 'column', flexGrow: 1, minHeight: 0 }, ...children),
   );
 }

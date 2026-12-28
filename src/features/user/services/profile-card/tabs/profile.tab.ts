@@ -1,18 +1,21 @@
 import { getBranding } from '../../../../../shared/config/branding';
+import { ridgeLogo } from '../../../../../shared/visual-identity/marks';
+import { CREAM, INK } from '../../../../../shared/visual-identity/palette';
 import { UserMountainsRepository } from '../../../../peak-hunters/repositories/user-mountains.repository';
 import { MountainService } from '../../../../peak-hunters/services/mountain.service';
 import { activityChart } from '../components/activity-chart';
 import { card } from '../components/card';
-import { panel } from '../components/panel';
+import { panel, titleTag } from '../components/panel';
 import { profileHeader } from '../components/profile-header';
 import { progressBar } from '../components/progress-bar';
 import { roleBadges } from '../components/role-badges';
 import { statCard } from '../components/stat-card';
-import { iconSrc, type IconName } from '../engine/assets';
+import type { IconName } from '../engine/assets';
 import { fetchAvatar } from '../engine/avatar';
 import { box, image } from '../engine/elements';
 import { formatDate, formatDuration, formatNumber } from '../engine/format';
 import { rect } from '../engine/geometry';
+import { toneOf } from '../engine/tone';
 import { dailyTotals, type DailyTotal } from '../engine/series';
 import { xpProgress } from '../../xp-progress';
 import { defineTab } from './tab';
@@ -104,6 +107,7 @@ export const profileTab = defineTab<ProfileData>({
 
   build(data, theme) {
     const { style } = theme;
+    const tone = toneOf(style);
     const { unlocked, total } = data.mountains;
     const mountainRatio = total > 0 ? unlocked / total : 0;
 
@@ -113,24 +117,25 @@ export const profileTab = defineTab<ProfileData>({
       panel(
         PANELS.overview,
         style,
-        { flexDirection: 'column', padding: `18px ${PANEL_PADDING}px 26px` },
-        roleBadges(data.roles, PANELS.overview.width - PANEL_PADDING * 2, 180),
+        { flexDirection: 'column', padding: `20px ${PANEL_PADDING}px 28px` },
+        titleTag('Rôles', style),
+        roleBadges(data.roles, PANELS.overview.width - PANEL_PADDING * 2, 160),
         box(
-          { gap: 48, marginTop: 'auto', padding: '0 24px' },
-          progressBar('Niveau', data.level, data.xp.percent, `${formatNumber(data.xp.current)} / ${formatNumber(data.xp.required)} XP`, 'linear-gradient(90deg, #f7971e, #ffd200)'),
-          progressBar('Montagnes', `${unlocked} / ${total}`, mountainRatio, `${Math.round(mountainRatio * 100)}%`, 'linear-gradient(90deg, #36E0BE, #4facfe)'),
+          { gap: 48, marginTop: 'auto', padding: '0 12px' },
+          progressBar('Niveau', data.level, data.xp.percent, `${formatNumber(data.xp.current)} / ${formatNumber(data.xp.required)} XP`, style.accent, tone.ink),
+          progressBar('Montagnes', `${unlocked} / ${total}`, mountainRatio, `${Math.round(mountainRatio * 100)} %`, style.accent, tone.ink),
         ),
       ),
       panel(
         PANELS.activity,
         style,
         { padding: `0 ${PANEL_PADDING}px` },
-        activityChart(data.voiceFortnight, PANELS.activity.width - PANEL_PADDING * 2, PANELS.activity.height, style.accent),
-        image(iconSrc('chart'), { position: 'absolute', right: 70, top: 26, width: 44, height: 44 }),
+        activityChart(data.voiceFortnight, PANELS.activity.width - PANEL_PADDING * 2, PANELS.activity.height, style.accent, tone.ink),
+        box({ position: 'absolute', left: 30, top: 22 }, titleTag('Vocal · 7 jours', style)),
       ),
-      panel(PANELS.profile, style, { justifyContent: 'center', paddingTop: 16 }, profileHeader(data.avatar, data.pseudo, data.bio, PANELS.profile.width - 50)),
+      panel(PANELS.profile, style, { justifyContent: 'center', alignItems: 'center' }, profileHeader(data.avatar, data.pseudo, data.bio, PANELS.profile.width - 50)),
       ...STATS.map(stat => statCard(PANELS[stat.panel], style, stat.icon, typeof stat.label === 'function' ? stat.label() : stat.label, stat.value(data), stat.size)),
-      panel(PANELS.logo, style, { alignItems: 'center', justifyContent: 'center' }, image(iconSrc('logo'), { width: 162, height: 168 })),
+      panel(PANELS.logo, style, { alignItems: 'center', justifyContent: 'center', backgroundColor: INK }, image(ridgeLogo(CREAM), { width: 206, height: 120 })),
     );
   },
 });
