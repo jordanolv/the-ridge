@@ -402,6 +402,9 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
     dupliquer dans une route.
   - **Ajouter une sous-section** = un fichier `activity/src/components/admin/sections/<id>.section.tsx`
     (`defineAdminSection`), la coque `pages/Admin.tsx` suit seule. Aperçu : `?view=admin&as=admin`.
+  - Habillage de la DA « nuit » (Thieves) isolé sous `.admin-thieves` (`components/admin/admin-thieves.css`) : il
+    redéfinit les variables Tailwind dans l'onglet et vise les attributs `data-ui` (`ui.tsx`) et `data-admin-*`
+    (`AdminControls.tsx`), rien ne déborde sur les autres vues.
 
 ```bash
 npm run dev   # bot + serveur web (3001) + Vite (5173, proxy /api → 3001) + tunnel

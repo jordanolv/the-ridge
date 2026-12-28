@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 export function Card({ children, className = '', delay = 0, flush = false }: { children: ReactNode; className?: string; delay?: number; flush?: boolean }) {
   return (
-    <section className={`glass animate-rise ${flush ? 'overflow-hidden' : 'p-5'} ${className}`} style={{ animationDelay: `${delay}ms` }}>
+    <section data-ui="card" className={`glass animate-rise ${flush ? 'overflow-hidden' : 'p-5'} ${className}`} style={{ animationDelay: `${delay}ms` }}>
       {children}
     </section>
   );
@@ -11,7 +11,7 @@ export function Card({ children, className = '', delay = 0, flush = false }: { c
 export function CardTitle({ icon, children, aside }: { icon?: ReactNode; children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-      <h2 className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold uppercase tracking-wider text-white/60">
+      <h2 data-ui="card-title" className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold uppercase tracking-wider text-white/60">
         {icon}
         {children}
       </h2>
@@ -57,12 +57,12 @@ export function LoadFailure({ onRetry }: { onRetry: () => void }) {
 }
 
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`animate-pulse rounded-2xl bg-white/[0.06] ${className}`} />;
+  return <div data-ui="skeleton" className={`animate-pulse rounded-2xl bg-white/[0.06] ${className}`} />;
 }
 
 export function Segmented<T extends string>({ options, value, onChange }: { options: { id: T; label: ReactNode }[]; value: T; onChange: (id: T) => void }) {
   return (
-    <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.04] p-1">
+    <div data-ui="segmented" className="inline-flex rounded-xl border border-white/10 bg-white/[0.04] p-1">
       {options.map(option => (
         <button
           key={option.id}
@@ -82,11 +82,11 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
 export function Kpi({ icon, label, value, detail, delay }: { icon: ReactNode; label: string; value: string; detail?: ReactNode; delay: number }) {
   return (
     <Card delay={delay} className="flex flex-col gap-1">
-      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/55">
+      <p data-ui="kpi-label" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/55">
         {icon}
         {label}
       </p>
-      <p className="truncate text-3xl font-black tracking-tight">{value}</p>
+      <p data-ui="kpi-value" className="truncate text-3xl font-black tracking-tight">{value}</p>
       {detail && <div className="text-sm text-white/55">{detail}</div>}
     </Card>
   );
