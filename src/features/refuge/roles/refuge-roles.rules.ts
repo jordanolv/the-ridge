@@ -42,7 +42,6 @@ const emptyRoles = (): Record<SelfRoleCategory, SelfRole[]> =>
 
 const SNOWFLAKE = /^\d{17,20}$/;
 
-/** Liste autorisée recalculée à chaque interaction : un rôle n'est proposé que s'il passe tous les contrôles. */
 export function buildSelfRoleCatalog(candidates: readonly SelfRoleCandidate[], guild: SelfRoleGuild, protectedIds: ReadonlySet<string>): SelfRoleCatalog {
   const roles = emptyRoles();
   const seen = new Set<string>();
@@ -90,7 +89,6 @@ export interface SelectionPlan {
   remove: SelfRole[];
 }
 
-/** Seuls les rôles du menu soumis bougent : un rôle absent de cette page reste tel quel. */
 export function planSelection(page: readonly SelfRole[], selected: readonly string[], has: (roleId: string) => boolean): SelectionPlan {
   const wanted = new Set(selected);
   return {
