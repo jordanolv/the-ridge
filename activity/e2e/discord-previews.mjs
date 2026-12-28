@@ -6,9 +6,9 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
 const PREVIEWS = ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'bienvenue', 'reglement', 'roles', 'gaming'];
-const DEVICES = [
-  { id: 'desktop', label: 'Bureau', viewport: { width: 1440, height: 1000 } },
-  { id: 'mobile', label: 'Mobile', viewport: { width: 430, height: 932 } },
+const RUNS = [
+  { name: 'admin-bureau', viewport: { width: 1440, height: 2600 }, devices: [{ id: 'desktop', label: 'Bureau' }, { id: 'mobile', label: 'Mobile' }] },
+  { name: 'admin-telephone', viewport: { width: 430, height: 2600 }, devices: [{ id: 'mobile', label: 'Mobile' }] },
 ];
 
 const step = (...args) => console.log('✔', ...args);
@@ -25,7 +25,7 @@ function watch(page, problems) {
   });
 }
 
-async function checkPreview(page, id, device) {
+async function checkPreview(page, id, device, run) {
   const frame = page.locator(`[data-preview="${id}"][data-device="${device.id}"]`);
   await frame.waitFor();
   const banner = frame.locator('img[data-attachment]');
@@ -49,7 +49,7 @@ async function checkPreview(page, id, device) {
 
   const overflow = await frame.evaluate(root => root.scrollWidth - root.clientWidth);
   assert.ok(overflow <= 1, `${id} (${device.id}) : rien ne déborde (${overflow}px)`);
-  await frame.screenshot({ path: `${OUT}/discord-${id}-${device.id}.png` });
+  await frame.screenshot({ path: `${OUT}/${run.name}/${id}-${device.id}.png` });
 }
 
 async function run() {
@@ -57,19 +57,22 @@ async function run() {
   const browser = await chromium.launch();
   const problems = [];
   try {
-    for (const device of DEVICES) {
-      const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 1 });
+    for (const run of RUNS) {
+      mkdirSync(`${OUT}/${run.name}`, { recursive: true });
+      const context = await browser.newContext({ viewport: run.viewport, deviceScaleFactor: 1 });
       const page = await context.newPage();
       watch(page, problems);
       await page.goto(`${BASE}/?view=admin&as=admin&section=discord-previews`);
       await page.getByText('Rien n’est publié ni modifié sur Discord.').waitFor();
-      await page.getByRole('button', { name: device.label, exact: true }).click();
       const tabs = page.getByRole('tab');
       assert.equal(await tabs.count(), PREVIEWS.length);
-      for (const [index, id] of PREVIEWS.entries()) {
-        await tabs.nth(index).click();
-        await checkPreview(page, id, device);
-        step(device.id, id, 'bannière en tête, unique, capture prise');
+      for (const device of run.devices) {
+        await page.getByRole('button', { name: device.label, exact: true }).click();
+        for (const [index, id] of PREVIEWS.entries()) {
+          await tabs.nth(index).click();
+          await checkPreview(page, id, device, run);
+          step(run.name, device.id, id, 'bannière en tête, unique, capture prise');
+        }
       }
       await context.close();
     }

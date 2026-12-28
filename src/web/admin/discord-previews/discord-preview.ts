@@ -38,8 +38,8 @@ export const SAMPLE_MENTIONS: DiscordPreviewMentions = {
   },
   channels: {
     '420000000000000001': '🕹️・jeux',
-    '420000000000000002': '🔊 Feu de camp',
-    '420000000000000003': '🔊 La Cordée',
+    '420000000000000002': 'Feu de camp',
+    '420000000000000003': 'La Cordée',
   },
   roles: {},
 };
