@@ -250,7 +250,7 @@ boutons, le fond flouté et le test de rendu suivent tout seuls.
 ## Images générées (`src/shared/visual-identity/`)
 
 `/me`, `/rl rank`, `/rl classement`, le podium RL et la boutique RL suivent la DA des bannières : papier
-crème, encre `#0E0E10`, un seul bleu `#4DB2F0`, titres et chiffres en Anton (`assets/fonts/`, licence OFL),
+crème, encre bleu nuit `#16212F`, un seul bleu `#4DB2F0`, titres et chiffres en Anton (`assets/fonts/`, licence OFL),
 texte courant en Roboto. Le module partagé fournit les briques : `palette.ts` (dont `inkOn`), `fonts.ts`,
 `nodes.ts` (`tag` étiquette inclinée, `stuck` bord noir et ombre décalée, `display`), `marks.ts` (cercle et
 flèches au feutre, logo recolorable de `assets/visual-identity/`).

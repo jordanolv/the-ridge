@@ -1,6 +1,6 @@
 export const PAPER = '#F3E9D9';
 export const SHEET = '#FFF9F1';
-export const INK = '#0E0E10';
+export const INK = '#16212F';
 export const CREAM = '#F6EEE2';
 export const SKY = '#4DB2F0';
 
