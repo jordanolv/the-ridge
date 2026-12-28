@@ -12,7 +12,7 @@ interface ButtonData {
   style?: 'primary' | 'secondary' | 'success' | 'danger' | 'link';
 }
 
-interface EmbedData {
+export interface EmbedData {
   banniere: string;
   titre: string;
   description: string;
@@ -41,6 +41,26 @@ export function separateImageMessage(embedData: EmbedData, banner: PanelFile | n
   if (banner) return { embeds: [embed(bannerUrl(banner))], files: discordFiles([banner]) };
   if (embedData.image && embedData.separateImage !== false) return { embeds: [embed(embedData.image)] };
   return null;
+}
+
+export function sectionMessage(embedData: EmbedData, brandName: string): MessageCreateOptions {
+  const applyBranding = (value: string) => value.replace(/\{\{BRAND_NAME\}\}/g, brandName);
+  const contentEmbed = new EmbedBuilder();
+  if (embedData.titre?.trim()) contentEmbed.setTitle(applyBranding(embedData.titre));
+  if (embedData.description?.trim()) contentEmbed.setDescription(applyBranding(embedData.description));
+  if (embedData.image && embedData.separateImage === false) {
+    contentEmbed.setImage(embedData.image);
+  } else if (process.env.EMBED_SPACER_IMAGE_URL?.trim()) {
+    contentEmbed.setImage(process.env.EMBED_SPACER_IMAGE_URL.trim());
+  }
+  if (embedData.color) contentEmbed.setColor(embedData.color as ColorResolvable);
+
+  const buttons = (embedData.buttons ?? []).slice(0, 5).map(buttonData => {
+    const button = new ButtonBuilder().setURL(buttonData.url).setStyle(ButtonStyle.Link);
+    if (buttonData.emoji) button.setEmoji(buttonData.emoji);
+    return button;
+  });
+  return { embeds: [contentEmbed], components: buttons.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons)] : [] };
 }
 
 export default {
@@ -154,65 +174,18 @@ export default {
 
       const canAttachFiles = Boolean(interaction.appPermissions?.has(PermissionFlagsBits.AttachFiles));
       const { brandName } = getBranding();
-      const applyBranding = (value: string) => value.replace(/\{\{BRAND_NAME\}\}/g, brandName);
 
       // Envoyer chaque embed
       let sentCount = 0;
       for (const embedData of embedsData.embeds) {
         try {
-          const shouldSeparateImage = embedData.separateImage !== false;
           const imageMessage = separateImageMessage(embedData, sectionBanner(embedData, canAttachFiles));
           if (imageMessage) {
             await targetChannel.send(imageMessage);
             await new Promise(resolve => setTimeout(resolve, 500));
           }
 
-          // Créer l'embed principal avec le contenu
-          const contentEmbed = new EmbedBuilder();
-
-          if (embedData.titre && embedData.titre.trim() !== '') {
-            contentEmbed.setTitle(applyBranding(embedData.titre));
-          }
-
-          if (embedData.description && embedData.description.trim() !== '') {
-            contentEmbed.setDescription(applyBranding(embedData.description));
-          }
-
-          if (embedData.image && !shouldSeparateImage) {
-            contentEmbed.setImage(embedData.image);
-          } else if (process.env.EMBED_SPACER_IMAGE_URL?.trim()) {
-            contentEmbed.setImage(process.env.EMBED_SPACER_IMAGE_URL.trim());
-          }
-
-          if (embedData.color) {
-            contentEmbed.setColor(embedData.color as any);
-          }
-
-          // Créer les boutons si spécifiés
-          const components = [];
-          if (embedData.buttons && embedData.buttons.length > 0) {
-            const buttons = embedData.buttons.slice(0, 5).map(buttonData => {
-              const button = new ButtonBuilder()
-                .setURL(buttonData.url)
-                .setStyle(ButtonStyle.Link);
-
-              if (buttonData.emoji) {
-                button.setEmoji(buttonData.emoji);
-              }
-
-              return button;
-            });
-
-            const actionRow = new ActionRowBuilder<ButtonBuilder>()
-              .addComponents(...buttons);
-            
-            components.push(actionRow);
-          }
-
-          await targetChannel.send({ 
-            embeds: [contentEmbed],
-            components: components
-          });
+          await targetChannel.send(sectionMessage(embedData, brandName));
           sentCount++;
 
           await new Promise(resolve => setTimeout(resolve, 1000));

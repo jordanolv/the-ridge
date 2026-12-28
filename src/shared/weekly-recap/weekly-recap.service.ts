@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ContainerBuilder, MessageFlags, SeparatorBuilder, TextDisplayBuilder } from 'discord.js';
 import { BotClient } from '../../bot/client';
-import { GameResultRepository } from '../../features/arcade/results/repositories/game-result.repository';
+import { GameResultRepository, type Champion } from '../../features/arcade/results/repositories/game-result.repository';
 import { GamesForumService } from '../../features/discord/services/games-forum.service';
 import { ArcadeScheduleService, weekDays } from '../../features/arcade/schedule/services/arcade-schedule.service';
 import { discordCanAttachFiles } from '../discord/attach-files';
@@ -22,6 +22,13 @@ const ACCENT_COLOR = 0xdac1ff;
 const SCHEDULE_ACCENT_COLOR = 0xf4a261;
 
 const fmtDate = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: PARIS_TZ });
+
+export const activityLine = (score: ActivityScore, index: number) => `${MEDALS[index]} <@${score.userId}> — **${score.points.toLocaleString('fr-FR')}** pts`;
+
+export function championLine(champion: Champion, index: number): string {
+  const games = Object.entries(GAME_EMOJI).map(([game, emoji]) => emoji.repeat(champion.byGame[game as keyof typeof champion.byGame] ?? 0)).join('');
+  return `${MEDALS[index]} <@${champion.userId}> — **${champion.wins}** victoire${champion.wins > 1 ? 's' : ''} · ${games}`;
+}
 
 export interface LastWeekRecap {
   guildName: string;
@@ -52,6 +59,25 @@ export function lastWeekContainer(recap: LastWeekRecap): ContainerBuilder {
     ));
 }
 
+export interface NextWeekRecap {
+  thisMonday: Date;
+  thisSunday: Date;
+  lines: string[];
+  footer: string;
+}
+
+export function nextWeekContainer({ thisMonday, thisSunday, lines, footer }: NextWeekRecap): ContainerBuilder {
+  return new ContainerBuilder()
+    .setAccentColor(SCHEDULE_ACCENT_COLOR)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+      `# 📅 La semaine qui arrive\n-# Du ${fmtDate(thisMonday)} au ${fmtDate(thisSunday)}`,
+    ))
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')))
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(false))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${footer} · bonne semaine ! 🎉`));
+}
+
 /** Message unique du lundi : top activité, champions des jeux, planning de la semaine. */
 export class WeeklyRecapService {
   static async post(client: BotClient, activity: ActivityScore[], salaryButton?: ButtonBuilder | null): Promise<void> {
@@ -67,11 +93,8 @@ export class WeeklyRecapService {
       ArcadeScheduleService.buildCurrentWeek(client),
     ]);
 
-    const activityLines = activity.slice(0, 3).map((s, i) => `${MEDALS[i]} <@${s.userId}> — **${s.points.toLocaleString('fr-FR')}** pts`);
-    const championLines = champions.top.map((c, i) => {
-      const games = Object.entries(GAME_EMOJI).map(([game, emoji]) => emoji.repeat(c.byGame[game as keyof typeof c.byGame] ?? 0)).join('');
-      return `${MEDALS[i]} <@${c.userId}> — **${c.wins}** victoire${c.wins > 1 ? 's' : ''} · ${games}`;
-    });
+    const activityLines = activity.slice(0, 3).map(activityLine);
+    const championLines = champions.top.map(championLine);
 
     const guildName = client.guilds.cache.get(getGuildId())?.name ?? 'le serveur';
     const config = await GamesForumService.getConfig();
@@ -80,15 +103,7 @@ export class WeeklyRecapService {
 
     const lastWeek = lastWeekContainer({ guildName, lastMonday, lastSunday, activityLines, championLines, wins: champions.total, salaryButton, banner });
 
-    const nextWeek = new ContainerBuilder()
-      .setAccentColor(SCHEDULE_ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        `# 📅 La semaine qui arrive\n-# Du ${fmtDate(thisMonday)} au ${fmtDate(thisSunday)}`,
-      ))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(schedule.lines.join('\n')))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(false))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${schedule.footer} · bonne semaine ! 🎉`));
+    const nextWeek = nextWeekContainer({ thisMonday, thisSunday, ...schedule });
 
     await withPersistentMessagesLock(async () => {
       const messageId = await GamesForumService.announce(

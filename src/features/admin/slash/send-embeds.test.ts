@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EmbedBuilder } from 'discord.js';
 import infos from '../data/infos.json';
 import { bannerFile } from '../../../shared/discord/banners';
-import { sectionBanner, separateImageMessage } from './send-embeds';
+import { sectionBanner, sectionMessage, separateImageMessage } from './send-embeds';
 
 type Section = (typeof infos.embeds)[number] & { bannerId?: string };
 const sections = infos.embeds as Section[];
@@ -37,5 +37,14 @@ test('sans « Joindre des fichiers » ou sans bannière, rien n’est envoyé av
 test('une image par URL garde son embed séparé, comme avant', () => {
   const message = separateImageMessage({ ...sections[4], image: 'https://exemple.test/a.png', imageColor: '#ffffff' }, null)!;
   assert.equal((message.embeds as EmbedBuilder[])[0].data.image?.url, 'https://exemple.test/a.png');
+  assert.equal(message.files, undefined);
+});
+
+test('le texte de chaque section reste celui d’avant : titre et description marqués, couleur, sans bannière', () => {
+  const message = sectionMessage(sections[0], 'The Ridge');
+  const [embed] = message.embeds as EmbedBuilder[];
+  assert.equal(embed.data.title, '🌄 The Ridge');
+  assert.match(embed.data.description ?? '', /^Bienvenue dans notre communauté/);
+  assert.equal(embed.data.color, 0x8ad3f4);
   assert.equal(message.files, undefined);
 });
