@@ -217,3 +217,48 @@ test('retirer le panneau', async () => {
   assert.equal(await service.removePanel(GUILD), false);
   assert.equal(messages.messages.size, 0);
 });
+
+const BANNER = { name: 'jeux-abc.jpg', data: Buffer.from('jpg') };
+
+function serviceWithBanner(canAttach: () => boolean) {
+  return new GamesHubPanelService({
+    config,
+    messages,
+    cleanup: { clean: async () => ({ scanned: 0, deleted: 0, kept: 0, failed: 0, stoppedBy: null }) },
+    persistentMessages: async () => [],
+    data: async () => data,
+    banner: () => BANNER,
+    canAttachFiles: canAttach,
+  });
+}
+
+test('bannière en tête du panneau, renvoyée à chaque édition : une seule pièce jointe, jamais de doublon', async () => {
+  await config.update(GUILD, { channelId: HUB_CHANNEL });
+  const withBanner = serviceWithBanner(() => true);
+  await withBanner.publishOrUpdatePanel(GUILD);
+  data = { ...data, today: data.week[2].date };
+  assert.equal(await withBanner.publishOrUpdatePanel(GUILD), 'updated');
+  assert.deepEqual(await withBanner.syncPublishedPanels(), []);
+
+  const [[, message]] = messages.inChannel(HUB_CHANNEL);
+  assert.deepEqual(message.files, ['jeux-abc.jpg']);
+  const [first] = JSON.parse(message.body)[0].components;
+  assert.equal(first.items[0].media.url, 'attachment://jeux-abc.jpg');
+  assert.equal(messages.inChannel(HUB_CHANNEL).length, 1);
+});
+
+test('sans « Joindre des fichiers », le panneau sort sans bannière ; la permission rendue, il est réédité avec', async () => {
+  await config.update(GUILD, { channelId: HUB_CHANNEL });
+  let canAttach = false;
+  const panels = serviceWithBanner(() => canAttach);
+  await panels.publishOrUpdatePanel(GUILD);
+  let [[, message]] = messages.inChannel(HUB_CHANNEL);
+  assert.deepEqual(message.files, []);
+  assert.doesNotMatch(message.body, /attachment:\/\//);
+
+  canAttach = true;
+  assert.deepEqual(await panels.syncPublishedPanels(), []);
+  [[, message]] = messages.inChannel(HUB_CHANNEL);
+  assert.deepEqual(message.files, ['jeux-abc.jpg']);
+  assert.match(message.body, /attachment:\/\/jeux-abc\.jpg/);
+});

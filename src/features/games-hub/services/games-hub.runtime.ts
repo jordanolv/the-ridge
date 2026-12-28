@@ -1,4 +1,6 @@
 import type { Client } from 'discord.js';
+import { discordCanAttachFiles } from '../../../shared/discord/attach-files';
+import { optionalBanner } from '../../../shared/discord/banners';
 import { ChannelRenameQueue } from '../../../shared/discord/channel-rename-queue';
 import { discordPanelMessages, isMissingPermission, UnsupportedPanelChannelError } from '../../../shared/discord/panel-messages';
 import { withPersistentMessagesLock } from '../../../shared/discord/persistent-messages';
@@ -20,6 +22,9 @@ export const gamesHubConfig = new GamesHubConfigService(GamesHubConfigRepository
 
 let panels: GamesHubPanelService | null = null;
 
+const warnBannerUnavailable = (error: unknown) =>
+  void LogService.warning(`Bannière du salon des jeux illisible, panneau publié sans : ${(error as Error).message}`, LOG).catch(() => {});
+
 export function gamesHubPanels(client: Client): GamesHubPanelService {
   panels ??= new GamesHubPanelService({
     config: gamesHubConfig,
@@ -30,6 +35,8 @@ export function gamesHubPanels(client: Client): GamesHubPanelService {
     persistentMessages: persistentMessageIds,
     exclusive: withPersistentMessagesLock,
     data: () => gamesHubSources(client).panelData(),
+    banner: () => optionalBanner('jeux', warnBannerUnavailable),
+    canAttachFiles: discordCanAttachFiles(client),
   });
   return panels;
 }

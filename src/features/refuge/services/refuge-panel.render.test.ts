@@ -10,7 +10,7 @@ import { refugePanelRenderer, type RefugePanelBlock, type RefugePanelSources } f
 const BOARD: AscensionCourseRecords[] = [{ name: 'Le Ridge', difficulty: 'moyen', top: [] }];
 const NOW = new Date('2026-12-28T10:00:00Z');
 const QUIZ: RefugeProgramItem = { emoji: '❓', title: 'Quiz du jour', detail: 'réponses à 22h', startsAt: new Date('2026-12-28T12:00:00Z'), live: false };
-const BANNER = { name: 'refuge-chalet-abc.png', data: Buffer.from('png') };
+const BANNER = { name: 'refuge-abc.jpg', data: Buffer.from('png') };
 const SETTINGS = { ...defaultRefugeSettings(), panelChannelId: 'c1' };
 
 function sources(overrides: Partial<RefugePanelSources> = {}) {
@@ -37,7 +37,7 @@ test('panneau complet : bannière jointe, Topo et Veillée du serveur demandé, 
   const [panel, records] = toComponents(content);
   assert.deepEqual(toFiles(content), [BANNER]);
   assert.equal(panel.toJSON().components[0].type, ComponentType.MediaGallery);
-  assert.match(JSON.stringify(panel.toJSON()), /attachment:\/\/refuge-chalet-abc\.png/);
+  assert.match(JSON.stringify(panel.toJSON()), /attachment:\/\/refuge-abc\.jpg/);
   assert.match(text(content), /Topo du jour/);
   assert.match(text(content), /Quiz du jour/);
   assert.match(text(content), /<#42> · 3 membres/);

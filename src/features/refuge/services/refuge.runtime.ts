@@ -8,7 +8,7 @@ import { RefugeConfigRepository } from '../repositories/refuge-config.repository
 import { RefugeActionRegistry, type RefugeActionRegistryDeps } from './refuge-action.registry';
 import { cachedBanner, loadRefugeBanner } from './refuge-banner';
 import { discordCampfire } from './refuge-campfire.discord';
-import { discordCanAttachFiles } from './refuge-panel-permissions.discord';
+import { discordCanAttachFiles } from '../../../shared/discord/attach-files';
 import { RefugeConfigService } from './refuge-config.service';
 import { RefugePanelNotConfiguredError, RefugePanelService } from './refuge-panel.service';
 import { refugePanelRenderer, type RefugePanelBlock } from './refuge-panel.render';
