@@ -17,7 +17,6 @@ const marks = svg(
     + splatter(MARKS_WIDTH - 30, 24, 5, 20),
 );
 
-/** Avatar entouré au feutre comme le sommet des bannières, pseudo en grande condensée penchée. */
 export function profileHeader(avatar: Buffer, pseudo: string, bio: string, width: number): CardNode {
   return box(
     { flexDirection: 'column', alignItems: 'center', width },

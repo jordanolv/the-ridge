@@ -33,7 +33,6 @@ export function chip(label: string, background: string, color: string, fontSize 
   );
 }
 
-/** Pastille surlignée au feutre bleu, pour la valeur qui compte dans une ligne. */
 export function highlight(label: string, fontSize: number, maxWidth: number): CardNode {
   return box(
     { backgroundColor: SKY, padding: '0 8px', maxWidth, transform: 'rotate(-1.5deg)' },
@@ -44,10 +43,6 @@ export function highlight(label: string, fontSize: number, maxWidth: number): Ca
 export const HEADER_HEIGHT = 184;
 const BADGE_SIZE = 168;
 
-/**
- * En-tête posé à même le papier, comme les bannières : étiquette bleue, grand titre condensé
- * penché, et à droite un sommet (ou l'avatar) entouré au feutre.
- */
 export function header(kicker: string, title: string, subtitle: string, emblem: CardNode | null, width: number): CardNode {
   const marks = svg(
     BADGE_SIZE + 90,

@@ -22,7 +22,6 @@ const n = (value: number) => value.toFixed(1);
 const stroke = (width: number, color = SKY, opacity = 1) =>
   `fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="${opacity}"`;
 
-/** Cercle au feutre qui fait un tour et demi, un peu de travers : le sommet entouré des bannières. */
 export function feltRing(cx: number, cy: number, rx: number, ry: number, seed = 1, width = 5): string {
   const random = seeded(seed);
   const tilt = (random() - 0.5) * 0.25;

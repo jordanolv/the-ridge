@@ -24,7 +24,6 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** Encre lisible sur un fond : noir sur papier clair, crème sur un panneau foncé de thème acheté. */
 export function inkOn(background: string): string {
   return luminance(background) > 0.32 ? INK : CREAM;
 }

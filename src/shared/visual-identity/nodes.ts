@@ -28,14 +28,12 @@ export function image(src: string | Buffer, style: Style): CardNode {
 
 export const ONE_LINE: Style = { whiteSpace: 'nowrap', textFit: 'shrink' };
 
-/** Titres et chiffres : la condensée des bannières, Roboto en secours pour les glyphes qu'elle n'a pas. */
 export function display(fontSize: number, extra: Style = {}): Style {
   return { fontFamily: `${DISPLAY_FONT}, ${BODY_FONT}`, fontWeight: 400, fontSize, lineHeight: 1.12, ...extra };
 }
 
 export const SLANT = 'skewX(-8deg)';
 
-/** Bord net et ombre décalée sans flou : l'effet papier découpé et collé des bannières. */
 export function stuck(depth = 5, ink = INK, width = 2): Style {
   return { border: `${width}px solid ${ink}`, boxShadow: `${depth}px ${depth}px 0 ${ink}` };
 }
@@ -47,7 +45,6 @@ export interface TagOptions {
   color?: string;
 }
 
-/** Étiquette bleue inclinée au-dessus des grands titres, comme « DE LA SEMAINE » sur les bannières. */
 export function tag(label: string, { size = 22, tilt = -3, background = SKY, color = INK }: TagOptions = {}): CardNode {
   return box(
     {

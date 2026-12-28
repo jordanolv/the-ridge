@@ -255,6 +255,11 @@ texte courant en Roboto. Le module partagé fournit les briques : `palette.ts` (
 `nodes.ts` (`tag` étiquette inclinée, `stuck` bord noir et ombre décalée, `display`), `marks.ts` (cercle et
 flèches au feutre, logo recolorable de `assets/visual-identity/`).
 
+- Les codes des bannières, repris tels quels : panneaux en papier découpé et collé (`stuck` : bord net, ombre
+  décalée sans flou), étiquette bleue inclinée au-dessus des grands titres (`tag`, comme « DE LA SEMAINE »),
+  grands titres et chiffres en condensée penchée (`display` + `SLANT`), sommet ou avatar entouré au feutre
+  (`feltRing`), valeur clé surlignée en bleu (`highlight`). L'en-tête RL est posé à même le papier, sans cadre.
+- Anton n'a ni emoji ni CJK : `display` retombe sur Roboto pour ces glyphes, les étiquettes retirent les emojis.
 - Les thèmes de `/me` restent des images de fond : l'encre des panneaux vient de `panelColor` (`engine/tone.ts`),
   donc un design acheté foncé passe en texte crème. Pas de grain plein cadre : il triple le poids du PNG.
 - Les visuels produits gardent leurs couleurs : badges de rank, raretés RL et Peak Hunters, art des objets.
