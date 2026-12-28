@@ -5,7 +5,7 @@ import { GamesForumService } from '../../../discord/services/games-forum.service
 import { withPersistentMessagesLock } from '../../../../shared/discord/persistent-messages';
 import { resolveHubChannel } from '../../../../shared/games/game-channel';
 import { LogService } from '../../../../shared/logs/logs.service';
-import { PARIS_TZ, toParisDayYMD } from '../../../../shared/time/day-split';
+import { PARIS_TZ, parisMidnightUTC, toParisDayYMD } from '../../../../shared/time/day-split';
 import { BINGO_SPAWN_HOUR } from '../../bingo/constants/bingo.constants';
 import { JP_SPAWN_HOUR } from '../../juste-prix/constants/juste-prix.constants';
 import { AVALANCHE_REGISTRATION_END_HOUR } from '../../avalanche/constants/avalanche.constants';
@@ -74,6 +74,12 @@ export class ArcadeScheduleService {
   static async isToday(client: BotClient, game: ScheduledGame): Promise<boolean> {
     const week = await this.getOrCreateWeek(client);
     return week.days[toParisDayYMD(new Date())] === game;
+  }
+
+  /** Lecture seule : ne crée pas la semaine si le cron de minuit ne l'a pas encore fait. */
+  static async scheduledGame(day: string): Promise<ScheduledGame | null> {
+    const week = await ArcadeScheduleModel.findOne({ weekKey: weekDays(parisMidnightUTC(day))[0] }, { days: 1 }).lean();
+    return week?.days?.[day] ?? null;
   }
 
   static async getOrCreateWeek(client: BotClient): Promise<IArcadeScheduleDoc> {

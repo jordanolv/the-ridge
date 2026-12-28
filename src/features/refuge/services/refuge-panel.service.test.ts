@@ -4,13 +4,14 @@ import { ContainerBuilder } from 'discord.js';
 import { CHANNEL_A, CHANNEL_B, FakePanelMessages, MemoryRefugeStore } from '../testing/refuge-fakes';
 import { RefugeConfigService } from './refuge-config.service';
 import { RefugePanelNotConfiguredError, RefugePanelService } from './refuge-panel.service';
+import { refugePanelRenderer } from './refuge-panel.render';
 import { refugePanel } from './refuge-panel.view';
 
 async function harness(panelChannelId: string | null = CHANNEL_A) {
   const store = new MemoryRefugeStore();
   const config = new RefugeConfigService(store);
   const messages = new FakePanelMessages();
-  const service = new RefugePanelService({ config, messages, render: refugePanel });
+  const service = new RefugePanelService({ config, messages, render: settings => refugePanel(settings) });
   if (panelChannelId) await config.update('g1', { panelChannelId });
   return { store, config, messages, service };
 }
@@ -108,7 +109,7 @@ test('démarrage : synchronise en place si le rendu a changé, sans doublon', as
   assert.deepEqual(h.messages.log, ['post:' + CHANNEL_A], 'rendu identique : aucun appel Discord');
 
   await h.config.update('g1', { title: 'Camp v2' });
-  const restarted = new RefugePanelService({ config: h.config, messages: h.messages, render: refugePanel });
+  const restarted = new RefugePanelService({ config: h.config, messages: h.messages, render: settings => refugePanel(settings) });
   assert.deepEqual(await restarted.syncPublishedPanels(), []);
   assert.deepEqual(h.messages.log, ['post:' + CHANNEL_A, 'edit:' + CHANNEL_A]);
   assert.equal(h.messages.messages.size, 1);
@@ -156,4 +157,31 @@ test('le panneau publié ne mentionne personne', async () => {
   const h = await harness();
   await h.service.publishOrUpdatePanel('g1');
   assert.deepEqual(h.messages.postOptions, [{ allowedMentions: { parse: [] } }]);
+});
+
+test('Veillée : un vocal qui bouge réédite le même message avec sa bannière, un compte inchangé ne fait aucun appel', async () => {
+  const h = await harness();
+  let humans = 2;
+  const guilds: string[] = [];
+  const render = refugePanelRenderer({
+    records: async () => [],
+    program: async () => [],
+    campfire: guildId => (guilds.push(guildId), { channels: [{ id: '42', humans }] }),
+    banner: async () => ({ name: 'refuge-chalet-abc.png', data: Buffer.from('png') }),
+    canAttachFiles: () => true,
+    onError: assert.fail,
+    now: () => new Date('2026-12-28T09:00:00Z'),
+  });
+  const service = new RefugePanelService({ config: h.config, messages: h.messages, render });
+  await service.publishOrUpdatePanel('g1');
+  assert.deepEqual(await service.syncPublishedPanels(), []);
+  humans = 5;
+  assert.deepEqual(await service.syncPublishedPanels(), []);
+
+  assert.deepEqual(h.messages.log, ['post:' + CHANNEL_A, 'edit:' + CHANNEL_A]);
+  const [message] = h.messages.messages.values();
+  assert.equal(h.messages.messages.size, 1);
+  assert.match(message.body, /5 membres/);
+  assert.deepEqual(message.files, ['refuge-chalet-abc.png']);
+  assert.ok(guilds.every(guildId => guildId === 'g1'));
 });

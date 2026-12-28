@@ -420,6 +420,14 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
 - `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
   serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
+- **Scène du panneau** (au-dessus des boutons) : bannière dessinée en vectoriel (`assets/refuge/chalet-crepuscule.svg`,
+  rastérisée une fois en PNG et jointe au message ; le nom du fichier porte l'empreinte du dessin, sans *Joindre des
+  fichiers* le panneau sort sans elle), **Topo du jour** (`src/shared/refuge/refuge-day-program*.ts` : jeu du midi, quiz,
+  soirées des salons ouverts à `@everyone`, heures de Paris, prochain rendez-vous en `<t:…:R>`, ni réponse ni gagnant)
+  et **Veillée** (humains dans les salons vocaux ouverts à `@everyone`, hors AFK : un salon privé n'est ni cité ni
+  compté). Chaque bloc illisible est retiré seul et journalisé. `refugePanelRefresh` réédite en place, une fois par
+  minute au plus : vocal qui change de salon, `games-hub:activity:changed`, records Ascension, `RefugePanelCron`
+  (5 min) ; rendu identique = aucun appel Discord.
 - Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le
   rendu a changé est édité en place ; supprimé à la main, il est oublié, pas reposté.
 

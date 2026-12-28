@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { PanelContent, PanelMessages, PanelPostOptions } from '../panel-messages';
+import { toComponents, type PanelContent, type PanelMessages, type PanelPostOptions } from '../panel-messages';
 import { LivePanel } from '../live-panel';
 
 export class FakePanelMessages implements Pick<PanelMessages, 'post' | 'edit'> {
@@ -33,4 +33,4 @@ export function fakeLivePanel(messages: FakePanelMessages, messageId: string | n
   });
 }
 
-export const panelText = (panel: PanelContent) => JSON.stringify((Array.isArray(panel) ? panel : [panel]).map((c) => c.toJSON()));
+export const panelText = (panel: PanelContent) => JSON.stringify(toComponents(panel).map((c) => c.toJSON()));

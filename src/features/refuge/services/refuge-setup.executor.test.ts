@@ -13,7 +13,7 @@ function harness() {
   const store = new MemoryRefugeStore();
   const config = new RefugeConfigService(store);
   const messages = new FakePanelMessages();
-  const panels = new RefugePanelService({ config, messages, render: refugePanel });
+  const panels = new RefugePanelService({ config, messages, render: settings => refugePanel(settings) });
   const gateway = new FakeSetupGateway();
   return { store, config, messages, panels, gateway, deps: { gateway, config, panels } };
 }
