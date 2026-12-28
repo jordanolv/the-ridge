@@ -1,4 +1,5 @@
-import { box, image, text, type CardNode } from '../engine/elements';
+import { display } from '../../../../../shared/visual-identity/nodes';
+import { box, image, rgba, text, type CardNode } from '../engine/elements';
 import { formatDurationShort } from '../engine/format';
 import type { DailyTotal } from '../engine/series';
 
@@ -26,7 +27,7 @@ function smoothPath(points: Point[], step: number): string {
 }
 
 /** Temps vocal des 7 derniers jours, sur fond de la semaine d'avant. `fortnight` : 14 jours, du plus ancien. */
-export function activityChart(fortnight: DailyTotal[], width: number, height: number, accent: string): CardNode {
+export function activityChart(fortnight: DailyTotal[], width: number, height: number, accent: string, ink: string): CardNode {
   const previous = fortnight.slice(0, DAYS).map(d => ({ date: d.date, time: d.total }));
   const current = fortnight.slice(DAYS).map(d => ({ date: d.date, time: d.total }));
 
@@ -48,15 +49,15 @@ export function activityChart(fortnight: DailyTotal[], width: number, height: nu
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs>
       <linearGradient id="current" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="${accent}" stop-opacity="0.35"/>
-        <stop offset="1" stop-color="${accent}" stop-opacity="0.02"/>
+        <stop offset="0" stop-color="${accent}" stop-opacity="0.4"/>
+        <stop offset="1" stop-color="${accent}" stop-opacity="0.04"/>
       </linearGradient>
     </defs>
-    <path d="${area(previousPoints)}" fill="rgba(255,255,255,0.05)"/>
-    <path d="${smoothPath(previousPoints, step)}" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.5"/>
+    <line x1="${left}" y1="${baseline}" x2="${left + chartWidth}" y2="${baseline}" stroke="${ink}" stroke-width="2"/>
+    <path d="${smoothPath(previousPoints, step)}" fill="none" stroke="${rgba(ink, 0.4)}" stroke-width="2.5" stroke-dasharray="7 7" stroke-linecap="round"/>
     <path d="${area(currentPoints)}" fill="url(#current)"/>
-    <path d="${smoothPath(currentPoints, step)}" fill="none" stroke="${accent}" stroke-width="2.5"/>
-    ${currentPoints.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${accent}"/>`).join('')}
+    <path d="${smoothPath(currentPoints, step)}" fill="none" stroke="${accent}" stroke-width="6" stroke-linecap="round"/>
+    ${currentPoints.map(p => `<circle cx="${p.x}" cy="${p.y}" r="6" fill="${accent}" stroke="${ink}" stroke-width="2.5"/>`).join('')}
   </svg>`;
 
   const centeredAt = (x: number, y: number, style: Record<string, string | number>, content: string) =>
@@ -66,13 +67,13 @@ export function activityChart(fortnight: DailyTotal[], width: number, height: nu
     { position: 'relative', width, height },
     image(Buffer.from(svg), { position: 'absolute', left: 0, top: 0, width, height }),
     ...current.flatMap((d, i) => [
-      d.time > 0 && centeredAt(currentPoints[i].x, currentPoints[i].y - 50, { fontSize: 26, fontWeight: 700, color: 'white' }, formatDurationShort(d.time)),
-      centeredAt(currentPoints[i].x, baseline + 14, { fontSize: 23, color: 'rgba(255,255,255,0.5)' }, DAY_NAMES[(d.date.getUTCDay() + 6) % 7]),
+      d.time > 0 && centeredAt(currentPoints[i].x, currentPoints[i].y - 52, display(30), formatDurationShort(d.time)),
+      centeredAt(currentPoints[i].x, baseline + 12, { ...display(22), opacity: 0.6 }, DAY_NAMES[(d.date.getUTCDay() + 6) % 7].toLocaleUpperCase('fr-FR')),
     ]),
     box(
-      { position: 'absolute', left, bottom: 14, width: chartWidth, justifyContent: 'space-between', fontSize: 24, fontWeight: 700 },
-      text({ color: accent }, '● Cette semaine'),
-      text({ color: 'rgba(255,255,255,0.4)' }, '● Semaine précédente'),
+      { position: 'absolute', left, bottom: 14, width: chartWidth, justifyContent: 'space-between', ...display(22), letterSpacing: 0.5 },
+      box({ alignItems: 'center', gap: 10 }, box({ width: 30, height: 6, borderRadius: 3, backgroundColor: accent }), text({}, 'CETTE SEMAINE')),
+      box({ alignItems: 'center', gap: 10, opacity: 0.55 }, box({ width: 30, height: 0, borderTop: '3px dashed currentColor' }), text({}, 'SEMAINE PRÉCÉDENTE')),
     ),
   );
 }

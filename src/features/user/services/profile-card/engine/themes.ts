@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { SHEET, SKY } from '../../../../../shared/visual-identity/palette';
 import { parseThemeConfig, type ThemeStyle } from './theme-config';
 
 export type { ThemeStyle };
@@ -16,10 +17,10 @@ const BACKGROUND_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg']
 const DEFAULT_THEME_ID = 'classique';
 
 export const DEFAULT_STYLE: ThemeStyle = {
-  panelColor: '#1e2837',
-  panelOpacity: 0.55,
-  blur: 14,
-  accent: '#6EA9C3',
+  panelColor: SHEET,
+  panelOpacity: 0.94,
+  blur: 12,
+  accent: SKY,
 };
 
 function prettify(slug: string): string {
