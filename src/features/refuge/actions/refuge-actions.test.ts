@@ -83,6 +83,7 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
     rlRank: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Ranks')] }, share: { embeds: [new EmbedBuilder().setTitle('Ranks')] } }),
     rlLeaderboard: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Classement RL')] }, share: { embeds: [new EmbedBuilder().setTitle('Classement RL')] } }),
     rlTournaments: async () => ({ embeds: [new EmbedBuilder().setTitle('🏅 Prochains tournois Rocket League')] }),
+    roles: async () => ({ status: 'ok', card: container('🎭 Mes rôles'), failures: [] }),
     ...overrides,
   };
 }
@@ -118,7 +119,7 @@ function harness(options: { sources?: Partial<RefugeActionSources>; config?: Ref
   };
 }
 
-test('les 7 actions du Refuge sont branchées et répondent en éphémère', async () => {
+test('les 8 actions du Refuge sont branchées et répondent en éphémère', async () => {
   const h = harness({ config: refugeConfigWith(enableAllActions) });
   for (const key of REFUGE_ACTION_KEYS) {
     const interaction = await h.click(key);
@@ -142,6 +143,20 @@ test('profil : carte privée avec ses onglets, écho public de la seule image da
   assert.equal(echo.message.content, '👤 <@u1> présente son profil');
   assert.deepEqual(echo.message.components, []);
   assert.equal((echo.message.files as unknown[]).length, 1);
+});
+
+test('mes rôles : menu privé en Components V2, jamais d écho même réglé sur toujours', async () => {
+  const config = refugeConfigWith(enableAllActions);
+  config.settings.actions.roles.publicEcho = 'always';
+  const h = harness({ config });
+  const [reply, ...rest] = (await h.click('roles')).edits();
+  assert.equal(reply.flags, MessageFlags.IsComponentsV2);
+  assert.equal((reply.components as ContainerBuilder[])[0].toJSON().components.length, 1);
+  assert.deepEqual(rest, []);
+  assert.equal(h.publisher.sent.length, 0);
+
+  const refused = harness({ config, sources: { roles: async () => ({ status: 'refused', message: '🚫 non' }) } });
+  assert.equal((await refused.click('roles')).edits()[0].content, '🚫 non');
 });
 
 test('profil absent : message clair, pas d écho', async () => {

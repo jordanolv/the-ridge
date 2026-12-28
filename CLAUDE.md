@@ -418,6 +418,14 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   métier compte), pas d'Activity dans un fil, rien au-delà de 5 lignes. Les boutons métier restent intacts.
 - Clic sur une action dans le salon où partirait son écho : l'écho public suffit, la réponse éphémère est retirée ;
   sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
+- **Mes rôles** (`roles/`, action `roles`, jamais d'écho) : carte éphémère, un menu multisélection par catégorie
+  (Notifications = `gamesPingRoles`, Gaming = rôles `chat_gaming_items` si la feature est active, Groupes de jeu =
+  `GROUP_ROLE_*`), choix actuels précochés, 25 rôles par page. Liste déclarée par `src/shared/refuge/refuge-self-roles.source.ts`
+  et recalculée à chaque interaction : serveur `GUILD_ID` seulement, jamais @everyone, un rôle géré, un rôle qui donne plus
+  que @everyone, un rôle hors de portée du bot ni un rôle gagné ou acheté (rôles d'activité, ranks RL, couleurs de la
+  boutique, validateurs de challenges). Chaque menu porte l'empreinte des rôles affichés : liste changée = rien n'est appliqué.
+  Seuls les rôles du menu soumis bougent, un par un (`roles.add(id)` : PUT/DELETE, jamais un tableau qui réécrirait toute la
+  liste), sur un membre relu et une interaction à la fois par membre. Prendre un rôle gaming ajoute au fil du jeu, comme la réaction 🔔.
 - `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
   serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
 - **Scène du panneau** (au-dessus des boutons) : bannière `refuge` (voir § Bannières), **Topo du jour** (`src/shared/refuge/refuge-day-program*.ts` : jeu du midi, quiz,

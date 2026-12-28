@@ -20,7 +20,7 @@ function buttonIds(container: APIContainerComponent): string[][] {
 test('le panneau par défaut : 4 lignes de boutons dans l’ordre du ticket', () => {
   const json = refugePanel(defaultRefugeSettings()).toJSON();
   assert.deepEqual(buttonIds(json), [
-    ['refuge:action:profile', 'refuge:action:balance', 'refuge:action:daily'],
+    ['refuge:action:profile', 'refuge:action:balance', 'refuge:action:daily', 'refuge:action:roles'],
     ['refuge:action:leaderboard', 'activity:open:inventory', 'activity:open:shop'],
     ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard'],
     ['activity:open:collection', 'activity:open:packs', 'activity:open:home'],
@@ -70,7 +70,7 @@ test('sections et boutons désactivés disparaissent, l’ordre des sections est
   settings.actions.leaderboard.enabled = false;
   assert.deepEqual(buttonIds(refugePanel(settings).toJSON()), [
     ['activity:open:collection', 'activity:open:packs', 'activity:open:home'],
-    ['refuge:action:profile', 'refuge:action:daily'],
+    ['refuge:action:profile', 'refuge:action:daily', 'refuge:action:roles'],
   ]);
 });
 
