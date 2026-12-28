@@ -57,7 +57,7 @@ export function longRankCard(): RankCardView {
   return {
     member: sampleMember('1', LONG_NAME),
     epicName: LONG_EPIC,
-    ranks: [rank('duel', 22, 0, 2345, 12), rank('doubles', 21, 3, 1987, 0), rank('standard', 19, 4, 1654, 3)],
+    ranks: [rank('duel', 22, 0, 2345, 12), rank('doubles', 21, 3, 1987, 0), rank('standard', 19, 2, 1654, 3)],
     totals: { wins: 123_456, mvps: 98_765 },
   };
 }

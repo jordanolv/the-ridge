@@ -1,5 +1,6 @@
 {
   "label": "Classique",
-  "panelColor": "#343b47",
-  "panelOpacity": 0.6
+  "panelColor": "#FFFBF5",
+  "panelOpacity": 0.96,
+  "blur": 6
 }

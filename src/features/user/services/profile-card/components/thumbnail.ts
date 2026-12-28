@@ -16,10 +16,10 @@ export function thumbnail({ photo, label, caption, color, hidden = false }: Thum
       position: 'relative',
       width,
       height,
-      borderRadius: 10,
+      borderRadius: 6,
       overflow: 'hidden',
-      border: `2px solid ${color}`,
-      backgroundColor: 'rgba(0,0,0,0.35)',
+      border: `3px solid ${color}`,
+      backgroundColor: '#17181C',
     },
     photo !== null &&
       image(photo, {
@@ -41,7 +41,7 @@ export function thumbnail({ photo, label, caption, color, hidden = false }: Thum
         padding: '22px 10px 8px',
         backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.8) 100%)',
       },
-      text({ fontSize: 16, fontWeight: 700, color: 'white', whiteSpace: 'nowrap' }, hidden ? '???' : truncateToWidth(label, width - 20, 16, 700)),
+      text({ fontSize: 16, fontWeight: 700, color: '#FFFFFF', whiteSpace: 'nowrap' }, hidden ? '???' : truncateToWidth(label, width - 20, 16, 700)),
       text({ fontSize: 13, color, whiteSpace: 'nowrap' }, caption),
     ),
   );

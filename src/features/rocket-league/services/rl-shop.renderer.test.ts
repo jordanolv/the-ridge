@@ -5,6 +5,7 @@ import path from 'node:path';
 import { ShopLine, ShopSnapshot } from '../rocket-league.types';
 import { TakumiShopRenderer } from './rl-shop.renderer';
 import { ShopImages } from './rl-shop.images';
+import { longShop, sparseShop, type ShopScenario } from '../testing/rl-shop-samples';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const NOW_S = Date.UTC(2026, 11, 16, 20, 0) / 1000;
@@ -31,6 +32,13 @@ test('le rendu produit une image PNG, avec placeholder et objet sans nom', async
   const [image, ...rest] = await new TakumiShopRenderer(withPictures).render(snapshot(lines), 0, NOW_S);
   assert.equal(rest.length, 0);
   assert.deepEqual(image.subarray(0, 8), PNG_SIGNATURE);
+});
+
+test('noms interminables, objet inconnu sans image ni prix et boutique sans fin connue se rendent', async () => {
+  for (const { snapshot, pictures } of [longShop(), sparseShop()] as ShopScenario[]) {
+    const [image] = await new TakumiShopRenderer({ imagesFor: async (lines) => lines.map((_, i) => pictures[i] ?? null) }).render(snapshot, 0, NOW_S);
+    assert.deepEqual(image.subarray(0, 8), PNG_SIGNATURE);
+  }
 });
 
 test('au-delà de 16 objets, la boutique se découpe en plusieurs images', async () => {

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-export type IconName = 'ridgecoin' | 'level' | 'messages' | 'voice' | 'birthday' | 'joined' | 'chart' | 'logo';
+export type IconName = 'ridgecoin' | 'level' | 'messages' | 'voice' | 'birthday' | 'joined';
 
-const ICONS: IconName[] = ['ridgecoin', 'level', 'messages', 'voice', 'birthday', 'joined', 'chart', 'logo'];
+const ICONS: IconName[] = ['ridgecoin', 'level', 'messages', 'voice', 'birthday', 'joined'];
 
 export interface ImageSource {
   src: string;

@@ -258,11 +258,12 @@ nouveau à installer dans l'image Docker. Grille de 4 cartes : vignette, badge d
 crédits, « +N objets » pour les packs. Au-delà de 16 objets, la section se découpe en
 plusieurs images (6 au plus, sous la limite de Discord).
 
-Identité visuelle des cartes `/me`, pas celle du jeu : fond `assets/cards/classique.svg`
-(ciel `#a9d8f5` → `#d4e7f5` → `#9fc9ec` et facettes blanches), panneaux ardoise `#343b47`
-à 60 % floutés (14 px) avec une bordure blanche à 18 %, Roboto, logo `assets/profile-card/logo.png`,
-et `#55CCFC` (`DEFAULT_COLOR`) en accent et pour le cadre lumineux des objets à la une. Seules
-les couleurs de rareté viennent du jeu.
+Identité visuelle du serveur, pas celle du jeu (`src/shared/visual-identity/`, partagée avec `/me` et
+les cartes `/rl rank`, `/rl classement` et podium) : papier crème, en-tête posé à même le papier avec
+étiquette bleue `#4DB2F0`, grand titre Anton penché et sommet entouré au feutre, cartes crème à bord noir
+et ombre décalée, bandeau noir en pied avec le logo. L'art des objets reste sur une scène sombre avec le
+halo de sa rareté ; un objet à la une prend une ombre bleue et l'étiquette « À la une ». Seules les
+couleurs de rareté viennent du jeu.
 
 Vignettes (`rl-shop.images.ts`) : l'image fournie par Prime (`ImageURL` du catalogue, l'art
 des packs) si elle existe, sinon `Products/GetProductThumbnail` (JPEG 256 × 256, peinture

@@ -245,7 +245,26 @@ boutons, le fond flouté et le test de rendu suivent tout seuls.
   Pseudo et montants rétrécissent (`textFit`), jamais tronqués.
 - Le flou sous les panneaux est cuit une fois par thème × onglet (`engine/backdrop.ts`),
   préparé au démarrage (`ready`) : un `backdrop-filter` direct doublerait le temps de rendu.
-- Aperçu sans bot : `node -r @swc-node/register scripts/preview-card.ts [onglet|all] [thème]`.
+- Aperçu sans bot : `npm run preview:images -- --only me [--theme <id>]` (voir § Images générées).
+
+## Images générées (`src/shared/visual-identity/`)
+
+`/me`, `/rl rank`, `/rl classement`, le podium RL et la boutique RL suivent la DA des bannières : papier
+crème, encre `#0E0E10`, un seul bleu `#4DB2F0`, titres et chiffres en Anton (`assets/fonts/`, licence OFL),
+texte courant en Roboto. Le module partagé fournit les briques : `palette.ts` (dont `inkOn`), `fonts.ts`,
+`nodes.ts` (`tag` étiquette inclinée, `stuck` bord noir et ombre décalée, `display`), `marks.ts` (cercle et
+flèches au feutre, logo recolorable de `assets/visual-identity/`).
+
+- Les thèmes de `/me` restent des images de fond : l'encre des panneaux vient de `panelColor` (`engine/tone.ts`),
+  donc un design acheté foncé passe en texte crème. Pas de grain plein cadre : il triple le poids du PNG.
+- Les visuels produits gardent leurs couleurs : badges de rank, raretés RL et Peak Hunters, art des objets.
+- Hors périmètre : Peak Hunters (canvas : carte, bandeau de pack, révélation), cartes TCG, panneaux du Refuge.
+- Aperçu sans bot ni base, données fictives réutilisables (`tabs/samples.ts`, `rocket-league/testing/`) :
+
+```bash
+npm run preview:images                              # tout, scénarios standard, long et vide → tmp/previews
+npm run preview:images -- --only me,boutique --scenario long --theme sombre --repeat 5
+```
 
 ## Activity Discord (`activity/`)
 
@@ -721,7 +740,7 @@ Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au dé
   créneau est réservée en BDD avant l'appel, jamais de rattrapage hors de sa demi-heure.
 - Les services reçoivent leurs dépendances (`rl.services.ts`) ; `testing/rl-fakes.ts` fournit
   les doubles en mémoire.
-- La boutique est une image Takumi aux couleurs des cartes `/me`, avec un bouton par vitrine
+- La boutique est une image Takumi dans l'identité visuelle des images générées, avec un bouton par vitrine
   (`rl:shop:<instantané>:<section>`, relu en BDD : ils survivent aux redémarrages) et un repli
   en embeds si le rendu échoue.
 - Annonces et boutique vont dans un salon texte ou dans un **post de forum** (on stocke l'id du

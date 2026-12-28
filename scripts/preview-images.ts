@@ -22,6 +22,7 @@ const USAGE = `Rend les images des commandes Discord avec des données fictives,
   --scenario standard,long,vide                jeux de données (défaut : les trois)
   --theme classique,sombre                     thèmes de /me (id de assets/cards/) ; « sombre » simule un design acheté
   --photos                                     vraies photos Cloudinary pour l'onglet Peak Hunters (réseau)
+  --repeat <n>                                 rend chaque image n fois et affiche le temps médian
   --out <dossier>                              défaut : tmp/previews`;
 
 const SCENARIOS = Object.keys(SAMPLE_SCENARIOS) as SampleScenario[];
@@ -76,13 +77,19 @@ async function main() {
   const out = path.resolve(option('out') ?? path.join('tmp', 'previews'));
   const families = list('only', FAMILIES);
   const scenarios = list('scenario', SCENARIOS);
-  const themes = list('theme', [...listThemes().map(t => t.id), 'sombre']).map(id => listThemes().find(t => t.id === id) ?? darkTheme(out));
   mkdirSync(out, { recursive: true });
+  const themes = list('theme', [...listThemes().map(t => t.id), 'sombre']).map(id => listThemes().find(t => t.id === id) ?? darkTheme(out));
 
+  const repeat = Math.max(1, Number(option('repeat') ?? 1));
   const timed = async (name: string, render: () => Promise<Buffer | Buffer[]>) => {
-    const started = performance.now();
-    const result = await render();
-    const ms = Math.round(performance.now() - started);
+    const durations: number[] = [];
+    let result: Buffer | Buffer[] = [];
+    for (let i = 0; i < repeat; i++) {
+      const started = performance.now();
+      result = await render();
+      durations.push(performance.now() - started);
+    }
+    const ms = Math.round(durations.sort((a, b) => a - b)[Math.floor(durations.length / 2)]);
     const images = Array.isArray(result) ? result : [result];
     images.forEach((png, i) => writeFileSync(path.join(out, images.length > 1 ? `${name}-${i + 1}.png` : `${name}.png`), png));
     const kb = Math.round(images.reduce((total, png) => total + png.length, 0) / 1024);
