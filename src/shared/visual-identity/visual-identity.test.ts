@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DISPLAY_FONT, ridgeFontFiles } from './fonts';
-import { feltRing, mountainMark, ridgeLogo } from './marks';
+import { feltUnderline, mountainMark, ridgeLogo } from './marks';
 import { tag } from './nodes';
 import { CREAM, INK, inkOn, SHEET } from './palette';
 
@@ -13,8 +13,8 @@ test('l’encre suit la teinte du panneau : noire sur papier, crème sur un thè
 });
 
 test('un même trait de feutre redonne le même dessin, une autre graine un autre', () => {
-  assert.equal(feltRing(100, 80, 60, 40, 3), feltRing(100, 80, 60, 40, 3));
-  assert.notEqual(feltRing(100, 80, 60, 40, 3), feltRing(100, 80, 60, 40, 4));
+  assert.equal(feltUnderline(400, 3), feltUnderline(400, 3));
+  assert.notEqual(feltUnderline(400, 3), feltUnderline(400, 4));
 });
 
 test('la condensée des bannières est livrée avec les polices du rendu', () => {

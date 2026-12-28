@@ -254,7 +254,7 @@ crème, encre bleu nuit `#16212F`, un seul bleu `#4DB2F0`, titres et chiffres en
 texte courant en Roboto, libellés en mono capitales espacées précédés d'une barre oblique bleue (DejaVu Sans Mono,
 licence dans `assets/fonts/`). Le module partagé fournit les briques : `palette.ts` (dont `inkOn` et `over`), `fonts.ts`,
 `nodes.ts` (`slashLabel` « / LIBELLÉ », `mono`, `tag` étiquette inclinée, `stuck` bord net et ombre décalée, `display`),
-`marks.ts` (cercle, flèches et soulignement au feutre, sommet détouré `summitSticker`, logo recolorable de
+`marks.ts` (soulignement au feutre `feltUnderline`, sommet détouré `summitSticker`, papier `paperTexture`, logo recolorable de
 `assets/visual-identity/`).
 
 - Maquettes de référence de la DA « nuit » : `/me` (cartes-profil/me.jpg) et le rang. Pseudo géant penché suivi du point
@@ -265,8 +265,8 @@ licence dans `assets/fonts/`). Le module partagé fournit les briques : `palette
 - Takumi ne borne pas le dégradé de fond d'un bloc sans coin arrondi (il déborde sur la carte) : `borderRadius: 1`
   sur les panneaux RL, couleurs pré-mélangées (`over`) plutôt que dégradé sur ceux de `/me`.
 - Codes des bannières encore employés : étiquette bleue inclinée au-dessus des grands titres (`tag`, comme « DE LA
-  SEMAINE »), grands titres et chiffres en condensée penchée (`display` + `SLANT`), sommet ou avatar entouré au feutre
-  (`feltRing`), valeur clé surlignée en bleu (`highlight`).
+  SEMAINE »), grands titres et chiffres en condensée penchée (`display` + `SLANT`), valeur clé surlignée en bleu
+  (`highlight`). Cercles et flèches au feutre viennent du sommet détouré, plus d'un tracé généré.
 - Anton n'a ni emoji ni CJK : `display` retombe sur Roboto pour ces glyphes, les étiquettes retirent les emojis.
 - Les thèmes de `/me` restent des images de fond : l'encre des panneaux vient de `panelColor` (`engine/tone.ts`),
   donc un design acheté foncé passe en texte crème. Le thème `classique` est le papier crème granuleux à fumées grises
