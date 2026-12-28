@@ -1,5 +1,6 @@
 import type { PanelFile } from '../../../shared/discord/panel-messages';
-import { SAMPLE_MENTIONS, type DiscordPreviewDefinition, type DiscordPreviewDraftMessage } from './discord-preview';
+import type { DiscordPreviewDefinition, DiscordPreviewDraftMessage } from './discord-preview';
+import { SAMPLE_MENTIONS } from './samples';
 import type { DiscordPreview, DiscordPreviewMessage, DiscordPreviewsView } from './discord-previews.types';
 import arena from './previews/arena.preview';
 import gamesHub from './previews/games-hub.preview';

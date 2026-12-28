@@ -2,7 +2,8 @@ import { bannerFile } from '../../../../shared/discord/banners';
 import { parisMidnightUTC } from '../../../../shared/time/day-split';
 import { activityLine, championLine, lastWeekContainer, nextWeekContainer } from '../../../../shared/weekly-recap/weekly-recap.service';
 import { weekDays, weekScheduleFooter, weekScheduleLines } from '../../../../features/arcade/schedule/services/arcade-schedule.service';
-import { CORDEE, defineDiscordPreview, GAMES_CHANNEL, LYRA, MAX, NEVE } from '../discord-preview';
+import { defineDiscordPreview } from '../discord-preview';
+import { CORDEE, GAMES_CHANNEL, LYRA, MAX, NEVE } from '../samples';
 
 const DAY = 86_400_000;
 

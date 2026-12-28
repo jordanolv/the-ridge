@@ -2,7 +2,8 @@ import { bannerFile } from '../../../../shared/discord/banners';
 import { toComponents, toFiles } from '../../../../shared/discord/panel-messages';
 import { defaultRefugeSettings } from '../../../../features/refuge/services/refuge-config.rules';
 import { refugePanelRenderer } from '../../../../features/refuge/services/refuge-panel.render';
-import { CAMPFIRE_CHANNEL, defineDiscordPreview, ROPE_CHANNEL } from '../discord-preview';
+import { defineDiscordPreview } from '../discord-preview';
+import { CAMPFIRE_CHANNEL, ROPE_CHANNEL } from '../samples';
 
 const HOUR = 3_600_000;
 

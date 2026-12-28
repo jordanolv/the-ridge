@@ -5,7 +5,8 @@ import { ARENA_DISCIPLINES } from '../../../../features/arena/disciplines';
 import type { ArenaMatch, FormatConfig } from '../../../../features/arena/formats/format.types';
 import { advancePhases, drawFormat, propagate } from '../../../../features/arena/formats/tournament';
 import { awardsMessage } from '../../../../features/arena/services/arena-channel.views';
-import { CORDEE, defineDiscordPreview, LYRA, MAX } from '../discord-preview';
+import { defineDiscordPreview } from '../discord-preview';
+import { CORDEE, LYRA, MAX } from '../samples';
 
 const FORMAT: FormatConfig = { phases: [{ kind: 'single-elimination', bestOf: 3, finalBestOf: 5 }], tiebreaks: [] };
 
