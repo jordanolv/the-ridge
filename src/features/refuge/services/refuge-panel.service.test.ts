@@ -167,7 +167,7 @@ test('Veillée : un vocal qui bouge réédite le même message avec sa bannière
     records: async () => [],
     program: async () => [],
     campfire: guildId => (guilds.push(guildId), { channels: [{ id: '42', humans }] }),
-    banner: async () => ({ name: 'refuge-chalet-abc.png', data: Buffer.from('png') }),
+    banner: async () => ({ name: 'refuge-abc.jpg', data: Buffer.from('png') }),
     canAttachFiles: () => true,
     onError: assert.fail,
     now: () => new Date('2026-12-28T09:00:00Z'),
@@ -182,6 +182,6 @@ test('Veillée : un vocal qui bouge réédite le même message avec sa bannière
   const [message] = h.messages.messages.values();
   assert.equal(h.messages.messages.size, 1);
   assert.match(message.body, /5 membres/);
-  assert.deepEqual(message.files, ['refuge-chalet-abc.png']);
+  assert.deepEqual(message.files, ['refuge-abc.jpg']);
   assert.ok(guilds.every(guildId => guildId === 'g1'));
 });

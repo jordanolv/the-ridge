@@ -1,7 +1,9 @@
-import { SlashCommandBuilder, ChatInputCommandInteraction, PermissionFlagsBits, EmbedBuilder, TextChannel, AutocompleteInteraction, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { SlashCommandBuilder, ChatInputCommandInteraction, PermissionFlagsBits, EmbedBuilder, TextChannel, AutocompleteInteraction, ActionRowBuilder, ButtonBuilder, ButtonStyle, type ColorResolvable, type MessageCreateOptions } from 'discord.js';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { getBranding } from '../../../shared/config/branding';
+import { BANNER_IDS, bannerUrl, discordFiles, optionalBanner, type BannerId } from '../../../shared/discord/banners';
+import type { PanelFile } from '../../../shared/discord/panel-messages';
 
 interface ButtonData {
   label: string;
@@ -10,7 +12,7 @@ interface ButtonData {
   style?: 'primary' | 'secondary' | 'success' | 'danger' | 'link';
 }
 
-interface EmbedData {
+export interface EmbedData {
   banniere: string;
   titre: string;
   description: string;
@@ -18,11 +20,47 @@ interface EmbedData {
   image?: string | null;
   imageColor?: string; // couleur pour l'embed image séparé
   separateImage?: boolean; // true = image dans un embed séparé, false = image dans le même embed
+  bannerId?: string;
   buttons?: ButtonData[];
 }
 
 interface EmbedsConfig {
   embeds: EmbedData[];
+}
+
+const isBannerId = (value: string | undefined): value is BannerId => BANNER_IDS.includes(value as BannerId);
+
+export function sectionBanner(embedData: EmbedData, canAttachFiles: boolean): PanelFile | null {
+  return canAttachFiles && isBannerId(embedData.bannerId) ? optionalBanner(embedData.bannerId) : null;
+}
+
+/** Embed image séparé en tête de section : la bannière du dépôt prime sur l'image par URL. */
+export function separateImageMessage(embedData: EmbedData, banner: PanelFile | null): MessageCreateOptions | null {
+  const color = (embedData.imageColor ?? (banner ? embedData.color : undefined)) as ColorResolvable | undefined;
+  const embed = (image: string) => (color ? new EmbedBuilder().setImage(image).setColor(color) : new EmbedBuilder().setImage(image));
+  if (banner) return { embeds: [embed(bannerUrl(banner))], files: discordFiles([banner]) };
+  if (embedData.image && embedData.separateImage !== false) return { embeds: [embed(embedData.image)] };
+  return null;
+}
+
+export function sectionMessage(embedData: EmbedData, brandName: string): MessageCreateOptions {
+  const applyBranding = (value: string) => value.replace(/\{\{BRAND_NAME\}\}/g, brandName);
+  const contentEmbed = new EmbedBuilder();
+  if (embedData.titre?.trim()) contentEmbed.setTitle(applyBranding(embedData.titre));
+  if (embedData.description?.trim()) contentEmbed.setDescription(applyBranding(embedData.description));
+  if (embedData.image && embedData.separateImage === false) {
+    contentEmbed.setImage(embedData.image);
+  } else if (process.env.EMBED_SPACER_IMAGE_URL?.trim()) {
+    contentEmbed.setImage(process.env.EMBED_SPACER_IMAGE_URL.trim());
+  }
+  if (embedData.color) contentEmbed.setColor(embedData.color as ColorResolvable);
+
+  const buttons = (embedData.buttons ?? []).slice(0, 5).map(buttonData => {
+    const button = new ButtonBuilder().setURL(buttonData.url).setStyle(ButtonStyle.Link);
+    if (buttonData.emoji) button.setEmoji(buttonData.emoji);
+    return button;
+  });
+  return { embeds: [contentEmbed], components: buttons.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons)] : [] };
 }
 
 export default {
@@ -134,78 +172,20 @@ export default {
         flags: [64] 
       });
 
+      const canAttachFiles = Boolean(interaction.appPermissions?.has(PermissionFlagsBits.AttachFiles));
       const { brandName } = getBranding();
-      const applyBranding = (value: string) => value.replace(/\{\{BRAND_NAME\}\}/g, brandName);
 
       // Envoyer chaque embed
       let sentCount = 0;
       for (const embedData of embedsData.embeds) {
         try {
-          // Vérifier si l'image doit être séparée (par défaut: true)
-          const shouldSeparateImage = embedData.separateImage !== false;
-
-          // Si il y a une image ET qu'elle doit être séparée
-          if (embedData.image && shouldSeparateImage) {
-            const imageEmbed = new EmbedBuilder()
-              .setImage(embedData.image);
-
-            // Ajouter la couleur de l'image si spécifiée
-            if (embedData.imageColor) {
-              imageEmbed.setColor(embedData.imageColor as any);
-            }
-
-            await targetChannel.send({ embeds: [imageEmbed] });
-            
-            // Petite pause entre l'image et le texte
+          const imageMessage = separateImageMessage(embedData, sectionBanner(embedData, canAttachFiles));
+          if (imageMessage) {
+            await targetChannel.send(imageMessage);
             await new Promise(resolve => setTimeout(resolve, 500));
           }
 
-          // Créer l'embed principal avec le contenu
-          const contentEmbed = new EmbedBuilder();
-
-          if (embedData.titre && embedData.titre.trim() !== '') {
-            contentEmbed.setTitle(applyBranding(embedData.titre));
-          }
-
-          if (embedData.description && embedData.description.trim() !== '') {
-            contentEmbed.setDescription(applyBranding(embedData.description));
-          }
-
-          if (embedData.image && !shouldSeparateImage) {
-            contentEmbed.setImage(embedData.image);
-          } else if (process.env.EMBED_SPACER_IMAGE_URL?.trim()) {
-            contentEmbed.setImage(process.env.EMBED_SPACER_IMAGE_URL.trim());
-          }
-
-          if (embedData.color) {
-            contentEmbed.setColor(embedData.color as any);
-          }
-
-          // Créer les boutons si spécifiés
-          const components = [];
-          if (embedData.buttons && embedData.buttons.length > 0) {
-            const buttons = embedData.buttons.slice(0, 5).map(buttonData => {
-              const button = new ButtonBuilder()
-                .setURL(buttonData.url)
-                .setStyle(ButtonStyle.Link);
-
-              if (buttonData.emoji) {
-                button.setEmoji(buttonData.emoji);
-              }
-
-              return button;
-            });
-
-            const actionRow = new ActionRowBuilder<ButtonBuilder>()
-              .addComponents(...buttons);
-            
-            components.push(actionRow);
-          }
-
-          await targetChannel.send({ 
-            embeds: [contentEmbed],
-            components: components
-          });
+          await targetChannel.send(sectionMessage(embedData, brandName));
           sentCount++;
 
           await new Promise(resolve => setTimeout(resolve, 1000));

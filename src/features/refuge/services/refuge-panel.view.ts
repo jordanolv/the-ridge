@@ -1,4 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MediaGalleryItemBuilder, SeparatorSpacingSize } from 'discord.js';
+import { BANNER_DESCRIPTIONS } from '../../../shared/discord/banners';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { refugeActionButtonId } from '../refuge-action-id';
 import { activeRefugeSections, type RefugePanelButton, type RefugePanelSection } from '../refuge-panel.catalog';
@@ -55,7 +56,6 @@ function panelButton(button: RefugePanelButton): ButtonBuilder {
 }
 
 export const REFUGE_ACCENT_COLOR = 0xf2a25c;
-export const BANNER_DESCRIPTION = 'Chalet éclairé au crépuscule, courbes de niveau et feu de camp';
 
 const gap = (container: ContainerBuilder, divider = false) =>
   container.addSeparatorComponents(separator => separator.setDivider(divider).setSpacing(SeparatorSpacingSize.Small));
@@ -75,7 +75,7 @@ export function refugePanel(settings: RefugeSettings, catalog: readonly RefugePa
   if (scene) container.setAccentColor(REFUGE_ACCENT_COLOR);
   if (scene?.bannerName) {
     container.addMediaGalleryComponents(gallery =>
-      gallery.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${scene.bannerName}`).setDescription(BANNER_DESCRIPTION)),
+      gallery.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${scene.bannerName}`).setDescription(BANNER_DESCRIPTIONS.refuge)),
     );
   }
   container.addTextDisplayComponents(text => text.setContent(header));

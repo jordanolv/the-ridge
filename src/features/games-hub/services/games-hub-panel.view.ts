@@ -1,4 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, SeparatorSpacingSize } from 'discord.js';
+import { withBanner } from '../../../shared/discord/banners';
+import type { PanelFile } from '../../../shared/discord/panel-messages';
 import { gamesHubButtonId } from '../games-hub-ids';
 import { HUB_GAME_LABELS, type HubGame } from '../games-hub.types';
 
@@ -38,9 +40,8 @@ export function gamesHubButtons(): ButtonBuilder[] {
   ];
 }
 
-export function gamesHubPanel(data: GamesHubPanelData): ContainerBuilder {
-  return new ContainerBuilder()
-    .setAccentColor(ACCENT_COLOR)
+export function gamesHubPanel(data: GamesHubPanelData, banner: PanelFile | null = null): ContainerBuilder {
+  return withBanner(new ContainerBuilder().setAccentColor(ACCENT_COLOR), 'jeux', banner)
     .addTextDisplayComponents(text =>
       text.setContent('## 🕹️ Les Jeux du Refuge\n-# Un jeu chaque midi et le Quiz du jour · le salon repart à zéro chaque nuit à minuit'),
     )

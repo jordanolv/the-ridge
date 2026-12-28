@@ -99,7 +99,7 @@ test('« Mes cartes » et « Boosters » ouvrent Peak Hunters sur le bon sous-on
 
 const SCENE: RefugeScene = {
   now: new Date('2026-12-28T09:00:00Z'),
-  bannerName: 'refuge-chalet-abc.png',
+  bannerName: 'refuge-abc.jpg',
   program: [{ emoji: '❓', title: 'Quiz du jour', detail: 'réponses à 22h', startsAt: new Date('2026-12-28T12:00:00Z'), live: false }],
   campfire: { channels: [{ id: '42', humans: 2 }] },
 };
@@ -110,7 +110,7 @@ test('scène : bannière en tête, titre, Topo puis Veillée, et les mêmes bout
   assert.equal(json.accent_color, REFUGE_ACCENT_COLOR);
   const [banner, header] = json.components;
   assert.ok(banner.type === ComponentType.MediaGallery);
-  assert.equal(banner.items[0].media.url, 'attachment://refuge-chalet-abc.png');
+  assert.equal(banner.items[0].media.url, 'attachment://refuge-abc.jpg');
   assert.ok(banner.items[0].description);
   assert.ok(header.type === ComponentType.TextDisplay && header.content.startsWith('## 🏔️ Le Refuge'));
   const texts = json.components.flatMap(component => (component.type === ComponentType.TextDisplay ? [component.content] : []));

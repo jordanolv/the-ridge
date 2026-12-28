@@ -51,3 +51,15 @@ test('les identifiants de boutons inconnus sont ignorés', () => {
   assert.equal(parseGamesHubButtonId('games-hub:inconnu'), null);
   assert.equal(parseGamesHubButtonId('refuge:action:daily'), null);
 });
+
+test('avec la bannière, elle ouvre le panneau, une seule fois, avant le titre', () => {
+  const json = gamesHubPanel(samplePanelData(), { name: 'jeux-abc.jpg', data: Buffer.from('jpg') }).toJSON();
+  const [banner, title] = json.components;
+  assert.ok(banner.type === ComponentType.MediaGallery);
+  assert.equal(banner.items.length, 1);
+  assert.equal(banner.items[0].media.url, 'attachment://jeux-abc.jpg');
+  assert.ok(banner.items[0].description);
+  assert.ok(title.type === ComponentType.TextDisplay && title.content.startsWith('## 🕹️'));
+  assert.equal(json.components.filter(component => component.type === ComponentType.MediaGallery).length, 1);
+  assert.ok(!gamesHubPanel(samplePanelData()).toJSON().components.some(component => component.type === ComponentType.MediaGallery));
+});

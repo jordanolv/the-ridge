@@ -2,6 +2,7 @@
   "embeds": [
     {
       "banniere": "Bienvenue sur {{BRAND_NAME}}",
+      "bannerId": "bienvenue",
       "titre": "🌄 {{BRAND_NAME}}",
       "description": "Bienvenue dans notre communauté gaming ! Ici on joue, on chill et on partage des bons moments entre potes.\n\nInstalle-toi confortablement, lis les infos ci-dessous et profite de l'aventure avec nous 🚀.",
       "color": "#8AD3F4",
@@ -9,6 +10,7 @@
     },
     {
       "banniere": "Les règles",
+      "bannerId": "reglement",
       "titre": "📜 Règlement",
       "description": "✔️ Reste respectueux et bienveillant envers tout le monde.\n\n🚫 Pas de spam, flood ou pub sauvage.\n\n🎤 Le vocal est fait pour rigoler, mais garde une bonne ambiance.\n\n🛡️ Suis les indications des modérateurs si besoin.\n\n👉 Bref : fun + respect = tout le monde passe un bon moment ✨",
       "color": "#8AD3F4",
@@ -16,6 +18,7 @@
     },
     {
       "banniere": "Système de rôles",
+      "bannerId": "roles",
       "titre": "🏷️ Les rôles du serveur",
       "description": "**Boosters** - Nos héros ! Ils nous aident vraiment en boostant le serveur.\n\n**Vocaux actifs** - Ceux qui passent beaucoup de temps en vocal dans le mois. Respect pour votre présence !\n\n**Membres actifs** - La communauté active du serveur.\n\n❓ **Nouveaux** - Ceux qu'on ne connaît pas encore...",
       "color": "#8AD3F4",
@@ -23,6 +26,7 @@
     },
     {
       "banniere": "Choisis tes jeux",
+      "bannerId": "gaming",
       "titre": "🎮 Coin Gaming",
       "description": "Chaque jeu a son propre post dans le forum gaming.\n\n🔔 Clique sur la cloche d'un post pour recevoir les notifs du jeu qui t'intéresse.\n\n👉 Comme ça, tu suis uniquement ce qui t'intéresse sans être spammé par le reste.",
       "color": "#8AD3F4",

@@ -1,5 +1,5 @@
-import { DiscordAPIError, RESTJSONErrorCodes, type ContainerBuilder } from 'discord.js';
-import type { PanelMessages } from '../../../shared/discord/panel-messages';
+import { DiscordAPIError, RESTJSONErrorCodes } from 'discord.js';
+import { toComponents, toFiles, type PanelContent, type PanelMessages } from '../../../shared/discord/panel-messages';
 import {
   DEFAULT_GAMES_HUB_SETTINGS,
   EMPTY_GAMES_HUB_NAMES,
@@ -55,23 +55,28 @@ export class MemoryGamesHubStore implements GamesHubConfigStore {
   }
 }
 
+const bodyOf = (panel: PanelContent) => JSON.stringify(toComponents(panel).map(container => container.toJSON()));
+const fileNames = (panel: PanelContent) => toFiles(panel).map(file => file.name);
+
 export class FakePanelMessages implements PanelMessages {
-  readonly messages = new Map<string, { channelId: string; body: string }>();
+  readonly messages = new Map<string, { channelId: string; body: string; files: string[] }>();
   readonly log: string[] = [];
   private ids = 0;
 
-  async post(channelId: string, panel: ContainerBuilder) {
+  async post(channelId: string, panel: PanelContent) {
     const id = String(900_000 + ++this.ids);
-    this.messages.set(id, { channelId, body: JSON.stringify(panel.toJSON()) });
+    this.messages.set(id, { channelId, body: bodyOf(panel), files: fileNames(panel) });
     this.log.push(`post:${channelId}`);
     return id;
   }
 
-  async edit(channelId: string, messageId: string, panel: ContainerBuilder) {
+  async edit(channelId: string, messageId: string, panel: PanelContent) {
     this.log.push(`edit:${channelId}`);
     const message = this.messages.get(messageId);
     if (!message || message.channelId !== channelId) return false;
-    message.body = JSON.stringify(panel.toJSON());
+    message.body = bodyOf(panel);
+    const files = fileNames(panel);
+    if (files.length) message.files = files;
     return true;
   }
 

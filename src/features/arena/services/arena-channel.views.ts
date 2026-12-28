@@ -1,7 +1,9 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, SectionBuilder, SeparatorBuilder } from 'discord.js';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { getBranding } from '../../../shared/config/branding';
+import { optionalBanner, withBanner } from '../../../shared/discord/banners';
 import { rc } from '../../../shared/economy/currency';
+import type { PanelFile } from '../../../shared/discord/panel-messages';
 import type { ArenaEditionRecord } from '../arena.ports';
 import type { AnyDiscipline } from '../discipline';
 import type { ArenaMatch } from '../formats/format.types';
@@ -34,8 +36,8 @@ export const boardButtonId = (discipline: AnyDiscipline, tab: ArenaBoardTab) => 
 const boardButton = (discipline: AnyDiscipline, tab: ArenaBoardTab) =>
   tab === 'tableau' ? button('Tableau', '🗂️', boardButtonId(discipline, tab)) : button('Classements', '🏅', boardButtonId(discipline, tab));
 
-function container(accent: number, lines: readonly string[], buttons: readonly ButtonBuilder[] = []): ContainerBuilder {
-  const result = new ContainerBuilder().setAccentColor(accent).addTextDisplayComponents(text(lines.filter(Boolean).join('\n\n')));
+function container(accent: number, lines: readonly string[], buttons: readonly ButtonBuilder[] = [], banner: PanelFile | null = null): ContainerBuilder {
+  const result = withBanner(new ContainerBuilder().setAccentColor(accent), 'arene', banner).addTextDisplayComponents(text(lines.filter(Boolean).join('\n\n')));
   if (buttons.length === 0) return result;
   return result.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons));
 }
@@ -158,7 +160,7 @@ function prizeSuffix(edition: ArenaEditionRecord, id: string | null, amount: num
   return ` · +${amount} ${rc()}`;
 }
 
-export function awardsMessage(edition: ArenaEditionRecord, discipline: AnyDiscipline): ArenaMessage {
+export function awardsMessage(edition: ArenaEditionRecord, discipline: AnyDiscipline, banner: PanelFile | null = optionalBanner('arene')): ArenaMessage {
   const { champion, finalist, semifinalists } = placements(tournamentOf(edition));
   const { rewards } = edition;
   const thirds = semifinalists.map(id => `${entrantLabel(edition, id)}${prizeSuffix(edition, id, rewards.semifinalist)}`);
@@ -180,6 +182,7 @@ export function awardsMessage(edition: ArenaEditionRecord, discipline: AnyDiscip
         discipline.texts.awardsFooter,
       ],
       [...(final ? [button('Revoir la finale', '▶️', matchButtonId(edition, final, discipline), ButtonStyle.Primary)] : []), boardButton(discipline, 'tableau'), boardButton(discipline, 'classements')],
+      banner,
     ),
   ];
 }

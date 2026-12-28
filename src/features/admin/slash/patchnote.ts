@@ -8,6 +8,8 @@ import {
   PermissionFlagsBits,
   TextChannel,
 } from 'discord.js';
+import { discordFiles, optionalBanner, withBanner } from '../../../shared/discord/banners';
+import type { PanelFile } from '../../../shared/discord/panel-messages';
 import { withCurrency } from '../../../shared/economy/currency';
 import {
   loadPatchnotes,
@@ -24,11 +26,10 @@ const SECTION_CONFIG: Record<SectionType, { label: string; color: number }> = {
   fix:    { label: '🔧 Correctifs', color: 0xe67e22 },
 };
 
-export function buildPatchnoteContainers(note: Patchnote): ContainerBuilder[] {
+export function buildPatchnoteContainers(note: Patchnote, banner: PanelFile | null = null): ContainerBuilder[] {
   const containers: ContainerBuilder[] = [];
 
-  const header = new ContainerBuilder()
-    .setAccentColor(0x5865f2)
+  const header = withBanner(new ContainerBuilder().setAccentColor(0x5865f2), 'patchnotes', banner)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`# 📋 Patchnote  \`v${note.version}\``),
     )
@@ -118,13 +119,14 @@ export default {
     }
 
     const latest = notes[notes.length - 1];
-    const messages = packIntoMessages(buildPatchnoteContainers(latest));
+    const banner = interaction.appPermissions?.has(PermissionFlagsBits.AttachFiles) ? optionalBanner('patchnotes') : null;
+    const messages = packIntoMessages(buildPatchnoteContainers(latest, banner));
 
     await interaction.reply({ content: '📨 Envoyé !', flags: MessageFlags.Ephemeral });
 
     const channel = interaction.channel as TextChannel;
-    for (const components of messages) {
-      await channel.send({ components, flags: MessageFlags.IsComponentsV2 });
+    for (const [index, components] of messages.entries()) {
+      await channel.send({ components, flags: MessageFlags.IsComponentsV2, ...(index === 0 && banner ? { files: discordFiles([banner]) } : {}) });
     }
   },
 };

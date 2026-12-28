@@ -143,6 +143,10 @@ test('sans la permission de créer le salon : repli sur le salon des annonces, j
   assert.ok(announce.some(message => /Tirage/.test(message.json)));
   assert.ok(announce.some(message => /Palmarès/.test(message.json)));
   assert.ok(announce.every(message => !/Tout le tournoi se suit dans/.test(message.json)));
+  const withBanner = announce.filter(message => /attachment:\/\/arene-/.test(message.json));
+  assert.equal(withBanner.length, 1, 'seul le palmarès porte la bannière');
+  assert.match(withBanner[0].json, /Palmarès/);
+  assert.equal(withBanner[0].json.match(/attachment:\/\//g)?.length, 1);
 
   harness.setNow(new Date(Date.now() + 40 * DAY));
   await harness.channelService.sync();
