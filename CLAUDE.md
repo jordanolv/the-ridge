@@ -772,6 +772,12 @@ sans elle. Chacun n'apparaît qu'à un endroit, en tête du message :
 - Une édition renvoie le fichier, Discord remplace la pièce jointe au lieu d'en cumuler.
 - Sans *Joindre des fichiers* (`src/shared/discord/attach-files.ts`), ou image illisible (journalisé une fois), le
   message part sans bannière, jamais en échec.
+- **Aperçus** : ⚙️ Admin → *Aperçus Discord* rend chaque message à bannière, bureau et mobile, sans rien publier.
+  `src/web/admin/discord-previews/` les construit avec les vrais modèles et des données d'exemple
+  (`GET /api/activity/admin/discord-previews`, pièces jointes sous `…/:id/attachments/:nom`, admin seulement).
+  Nouvel aperçu, image générée comprise = un fichier `previews/<id>.preview.ts` (`defineDiscordPreview`, fichiers
+  rendus dans `files`) et une ligne dans `index.ts`. Hors Discord, l'Activity lit `activity/src/lib/discord-previews-sample.json` :
+  `npm run preview:discord-sample` après un changement de modèle, un test le vérifie. E2E : `activity/e2e/discord-previews.mjs`.
 
 ## Système de patchnotes
 

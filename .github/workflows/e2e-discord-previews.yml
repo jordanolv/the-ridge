@@ -1,0 +1,53 @@
+name: 🖼️ E2E Aperçus Discord
+
+on:
+  pull_request:
+    paths:
+      - 'assets/banners/**'
+      - 'activity/src/components/admin/discord-previews/**'
+      - 'activity/src/components/admin/sections/discord-previews.section.tsx'
+      - 'activity/src/lib/discord-previews-*'
+      - 'activity/e2e/discord-previews.mjs'
+      - 'activity/vite.config.ts'
+      - '.github/workflows/e2e-discord-previews.yml'
+  workflow_dispatch:
+
+jobs:
+  discord-previews:
+    name: Aperçus Discord (neuf bannières, bureau et mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: activity
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: activity/package-lock.json
+
+      - run: npm ci
+
+      - name: Playwright + Chromium
+        run: npm install --no-save playwright@1.66.1 && npx playwright install --with-deps chromium
+
+      - name: Vite
+        run: |
+          nohup npx vite --host 127.0.0.1 --port 5173 --strictPort > vite.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:5173/ && exit 0; sleep 1; done
+          cat vite.log
+          exit 1
+
+      - name: Contrôles navigateur
+        run: node e2e/discord-previews.mjs
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: discord-previews-captures
+          path: activity/e2e-shots/
+          if-no-files-found: ignore

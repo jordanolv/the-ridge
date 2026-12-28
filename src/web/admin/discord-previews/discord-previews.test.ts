@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BANNER_IDS, bannerFile } from '../../../shared/discord/banners';
 import { buildDiscordPreviews, discordPreviewAttachment } from '.';
+import type { DiscordPreviewsView } from './discord-previews.types';
+import { buildSamplePreviews, SAMPLE_PATH } from './sample';
 
 type Json = { type?: number; items?: { media: { url: string } }[]; components?: Json[]; image?: { url: string } };
 
@@ -33,4 +36,14 @@ test('la pièce jointe d’un aperçu est servie par son nom, rien d’autre', a
   assert.equal((await discordPreviewAttachment('arene', banner.name))?.data, banner.data);
   assert.equal(await discordPreviewAttachment('arene', bannerFile('jeux').name), null);
   assert.equal(await discordPreviewAttachment('inconnu', banner.name), null);
+});
+
+test('l’aperçu hors Discord de l’Activity suit les vrais modèles (sinon : npm run preview:discord-sample)', async () => {
+  const committed = JSON.parse(readFileSync(SAMPLE_PATH, 'utf-8')) as DiscordPreviewsView;
+  const fresh = await buildSamplePreviews();
+  const comparable = (view: DiscordPreviewsView) => ({
+    ...view,
+    previews: view.previews.map(preview => (preview.id === 'patchnotes' ? { ...preview, messages: preview.messages.map(message => message.attachments) } : preview)),
+  });
+  assert.deepEqual(comparable(committed), comparable(JSON.parse(JSON.stringify(fresh))));
 });
