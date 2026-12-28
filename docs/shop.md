@@ -235,7 +235,7 @@ ignorée et signalée dans les logs au démarrage, sans casser `/me` :
 lancer le bot :
 
 ```bash
-node -r @swc-node/register scripts/preview-card.ts all <id>
+npm run preview:images -- --only me --theme <id>
 ```
 
 Le design acheté est stocké dans `profil.cardTheme` — pas lu depuis les locations de

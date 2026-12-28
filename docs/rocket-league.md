@@ -346,7 +346,7 @@ arrondie. Seuls Duel (10), Doubles (11) et Standard (13) sont suivis.
   une seule requête Prime pour tout le monde. États vides : « Aucun membre classé dans ce mode »,
   « Aucun membre lié ».
 - Badges : dessinés en SVG dans `rl-rank.badges.ts` (bouclier, emblème par palier, chevrons I–III),
-  aucune image du jeu. Aperçu sans bot : `node -r @swc-node/register scripts/preview-rl-ranks.ts [dossier]`.
+  aucune image du jeu. Aperçu sans bot : `npm run preview:images -- --only rang,classement,podium`.
 - Cache en mémoire : ranks 10 min, victoires et MVP 30 min. Deux `/rl rank` de suite
   n'appellent Prime qu'une fois.
 
