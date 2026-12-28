@@ -1,4 +1,4 @@
-import { BODY_FONT, DISPLAY_FONT } from './fonts';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from './fonts';
 import { INK, SKY } from './palette';
 
 export type Style = Record<string, string | number>;
@@ -33,6 +33,27 @@ export function display(fontSize: number, extra: Style = {}): Style {
 }
 
 export const SLANT = 'skewX(-8deg)';
+
+export const MONO_TRACKING = 0.14;
+
+export function mono(fontSize: number, extra: Style = {}): Style {
+  return { fontFamily: `${MONO_FONT}, ${BODY_FONT}`, fontWeight: 400, fontSize, lineHeight: 1.2, letterSpacing: fontSize * MONO_TRACKING, ...extra };
+}
+
+export interface SlashLabelOptions {
+  size?: number;
+  accent?: string;
+  color?: string;
+}
+
+/** Libellé des cartes « nuit » : capitales espacées en mono, précédées d'une barre oblique bleue. */
+export function slashLabel(label: string, { size = 15, accent = SKY, color }: SlashLabelOptions = {}): CardNode {
+  return box(
+    { alignItems: 'baseline', flexShrink: 0, minWidth: 0, ...(color ? { color } : {}) },
+    text({ ...mono(size), color: accent, marginRight: Math.round(size * 0.45) }, '/'),
+    text({ ...mono(size), whiteSpace: 'nowrap', textFit: 'shrink', minWidth: 0 }, label.toLocaleUpperCase('fr-FR')),
+  );
+}
 
 export function stuck(depth = 5, ink = INK, width = 2): Style {
   return { border: `${width}px solid ${ink}`, boxShadow: `${depth}px ${depth}px 0 ${ink}` };

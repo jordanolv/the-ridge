@@ -1,34 +1,35 @@
-import { feltArrow, feltRing, splatter, svg } from '../../../../../shared/visual-identity/marks';
-import { display, SLANT, stuck } from '../../../../../shared/visual-identity/nodes';
+import { DISPLAY_FONT } from '../../../../../shared/visual-identity/fonts';
+import { feltUnderline, svg } from '../../../../../shared/visual-identity/marks';
+import { display, SLANT } from '../../../../../shared/visual-identity/nodes';
 import { box, image, text, type CardNode } from '../engine/elements';
-import { sanitizeText, truncateToWidth } from '../engine/text';
-import { MUTED, SHRINK_TO_FIT } from './panel';
+import { measureText } from '../engine/fonts';
+import { sanitizeText } from '../engine/text';
 
-const AVATAR = 176;
-const MARKS_WIDTH = AVATAR + 150;
-const MARKS_HEIGHT = AVATAR + 36;
+const SLANT_OVERHANG = 0.1;
 
-const marks = svg(
-  MARKS_WIDTH,
-  MARKS_HEIGHT,
-  feltRing(MARKS_WIDTH / 2, MARKS_HEIGHT / 2, AVATAR * 0.66, AVATAR * 0.55, 7)
-    + feltArrow([10, 30], [50, 62], 0.3, 4.5)
-    + feltArrow([MARKS_WIDTH - 8, MARKS_HEIGHT - 26], [MARKS_WIDTH - 36, MARKS_HEIGHT - 70], 0.35, 4.5)
-    + splatter(MARKS_WIDTH - 30, 24, 5, 20),
-);
+/** Pseudo géant penché suivi du point bleu, souligné au feutre : il rétrécit pour tenir, jamais tronqué. */
+export function giantName(pseudo: string, maxWidth: number, maxSize: number, accent: string, underline = true): CardNode {
+  const label = sanitizeText(pseudo).toLocaleUpperCase('fr-FR') || '?';
+  const natural = measureText(`${label}.`, maxSize, 400, DISPLAY_FONT) * (1 + SLANT_OVERHANG);
+  const size = Math.max(40, Math.floor(maxSize * Math.min(1, maxWidth / natural)));
+  const nameWidth = Math.min(maxWidth, (natural * size) / maxSize);
+  const lineWidth = Math.round(Math.min(nameWidth * 0.84, 640));
 
-export function profileHeader(avatar: Buffer, pseudo: string, bio: string, width: number): CardNode {
   return box(
-    { flexDirection: 'column', alignItems: 'center', width },
+    { flexDirection: 'column', width: maxWidth },
     box(
-      { position: 'relative', width: MARKS_WIDTH, height: MARKS_HEIGHT, alignItems: 'center', justifyContent: 'center' },
-      image(avatar, { width: AVATAR, height: AVATAR, borderRadius: '50%', objectFit: 'cover', ...stuck(4, 'currentColor', 3) }),
-      image(marks, { position: 'absolute', left: 0, top: 0, width: MARKS_WIDTH, height: MARKS_HEIGHT }),
+      { alignItems: 'flex-end', width: maxWidth, transform: SLANT, paddingLeft: Math.round(size * 0.06) },
+      text({ ...display(size, { lineHeight: 0.98 }), whiteSpace: 'nowrap', textFit: 'shrink', flexShrink: 1, minWidth: 0 }, label),
+      text({ ...display(size, { lineHeight: 0.98 }), color: accent, flexShrink: 0 }, '.'),
     ),
-    text(
-      { ...display(54, { lineHeight: 1.08 }), width, textAlign: 'center', transform: SLANT, ...SHRINK_TO_FIT },
-      sanitizeText(pseudo),
-    ),
-    text({ width, fontSize: 19, ...MUTED, textAlign: 'center', whiteSpace: 'nowrap' }, truncateToWidth(sanitizeText(bio), width, 19, 400)),
+    underline && image(svg(lineWidth + 8, 26, feltUnderline(lineWidth + 8, label.length, 5, accent)), { width: lineWidth + 8, height: 26, marginTop: Math.round(size * 0.02) }),
+  );
+}
+
+/** Avatar carré à filet bleu, comme la maquette du rang. */
+export function avatarSquare(avatar: Buffer, size: number, accent: string): CardNode {
+  return box(
+    { width: size, height: size, flexShrink: 0, borderLeft: `4px solid ${accent}`, overflow: 'hidden' },
+    image(avatar, { width: size - 4, height: size, objectFit: 'cover' }),
   );
 }

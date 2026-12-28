@@ -1,34 +1,29 @@
-import { display } from '../../../../../shared/visual-identity/nodes';
+import { mono, SLANT } from '../../../../../shared/visual-identity/nodes';
 import { box, text, type CardNode } from '../engine/elements';
-import { overline } from './stat-card';
+import type { ThemeStyle } from '../engine/themes';
+import { toneOf } from '../engine/tone';
+import { panelTitle } from './panel';
 
 const clamp = (ratio: number) => Math.min(1, Math.max(0, ratio));
 
-const track = (height: number) =>
-  box({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: height / 2, backgroundColor: 'currentColor', opacity: 0.1 });
+const track = () => box({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'currentColor', opacity: 0.13 });
 
-export function progressBar(title: string, value: string, ratio: number, caption: string, fill: string, captionColor: string): CardNode {
+/** Jauge inclinée de la maquette « nuit » : libellé « / », valeur à droite, précision dans la barre. */
+export function progressBar(title: string, value: string, ratio: number, caption: string, theme: ThemeStyle): CardNode {
   const percent = clamp(ratio);
+  const tone = toneOf(theme);
   return box(
-    { flexDirection: 'column', flex: 1, gap: 10 },
+    { flexDirection: 'column', flex: 1, gap: 10, minWidth: 0 },
     box(
-      { justifyContent: 'space-between', alignItems: 'baseline' },
-      overline(title, 19),
-      text({ ...display(24) }, value),
+      { justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
+      panelTitle(title, theme),
+      text({ ...mono(15), color: tone.ink, whiteSpace: 'nowrap' }, value),
     ),
     box(
-      {
-        position: 'relative',
-        height: 30,
-        borderRadius: 15,
-        border: '2px solid currentColor',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-      },
-      track(30),
-      percent > 0 && box({ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${percent * 100}%`, minWidth: 26, backgroundColor: fill }),
-      text({ ...display(16), color: captionColor, letterSpacing: 0.5 }, caption),
+      { position: 'relative', height: 30, alignItems: 'center', transform: SLANT, overflow: 'hidden' },
+      track(),
+      percent > 0 && box({ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${percent * 100}%`, minWidth: 12, backgroundColor: theme.accent }),
+      text({ ...mono(14, { letterSpacing: 1 }), color: tone.ink, marginLeft: 12, whiteSpace: 'nowrap', transform: 'skewX(8deg)' }, caption),
     ),
   );
 }
@@ -37,8 +32,8 @@ export function progressBar(title: string, value: string, ratio: number, caption
 export function meter(ratio: number, color: string, height = 10): CardNode {
   const percent = clamp(ratio);
   return box(
-    { position: 'relative', height, borderRadius: height / 2, flexGrow: 1, overflow: 'hidden' },
-    track(height),
-    percent > 0 && box({ width: `${percent * 100}%`, minWidth: height, borderRadius: height / 2, backgroundColor: color }),
+    { position: 'relative', height, flexGrow: 1, overflow: 'hidden', transform: SLANT },
+    track(),
+    percent > 0 && box({ width: `${percent * 100}%`, minWidth: height, backgroundColor: color }),
   );
 }

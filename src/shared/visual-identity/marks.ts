@@ -82,3 +82,20 @@ export const mountainMark = (color = INK) => mark('ridge-mountain.svg', color);
 
 /** Le logo complet, montagne et « THE RIDGE » (proportions 892 × 520). */
 export const ridgeLogo = (color = INK) => mark('ridge-logo.svg', color);
+
+export function feltUnderline(width: number, seed = 1, strokeWidth = 5, color = SKY): string {
+  const random = seeded(seed);
+  const y = (base: number) => n(base + (random() - 0.5) * 6);
+  const x = (ratio: number) => n(width * ratio);
+  return `<path d="M4,${y(16)} C${x(0.19)},${y(6)} ${x(0.47)},${y(22)} ${x(0.66)},${y(11)} S${x(0.94)},${y(14)} ${n(width - 4)},${y(9)}" ${stroke(strokeWidth, color)}/>`;
+}
+
+/** Le sommet détouré des bannières, traits de feutre compris (proportions 960 × 513). */
+export const SUMMIT_STICKER_RATIO = 960 / 513;
+
+let sticker: Buffer | null = null;
+
+export function summitSticker(): Buffer {
+  sticker ??= readFileSync(path.join(process.cwd(), 'assets/visual-identity', 'summit-sticker.webp'));
+  return sticker;
+}
