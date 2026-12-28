@@ -33,7 +33,7 @@ import type { Session } from './session';
 import { SAMPLE_STATS_MEMBERS, sampleStats } from './stats-sample';
 
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
-export const brandUrl = (asset: 'logo' | 'background') => `/api/activity/brand/${asset}`;
+export const brandUrl = (asset: 'logo') => `/api/activity/brand/${asset}`;
 
 /** L'aperçu n'a que des données d'exemple : `?as=admin` y affiche l'onglet Admin, sans rien demander au serveur. */
 const PREVIEW_ROLE_PARAM = 'as';

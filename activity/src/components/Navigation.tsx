@@ -3,7 +3,6 @@ import { Ellipsis, X } from 'lucide-react';
 import type { ActivityUser } from '../../../src/features/activity/activity.types';
 import type { ActivityView } from '../views/view';
 import { Avatar } from './Avatar';
-import { FrostedBackdrop } from './Backdrop';
 import { DailyPill } from './daily/DailyPill';
 import { Logo } from './Logo';
 import { useBranding } from '../lib/branding';
@@ -22,17 +21,16 @@ const BOTTOM_NAV_SLOTS = 5;
 export function Sidebar({ views, active, onSelect, user, unreadViews }: NavigationProps) {
   const { brandName } = useBranding();
   return (
-    <aside className="glass-frame relative isolate m-3 mt-below-overlay-3 hidden w-60 shrink-0 flex-col p-4 md:flex">
-      <FrostedBackdrop />
-      <div className="flex items-center gap-3 px-2 pb-6 pt-1">
+    <aside className="thieves relative hidden w-60 shrink-0 flex-col border-r border-thieves-line bg-thieves-rail px-3 pb-4 pt-below-overlay-5 md:flex">
+      <div className="flex items-center gap-3 px-2 pb-6">
         <Logo />
-        <div>
-          <p className="text-lg font-black leading-tight tracking-tight">{brandName}</p>
-          <p className="text-xs text-white/50">Camp de base</p>
+        <div className="min-w-0">
+          <p className="thieves-display truncate text-xl leading-none">{brandName}</p>
+          <p className="thieves-kicker mt-1.5 text-[0.62rem]">Camp de base</p>
         </div>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
+      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
         {views.map(({ id, label, icon: Icon }) => {
           const selected = id === active;
           const hasUnread = unreadViews?.has(id) ?? false;
@@ -40,23 +38,24 @@ export function Sidebar({ views, active, onSelect, user, unreadViews }: Navigati
             <button
               key={id}
               onClick={() => onSelect(id)}
-              className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
-                selected ? 'bg-white/10 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]' : 'text-white/60 hover:bg-white/5 hover:text-white'
+              aria-current={selected ? 'page' : undefined}
+              className={`group flex items-center gap-3 px-3 py-2.5 text-left text-sm font-bold transition ${
+                selected ? 'thieves-marker' : 'text-thieves-cream/80 hover:bg-thieves-card hover:text-thieves-cream'
               }`}
             >
-              <Icon size={18} className={selected ? 'text-glow-violet' : 'transition group-hover:text-glow-cyan'} />
+              <Icon size={18} className={selected ? '' : 'text-thieves-muted transition group-hover:text-thieves-sky'} />
               <span className="min-w-0 flex-1 truncate">{label}</span>
-              {hasUnread && <span className="h-2 w-2 shrink-0 rounded-full bg-glow-cyan" aria-label="Nouveauté non lue" />}
+              {hasUnread && <span className={`h-2 w-2 shrink-0 ${selected ? 'bg-thieves-rail' : 'bg-thieves-sky'}`} aria-label="Nouveauté non lue" />}
             </button>
           );
         })}
       </nav>
 
-      <div className="flex items-center gap-2.5 rounded-xl bg-white/5 p-2.5">
+      <div className="flex items-center gap-2.5 border border-thieves-line bg-thieves-card p-2.5">
         <Avatar userId={user.id} name={user.displayName} size={36} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{user.displayName}</p>
-          <p className="truncate text-xs text-white/50">@{user.username}</p>
+          <p className="truncate text-sm font-bold">{user.displayName}</p>
+          <p className="truncate font-mono text-xs text-thieves-muted">@{user.username}</p>
         </div>
       </div>
     </aside>
@@ -65,7 +64,7 @@ export function Sidebar({ views, active, onSelect, user, unreadViews }: Navigati
 
 export function TopBar({ user }: { user: ActivityUser }) {
   return (
-    <div data-testid="top-bar" className="mb-4 flex items-center justify-end gap-2.5 md:mb-3">
+    <div data-testid="top-bar" className="thieves mb-4 flex items-center justify-end gap-2.5 md:mb-3">
       <div className="flex min-w-0 flex-1 items-center gap-2.5 md:hidden">
         <Avatar userId={user.id} name={user.displayName} size={28} />
         <p className="min-w-0 truncate text-sm font-semibold">{user.displayName}</p>
@@ -90,11 +89,13 @@ function TabButton({
   return (
     <button
       onClick={onSelect}
-      className={`relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium transition ${selected ? 'bg-white/10 text-white' : 'text-white/55'}`}
+      aria-current={selected ? 'page' : undefined}
+      className={`relative flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-[11px] font-bold transition ${selected ? 'text-thieves-sky' : 'text-thieves-muted'}`}
     >
+      {selected && <span aria-hidden className="thieves-marker absolute inset-x-3 top-0 h-1" />}
       <span className="relative">
-        <Icon size={20} className={selected ? 'text-glow-violet' : ''} />
-        {unread && <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-glow-cyan" aria-label="Nouveauté non lue" />}
+        <Icon size={20} />
+        {unread && <span className="absolute -right-1 -top-0.5 h-2 w-2 bg-thieves-sky" aria-label="Nouveauté non lue" />}
       </span>
       <span className="max-w-full truncate px-0.5 tracking-tight">{view.label}</span>
     </button>
@@ -115,8 +116,8 @@ export function BottomNav({ views, active, onSelect, unreadViews }: Omit<Navigat
   return (
     <>
       {moreOpen && (
-        <div className="fixed inset-0 z-20 flex items-end bg-black/50 px-2 pb-20 pt-2 md:hidden" onClick={() => setMoreOpen(false)}>
-          <div className="glass grid w-full grid-cols-3 gap-1 p-2" onClick={event => event.stopPropagation()}>
+        <div className="fixed inset-0 z-20 flex items-end bg-thieves-rail/70 px-2 pb-20 pt-2 md:hidden" onClick={() => setMoreOpen(false)}>
+          <div className="thieves grid w-full grid-cols-3 gap-1 border border-thieves-line bg-thieves-rail p-2" onClick={event => event.stopPropagation()}>
             {more.map(view => (
               <TabButton
                 key={view.id}
@@ -129,7 +130,7 @@ export function BottomNav({ views, active, onSelect, unreadViews }: Omit<Navigat
           </div>
         </div>
       )}
-      <nav className="glass fixed inset-x-2 bottom-2 z-30 flex justify-around p-1.5 md:hidden">
+      <nav className="thieves fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-thieves-line bg-thieves-rail px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
         {tabs.map(view => (
           <TabButton
             key={view.id}

@@ -7,7 +7,6 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.OUT ?? 'e2e-shots';
 const WIDTH = 1280;
 const HEIGHT = 800;
-const BACKGROUND = new URL('../../assets/visual-identity/activity-backdrop.svg', import.meta.url).pathname;
 const PAGES = [
   { name: 'accueil', query: '' },
   { name: 'stats', query: '?view=stats' },
@@ -71,7 +70,6 @@ async function scenario(browser, mode, { name, query }) {
   const dir = `${OUT}/${mode}/${name}`;
   mkdirSync(dir, { recursive: true });
   const context = await browser.newContext({ viewport: null, locale: 'fr-FR' });
-  await context.route('**/api/activity/brand/background', route => route.fulfill({ path: BACKGROUND, contentType: 'image/svg+xml' }));
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', error => problems.push(String(error)));

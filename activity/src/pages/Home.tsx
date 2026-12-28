@@ -30,6 +30,7 @@ import type { ProfileSummary } from '../../../src/features/activity/profile.type
 import { HOME_DISCOVER_SECTION } from '../../../src/features/activity/views/home.view';
 import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 import { Avatar } from '../components/Avatar';
+import { ThievesHero } from '../components/thieves/ThievesHero';
 import { WhatsNewBanner } from '../components/home/WhatsNewBanner';
 import { ArenaSpotlight } from '../components/arena/ArenaSpotlight';
 import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
@@ -85,18 +86,21 @@ const ACTION_ICONS: Record<HomeActionKind, ReactNode> = {
 };
 
 const CATEGORY_STYLE: Record<HomeActionCard['category'], string> = {
-  reward: 'border-glow-cyan/25 bg-gradient-to-br from-glow-cyan/[0.08] via-white/[0.03] to-transparent',
-  event: 'border-glow-violet/25 bg-gradient-to-br from-glow-violet/[0.09] via-white/[0.03] to-transparent',
-  party: 'border-glow-pink/25 bg-gradient-to-br from-glow-pink/[0.08] via-white/[0.03] to-transparent',
-  setup: 'border-white/10 bg-white/[0.03]',
+  reward: 'border-thieves-line border-l-4 border-l-thieves-sky bg-thieves-rail',
+  event: 'border-thieves-line bg-thieves-rail',
+  party: 'border-thieves-line bg-thieves-rail',
+  setup: 'border-dashed border-thieves-line',
 };
 
 const ICON_ACCENT: Record<HomeActionCard['category'], string> = {
-  reward: 'bg-glow-cyan/15 text-glow-cyan',
-  event: 'bg-glow-violet/15 text-glow-violet',
-  party: 'bg-glow-pink/15 text-glow-pink',
-  setup: 'bg-white/10 text-white/75',
+  reward: 'text-thieves-sky',
+  event: 'text-thieves-sky',
+  party: 'text-thieves-sky',
+  setup: 'text-thieves-muted',
 };
+
+const PRIMARY_BUTTON = 'inline-flex items-center justify-center gap-1.5 border px-3.5 py-2 text-xs transition';
+const COMMAND_CHIP = 'border border-thieves-line bg-thieves-bg px-2.5 py-1 font-mono text-xs font-semibold text-thieves-sky';
 
 const MAX_ACTIONS_BESIDE_HIGHLIGHTS = 2;
 
@@ -106,11 +110,7 @@ function DailyClaimButton({ label }: { label?: string }) {
   const { claim, claiming, showInlineClaim } = useDaily();
   useEffect(showInlineClaim, [showInlineClaim]);
   return (
-    <button
-      onClick={claim}
-      disabled={claiming}
-      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan px-3.5 py-2 text-xs font-semibold text-night-950 transition hover:brightness-110 disabled:opacity-60"
-    >
+    <button onClick={claim} disabled={claiming} data-button="primary" className={`${PRIMARY_BUTTON} disabled:opacity-60`}>
       {claiming ? <Loader2 size={14} className="animate-spin" /> : <Gift size={14} />}
       {label ?? 'Réclamer'}
     </button>
@@ -123,10 +123,10 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
 
   return (
     <article
-      className={`flex min-w-0 flex-col justify-between gap-3 rounded-2xl border p-4 transition hover:border-white/20 ${CATEGORY_STYLE[action.category]}`}
+      className={`flex min-w-0 flex-col justify-between gap-3 border p-4 transition hover:border-thieves-muted ${CATEGORY_STYLE[action.category]}`}
     >
       <div className="flex items-start gap-3">
-        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${ICON_ACCENT[action.category]}`}>
+        <span className={`grid h-10 w-10 shrink-0 place-items-center border border-thieves-line bg-thieves-card ${ICON_ACCENT[action.category]}`}>
           {ACTION_ICONS[action.kind]}
         </span>
         <div className="min-w-0 flex-1">
@@ -140,7 +140,7 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         {action.discordCommand ? (
-          <code className="rounded-lg border border-white/10 bg-night-950/60 px-2.5 py-1 text-xs font-semibold text-glow-cyan">
+          <code className={COMMAND_CHIP}>
             {action.discordCommand}
           </code>
         ) : (
@@ -149,14 +149,7 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
         {action.kind === 'daily' ? (
           <DailyClaimButton label={action.actionLabel} />
         ) : target && (
-          <button
-            onClick={() => onNavigate(target)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              action.category === 'setup'
-                ? 'border border-white/15 text-white/85 hover:bg-white/10'
-                : 'bg-gradient-to-r from-glow-violet to-glow-cyan text-night-950 hover:brightness-110'
-            }`}
-          >
+          <button onClick={() => onNavigate(target)} data-button={action.category === 'setup' ? 'ghost' : 'primary'} className={PRIMARY_BUTTON}>
             {action.actionLabel ?? 'Ouvrir'}
             <ArrowRight size={14} />
           </button>
@@ -174,7 +167,7 @@ function EmptyStateCard({ emptyState, onNavigate }: { emptyState: HomeEmptyState
           <p className="text-xs font-semibold uppercase tracking-wider text-glow-cyan">
             {emptyState.variant === 'new-member' ? 'Premiers pas' : 'À jour'}
           </p>
-          <h2 className="mt-1 text-xl font-black tracking-tight">{emptyState.title}</h2>
+          <h2 className="thieves-display mt-2 text-3xl leading-none">{emptyState.title}</h2>
           <p className="mt-1 text-sm text-white/65">{emptyState.description}</p>
         </div>
       </div>
@@ -184,22 +177,19 @@ function EmptyStateCard({ emptyState, onNavigate }: { emptyState: HomeEmptyState
           {emptyState.tips.map(tip => {
             const target = hasView(tip.targetView) ? tip.targetView : null;
             return (
-              <div key={tip.id} className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <div key={tip.id} className="flex flex-col justify-between gap-3 border border-thieves-line bg-thieves-rail p-3.5">
                 <div>
                   <p className="font-semibold text-white">{tip.title}</p>
                   <p className="mt-1 text-xs leading-relaxed text-white/60">{tip.detail}</p>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {tip.discordCommand && (
-                    <code className="rounded-md border border-white/10 bg-night-950/60 px-2 py-0.5 text-xs font-semibold text-glow-cyan">
+                    <code className={COMMAND_CHIP}>
                       {tip.discordCommand}
                     </code>
                   )}
                   {target && (
-                    <button
-                      onClick={() => onNavigate(target)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/85 transition hover:bg-white/10"
-                    >
+                    <button onClick={() => onNavigate(target)} data-button="ghost" className={PRIMARY_BUTTON}>
                       {tip.actionLabel ?? 'Ouvrir'}
                       <ArrowRight size={13} />
                     </button>
@@ -218,7 +208,7 @@ function MyProgress({ profile, onRetry, onNavigate }: { profile: Resource<Profil
   return (
     <section aria-labelledby="my-progress" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="my-progress" className="text-lg font-black tracking-tight">
+        <h2 id="my-progress" className="thieves-display text-3xl leading-none">
           Ma progression
         </h2>
         <Badge className="text-white/60">
@@ -270,19 +260,24 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
   const highlightGrid = highlightCount > 1 ? (highlightCount % 2 === 0 ? '@2xl:grid-cols-2' : '@2xl:grid-cols-2 @5xl:grid-cols-3') : '';
 
   return (
-    <div className="flex flex-col gap-5">
-      <header className="animate-rise flex flex-wrap items-center gap-4">
-        <div className="animate-float">
-          <Avatar userId={user.id} name={user.displayName} size={64} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm capitalize text-white/55">{today()}</p>
-          <h1 className="truncate text-3xl font-black tracking-tight md:text-4xl">
-            {greeting()}, <span className="text-gradient">{user.displayName}</span>
-          </h1>
-          <p className="truncate text-sm text-white/45">@{user.username}</p>
-        </div>
-      </header>
+    <div className="thieves flex flex-col gap-5">
+      <ThievesHero
+        meta={
+          <>
+            <span className="hidden md:inline-flex">
+              <Avatar userId={user.id} name={user.displayName} size={40} />
+            </span>
+            <span className="thieves-kicker capitalize">{today()}</span>
+          </>
+        }
+        title={
+          <>
+            {greeting()}, {user.displayName}
+            <span className="text-thieves-sky">.</span>
+          </>
+        }
+        subtitle={<span className="font-mono">@{user.username}</span>}
+      />
 
       {shortcuts.length > 0 && (
         <nav aria-label="Raccourcis rapides" data-testid="home-shortcuts" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
@@ -290,9 +285,9 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
             <button
               key={`${view}:${label}`}
               onClick={() => onNavigate(view, params)}
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-white/80 transition hover:border-white/25 hover:bg-white/10 hover:text-white"
+              className="inline-flex shrink-0 items-center gap-2 border border-thieves-line bg-thieves-card px-3.5 py-2 text-sm font-bold text-thieves-cream/85 transition hover:border-thieves-sky hover:text-thieves-cream"
             >
-              <Icon size={15} className="text-glow-cyan" />
+              <Icon size={15} className="text-thieves-sky" />
               <span>{label}</span>
             </button>
           ))}
@@ -352,7 +347,7 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
             value={String(profile.level)}
             detail={
               <div className="mt-1 flex flex-col gap-1.5">
-                <ProgressBar value={profile.xp.current} max={profile.xp.required} className="from-amber-400 to-yellow-200" />
+                <ProgressBar value={profile.xp.current} max={profile.xp.required} className="from-thieves-sky to-thieves-sky" />
                 <span>
                   {formatNumber(profile.xp.current)} / {formatNumber(profile.xp.required)} XP
                 </span>
@@ -383,21 +378,21 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
           </CardTitle>
           <div className="flex flex-1 flex-col gap-3">
             {TIERS.map(tier => (
-              <div key={tier.id} className="flex items-center gap-3 rounded-xl bg-white/[0.03] px-3 py-2.5">
-                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${tier.color}`} />
+              <div key={tier.id} className="flex items-center gap-3 border border-thieves-line bg-thieves-rail px-3 py-2.5">
+                <span className={`h-2.5 w-2.5 shrink-0 ${tier.color}`} />
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{tier.label}</p>
                   <p className="truncate text-xs text-white/45">{plural(peakHunters.expeditions[tier.id], 'expédition')} en attente</p>
                 </div>
                 <p className="text-right">
-                  <span className="text-2xl font-black">{peakHunters.packs[tier.id]}</span>
+                  <span className="thieves-display inline-block text-3xl">{peakHunters.packs[tier.id]}</span>
                   <span className="ml-1 text-xs text-white/45">{peakHunters.packs[tier.id] > 1 ? 'packs' : 'pack'}</span>
                 </p>
               </div>
             ))}
           </div>
           {canOpenPeakHunters && (
-            <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })} className="mt-4 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan py-2.5 font-semibold text-night-950 transition hover:brightness-110">
+            <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })} data-button="primary" className={`${PRIMARY_BUTTON} mt-4 py-2.5`}>
               Ouvrir mes packs
             </button>
           )}
@@ -406,7 +401,7 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
         <Card delay={360} className="flex flex-col">
           <CardTitle icon={<Mountain size={16} />}>Collection</CardTitle>
           <div className="flex items-baseline gap-2">
-            <span className="text-5xl font-black tracking-tight">{peakHunters.owned}</span>
+            <span className="thieves-display inline-block text-6xl leading-none">{peakHunters.owned}</span>
             <span className="text-white/50">/ {peakHunters.total} sommets</span>
           </div>
           <div className="mt-3">
@@ -422,9 +417,9 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
                 {peakHunters.fragments} / {peakHunters.fragmentsPerExpedition}
               </span>
             </div>
-            <ProgressBar value={peakHunters.fragments} max={peakHunters.fragmentsPerExpedition} className="from-emerald-300 to-glow-cyan" />
+            <ProgressBar value={peakHunters.fragments} max={peakHunters.fragmentsPerExpedition} className="from-thieves-sky to-thieves-sky" />
             {canOpenPeakHunters && (
-              <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })} className="mt-4 w-full rounded-xl border border-white/15 py-2.5 text-sm font-semibold text-white/80 transition hover:bg-white/5">
+              <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })} data-button="ghost" className={`${PRIMARY_BUTTON} mt-4 w-full py-2.5`}>
                 Explorer la collection
               </button>
             )}
@@ -454,7 +449,7 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
             </div>
           )}
           {canOpenParties && (
-            <button onClick={() => onNavigate('parties')} className="mt-4 rounded-xl border border-white/15 py-2.5 font-semibold text-white/80 transition hover:bg-white/5">
+            <button onClick={() => onNavigate('parties')} data-button="ghost" className={`${PRIMARY_BUTTON} mt-4 py-2.5`}>
               Voir les soirées
             </button>
           )}

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './styles/thieves.css';
 
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
@@ -6,9 +7,15 @@
   --color-night-950: #070814;
   --color-night-900: #0c0f24;
   --color-night-800: #141936;
-  --color-ink-950: #0A121C;
-  --color-ink-900: #101A27;
-  --color-ink-800: #16212F;
+  --color-thieves-bg: #101A27;
+  --color-thieves-rail: #0A121C;
+  --color-thieves-card: #162233;
+  --color-thieves-line: #2A3A4F;
+  --color-thieves-cream: #F4EDE0;
+  --color-thieves-muted: #8A97A8;
+  --color-thieves-sky: #44AEF0;
+  --color-thieves-amber: #F5A623;
+  --color-thieves-ink: #16212F;
   --color-glow-violet: #a78bfa;
   --color-glow-cyan: #67e8f9;
   --color-glow-pink: #f472b6;
@@ -57,7 +64,7 @@
   }
 
   body {
-    @apply bg-ink-950 font-sans text-white antialiased;
+    @apply bg-thieves-bg font-sans text-white antialiased;
     overscroll-behavior: none;
   }
 }
