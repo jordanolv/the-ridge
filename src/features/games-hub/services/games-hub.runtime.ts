@@ -22,9 +22,6 @@ export const gamesHubConfig = new GamesHubConfigService(GamesHubConfigRepository
 
 let panels: GamesHubPanelService | null = null;
 
-const warnBannerUnavailable = (error: unknown) =>
-  void LogService.warning(`Bannière du salon des jeux illisible, panneau publié sans : ${(error as Error).message}`, LOG).catch(() => {});
-
 export function gamesHubPanels(client: Client): GamesHubPanelService {
   panels ??= new GamesHubPanelService({
     config: gamesHubConfig,
@@ -35,7 +32,7 @@ export function gamesHubPanels(client: Client): GamesHubPanelService {
     persistentMessages: persistentMessageIds,
     exclusive: withPersistentMessagesLock,
     data: () => gamesHubSources(client).panelData(),
-    banner: () => optionalBanner('jeux', warnBannerUnavailable),
+    banner: () => optionalBanner('jeux'),
     canAttachFiles: discordCanAttachFiles(client),
   });
   return panels;

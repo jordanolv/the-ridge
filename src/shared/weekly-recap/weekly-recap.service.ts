@@ -3,6 +3,9 @@ import { BotClient } from '../../bot/client';
 import { GameResultRepository } from '../../features/arcade/results/repositories/game-result.repository';
 import { GamesForumService } from '../../features/discord/services/games-forum.service';
 import { ArcadeScheduleService, weekDays } from '../../features/arcade/schedule/services/arcade-schedule.service';
+import { discordCanAttachFiles } from '../discord/attach-files';
+import { discordFiles, optionalBanner, withBanner } from '../discord/banners';
+import type { PanelFile } from '../discord/panel-messages';
 import { withPersistentMessagesLock } from '../discord/persistent-messages';
 import { getGuildId } from '../guild';
 import { PARIS_TZ, parisMidnightUTC } from '../time/day-split';
@@ -19,6 +22,35 @@ const ACCENT_COLOR = 0xdac1ff;
 const SCHEDULE_ACCENT_COLOR = 0xf4a261;
 
 const fmtDate = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: PARIS_TZ });
+
+export interface LastWeekRecap {
+  guildName: string;
+  lastMonday: Date;
+  lastSunday: Date;
+  activityLines: string[];
+  championLines: string[];
+  wins: number;
+  salaryButton?: ButtonBuilder | null;
+  banner: PanelFile | null;
+}
+
+export function lastWeekContainer(recap: LastWeekRecap): ContainerBuilder {
+  const { activityLines, championLines, wins } = recap;
+  const lastWeek = withBanner(new ContainerBuilder().setAccentColor(ACCENT_COLOR), 'champions', recap.banner)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+      `# 🗞️ La semaine passée sur ${recap.guildName}\n-# Du ${fmtDate(recap.lastMonday)} au ${fmtDate(recap.lastSunday)}`,
+    ))
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+      ['## 🏆 Activité de la semaine', ...(activityLines.length ? activityLines : ['*Personne n\'a été actif cette semaine…*']), '-# Voc et messages confondus · les rôles d\'activité viennent d\'être mis à jour'].join('\n'),
+    ));
+  if (recap.salaryButton) lastWeek.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(recap.salaryButton));
+  return lastWeek
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+      ['## 🎮 Champions des jeux', ...(championLines.length ? championLines : ['*Aucune victoire cette semaine…*']), `-# ${wins} partie${wins > 1 ? 's' : ''} remportée${wins > 1 ? 's' : ''} cette semaine`].join('\n'),
+    ));
+}
 
 /** Message unique du lundi : top activité, champions des jeux, planning de la semaine. */
 export class WeeklyRecapService {
@@ -42,22 +74,11 @@ export class WeeklyRecapService {
     });
 
     const guildName = client.guilds.cache.get(getGuildId())?.name ?? 'le serveur';
+    const config = await GamesForumService.getConfig();
+    const channelId = config.scheduleChannelId ?? config.announceChannelId;
+    const banner = channelId && discordCanAttachFiles(client)(getGuildId(), channelId) ? optionalBanner('champions') : null;
 
-    const lastWeek = new ContainerBuilder()
-      .setAccentColor(ACCENT_COLOR)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        `# 🗞️ La semaine passée sur ${guildName}\n-# Du ${fmtDate(lastMonday)} au ${fmtDate(lastSunday)}`,
-      ))
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        ['## 🏆 Activité de la semaine', ...(activityLines.length ? activityLines : ['*Personne n\'a été actif cette semaine…*']), '-# Voc et messages confondus · les rôles d\'activité viennent d\'être mis à jour'].join('\n'),
-      ));
-    if (salaryButton) lastWeek.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(salaryButton));
-    lastWeek
-      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        ['## 🎮 Champions des jeux', ...(championLines.length ? championLines : ['*Aucune victoire cette semaine…*']), `-# ${champions.total} partie${champions.total > 1 ? 's' : ''} remportée${champions.total > 1 ? 's' : ''} cette semaine`].join('\n'),
-      ));
+    const lastWeek = lastWeekContainer({ guildName, lastMonday, lastSunday, activityLines, championLines, wins: champions.total, salaryButton, banner });
 
     const nextWeek = new ContainerBuilder()
       .setAccentColor(SCHEDULE_ACCENT_COLOR)
@@ -69,9 +90,12 @@ export class WeeklyRecapService {
       .addSeparatorComponents(new SeparatorBuilder().setDivider(false))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${schedule.footer} · bonne semaine ! 🎉`));
 
-    const config = await GamesForumService.getConfig();
     await withPersistentMessagesLock(async () => {
-      const messageId = await GamesForumService.announce(client, { components: [lastWeek, nextWeek], flags: MessageFlags.IsComponentsV2 }, config.scheduleChannelId);
+      const messageId = await GamesForumService.announce(
+        client,
+        { components: [lastWeek, nextWeek], flags: MessageFlags.IsComponentsV2, ...(banner ? { files: discordFiles([banner]) } : {}) },
+        config.scheduleChannelId,
+      );
       if (messageId) await ArcadeScheduleService.recordRecap(messageId);
     });
 

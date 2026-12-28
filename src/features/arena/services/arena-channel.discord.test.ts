@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
+import { ChannelType, ComponentType, ContainerBuilder, PermissionFlagsBits, type Client } from 'discord.js';
+import { bannerFile, withBanner } from '../../../shared/discord/banners';
 import { ArenaChannelPermissionError } from '../arena.ports';
-import { discordArenaChannels } from './arena-channel.discord';
+import { arenaMessagePayload, discordArenaChannels } from './arena-channel.discord';
 
 function fakeClient() {
   const created: { name: string; parent?: string; permissionOverwrites: { id: unknown; allow?: bigint[]; deny?: bigint[] }[] }[] = [];
@@ -33,7 +34,9 @@ test('création : @everyone lit sans écrire ni lancer de commande, le bot écri
   for (const flag of [PermissionFlagsBits.SendMessages, PermissionFlagsBits.UseApplicationCommands, PermissionFlagsBits.UseExternalApps, PermissionFlagsBits.CreatePublicThreads]) {
     assert.ok(members.deny!.includes(flag));
   }
-  assert.ok(options.permissionOverwrites.find(overwrite => overwrite.id === me)!.allow!.includes(PermissionFlagsBits.SendMessages));
+  const bot = options.permissionOverwrites.find(overwrite => overwrite.id === me)!.allow!;
+  assert.ok(bot.includes(PermissionFlagsBits.SendMessages));
+  assert.ok(bot.includes(PermissionFlagsBits.AttachFiles), 'la bannière du palmarès est une pièce jointe');
   assert.equal((options as unknown as { type: ChannelType }).type, ChannelType.GuildText);
 });
 
@@ -96,4 +99,20 @@ test('reprise d’une carte : seul un message du bot portant ce bouton est reten
   const { gateway } = guildWith({ info });
   assert.deepEqual(await gateway.findMessageWithButton('info', 'arena:reveal:e:U1.1'), { messageId: 'm3', postedAt: createdAt });
   assert.equal(await gateway.findMessageWithButton('info', 'arena:reveal:e:U2.1'), null);
+});
+
+test('palmarès : la bannière part en pièce jointe à l’envoi comme à l’édition, ou est retirée sans « Joindre des fichiers »', () => {
+  const banner = bannerFile('arene');
+  const message = [withBanner(new ContainerBuilder(), 'arene', banner).addTextDisplayComponents(text => text.setContent('## 🏆 Palmarès'))];
+
+  const allowed = arenaMessagePayload(message, true);
+  assert.deepEqual(allowed.files?.map(file => file.name), [banner.name]);
+  assert.equal(allowed.components, message);
+
+  const refused = arenaMessagePayload(message, false);
+  assert.equal(refused.files, undefined);
+  assert.deepEqual(refused.components[0].toJSON().components.map(component => component.type), [ComponentType.TextDisplay]);
+
+  const plain = [new ContainerBuilder().addTextDisplayComponents(text => text.setContent('Programme'))];
+  assert.deepEqual(arenaMessagePayload(plain, true), { components: plain });
 });

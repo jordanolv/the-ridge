@@ -1,4 +1,6 @@
 import { ChannelType, DiscordAPIError, MessageFlags, PermissionFlagsBits, PermissionsBitField, RESTJSONErrorCodes, type Client, type Guild, type PermissionOverwriteOptions, type TextChannel } from 'discord.js';
+import { botCanAttachFiles } from '../../../shared/discord/attach-files';
+import { discordFiles, referencedBannerFiles, withoutBanners } from '../../../shared/discord/banners';
 import { isMissingPermission } from '../../../shared/discord/panel-messages';
 import { ArenaChannelGoneError, ArenaChannelPermissionError, type ArenaChannelAccess, type ArenaChannelGateway } from '../arena.ports';
 import type { ArenaMessage } from './arena-channel.views';
@@ -25,13 +27,20 @@ export const DISCUSSION_MEMBERS_CAN = [
   PermissionFlagsBits.SendMessagesInThreads,
   PermissionFlagsBits.AddReactions,
 ];
-export const BOT_CAN = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory];
+export const BOT_CAN = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory];
 
 const namesOf = (flags: readonly bigint[]) => new PermissionsBitField([...flags]).toArray();
 export const lockedForMembers = (): PermissionOverwriteOptions => ({
   ...Object.fromEntries(namesOf(MEMBERS_CAN).map(name => [name, true])),
   ...Object.fromEntries(namesOf(MEMBERS_CANNOT).map(name => [name, false])),
 });
+
+/** Les bannières citées sont renvoyées à chaque édition (Discord remplace alors la pièce jointe) ; sans *Joindre des fichiers*, le message part sans elles. */
+export function arenaMessagePayload(message: ArenaMessage, canAttachFiles: boolean) {
+  const files = referencedBannerFiles(message);
+  if (files.length === 0) return { components: message };
+  return canAttachFiles ? { components: message, files: discordFiles(files) } : { components: withoutBanners(message) };
+}
 
 export interface ArenaDiscordChannelOptions {
   guildId: string;
@@ -138,7 +147,7 @@ export function discordArenaChannels(client: Client, options: ArenaDiscordChanne
     async post(channelId, message) {
       const channel = await textChannel(channelId);
       try {
-        const sent = await channel.send({ components: message, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+        const sent = await channel.send({ ...arenaMessagePayload(message, botCanAttachFiles(channel)), flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
         return sent.id;
       } catch (error) {
         if (isUnknownChannel(error)) throw new ArenaChannelGoneError(channelId);
@@ -149,7 +158,7 @@ export function discordArenaChannels(client: Client, options: ArenaDiscordChanne
     async edit(channelId, messageId, message) {
       const channel = await textChannel(channelId);
       try {
-        await channel.messages.edit(messageId, { components: message, allowedMentions: { parse: [] } });
+        await channel.messages.edit(messageId, { ...arenaMessagePayload(message, botCanAttachFiles(channel)), allowedMentions: { parse: [] } });
         return true;
       } catch (error) {
         if (isUnknownMessage(error)) return false;

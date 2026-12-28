@@ -1,7 +1,9 @@
-import { SlashCommandBuilder, ChatInputCommandInteraction, PermissionFlagsBits, EmbedBuilder, TextChannel, AutocompleteInteraction, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { SlashCommandBuilder, ChatInputCommandInteraction, PermissionFlagsBits, EmbedBuilder, TextChannel, AutocompleteInteraction, ActionRowBuilder, ButtonBuilder, ButtonStyle, type ColorResolvable, type MessageCreateOptions } from 'discord.js';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { getBranding } from '../../../shared/config/branding';
+import { BANNER_IDS, bannerUrl, discordFiles, optionalBanner, type BannerId } from '../../../shared/discord/banners';
+import type { PanelFile } from '../../../shared/discord/panel-messages';
 
 interface ButtonData {
   label: string;
@@ -18,11 +20,27 @@ interface EmbedData {
   image?: string | null;
   imageColor?: string; // couleur pour l'embed image séparé
   separateImage?: boolean; // true = image dans un embed séparé, false = image dans le même embed
+  bannerId?: string;
   buttons?: ButtonData[];
 }
 
 interface EmbedsConfig {
   embeds: EmbedData[];
+}
+
+const isBannerId = (value: string | undefined): value is BannerId => BANNER_IDS.includes(value as BannerId);
+
+export function sectionBanner(embedData: EmbedData, canAttachFiles: boolean): PanelFile | null {
+  return canAttachFiles && isBannerId(embedData.bannerId) ? optionalBanner(embedData.bannerId) : null;
+}
+
+/** Embed image séparé en tête de section : la bannière du dépôt prime sur l'image par URL. */
+export function separateImageMessage(embedData: EmbedData, banner: PanelFile | null): MessageCreateOptions | null {
+  const color = (embedData.imageColor ?? (banner ? embedData.color : undefined)) as ColorResolvable | undefined;
+  const embed = (image: string) => (color ? new EmbedBuilder().setImage(image).setColor(color) : new EmbedBuilder().setImage(image));
+  if (banner) return { embeds: [embed(bannerUrl(banner))], files: discordFiles([banner]) };
+  if (embedData.image && embedData.separateImage !== false) return { embeds: [embed(embedData.image)] };
+  return null;
 }
 
 export default {
@@ -134,6 +152,7 @@ export default {
         flags: [64] 
       });
 
+      const canAttachFiles = Boolean(interaction.appPermissions?.has(PermissionFlagsBits.AttachFiles));
       const { brandName } = getBranding();
       const applyBranding = (value: string) => value.replace(/\{\{BRAND_NAME\}\}/g, brandName);
 
@@ -141,22 +160,10 @@ export default {
       let sentCount = 0;
       for (const embedData of embedsData.embeds) {
         try {
-          // Vérifier si l'image doit être séparée (par défaut: true)
           const shouldSeparateImage = embedData.separateImage !== false;
-
-          // Si il y a une image ET qu'elle doit être séparée
-          if (embedData.image && shouldSeparateImage) {
-            const imageEmbed = new EmbedBuilder()
-              .setImage(embedData.image);
-
-            // Ajouter la couleur de l'image si spécifiée
-            if (embedData.imageColor) {
-              imageEmbed.setColor(embedData.imageColor as any);
-            }
-
-            await targetChannel.send({ embeds: [imageEmbed] });
-            
-            // Petite pause entre l'image et le texte
+          const imageMessage = separateImageMessage(embedData, sectionBanner(embedData, canAttachFiles));
+          if (imageMessage) {
+            await targetChannel.send(imageMessage);
             await new Promise(resolve => setTimeout(resolve, 500));
           }
 

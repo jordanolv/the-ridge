@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ComponentType, ContainerBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } from 'discord.js';
+import { LogService } from '../logs/logs.service';
 import type { PanelFile } from './panel-messages';
 
 export const BANNER_DESCRIPTIONS = {
@@ -38,14 +39,17 @@ export function bannerFile(id: BannerId): PanelFile {
 
 const unreadable = new Set<BannerId>();
 
+const warnUnreadable = (id: BannerId) => (error: unknown) =>
+  void LogService.warning(`Bannière « ${id} » illisible, message envoyé sans : ${(error as Error).message}`, { feature: 'discord', title: 'Bannières' }).catch(() => {});
+
 /** Une bannière illisible ne bloque jamais le message : il part sans elle, et l'échec n'est signalé qu'une fois. */
-export function optionalBanner(id: BannerId, onError?: (error: unknown) => void): PanelFile | null {
+export function optionalBanner(id: BannerId, onError: (error: unknown) => void = warnUnreadable(id)): PanelFile | null {
   if (unreadable.has(id)) return null;
   try {
     return bannerFile(id);
   } catch (error) {
     unreadable.add(id);
-    onError?.(error);
+    onError(error);
     return null;
   }
 }

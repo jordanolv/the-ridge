@@ -420,9 +420,7 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
 - `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
   serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
-- **Scène du panneau** (au-dessus des boutons) : bannière dessinée en vectoriel (`assets/refuge/chalet-crepuscule.svg`,
-  rastérisée une fois en PNG et jointe au message ; le nom du fichier porte l'empreinte du dessin, sans *Joindre des
-  fichiers* le panneau sort sans elle), **Topo du jour** (`src/shared/refuge/refuge-day-program*.ts` : jeu du midi, quiz,
+- **Scène du panneau** (au-dessus des boutons) : bannière `refuge` (voir § Bannières), **Topo du jour** (`src/shared/refuge/refuge-day-program*.ts` : jeu du midi, quiz,
   soirées des salons ouverts à `@everyone`, heures de Paris, prochain rendez-vous en `<t:…:R>`, ni réponse ni gagnant)
   et **Veillée** (humains dans les salons vocaux ouverts à `@everyone`, hors AFK : un salon privé n'est ni cité ni
   compté). Chaque bloc illisible est retiré seul et journalisé. `refugePanelRefresh` réédite en place, une fois par
@@ -754,6 +752,26 @@ clic), score édité en place 24 h après, palmarès une fois tout public, repli
 Les éditions déjà sur un salon unique le gardent. Une édition terminée ou annulée se supprime depuis l'admin :
 suppression logique en base, salons dédiés et catégorie vide effacés, repris par le cron en cas d'échec. Détails dans
 `docs/arena.md` § Discord.
+
+## Bannières (`assets/banners/`, `src/shared/discord/banners.ts`)
+
+Neuf JPEG 1200×360 validés par la direction artistique, copiés tels quels : ne pas les retoucher ni en ajouter
+sans elle. Chacun n'apparaît qu'à un endroit, en tête du message :
+
+| Bannière | Où |
+|---|---|
+| `refuge` | panneau du Refuge |
+| `patchnotes` | premier message de `/patchnote` |
+| `jeux` | panneau du salon des jeux |
+| `champions` | premier bloc du récap du lundi |
+| `arene` | palmarès d'une édition de l'Arène, rien d'autre |
+| `bienvenue`, `reglement`, `roles`, `gaming` | `/send-embeds` : embed image séparé avant la section (`bannerId` dans `infos.json`) |
+
+- Jointes au message (`attachment://<id>-<empreinte>.jpg`, galerie de médias en tête du conteneur) : l'empreinte change
+  avec l'image, donc la signature des panneaux, qui sont alors réédités.
+- Une édition renvoie le fichier, Discord remplace la pièce jointe au lieu d'en cumuler.
+- Sans *Joindre des fichiers* (`src/shared/discord/attach-files.ts`), ou image illisible (journalisé une fois), le
+  message part sans bannière, jamais en échec.
 
 ## Système de patchnotes
 
