@@ -88,10 +88,10 @@ function card(line: ShopLine, picture: Buffer | null, nowS: number): CardNode {
   return box(
     {
       ...panel, width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'column', overflow: 'hidden',
-      ...(line.featured ? { boxShadow: `7px 7px 0 ${SKY}`, border: `3px solid ${INK}` } : {}),
+      ...(line.featured ? { borderLeft: `6px solid ${SKY}` } : {}),
     },
     art(line, picture, nowS),
-    box({ height: 8, backgroundColor: color, borderTop: `2px solid ${INK}`, borderBottom: `2px solid ${INK}`, flexShrink: 0 }),
+    box({ height: 6, backgroundColor: color, flexShrink: 0 }),
     box(
       { flexDirection: 'column', flexGrow: 1, padding: '14px 16px 16px' },
       text({ ...display(28), color: TEXT, ...ONE_LINE }, displayName(line)),
@@ -127,7 +127,7 @@ export function shopPageNode(page: ShopPage): CardNode {
   }
   const subtitle = [formatShopDay(page.day), page.pages > 1 ? `page ${page.page} / ${page.pages}` : null].filter(Boolean).join(' · ');
   return sceneNode(width, height, box(
-    { position: 'absolute', left: 0, top: 0, width, height, flexDirection: 'column', padding: `${TOP}px ${MARGIN}px ${MARGIN}px`, gap: GUTTER },
+    { position: 'relative', width, height, flexDirection: 'column', padding: `${TOP}px ${MARGIN}px ${MARGIN}px`, gap: GUTTER },
     header('Boutique Rocket League', page.title.toLocaleUpperCase('fr-FR'), subtitle, null, width - 2 * MARGIN),
     box({ flexDirection: 'column', gap: GUTTER }, ...rows),
     footer(text({ fontSize: 19, opacity: 0.8 }, page.endsAt ? `Prochaine rotation : ${formatParisDateTime(page.endsAt)} (Paris)` : 'Boutique en cours')),

@@ -259,7 +259,11 @@ licence dans `assets/fonts/`). Le module partagé fournit les briques : `palette
 
 - Maquettes de référence de la DA « nuit » : `/me` (cartes-profil/me.jpg) et le rang. Pseudo géant penché suivi du point
   bleu et souligné au feutre (`giantName`), pavés de chiffres à filet bleu à gauche (`statTile`), cadres fins teintés
-  d'encre (`panel`), jauges inclinées, sommet détouré collé au bord inférieur.
+  d'encre (`panel`), jauges inclinées, sommet détouré collé au bord inférieur. Les cartes RL reprennent le papier
+  (`paperTexture`) et un en-tête façon bannière : libellé « / », titre géant suivi du point bleu, portrait carré pour
+  `/rl rank`, sommet dont la base passe sous le premier panneau.
+- Takumi ne borne pas le dégradé de fond d'un bloc sans coin arrondi (il déborde sur la carte) : `borderRadius: 1`
+  sur les panneaux RL, couleurs pré-mélangées (`over`) plutôt que dégradé sur ceux de `/me`.
 - Codes des bannières encore employés : étiquette bleue inclinée au-dessus des grands titres (`tag`, comme « DE LA
   SEMAINE »), grands titres et chiffres en condensée penchée (`display` + `SLANT`), sommet ou avatar entouré au feutre
   (`feltRing`), valeur clé surlignée en bleu (`highlight`).

@@ -99,3 +99,11 @@ export function summitSticker(): Buffer {
   sticker ??= readFileSync(path.join(process.cwd(), 'assets/visual-identity', 'summit-sticker.webp'));
   return sticker;
 }
+
+let paper: Buffer | null = null;
+
+/** Papier crème granuleux à fumées grises et bleues de la DA (carré, à poser en `cover`). */
+export function paperTexture(): Buffer {
+  paper ??= readFileSync(path.join(process.cwd(), 'assets/visual-identity', 'paper.jpg'));
+  return paper;
+}
