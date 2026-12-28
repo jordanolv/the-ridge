@@ -1,53 +1,56 @@
+import { SLANT } from '../../../../../shared/visual-identity/nodes';
 import { box, text, type CardNode } from '../engine/elements';
 import { measureText } from '../engine/fonts';
 import { cleanRoleName } from '../engine/text';
 
-const BADGE = { height: 33, fontSize: 16, gap: 8, rowGap: 8, dot: 12, paddingX: 12 };
+const CHIP = { height: 34, fontSize: 16, gap: 8, square: 8, paddingX: 14 };
+const SLANT_ALLOWANCE = 6;
 
-/** Répartit les rôles en lignes comme le fera flex-wrap, pour savoir combien tiennent. */
+const chipWidth = (label: string, square: boolean) =>
+  CHIP.paddingX * 2 + (square ? CHIP.square + 9 : 0) + measureText(label, CHIP.fontSize) + SLANT_ALLOWANCE + 2;
+
+const overflowLabel = (hidden: number) => `+${hidden}`;
+
+/** Répartit les puces en lignes comme le fera flex-wrap, en gardant la place de « +N » si tout ne tient pas. */
 function fitRoles(names: string[], maxWidth: number, maxRows: number): number {
-  let rows = 1;
-  let rowWidth = 0;
-  for (let i = 0; i < names.length; i++) {
-    const width = BADGE.paddingX * 2 + BADGE.dot + 8 + 4 + measureText(names[i], BADGE.fontSize, 700);
-    if (rowWidth > 0 && rowWidth + BADGE.gap + width > maxWidth) {
-      if (++rows > maxRows) return i;
-      rowWidth = 0;
+  const widths = names.map(name => chipWidth(name, true));
+  const fits = (count: number) => {
+    const items = count < names.length ? [...widths.slice(0, count), chipWidth(overflowLabel(names.length - count), false)] : widths;
+    let rows = 1;
+    let rowWidth = 0;
+    for (const width of items) {
+      if (rowWidth > 0 && rowWidth + CHIP.gap + width > maxWidth) {
+        if (++rows > maxRows) return false;
+        rowWidth = 0;
+      }
+      rowWidth += (rowWidth > 0 ? CHIP.gap : 0) + width;
     }
-    rowWidth += (rowWidth > 0 ? BADGE.gap : 0) + width;
-  }
-  return names.length;
+    return true;
+  };
+  let count = names.length;
+  while (count > 0 && !fits(count)) count--;
+  return count;
 }
 
-export function roleBadges(roles: { name: string; color: string }[], width: number, height: number): CardNode {
+function chip(label: string, color: string | null, frame: string): CardNode {
+  return box(
+    { alignItems: 'center', height: CHIP.height, padding: `0 ${CHIP.paddingX}px`, border: `1px solid ${frame}`, transform: SLANT, flexShrink: 0 },
+    color !== null && box({ width: CHIP.square, height: CHIP.square, marginRight: 9, backgroundColor: color, flexShrink: 0 }),
+    text({ fontSize: CHIP.fontSize, whiteSpace: 'nowrap' }, label),
+  );
+}
+
+export function roleBadges(roles: { name: string; color: string }[], width: number, maxRows: number, accent: string, frame: string): CardNode {
   const named = roles.map(r => ({ ...r, name: cleanRoleName(r.name) })).filter(r => r.name);
-  const maxRows = Math.floor((height - 20) / (BADGE.height + BADGE.rowGap));
+  if (named.length === 0) return text({ fontSize: 18, opacity: 0.62 }, 'Aucun rôle pour l’instant.');
+
   const shown = named.slice(0, fitRoles(named.map(r => r.name), width, maxRows));
   const hidden = named.length - shown.length;
-
-  if (named.length === 0) {
-    return box({ alignItems: 'center', justifyContent: 'center', width, height }, text({ fontSize: 18, opacity: 0.55 }, 'Aucun rôle pour l’instant.'));
-  }
+  const swatch = (color: string) => (color === '#000000' ? accent : color);
 
   return box(
-    { flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, width, height },
-    box(
-      { flexWrap: 'wrap', justifyContent: 'center', gap: BADGE.gap, rowGap: BADGE.rowGap },
-      ...shown.map(role =>
-        box(
-          {
-            alignItems: 'center',
-            gap: 8,
-            height: BADGE.height,
-            padding: `0 ${BADGE.paddingX}px`,
-            borderRadius: BADGE.height / 2,
-            border: '2px solid currentColor',
-          },
-          box({ width: BADGE.dot, height: BADGE.dot, borderRadius: BADGE.dot / 2, border: '1.5px solid currentColor', backgroundColor: role.color === '#000000' ? '#5865F2' : role.color }),
-          text({ fontSize: BADGE.fontSize, fontWeight: 700 }, role.name),
-        ),
-      ),
-    ),
-    hidden > 0 && text({ fontSize: 15, opacity: 0.6 }, `+${hidden} autre${hidden > 1 ? 's' : ''}`),
+    { flexWrap: 'wrap', gap: CHIP.gap, rowGap: CHIP.gap, width },
+    ...shown.map(role => chip(role.name, swatch(role.color), frame)),
+    hidden > 0 && chip(overflowLabel(hidden), null, frame),
   );
 }

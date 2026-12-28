@@ -20,14 +20,20 @@ const EMOJI_WIDTH_EM = 1.15;
 const ELLIPSIS = '…';
 
 /** Coupe avant le rendu : l'ellipse CSS de Takumi s'arrête au premier emoji d'une ligne. */
-export function truncateToWidth(content: string, maxWidth: number, size: number, weight: FontWeight): string {
+export function truncateToWidth(
+  content: string,
+  maxWidth: number,
+  size: number,
+  weight: FontWeight,
+  { family, tracking = 0 }: { family?: string; tracking?: number } = {},
+): string {
   const graphemes = [...new Intl.Segmenter('fr', { granularity: 'grapheme' }).segment(content)].map(s => s.segment);
-  const widthOf = (g: string) => (isEmoji(g) ? size * EMOJI_WIDTH_EM : measureText(g, size, weight));
+  const widthOf = (g: string) => (isEmoji(g) ? size * EMOJI_WIDTH_EM : measureText(g, size, weight, family)) + tracking;
 
   const total = graphemes.reduce((sum, g) => sum + widthOf(g), 0);
   if (total <= maxWidth) return content;
 
-  const budget = maxWidth - measureText(ELLIPSIS, size, weight);
+  const budget = maxWidth - measureText(ELLIPSIS, size, weight, family) - tracking;
   let width = 0;
   let kept = '';
   for (const g of graphemes) {

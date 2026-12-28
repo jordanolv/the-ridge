@@ -1,40 +1,41 @@
 import { getBranding } from '../../../../../shared/config/branding';
-import { ridgeLogo } from '../../../../../shared/visual-identity/marks';
-import { CREAM, INK } from '../../../../../shared/visual-identity/palette';
+import { MONO_FONT } from '../../../../../shared/visual-identity/fonts';
+import { ridgeLogo, SUMMIT_STICKER_RATIO } from '../../../../../shared/visual-identity/marks';
+import { mono, slashLabel } from '../../../../../shared/visual-identity/nodes';
 import { UserMountainsRepository } from '../../../../peak-hunters/repositories/user-mountains.repository';
 import { MountainService } from '../../../../peak-hunters/services/mountain.service';
 import { activityChart } from '../components/activity-chart';
 import { card } from '../components/card';
-import { panel, titleTag } from '../components/panel';
-import { profileHeader } from '../components/profile-header';
+import { openPanel, panel, panelTitle } from '../components/panel';
+import { avatarSquare, giantName } from '../components/profile-header';
 import { progressBar } from '../components/progress-bar';
 import { roleBadges } from '../components/role-badges';
-import { statCard } from '../components/stat-card';
-import type { IconName } from '../engine/assets';
+import { statTile } from '../components/stat-card';
+import { SUMMIT_SRC } from '../engine/assets';
 import { fetchAvatar } from '../engine/avatar';
-import { box, image } from '../engine/elements';
+import { box, image, text } from '../engine/elements';
 import { formatDate, formatDuration, formatNumber } from '../engine/format';
 import { rect } from '../engine/geometry';
+import { sanitizeText, truncateToWidth } from '../engine/text';
 import { toneOf } from '../engine/tone';
 import { dailyTotals, type DailyTotal } from '../engine/series';
 import { xpProgress } from '../../xp-progress';
 import { defineTab } from './tab';
 
-const STAT_ROWS = [381, 512, 643, 773];
-const STAT_HEIGHT = 104;
-const PANEL_PADDING = 37;
+const TILE = { width: 240, height: 112, columns: [48, 304, 560], rows: [345, 473] };
+const BIO_SIZE = 18;
+const STICKER = { left: 790, bottom: -16, width: 760 };
 
 const PANELS = {
-  overview: rect(28, 28, 888, 332),
-  activity: rect(28, 381, 888, 496),
-  profile: rect(946, 28, 530, 332),
-  ridgecoin: rect(946, STAT_ROWS[0], 240, STAT_HEIGHT),
-  level: rect(946, STAT_ROWS[1], 240, STAT_HEIGHT),
-  messages: rect(946, STAT_ROWS[2], 240, STAT_HEIGHT),
-  voice: rect(946, STAT_ROWS[3], 240, STAT_HEIGHT),
-  birthday: rect(1216, STAT_ROWS[0], 260, STAT_HEIGHT),
-  joined: rect(1216, STAT_ROWS[1], 260, STAT_HEIGHT),
-  logo: rect(1216, STAT_ROWS[2], 260, STAT_ROWS[3] + STAT_HEIGHT - STAT_ROWS[2]),
+  header: rect(28, 24, 800, 300),
+  side: rect(850, 24, 622, 366),
+  ridgecoin: rect(TILE.columns[0], TILE.rows[0], TILE.width, TILE.height),
+  messages: rect(TILE.columns[1], TILE.rows[0], TILE.width, TILE.height),
+  level: rect(TILE.columns[2], TILE.rows[0], TILE.width, TILE.height),
+  voice: rect(TILE.columns[0], TILE.rows[1], TILE.width, TILE.height),
+  birthday: rect(TILE.columns[1], TILE.rows[1], TILE.width, TILE.height),
+  joined: rect(TILE.columns[2], TILE.rows[1], TILE.width, TILE.height),
+  activity: rect(48, 610, 752, 250),
 };
 
 const LAYOUT = { id: 'profil', panels: Object.values(PANELS) };
@@ -60,14 +61,19 @@ function currencyCardLabel(): string {
   return currencyName === 'RidgeCoins' ? 'RidgeCoin' : currencyName;
 }
 
-const STATS: { panel: keyof typeof PANELS; icon: IconName; label: string | (() => string); value: (d: ProfileData) => string; size: number }[] = [
-  { panel: 'ridgecoin', icon: 'ridgecoin', label: currencyCardLabel, value: d => d.ridgecoin, size: 32 },
-  { panel: 'level', icon: 'level', label: 'Niveaux', value: d => d.level, size: 32 },
-  { panel: 'messages', icon: 'messages', label: 'Messages', value: d => d.messages, size: 32 },
-  { panel: 'voice', icon: 'voice', label: 'Temps Voc', value: d => d.voice, size: 32 },
-  { panel: 'birthday', icon: 'birthday', label: 'Anniversaire', value: d => d.birthday, size: 26 },
-  { panel: 'joined', icon: 'joined', label: 'Ici depuis', value: d => d.joinedAt, size: 26 },
+type TilePanel = 'ridgecoin' | 'messages' | 'level' | 'voice' | 'birthday' | 'joined';
+
+const STATS: { panel: TilePanel; label: string | (() => string); value: (d: ProfileData) => string; size: number; highlight?: boolean }[] = [
+  { panel: 'ridgecoin', label: currencyCardLabel, value: d => d.ridgecoin, size: 46, highlight: true },
+  { panel: 'messages', label: 'Messages', value: d => d.messages, size: 46 },
+  { panel: 'level', label: 'Niveaux', value: d => d.level, size: 46 },
+  { panel: 'voice', label: 'Temps vocal', value: d => d.voice, size: 46 },
+  { panel: 'birthday', label: 'Anniversaire', value: d => d.birthday, size: 34 },
+  { panel: 'joined', label: 'Ici depuis', value: d => d.joinedAt, size: 34 },
 ];
+
+const bioLine = (bio: string, width: number) =>
+  truncateToWidth(sanitizeText(bio).toLocaleUpperCase('fr-FR'), width - 30, BIO_SIZE, 400, { family: MONO_FONT, tracking: BIO_SIZE * 0.14 });
 
 export const profileTab = defineTab<ProfileData>({
   id: 'profil',
@@ -110,32 +116,50 @@ export const profileTab = defineTab<ProfileData>({
     const tone = toneOf(style);
     const { unlocked, total } = data.mountains;
     const mountainRatio = total > 0 ? unlocked / total : 0;
+    const sideWidth = PANELS.side.width - 42;
 
     return card(
       theme,
       LAYOUT,
-      panel(
-        PANELS.overview,
+      image(SUMMIT_SRC, { position: 'absolute', left: STICKER.left, bottom: STICKER.bottom, width: STICKER.width, height: Math.round(STICKER.width / SUMMIT_STICKER_RATIO) }),
+      openPanel(
+        PANELS.header,
         style,
-        { flexDirection: 'column', padding: `20px ${PANEL_PADDING}px 28px` },
-        titleTag('Rôles', style),
-        roleBadges(data.roles, PANELS.overview.width - PANEL_PADDING * 2, 160),
+        { flexDirection: 'column', padding: '14px 20px 0 20px', gap: 16 },
+        slashLabel(`Profil · ${getBranding().brandName}`, { accent: style.accent, color: tone.muted }),
+        box({ flexGrow: 1, flexDirection: 'column', justifyContent: 'flex-end', paddingBottom: 6 }, giantName(data.pseudo, PANELS.header.width - 40, 230, style.accent)),
+      ),
+      openPanel(
+        PANELS.side,
+        style,
+        { flexDirection: 'column', padding: '12px 22px 0 20px' },
         box(
-          { gap: 48, marginTop: 'auto', padding: '0 12px' },
-          progressBar('Niveau', data.level, data.xp.percent, `${formatNumber(data.xp.current)} / ${formatNumber(data.xp.required)} XP`, style.accent, tone.ink),
-          progressBar('Montagnes', `${unlocked} / ${total}`, mountainRatio, `${Math.round(mountainRatio * 100)} %`, style.accent, tone.ink),
+          { justifyContent: 'space-between', alignItems: 'flex-start', height: 108 },
+          avatarSquare(data.avatar, 100, style.accent),
+          image(ridgeLogo(tone.ink), { width: 130, height: 76, marginTop: 6 }),
         ),
+        box({ marginTop: 14 }, slashLabel(bioLine(data.bio, sideWidth), { size: BIO_SIZE, accent: style.accent })),
+        box({ marginTop: 22, height: 84 }, roleBadges(data.roles, sideWidth, 2, style.accent, tone.frame)),
+        box(
+          { gap: 40, marginTop: 30 },
+          progressBar('Niveau', data.level, data.xp.percent, `${formatNumber(data.xp.current)} / ${formatNumber(data.xp.required)} XP`, style),
+          progressBar('Montagnes', `${unlocked} / ${total}`, mountainRatio, `${Math.round(mountainRatio * 100)} %`, style),
+        ),
+      ),
+      ...STATS.map(stat =>
+        statTile(PANELS[stat.panel], style, typeof stat.label === 'function' ? stat.label() : stat.label, stat.value(data), { valueSize: stat.size, highlight: stat.highlight }),
       ),
       panel(
         PANELS.activity,
         style,
-        { padding: `0 ${PANEL_PADDING}px` },
-        activityChart(data.voiceFortnight, PANELS.activity.width - PANEL_PADDING * 2, PANELS.activity.height, style.accent, tone.ink),
-        box({ position: 'absolute', left: 30, top: 22 }, titleTag('Vocal · 7 jours', style)),
+        { flexDirection: 'column', padding: '14px 22px 12px' },
+        box(
+          { justifyContent: 'space-between', alignItems: 'baseline' },
+          panelTitle('Vocal · cette semaine', style),
+          text({ ...mono(15), color: tone.muted, whiteSpace: 'nowrap' }, '— SEM. PRÉCÉDENTE'),
+        ),
+        box({ marginTop: 6 }, activityChart(data.voiceFortnight, PANELS.activity.width - 44, 196, style.accent, tone.ink)),
       ),
-      panel(PANELS.profile, style, { justifyContent: 'center', alignItems: 'center' }, profileHeader(data.avatar, data.pseudo, data.bio, PANELS.profile.width - 50)),
-      ...STATS.map(stat => statCard(PANELS[stat.panel], style, stat.icon, typeof stat.label === 'function' ? stat.label() : stat.label, stat.value(data), stat.size)),
-      panel(PANELS.logo, style, { alignItems: 'center', justifyContent: 'center', backgroundColor: INK }, image(ridgeLogo(CREAM), { width: 206, height: 120 })),
     );
   },
 });

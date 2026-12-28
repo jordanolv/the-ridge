@@ -62,7 +62,7 @@ const PILL_STYLES: Record<PillTone, string> = {
 };
 
 export function StatusPill({ tone, children }: { tone: PillTone; children: ReactNode }) {
-  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${PILL_STYLES[tone]}`}>{children}</span>;
+  return <span data-admin-pill={tone} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${PILL_STYLES[tone]}`}>{children}</span>;
 }
 
 const fieldControl =
@@ -152,6 +152,7 @@ export function ActionButton({
     <button
       type={type}
       disabled={disabled || busy}
+      data-admin-button={variant}
       {...props}
       className={`inline-flex shrink-0 items-center justify-center border font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${sizing} ${BUTTON_VARIANTS[variant]} ${className}`}
     >

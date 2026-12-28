@@ -10,7 +10,7 @@ function Scenery() {
   );
 }
 
-/** Le fond du thème classique, assombri : le même décor que la carte /me. */
+/** Le fond crème de l'Activity, assombri. Lisse exprès : un grain trahirait le redessin partiel du flou des cartes en verre. */
 export function Backdrop() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">

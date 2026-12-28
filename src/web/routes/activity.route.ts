@@ -5,7 +5,6 @@ import { ActivityAuthService } from '../../features/activity/services/activity-a
 import type { ActivityConfig } from '../../features/activity/activity.types';
 import { getBranding } from '../../shared/config/branding';
 import { getInstanceFeatures } from '../../shared/config/features';
-import { defaultTheme } from '../../features/user/services/profile-card/engine/themes';
 import { fetchImage } from '../../features/user/services/profile-card/engine/remote-image';
 import { registerActivityEndpoints } from './activity/activity-endpoints';
 
@@ -13,7 +12,7 @@ const MAPBOX_PROXY = '/api/activity/mapbox/';
 
 const BRAND_ASSETS: Record<string, () => string> = {
   logo: () => path.join(process.cwd(), 'assets/profile-card/logo.png'),
-  background: () => defaultTheme().background,
+  background: () => path.join(process.cwd(), 'assets/visual-identity/activity-backdrop.svg'),
 };
 
 /**

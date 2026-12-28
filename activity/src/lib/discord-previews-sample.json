@@ -34,7 +34,7 @@
                   "items": [
                     {
                       "media": {
-                        "url": "attachment://refuge-d5401919e3.jpg"
+                        "url": "attachment://refuge-daeca2fa94.jpg"
                       },
                       "description": "Le Refuge : sommet enneigé et tracé d’ascension"
                     }
@@ -282,8 +282,8 @@
           "embeds": [],
           "attachments": [
             {
-              "name": "refuge-d5401919e3.jpg",
-              "url": "sample:refuge-d5401919e3.jpg"
+              "name": "refuge-daeca2fa94.jpg",
+              "url": "sample:refuge-daeca2fa94.jpg"
             }
           ]
         }
@@ -308,7 +308,7 @@
                   "items": [
                     {
                       "media": {
-                        "url": "attachment://patchnotes-9a0d7f89a2.jpg"
+                        "url": "attachment://patchnotes-72db6ac104.jpg"
                       },
                       "description": "Patchnotes : les nouveautés du bot"
                     }
@@ -350,8 +350,8 @@
           "embeds": [],
           "attachments": [
             {
-              "name": "patchnotes-9a0d7f89a2.jpg",
-              "url": "sample:patchnotes-9a0d7f89a2.jpg"
+              "name": "patchnotes-72db6ac104.jpg",
+              "url": "sample:patchnotes-72db6ac104.jpg"
             }
           ]
         }
@@ -376,7 +376,7 @@
                   "items": [
                     {
                       "media": {
-                        "url": "attachment://jeux-c8e85055a9.jpg"
+                        "url": "attachment://jeux-c27f572144.jpg"
                       },
                       "description": "Les jeux du Refuge"
                     }
@@ -460,8 +460,8 @@
           "embeds": [],
           "attachments": [
             {
-              "name": "jeux-c8e85055a9.jpg",
-              "url": "sample:jeux-c8e85055a9.jpg"
+              "name": "jeux-c27f572144.jpg",
+              "url": "sample:jeux-c27f572144.jpg"
             }
           ]
         }
@@ -486,7 +486,7 @@
                   "items": [
                     {
                       "media": {
-                        "url": "attachment://champions-1477f58d90.jpg"
+                        "url": "attachment://champions-012b048b6c.jpg"
                       },
                       "description": "Les champions de la semaine"
                     }
@@ -544,8 +544,8 @@
           "embeds": [],
           "attachments": [
             {
-              "name": "champions-1477f58d90.jpg",
-              "url": "sample:champions-1477f58d90.jpg"
+              "name": "champions-012b048b6c.jpg",
+              "url": "sample:champions-012b048b6c.jpg"
             }
           ]
         }
@@ -570,7 +570,7 @@
                   "items": [
                     {
                       "media": {
-                        "url": "attachment://arene-f5d595ca2f.jpg"
+                        "url": "attachment://arene-007ff3582e.jpg"
                       },
                       "description": "Palmarès de l’Arène"
                     }
@@ -624,8 +624,8 @@
           "embeds": [],
           "attachments": [
             {
-              "name": "arene-f5d595ca2f.jpg",
-              "url": "sample:arene-f5d595ca2f.jpg"
+              "name": "arene-007ff3582e.jpg",
+              "url": "sample:arene-007ff3582e.jpg"
             }
           ]
         }
@@ -644,15 +644,15 @@
           "embeds": [
             {
               "image": {
-                "url": "attachment://bienvenue-103689582c.jpg"
+                "url": "attachment://bienvenue-928de8b29a.jpg"
               },
               "color": 9098228
             }
           ],
           "attachments": [
             {
-              "name": "bienvenue-103689582c.jpg",
-              "url": "sample:bienvenue-103689582c.jpg"
+              "name": "bienvenue-928de8b29a.jpg",
+              "url": "sample:bienvenue-928de8b29a.jpg"
             }
           ]
         },
@@ -683,15 +683,15 @@
           "embeds": [
             {
               "image": {
-                "url": "attachment://reglement-5119fcb345.jpg"
+                "url": "attachment://reglement-d0faf814c2.jpg"
               },
               "color": 9098228
             }
           ],
           "attachments": [
             {
-              "name": "reglement-5119fcb345.jpg",
-              "url": "sample:reglement-5119fcb345.jpg"
+              "name": "reglement-d0faf814c2.jpg",
+              "url": "sample:reglement-d0faf814c2.jpg"
             }
           ]
         },
@@ -722,15 +722,15 @@
           "embeds": [
             {
               "image": {
-                "url": "attachment://roles-ed6c9abb65.jpg"
+                "url": "attachment://roles-2345d065e4.jpg"
               },
               "color": 9098228
             }
           ],
           "attachments": [
             {
-              "name": "roles-ed6c9abb65.jpg",
-              "url": "sample:roles-ed6c9abb65.jpg"
+              "name": "roles-2345d065e4.jpg",
+              "url": "sample:roles-2345d065e4.jpg"
             }
           ]
         },
@@ -761,15 +761,15 @@
           "embeds": [
             {
               "image": {
-                "url": "attachment://gaming-5ae07162ef.jpg"
+                "url": "attachment://gaming-5b74a15a5f.jpg"
               },
               "color": 9098228
             }
           ],
           "attachments": [
             {
-              "name": "gaming-5ae07162ef.jpg",
-              "url": "sample:gaming-5ae07162ef.jpg"
+              "name": "gaming-5b74a15a5f.jpg",
+              "url": "sample:gaming-5b74a15a5f.jpg"
             }
           ]
         },

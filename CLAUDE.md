@@ -250,18 +250,28 @@ boutons, le fond flouté et le test de rendu suivent tout seuls.
 ## Images générées (`src/shared/visual-identity/`)
 
 `/me`, `/rl rank`, `/rl classement`, le podium RL et la boutique RL suivent la DA des bannières : papier
-crème, encre `#0E0E10`, un seul bleu `#4DB2F0`, titres et chiffres en Anton (`assets/fonts/`, licence OFL),
-texte courant en Roboto. Le module partagé fournit les briques : `palette.ts` (dont `inkOn`), `fonts.ts`,
-`nodes.ts` (`tag` étiquette inclinée, `stuck` bord noir et ombre décalée, `display`), `marks.ts` (cercle et
-flèches au feutre, logo recolorable de `assets/visual-identity/`).
+crème, encre bleu nuit `#16212F`, un seul bleu `#4DB2F0`, titres et chiffres en Anton (`assets/fonts/`, licence OFL),
+texte courant en Roboto, libellés en mono capitales espacées précédés d'une barre oblique bleue (DejaVu Sans Mono,
+licence dans `assets/fonts/`). Le module partagé fournit les briques : `palette.ts` (dont `inkOn` et `over`), `fonts.ts`,
+`nodes.ts` (`slashLabel` « / LIBELLÉ », `mono`, `tag` étiquette inclinée, `stuck` bord net et ombre décalée, `display`),
+`marks.ts` (soulignement au feutre `feltUnderline`, sommet détouré `summitSticker`, papier `paperTexture`, logo recolorable de
+`assets/visual-identity/`).
 
-- Les codes des bannières, repris tels quels : panneaux en papier découpé et collé (`stuck` : bord net, ombre
-  décalée sans flou), étiquette bleue inclinée au-dessus des grands titres (`tag`, comme « DE LA SEMAINE »),
-  grands titres et chiffres en condensée penchée (`display` + `SLANT`), sommet ou avatar entouré au feutre
-  (`feltRing`), valeur clé surlignée en bleu (`highlight`). L'en-tête RL est posé à même le papier, sans cadre.
+- Maquettes de référence de la DA « nuit » : `/me` (cartes-profil/me.jpg) et le rang. Pseudo géant penché suivi du point
+  bleu et souligné au feutre (`giantName`), pavés de chiffres à filet bleu à gauche (`statTile`), cadres fins teintés
+  d'encre (`panel`), jauges inclinées, sommet détouré collé au bord inférieur. Les cartes RL reprennent le papier
+  (`paperTexture`) et un en-tête façon bannière : libellé « / », titre géant suivi du point bleu, portrait carré pour
+  `/rl rank`, sommet dont la base passe sous le premier panneau.
+- Takumi ne borne pas le dégradé de fond d'un bloc sans coin arrondi (il déborde sur la carte) : `borderRadius: 1`
+  sur les panneaux RL, couleurs pré-mélangées (`over`) plutôt que dégradé sur ceux de `/me`.
+- Codes des bannières encore employés : étiquette bleue inclinée au-dessus des grands titres (`tag`, comme « DE LA
+  SEMAINE »), grands titres et chiffres en condensée penchée (`display` + `SLANT`), valeur clé surlignée en bleu
+  (`highlight`). Cercles et flèches au feutre viennent du sommet détouré, plus d'un tracé généré.
 - Anton n'a ni emoji ni CJK : `display` retombe sur Roboto pour ces glyphes, les étiquettes retirent les emojis.
 - Les thèmes de `/me` restent des images de fond : l'encre des panneaux vient de `panelColor` (`engine/tone.ts`),
-  donc un design acheté foncé passe en texte crème. Pas de grain plein cadre : il triple le poids du PNG.
+  donc un design acheté foncé passe en texte crème. Le thème `classique` est le papier crème granuleux à fumées grises
+  et bleues de la DA (`assets/cards/classique.jpg`), panneaux transparents (`panelOpacity` 0) : seules les zones
+  ouvertes (`openPanel`) d'un design acheté prennent un fond pour rester lisibles. Le grain porte le PNG à ~0,9 Mo.
 - Les visuels produits gardent leurs couleurs : badges de rank, raretés RL et Peak Hunters, art des objets.
 - Hors périmètre : Peak Hunters (canvas : carte, bandeau de pack, révélation), cartes TCG, panneaux du Refuge.
 - Aperçu sans bot ni base, données fictives réutilisables (`tabs/samples.ts`, `rocket-league/testing/`) :
@@ -392,6 +402,9 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
     dupliquer dans une route.
   - **Ajouter une sous-section** = un fichier `activity/src/components/admin/sections/<id>.section.tsx`
     (`defineAdminSection`), la coque `pages/Admin.tsx` suit seule. Aperçu : `?view=admin&as=admin`.
+  - Habillage de la DA « nuit » (Thieves) isolé sous `.admin-thieves` (`components/admin/admin-thieves.css`) : il
+    redéfinit les variables Tailwind dans l'onglet et vise les attributs `data-ui` (`ui.tsx`) et `data-admin-*`
+    (`AdminControls.tsx`), rien ne déborde sur les autres vues.
 
 ```bash
 npm run dev   # bot + serveur web (3001) + Vite (5173, proxy /api → 3001) + tunnel

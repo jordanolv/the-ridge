@@ -9,7 +9,7 @@ import {
   RankCardView,
 } from '../rl-ranks.types';
 import {
-  CardNode, HEADER_HEIGHT, MUTED, ONE_LINE, SOFT, TEXT, box, chip, coin, display, footer, header, highlight, image, panel, rgba, text,
+  CardNode, FRAME, HEADER_HEIGHT, MUTED, ONE_LINE, SLANT, SOFT, TEXT, box, chip, coin, display, footer, header, highlight, image, panel, rgba, text,
 } from './rl-card.kit';
 import { PODIUM_CATEGORIES } from './podium.rules';
 import { CREAM, INK, MEDALS, SKY } from '../../../shared/visual-identity/palette';
@@ -48,16 +48,22 @@ function avatar(member: MemberProfile | undefined, size: number, ring: string): 
   );
 }
 
+function portrait(member: MemberProfile, size: number): CardNode {
+  return member.avatar
+    ? image(member.avatar, { width: size, height: size, objectFit: 'cover' })
+    : text({ ...display(Math.round(size * 0.55)), color: MUTED }, (member.name.trim()[0] ?? '?').toUpperCase());
+}
+
 function sectionTitle(title: string, unit: string, height: number): CardNode {
   return box(
-    { height, alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', borderBottom: `2px solid ${INK}` },
-    text({ ...display(30), color: TEXT, letterSpacing: 0.5 }, title.toLocaleUpperCase('fr-FR')),
+    { height, alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', borderBottom: `1px solid ${FRAME}` },
+    text({ ...display(30), color: TEXT, letterSpacing: 0.5, transform: SLANT }, title.toLocaleUpperCase('fr-FR')),
     unit ? chip(unit, SKY, INK, 18) : null,
   );
 }
 
 function column(height: number, ...children: CardNode[]): CardNode {
-  return box({ position: 'absolute', left: 0, top: 0, width: RANK_CARD_WIDTH, height, flexDirection: 'column', padding: `14px ${MARGIN}px ${MARGIN}px`, gap: GAP }, ...children);
+  return box({ position: 'relative', width: RANK_CARD_WIDTH, height, flexDirection: 'column', padding: `14px ${MARGIN}px ${MARGIN}px`, gap: GAP }, ...children);
 }
 
 const cardHeight = (sections: number, sectionsHeight: number) => MARGIN + 14 + HEADER_HEIGHT + sectionsHeight + FOOTER_HEIGHT + (sections + 1) * GAP;
@@ -75,7 +81,7 @@ function playlistRow(playlist: typeof RANKED_PLAYLISTS[number], rank: PlaylistRa
       ...panel, height: PLAYLIST_ROW_HEIGHT, alignItems: 'center', padding: '0 30px 0 0', overflow: 'hidden', flexShrink: 0,
       backgroundImage: `linear-gradient(90deg, ${rgba(color, 0.22)} 0%, ${rgba(color, 0)} 50%)`,
     },
-    box({ width: 12, height: PLAYLIST_ROW_HEIGHT, backgroundColor: color, borderRight: `2px solid ${INK}`, flexShrink: 0 }),
+    box({ width: 8, height: PLAYLIST_ROW_HEIGHT, backgroundColor: color, flexShrink: 0 }),
     image(rankBadge(rank?.tier ?? 0), { width: 136, height: 151, marginLeft: 22, marginRight: 22, flexShrink: 0 }),
     box(
       { flexDirection: 'column', flexGrow: 1, minWidth: 0 },
@@ -86,7 +92,7 @@ function playlistRow(playlist: typeof RANKED_PLAYLISTS[number], rank: PlaylistRa
     ),
     rank ? box(
       { flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0 },
-      text({ ...display(64, { lineHeight: 1 }), color: TEXT }, formatNumber(rank.mmr)),
+      text({ ...display(64, { lineHeight: 1 }), color: TEXT, transform: SLANT }, formatNumber(rank.mmr)),
       text({ ...display(20), color: MUTED, letterSpacing: 2 }, 'MMR'),
     ) : null,
   );
@@ -104,7 +110,7 @@ export function rankCardNode(view: RankCardView): CardNode {
   ].filter(Boolean).join(' · ');
   return column(
     rankCardHeight(),
-    header('Rocket League · Ranks', view.member.name, `Epic : ${view.epicName}`, avatar(view.member, 124, INK), RANK_CARD_WIDTH - 2 * MARGIN),
+    header('Rocket League · Ranks', view.member.name, `Epic : ${view.epicName}`, portrait(view.member, 108), RANK_CARD_WIDTH - 2 * MARGIN),
     ...RANKED_PLAYLISTS.map((p) => playlistRow(p, view.ranks.find((r) => r.playlist === p.id))),
     footer(box(
       { alignItems: 'center', gap: 14, minWidth: 0 },
@@ -208,8 +214,8 @@ function podiumColumn(category: PodiumCategoryResult['category'], entry: PodiumE
     rewardTag(entry, test),
     box(
       {
-        width: width - 20, height: STEP_HEIGHTS[place], marginTop: 12, borderRadius: '6px 6px 0 0', alignItems: 'center', justifyContent: 'center',
-        backgroundColor: MEDALS[place], border: `2px solid ${INK}`, borderBottom: 'none',
+        width: width - 20, height: STEP_HEIGHTS[place], marginTop: 12, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: MEDALS[place],
       },
       text({ ...display(place === 0 ? 50 : 40, { lineHeight: 1 }), color: INK }, String(place + 1)),
     ),

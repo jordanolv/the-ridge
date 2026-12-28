@@ -1,5 +1,5 @@
 import type { Node } from '@takumi-rs/core';
-import { iconImages } from './engine/assets';
+import { brandImages } from './engine/assets';
 import { backdrop } from './engine/backdrop';
 import { withEmojis } from './engine/emoji';
 import { CARD_HEIGHT, CARD_WIDTH } from './engine/geometry';
@@ -24,13 +24,13 @@ export class ProfileCardService {
       width: CARD_WIDTH,
       height: CARD_HEIGHT,
       format: 'png',
-      images: [background, ...iconImages()],
+      images: [background, ...brandImages()],
     });
   }
 
-  /** Prépare polices, icônes et fonds de chaque thème × onglet, pour qu'aucun /me ne les paie. */
+  /** Prépare polices, images de marque et fonds de chaque thème × onglet, pour qu'aucun /me ne les paie. */
   static async warmUp(): Promise<void> {
-    iconImages();
+    brandImages();
     await Promise.all([
       ...listThemes().flatMap(theme => TABS.map(tab => backdrop(theme, tab.layout))),
       ...TABS.map(tab => tab.prepare?.()),

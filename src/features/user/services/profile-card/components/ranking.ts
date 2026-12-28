@@ -1,4 +1,4 @@
-import { display } from '../../../../../shared/visual-identity/nodes';
+import { display, SLANT } from '../../../../../shared/visual-identity/nodes';
 import { INK, MEDALS } from '../../../../../shared/visual-identity/palette';
 import { box, rgba, text, type CardNode } from '../engine/elements';
 import { formatNumber } from '../engine/format';
@@ -15,7 +15,7 @@ export interface RankingRow {
 function place(rank: number): CardNode {
   const medal = MEDALS[rank - 1];
   return box(
-    { width: 44, height: 28, flexShrink: 0, borderRadius: 14, alignItems: 'center', justifyContent: 'center', ...(medal ? { backgroundColor: medal, border: `2px solid ${INK}` } : {}) },
+    { width: 44, height: 28, flexShrink: 0, alignItems: 'center', justifyContent: 'center', transform: SLANT, ...(medal ? { backgroundColor: medal } : {}) },
     text({ ...display(17), ...(medal ? { color: INK } : MUTED) }, `#${rank}`),
   );
 }
@@ -31,9 +31,8 @@ export function ranking(rows: RankingRow[], width: number, accent: string): Card
           height: 40,
           padding: '0 14px',
           gap: 14,
-          borderRadius: 6,
-          backgroundColor: row.highlighted ? rgba(accent, 0.3) : 'transparent',
-          border: row.highlighted ? '2px solid currentColor' : '2px solid transparent',
+          backgroundColor: row.highlighted ? rgba(accent, 0.22) : 'transparent',
+          borderLeft: `4px solid ${row.highlighted ? accent : 'transparent'}`,
         },
         place(row.rank),
         text({ flexGrow: 1, fontSize: 18, fontWeight: row.highlighted ? 700 : 400, ...SOFT, whiteSpace: 'nowrap' }, truncateToWidth(sanitizeText(row.name), nameWidth, 18, row.highlighted ? 700 : 400)),
