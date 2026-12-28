@@ -65,7 +65,7 @@ beforeEach(() => {
   store = new MemoryRefugeStore();
   messages = new FakePanelMessages();
   guildId = 'guild1';
-  panelService = new RefugePanelService({ config: new RefugeConfigService(store), messages, render: refugePanel });
+  panelService = new RefugePanelService({ config: new RefugeConfigService(store), messages, render: settings => refugePanel(settings) });
 });
 
 after(() => { server.close(); });

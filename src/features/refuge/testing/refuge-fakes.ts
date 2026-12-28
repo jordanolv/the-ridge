@@ -1,4 +1,4 @@
-import { toComponents, type PanelContent, type PanelPostOptions } from '../../../shared/discord/panel-messages';
+import { toComponents, toFiles, type PanelContent, type PanelPostOptions } from '../../../shared/discord/panel-messages';
 import type { RefugePanelState, RefugeSettings } from '../refuge.types';
 import type { RefugeConfigStore, StoredRefugeConfig } from '../services/refuge-config.service';
 import type { RefugePanelMessages } from '../services/refuge-panel.service';
@@ -27,9 +27,10 @@ export class MemoryRefugeStore implements RefugeConfigStore {
 }
 
 const bodyOf = (panel: PanelContent) => JSON.stringify(toComponents(panel).map(container => container.toJSON()));
+const fileNames = (panel: PanelContent) => toFiles(panel).map(file => file.name);
 
 export class FakePanelMessages implements RefugePanelMessages {
-  readonly messages = new Map<string, { channelId: string; body: string }>();
+  readonly messages = new Map<string, { channelId: string; body: string; files: string[] }>();
   readonly log: string[] = [];
   readonly lockedChannels = new Set<string>();
   readonly postOptions: (PanelPostOptions | undefined)[] = [];
@@ -39,7 +40,7 @@ export class FakePanelMessages implements RefugePanelMessages {
     await new Promise(resolve => setImmediate(resolve));
     if (this.lockedChannels.has(channelId)) throw new Error('Missing Access');
     const id = `m${++this.ids}`;
-    this.messages.set(id, { channelId, body: bodyOf(panel) });
+    this.messages.set(id, { channelId, body: bodyOf(panel), files: fileNames(panel) });
     this.postOptions.push(options);
     this.log.push(`post:${channelId}`);
     return id;
@@ -52,6 +53,7 @@ export class FakePanelMessages implements RefugePanelMessages {
     const message = this.messages.get(messageId);
     if (!message || message.channelId !== channelId) return false;
     message.body = bodyOf(panel);
+    message.files = fileNames(panel);
     return true;
   }
 

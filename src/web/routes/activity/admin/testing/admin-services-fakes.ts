@@ -90,7 +90,7 @@ export interface FakeAdminServicesOptions {
 export function fakeActivityAdminServices({ tokenConfigured = () => !!process.env.PRIME_API_TOKEN }: FakeAdminServicesOptions = {}): ActivityAdminServices {
   const refugeStore = new MemoryRefugeStore();
   const refugeConfig = new RefugeConfigService(refugeStore, { rocketLeagueChannelId: async () => CHANNEL_RL });
-  const refugePanels = new RefugePanelService({ config: refugeConfig, messages: new FakePanelMessages(), render: refugePanel });
+  const refugePanels = new RefugePanelService({ config: refugeConfig, messages: new FakePanelMessages(), render: settings => refugePanel(settings) });
 
   const giftClaims = new ChristmasGiftClaimService({
     claims: new MemoryChristmasGiftClaims(),

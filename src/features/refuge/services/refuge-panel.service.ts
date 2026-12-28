@@ -14,7 +14,7 @@ export interface RefugePanelMessages {
 export interface RefugePanelDeps {
   config: Pick<RefugeConfigService, 'load' | 'savePanel' | 'guildsWithPanel'>;
   messages: RefugePanelMessages;
-  render: (settings: RefugeSettings) => PanelContent | Promise<PanelContent>;
+  render: (settings: RefugeSettings, guildId: string) => PanelContent | Promise<PanelContent>;
 }
 
 export type PanelOutcome = 'created' | 'updated' | 'moved';
@@ -56,7 +56,7 @@ export class RefugePanelService {
       const { settings, panel: current } = await this.deps.config.load(guildId);
       const channelId = settings.panelChannelId;
       if (!channelId) throw new RefugePanelNotConfiguredError();
-      const panel = await this.deps.render(settings);
+      const panel = await this.deps.render(settings, guildId);
       const signature = signatureOf(panel);
 
       if (current.messageId && current.channelId === channelId && (await this.deps.messages.edit(channelId, current.messageId, panel))) {
@@ -102,14 +102,14 @@ export class RefugePanelService {
       published,
       channelId: published ? panel.channelId : null,
       messageId: published ? panel.messageId : null,
-      upToDate: published && panel.channelId === settings.panelChannelId && panel.signature === (await this.signatureFor(settings)),
+      upToDate: published && panel.channelId === settings.panelChannelId && panel.signature === (await this.signatureFor(settings, guildId)),
     };
   }
 
   private async syncInPlace(guildId: string): Promise<PanelSyncOutcome> {
     const { settings, panel: current } = await this.deps.config.load(guildId);
     if (!current.messageId || !current.channelId) return 'unchanged';
-    const panel = await this.deps.render(settings);
+    const panel = await this.deps.render(settings, guildId);
     const signature = signatureOf(panel);
     if (current.signature === signature) return 'unchanged';
     if (await this.deps.messages.edit(current.channelId, current.messageId, panel)) {
@@ -120,9 +120,9 @@ export class RefugePanelService {
     return 'cleared';
   }
 
-  private async signatureFor(settings: RefugeSettings): Promise<string | null> {
+  private async signatureFor(settings: RefugeSettings, guildId: string): Promise<string | null> {
     try {
-      return signatureOf(await this.deps.render(settings));
+      return signatureOf(await this.deps.render(settings, guildId));
     } catch {
       return null;
     }
