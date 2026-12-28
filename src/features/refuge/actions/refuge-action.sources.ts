@@ -1,4 +1,5 @@
 import type { Guild, User } from 'discord.js';
+import type { RolesOutcome } from '../roles/refuge-roles.service';
 import type { RefugeCard } from '../services/refuge-card';
 
 export interface RefugeRequester {
@@ -32,6 +33,7 @@ export interface RefugeActionSources {
   profile(requester: RefugeRequester): Promise<SharedCards | null>;
   balance(userId: string): Promise<BalanceSnapshot | null>;
   claimDaily(requester: RefugeRequester): Promise<DailyClaim>;
+  roles(requester: RefugeRequester): Promise<RolesOutcome>;
   leaderboard(requester: RefugeRequester): Promise<SharedCards>;
   rlRank(requester: RefugeRequester): Promise<RlCards>;
   rlLeaderboard(requester: RefugeRequester): Promise<RlCards>;

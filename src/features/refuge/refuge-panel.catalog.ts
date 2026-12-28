@@ -31,7 +31,7 @@ export const REFUGE_SECTIONS: readonly RefugePanelSection[] = [
   {
     id: 'my-space',
     label: 'Mon espace',
-    buttons: [action('profile', '👤', 'Profil'), action('balance', '💰', 'Solde'), action('daily', '🎁', 'Daily')],
+    buttons: [action('profile', '👤', 'Profil'), action('balance', '💰', 'Solde'), action('daily', '🎁', 'Daily'), action('roles', '🎭', 'Mes rôles')],
   },
   {
     id: 'progression',

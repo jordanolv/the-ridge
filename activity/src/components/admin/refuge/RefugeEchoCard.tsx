@@ -1,5 +1,5 @@
 import { Megaphone, Save } from 'lucide-react';
-import type { PublicEchoMode, RefugeActionKey, RefugeSettings, RefugeTargetChannel } from '../../../../../src/features/refuge/refuge.types';
+import { ECHOLESS_REFUGE_ACTION_KEYS, type PublicEchoMode, type RefugeActionKey, type RefugeSettings, type RefugeTargetChannel } from '../../../../../src/features/refuge/refuge.types';
 import type { RefugeAdminSnapshot } from '../../../../../src/web/admin/admin-sections.types';
 import { Card, CardTitle } from '../../ui';
 import { useInstanceFeatures } from '../../../lib/branding';
@@ -31,6 +31,7 @@ export function RefugeEchoCard({ snapshot, draft, busy, onChange, onSave }: Refu
   const { rocketLeague } = useInstanceFeatures();
   const { channels, targets, catalog } = snapshot;
   const visibleTargets = REFUGE_TARGETS.filter(target => rocketLeague || target.key !== 'rocketLeagueChannelId');
+  const echoActions = catalog.actions.filter(key => !ECHOLESS_REFUGE_ACTION_KEYS.includes(key));
 
   const actionLabel = (key: RefugeActionKey) => {
     const button = catalog.sections.flatMap(section => section.buttons).find(item => item.kind === 'action' && item.key === key);
@@ -84,7 +85,7 @@ export function RefugeEchoCard({ snapshot, draft, busy, onChange, onSave }: Refu
       </div>
 
       <div className="mt-4 flex flex-col gap-2.5 sm:hidden">
-        {catalog.actions.map(key => {
+        {echoActions.map(key => {
           const rule = draft.actions[key];
           return (
             <div key={key} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
@@ -128,7 +129,7 @@ export function RefugeEchoCard({ snapshot, draft, busy, onChange, onSave }: Refu
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.06]">
-            {catalog.actions.map(key => {
+            {echoActions.map(key => {
               const rule = draft.actions[key];
               return (
                 <tr key={key}>

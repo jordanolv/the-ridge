@@ -103,6 +103,16 @@
                       "custom_id": "refuge:action:daily",
                       "label": "Daily",
                       "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🎭",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:roles",
+                      "label": "Mes rôles",
+                      "style": 2
                     }
                   ]
                 },
