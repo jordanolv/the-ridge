@@ -3,14 +3,14 @@ import { brandUrl } from '../lib/api';
 function Scenery() {
   return (
     <>
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_#1b1f4a_0%,_#070814_70%)]" />
-      <img src={brandUrl('background')} alt="" className="absolute inset-0 h-full w-full scale-105 object-cover opacity-70" onError={e => e.currentTarget.remove()} />
-      <div className="absolute inset-0 bg-gradient-to-b from-night-950/10 via-night-950/45 to-night-950/85" />
+      <div className="absolute inset-0 bg-gradient-to-b from-ink-800 to-ink-950" />
+      <img src={brandUrl('background')} alt="" className="absolute inset-0 h-full w-full scale-105 object-cover" onError={e => e.currentTarget.remove()} />
+      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-ink-950/20 to-ink-950/70" />
     </>
   );
 }
 
-/** Le fond crème de l'Activity, assombri. Lisse exprès : un grain trahirait le redessin partiel du flou des cartes en verre. */
+/** Le fond bleu nuit de l'Activity. Lisse exprès : un grain trahirait le redessin partiel du flou des cartes en verre. */
 export function Backdrop() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">

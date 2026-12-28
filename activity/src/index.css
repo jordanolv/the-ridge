@@ -6,6 +6,9 @@
   --color-night-950: #070814;
   --color-night-900: #0c0f24;
   --color-night-800: #141936;
+  --color-ink-950: #0A121C;
+  --color-ink-900: #101A27;
+  --color-ink-800: #16212F;
   --color-glow-violet: #a78bfa;
   --color-glow-cyan: #67e8f9;
   --color-glow-pink: #f472b6;
@@ -54,7 +57,7 @@
   }
 
   body {
-    @apply bg-night-950 font-sans text-white antialiased;
+    @apply bg-ink-950 font-sans text-white antialiased;
     overscroll-behavior: none;
   }
 }

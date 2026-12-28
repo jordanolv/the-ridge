@@ -33,7 +33,7 @@ export function ArenaSpotlight({ spotlight, onNavigate, className = '' }: { spot
       <div className="pointer-events-none absolute -left-8 -top-12 h-36 w-36 rounded-full bg-orange-400/20 blur-3xl" />
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400/30 to-glow-violet/30 text-2xl">{spotlight.discipline.emoji}</span>
       <span className="min-w-0 flex-1">
-        <span className="block font-black">{title}</span>
+        <span className="block font-black leading-snug text-balance">{title}</span>
         <span className="block text-sm text-white/60">{detail}</span>
       </span>
       <ChevronRight size={18} className="shrink-0 text-white/40 transition group-hover:translate-x-0.5 group-hover:text-white" />

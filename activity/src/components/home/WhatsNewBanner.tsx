@@ -18,7 +18,7 @@ export function WhatsNewBanner({ version, unread, onOpen, className = '' }: { ve
           {version && <Badge className="shrink-0 text-[11px] text-glow-violet">v{version}</Badge>}
           {unread && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-glow-cyan" />}
         </span>
-        <span className="block truncate text-sm text-white/55">
+        <span className="line-clamp-2 text-sm text-white/55">
           {unread ? 'Une nouvelle version t’attend : patchnotes et guide du serveur' : 'Patchnotes et guide du serveur'}
         </span>
       </span>

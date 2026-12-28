@@ -17,7 +17,7 @@ import {
   Trophy,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, type ReactNode } from 'react';
 import type {
   ExpeditionTierName,
   HomeActionCard,
@@ -98,10 +98,13 @@ const ICON_ACCENT: Record<HomeActionCard['category'], string> = {
   setup: 'bg-white/10 text-white/75',
 };
 
+const MAX_ACTIONS_BESIDE_HIGHLIGHTS = 2;
+
 const today = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function DailyClaimButton({ label }: { label?: string }) {
-  const { claim, claiming } = useDaily();
+  const { claim, claiming, showInlineClaim } = useDaily();
+  useEffect(showInlineClaim, [showInlineClaim]);
   return (
     <button
       onClick={claim}
@@ -128,7 +131,7 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate font-bold leading-snug text-white">{action.title}</h3>
+            <h3 className="font-bold leading-snug text-balance text-white">{action.title}</h3>
             {action.badge && <Badge className="shrink-0 text-[11px] text-white/75">{action.badge}</Badge>}
           </div>
           <p className="mt-1 text-sm leading-relaxed text-white/60">{action.subtitle}</p>
@@ -262,8 +265,9 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
   const { spotlights, refresh: refreshArena } = useArenaSpotlights();
   useEffect(refreshArena, [refreshArena]);
   const hasActions = home.actions.length > 0;
-  const topColumns = ['minmax(0,1fr)', ...spotlights.map(() => 'minmax(0,1fr)'), ...(hasActions ? ['minmax(0,2fr)'] : [])].join(' ');
-  const topSingles = 1 + spotlights.length;
+  const besideActions = hasActions && spotlights.length > 0 && home.actions.length <= MAX_ACTIONS_BESIDE_HIGHLIGHTS;
+  const highlightCount = 1 + spotlights.length;
+  const highlightGrid = highlightCount > 1 ? (highlightCount % 2 === 0 ? '@2xl:grid-cols-2' : '@2xl:grid-cols-2 @5xl:grid-cols-3') : '';
 
   return (
     <div className="flex flex-col gap-5">
@@ -296,25 +300,27 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
       )}
 
       <div className="@container" data-testid="home-top">
-        <div
-          className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:items-start @5xl:[grid-template-columns:var(--home-top)]"
-          style={{ '--home-top': topColumns } as CSSProperties}
-        >
-          <WhatsNewBanner
-            className={`h-full @5xl:h-auto ${topSingles % 2 === 1 ? '@2xl:@max-5xl:col-span-2' : ''}`}
-            version={home.latestVersion}
-            unread={hasUnreadChangelog}
-            onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
-          />
-          {spotlights.map(spotlight => (
-            <ArenaSpotlight key={spotlight.discipline.id} spotlight={spotlight} onNavigate={onNavigate} className="h-full @5xl:h-auto" />
-          ))}
+        <div className={`grid grid-cols-1 gap-4 ${besideActions ? '@4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]' : ''}`}>
+          <div
+            data-testid="home-highlights"
+            className={`grid min-w-0 auto-rows-fr gap-4 ${besideActions ? '@2xl:grid-cols-2 @4xl:grid-cols-1' : highlightGrid}`}
+          >
+            <WhatsNewBanner
+              className={highlightCount % 2 === 1 && highlightCount > 1 ? '@2xl:@max-5xl:col-span-2' : ''}
+              version={home.latestVersion}
+              unread={hasUnreadChangelog}
+              onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
+            />
+            {spotlights.map(spotlight => (
+              <ArenaSpotlight key={spotlight.discipline.id} spotlight={spotlight} onNavigate={onNavigate} />
+            ))}
+          </div>
           {hasActions && (
-            <Card delay={40} className="@container/actions min-w-0 @2xl:col-span-2 @5xl:col-span-1">
+            <Card delay={40} className="@container/actions min-w-0">
               <CardTitle icon={<Sparkles size={16} />} aside={<Badge className="text-glow-cyan">{plural(home.actions.length, 'action')}</Badge>}>
                 Quoi faire maintenant
               </CardTitle>
-              <div className="grid grid-cols-1 gap-3 @xl/actions:grid-cols-2" data-testid="home-actions">
+              <div className={`grid grid-cols-1 gap-3 ${home.actions.length > 1 ? '@xl/actions:grid-cols-2' : ''}`} data-testid="home-actions">
                 {home.actions.map(action => (
                   <ActionTile key={action.id} action={action} onNavigate={onNavigate} />
                 ))}

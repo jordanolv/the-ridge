@@ -2,8 +2,8 @@ import { Check, Gift, Loader2 } from 'lucide-react';
 import { useDaily } from '../../lib/daily';
 
 export function DailyPill() {
-  const { status, available, claiming, open } = useDaily();
-  if (!status) return null;
+  const { status, available, claiming, inlineClaimShown, open } = useDaily();
+  if (!status || (available && inlineClaimShown)) return null;
 
   const label = available ? 'Réclamer le daily' : status.hasAccount ? 'Daily déjà réclamé' : 'Daily indisponible';
 
