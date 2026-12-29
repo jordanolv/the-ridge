@@ -34,7 +34,6 @@ export function balanceText(balance: BalanceSnapshot): string {
   return [`💰 **${amount(balance.money)}** ${rc()}`, ...progressLines(balance)].join('\n');
 }
 
-/** La Boutique se lance dans l'Activity : jamais dans un fil, ni si le dashboard a retiré son bouton du panneau. */
 export const showsShopButton = (settings: RefugeSettings, requester: Pick<RefugeRequester, 'inThread'>) => settings.activityButtons.shop && !requester.inThread;
 
 export function balanceCard(balance: BalanceSnapshot, banner: Buffer | null, shopButton: boolean): RefugeCard {
