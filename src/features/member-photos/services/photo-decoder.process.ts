@@ -13,7 +13,6 @@ export type DecodeReply =
 
 const rssMb = () => Math.round(process.resourceUsage().maxRSS / 1024);
 
-/** Seul le libellé technique de l'erreur sort du processus, borné et sans caractère inattendu. */
 const technical = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(/[^\w .:,()'-]/g, '').slice(0, 80) || 'inconnue';
 

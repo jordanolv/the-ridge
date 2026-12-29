@@ -119,10 +119,7 @@ export const DECODER_UNAVAILABLE = 'La photo n’a pas pu être traitée de notr
 
 const INTERNAL_FAILURES = new Set<PhotoDecodeFailure>(['timeout', 'killed', 'no-reply', 'unavailable']);
 
-/**
- * Décodée puis redessinée en JPEG : EXIF, GPS et profils retirés, orientation appliquée, côté réduit à 2048 px.
- * Un fichier que le décodeur rejette est refusé (415) ; un décodeur indisponible, lent ou tué est une erreur interne (503).
- */
+/** Décodée puis redessinée en JPEG : EXIF, GPS et profils retirés, orientation appliquée, côté réduit à 2048 px. */
 export function memberPhotoSanitizer(options: PhotoSanitizerOptions = {}): PhotoSanitizer {
   const decoder: PhotoDecoder = { ...DEFAULT_DECODER, ...options.decoder };
   const report = options.report ?? (() => undefined);
