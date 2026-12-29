@@ -67,6 +67,29 @@
     @apply bg-thieves-bg font-sans text-white antialiased;
     overscroll-behavior: none;
   }
+
+  :where(
+    button,
+    [role='button'],
+    [role='tab'],
+    [role='option'],
+    [role='menuitem'],
+    [role='switch'],
+    summary,
+    select,
+    input:is([type='checkbox'], [type='radio'], [type='color'], [type='range'], [type='file'], [type='button'], [type='submit'], [type='reset']),
+    label:has(> input:is([type='checkbox'], [type='radio'], [type='color']))
+  ) {
+    cursor: pointer;
+  }
+
+  :where(button, select, input, textarea, [role='button'], [role='tab'], [role='option'], [role='menuitem'], [role='switch']):is(
+      :disabled,
+      [aria-disabled='true']
+    ),
+  :where(label:has(> input:disabled)) {
+    cursor: not-allowed;
+  }
 }
 
 @utility pt-below-overlay-* {
