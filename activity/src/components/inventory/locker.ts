@@ -23,7 +23,7 @@ export type LockerItem =
   | { key: string; kind: 'theme'; theme: InventoryTheme }
   | { key: 'color-role'; kind: 'color-role'; colorRole: ColorRoleState }
   | { key: 'currency'; kind: 'currency'; balance: number }
-  | { key: 'fragments'; kind: 'fragments'; fragments: number; perTicket: number };
+  | { key: 'fragments'; kind: 'fragments'; fragments: number };
 
 const BAG_COLUMNS = { mobile: 4, desktop: 5 } as const;
 const SLOTS_FILLING_BOTH_GRIDS = BAG_COLUMNS.mobile * BAG_COLUMNS.desktop;
@@ -92,12 +92,7 @@ export function lockerItems(summary: InventorySummary): LockerItem[] {
     ...(theme ? [{ key: EQUIPPED_THEME_KEY, kind: 'theme' as const, theme }] : []),
     { key: 'color-role', kind: 'color-role', colorRole: summary.colorRole },
     { key: 'currency', kind: 'currency', balance: summary.balance },
-    {
-      key: 'fragments',
-      kind: 'fragments',
-      fragments: summary.peakHunters.fragments,
-      perTicket: summary.peakHunters.fragmentsPerExpedition,
-    },
+    ...(summary.peakHunters.fragments > 0 ? [{ key: 'fragments' as const, kind: 'fragments' as const, fragments: summary.peakHunters.fragments }] : []),
     ...bagItems(summary),
   ];
 }

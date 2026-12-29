@@ -463,7 +463,7 @@ function usePendingTrades(session: Session, refreshKey: string): number {
 
 const tcgSection = (value: string | undefined): TcgSection => SECTIONS.find(section => section.id === value)?.id ?? 'boosters';
 
-export function Tcg({ session, myId, params, navigate, peakHuntersRetired }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate; peakHuntersRetired: boolean }) {
+export function Tcg({ session, myId, params, navigate, tcgOpen }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate; tcgOpen: boolean }) {
   const section = tcgSection(params.section);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const pendingTrades = usePendingTrades(session, notice?.text ?? '');
@@ -496,7 +496,7 @@ export function Tcg({ session, myId, params, navigate, peakHuntersRetired }: { s
         )}
         {section === 'trades' && <TcgTrades session={session} myId={myId} onNotice={(tone, text) => setNotice({ tone, text })} />}
         {section === TCG_PEAK_HUNTERS_SECTION && (
-          <PeakHunters session={session} params={{ section: params.tab, user: params.user }} navigate={navigate} retired={peakHuntersRetired} onOpenBoosters={() => go('boosters')} />
+          <PeakHunters session={session} params={{ section: params.tab, user: params.user }} navigate={navigate} retired onOpenBoosters={tcgOpen ? () => go('boosters') : undefined} />
         )}
       </div>
     </div>

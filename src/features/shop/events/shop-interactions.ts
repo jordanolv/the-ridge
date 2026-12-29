@@ -13,7 +13,6 @@ import {
   SHOP_PREFIX,
 } from '../services/shop-ui.service';
 import { rc } from '../../../shared/economy/currency';
-import { tcgGateway } from '../../../shared/tcg';
 
 export { SHOP_PREFIX, COLOR_MODAL_ID };
 
@@ -31,18 +30,15 @@ type ShopInteraction = ButtonInteraction | StringSelectMenuInteraction | ModalSu
 
 async function showCatalog(interaction: ShopInteraction, category?: ShopCategoryId, qty = 1): Promise<void> {
   if (interaction.isModalSubmit() && !interaction.isFromMessage()) return;
-  const [wallet, owned, packsRetired] = await Promise.all([
-    ShopService.getWallet(interaction.user.id),
-    ShopService.ownedCardThemes(interaction.user.id),
-    tcgGateway.peakHuntersRetired(),
-  ]);
+  const { wallet, ...options } = await ShopService.catalogState(interaction.user.id);
 
   await interaction.update({
-    components: [buildCatalogContainer(interaction.user, wallet, category ?? findCategory(undefined).id, clampQuantity(qty), {
-        packsRetired,
-        ownedCardThemes: owned,
+    components: [
+      buildCatalogContainer(interaction.user, wallet, category ?? findCategory(undefined).id, clampQuantity(qty), {
+        ...options,
         canLaunchActivity: !interaction.channel?.isThread(),
-      })],
+      }),
+    ],
     flags: MessageFlags.IsComponentsV2,
   });
 }

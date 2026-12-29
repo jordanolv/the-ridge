@@ -12,6 +12,7 @@ import { tcgTransitionDeps } from '../services/tcg.runtime';
 import { defaultTcgBoosterSlots } from '../tcg.types';
 import { TcgBoosterRepository } from './tcg-booster.repository';
 import { TcgCatalogRepository } from './tcg-catalog.repository';
+import { TcgInventoryRepository } from './tcg-inventory.repository';
 
 const MONGO_URI = process.env.MONGODB_TEST_URI;
 const GUILD = 'guild-transition';
@@ -172,6 +173,35 @@ describe('bascule Peak Hunters → TCG sur une vraie Mongo, données fictives', 
     assert.equal(await transitionBoosters('alice'), 1);
     assert.equal(await transitionBoosters('carla'), 1);
     assert.equal((await userMountains().findOne({ userId: 'alice' }))!.sentierPacks, 4);
+  });
+
+  test('gains d’Expédition versés avant la bascule : fragments, boosters et montagnes restent acquis, rien n’est versé deux fois', async () => {
+    await seedStandardBooster(await seedPlayableSet(), 25);
+    const { fragmentsPerBooster } = await TcgCatalogRepository.config(GUILD);
+    await userMountains().insertOne({ userId: 'erin', unlockedMountains: mountains('Mont_Ventoux', 'Pic_du_Midi') });
+    assert.equal(await TcgInventoryRepository.creditRewardOnce(GUILD, 'erin', { fragments: 3, boosters: 1 }, 'expedition:run-1', fragmentsPerBooster), true);
+    assert.equal(await TcgInventoryRepository.creditRewardOnce(GUILD, 'alice', { fragments: 7, boosters: 0 }, 'expedition:run-2', fragmentsPerBooster), true);
+
+    const result = await service().activate(GUILD);
+    assert.ok(result.ok);
+    assert.equal(result.data.enabled, true);
+
+    const erin = (await TcgUserInventoryModel.findOne({ guildId: GUILD, userId: 'erin' }).lean())!;
+    assert.equal(erin.fragments, 3);
+    assert.equal(erin.transitionBoosters, 2, 'booster d’Expédition gardé, booster de bascule ajouté');
+    assert.deepEqual([...erin.receipts].sort(), ['expedition:run-1', RECEIPT].sort());
+    assert.deepEqual(
+      (await userMountains().findOne({ userId: 'erin' }))!.unlockedMountains.map((mountain: { mountainId: string }) => mountain.mountainId),
+      ['Mont_Ventoux', 'Pic_du_Midi'],
+    );
+    const alice = (await TcgUserInventoryModel.findOne({ guildId: GUILD, userId: 'alice' }).lean())!;
+    assert.equal(alice.fragments, 7);
+    assert.equal(alice.transitionBoosters, 1);
+
+    assert.equal(await TcgInventoryRepository.creditRewardOnce(GUILD, 'erin', { fragments: 3, boosters: 1 }, 'expedition:run-1', fragmentsPerBooster), false, 'un retour rejoué après la bascule ne verse rien');
+    assert.equal(await TcgInventoryRepository.creditRewardOnce(GUILD, 'erin', { fragments: 2, boosters: 0 }, 'expedition:run-3', fragmentsPerBooster), true);
+    const after = (await TcgUserInventoryModel.findOne({ guildId: GUILD, userId: 'erin' }).lean())!;
+    assert.deepEqual({ fragments: after.fragments, transitionBoosters: after.transitionBoosters }, { fragments: 5, transitionBoosters: 2 });
   });
 
   test('un versement en échec laisse le TCG coupé ; la reprise verse le reste une seule fois, sans reconvertir', async () => {

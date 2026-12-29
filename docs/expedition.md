@@ -58,3 +58,9 @@ en monnaie, packs retirés de la boutique, onglet réduit à la collection). Les
 **Rien n'est converti ni effacé** : montagnes, packs, tickets, fragments et reçus restent dans `user_mountains`
 jusqu'à la bascule TCG (`docs/tcg.md`), qui les convertit comme prévu. `tcgGateway.tcgOpen()` dit si le TCG est
 ouvert (`enabled`), indépendamment du retrait de Peak Hunters.
+
+**Entre le retrait et l'ouverture du TCG** : ni pack en vente ni renvoi vers les boosters (`/shop`, Boutique,
+bandeau de la collection), l'Accueil ne montre plus que la collection. L'inventaire garde les anciens packs,
+tickets et fragments en lecture seule, sans bouton d'ouverture : la bascule les convertit en monnaie. Les fragments
+et boosters d'Expédition sont déjà dans `tcg_user_inventory` (reçu `expedition:<runId>`) ; la bascule n'y touche
+pas et y ajoute son propre booster (`tcg-transition.mongo.test.ts`).

@@ -180,6 +180,16 @@ export class ShopService {
     return UserService.ownedCardThemes(userId);
   }
 
+  static async catalogState(userId: string) {
+    const [wallet, ownedCardThemes, packsRetired, tcgOpen] = await Promise.all([
+      this.getWallet(userId),
+      this.ownedCardThemes(userId),
+      tcgGateway.peakHuntersRetired(),
+      tcgGateway.tcgOpen().catch(() => false),
+    ]);
+    return { wallet, ownedCardThemes, packsRetired, tcgOpen };
+  }
+
   static async getWallet(userId: string): Promise<ShopWallet> {
     const [balance, spent] = await Promise.all([
       this.getBalance(userId),

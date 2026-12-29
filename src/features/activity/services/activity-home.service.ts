@@ -437,7 +437,7 @@ export class ActivityHomeService {
       ActivityPartiesService.next(user.id),
       loadPatchnotes().catch(() => []),
       client ? isActivityAdmin(client, user.id).catch(() => false) : false,
-      tcgGateway.peakHuntersRetired().catch(() => false),
+      tcgGateway.tcgOpen().catch(() => false),
     ]);
     const latestVersion = patchnotes.length > 0 ? patchnotes[patchnotes.length - 1].version : null;
 

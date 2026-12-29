@@ -16,15 +16,17 @@ const SECTIONS: readonly SectionTab<PeakHuntersSection>[] = [
   { id: 'collection', emoji: '🃏', label: 'Collection' },
 ];
 
-function RetiredNotice({ onOpenBoosters }: { onOpenBoosters: () => void }) {
+function RetiredNotice({ onOpenBoosters }: { onOpenBoosters?: () => void }) {
   return (
     <div role="status" className="flex flex-col gap-3 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-sm text-white/75">
         Les montagnes se découvrent maintenant en Expédition, depuis le bouton 🏔️ Expédition du Refuge : chaque retour en ajoute une à ta collection. Tes anciens packs et tickets sont conservés.
       </p>
-      <button onClick={onOpenBoosters} className="shrink-0 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-night-950 transition hover:brightness-110">
-        Ouvrir les boosters
-      </button>
+      {onOpenBoosters && (
+        <button onClick={onOpenBoosters} className="shrink-0 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-night-950 transition hover:brightness-110">
+          Ouvrir les boosters
+        </button>
+      )}
     </div>
   );
 }
@@ -40,7 +42,7 @@ export function PeakHunters({
   params: Record<string, string | undefined>;
   navigate: Navigate;
   retired: boolean;
-  onOpenBoosters: () => void;
+  onOpenBoosters?: () => void;
 }) {
   const section = retired ? 'collection' : peakHuntersSection(params.section);
   const open = (next: PeakHuntersSection) => navigate(PEAK_HUNTERS_VIEW_ID, { section: next });
