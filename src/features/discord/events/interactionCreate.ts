@@ -20,7 +20,6 @@ import {
 } from '../../voice/interactions/vocConfigHandler';
 import { MONEY_MODAL_PREFIX } from '../../admin/slash/money';
 import { EMBED_EDIT_MODAL_PREFIX } from '../../admin/slash/embed';
-import { isRetiredPeakHuntersId, replyPeakHuntersRetired } from '../../peak-hunters/services/retired-reply';
 import {
   handleImpostorButtonInteraction,
   handleImpostorSelectMenu,
@@ -106,8 +105,6 @@ export default {
           }
         } else if (interaction.customId.startsWith(VOC_CONFIG_BUTTON_ID)) {
           await handleVocConfigButton(interaction, client);
-        } else if (isRetiredPeakHuntersId(interaction.customId)) {
-          await replyPeakHuntersRetired(interaction);
         } else if (interaction.customId.startsWith(SHOP_PREFIX + ':')) {
           await handleShopButton(interaction);
         } else if (interaction.customId.startsWith(ME_BUTTON_PREFIX + ':')) {
@@ -180,8 +177,6 @@ export default {
           }
         } else if (interaction.customId.startsWith(VOC_CONFIG_MODAL_ID)) {
           await handleVocConfigModal(interaction, client);
-        } else if (isRetiredPeakHuntersId(interaction.customId)) {
-          await replyPeakHuntersRetired(interaction);
         } else if (interaction.customId.startsWith(MONEY_MODAL_PREFIX)) {
           const moneyCommand = client.slashCommands.get('gérer l\'argent');
           if (moneyCommand?.handleModalSubmit) {
