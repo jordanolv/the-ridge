@@ -256,3 +256,54 @@ test('modale envoyée depuis la question éphémère : la question est remplacé
   assert.equal(discordOutcomePort(stubInteraction('button', { id: 'enigme', ephemeral: true }).interaction).ephemeralSourceId, 'enigme');
   assert.equal(discordOutcomePort(stubInteraction('modal', null).interaction).ephemeralSourceId, null);
 });
+
+test('rendu refusé par Discord : la réservation est rendue, le clic suivant sur la question s’affiche', async () => {
+  const { clock } = fakeClock();
+  const registry = new OutcomeRegistry(clock);
+  const failing = fakePort('question');
+  failing.port.editReply = async () => {
+    throw apiError(RESTJSONErrorCodes.UnknownInteraction);
+  };
+  const outcome = await new InteractionOutcome(failing.port, QUIZ_OUTCOME_TTL_MS, registry).defer();
+  outcome.claim();
+  await assert.rejects(outcome.finish({ text: '✅ Bonne réponse !' }));
+  assert.equal(registry.ownerOf('question'), null);
+
+  const next = fakePort('question');
+  await new InteractionOutcome(next.port, QUIZ_OUTCOME_TTL_MS, registry).finish({ text: 'Tu as déjà répondu.' });
+  assert.deepEqual(next.kinds(), ['update']);
+});
+
+test('réservation jamais suivie d’une confirmation (handler en échec) : rendue au bout d’une minute', async () => {
+  const { clock, advance } = fakeClock();
+  const registry = new OutcomeRegistry(clock);
+  const { port } = fakePort('question');
+  new InteractionOutcome(port, QUIZ_OUTCOME_TTL_MS, registry).claim();
+
+  await advance(59_999);
+  assert.notEqual(registry.ownerOf('question'), null);
+  await advance(1);
+  assert.equal(registry.ownerOf('question'), null);
+});
+
+test('gagnant qui réserve pendant le rendu lent du perdant : sa confirmation reste et lui seul efface', async () => {
+  const { clock, advance } = fakeClock();
+  const registry = new OutcomeRegistry(clock);
+  const loser = fakePort('question');
+  const winner = fakePort('question');
+  let finishRender!: () => void;
+  loser.port.update = async () => {
+    await new Promise<void>((resolve) => (finishRender = resolve));
+  };
+
+  const lost = new InteractionOutcome(loser.port, GAME_OUTCOME_TTL_MS, registry).finish({ text: 'déjà trouvé' });
+  const won = new InteractionOutcome(winner.port, GAME_OUTCOME_TTL_MS, registry);
+  won.claim();
+  await won.finish({ text: '✅ Trouvé' });
+  finishRender();
+  await lost;
+
+  await advance(GAME_OUTCOME_TTL_MS);
+  assert.deepEqual(winner.kinds(), ['update', 'deleteReply']);
+  assert.equal(loser.kinds().includes('deleteReply'), false);
+});

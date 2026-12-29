@@ -75,18 +75,20 @@ function cardComponents(card: OutcomeCard, disappearsAt: number): OutcomeCompone
   return [container, ...(card.rows ?? [])];
 }
 
-interface PendingDeletion {
+const CLAIM_HOLD_MS = 60_000;
+
+interface Reservation {
   owner: InteractionOutcome;
-  cancel: (() => void) | null;
+  cancel: () => void;
 }
 
 /**
- * Deux clics sur la même question éphémère (double clic, réseau lent) se croisent : le premier qui réserve le
- * message, ou à défaut qui le termine, garde la main jusqu'à son effacement, les suivants sont acquittés sans rien
- * changer à l'écran.
+ * Deux clics sur la même question éphémère (double clic, réseau lent) se croisent : celui qui a gagné l'écriture en
+ * base réserve le message et garde la main jusqu'à son effacement, les autres sont acquittés sans rien changer à
+ * l'écran. Une réservation jamais suivie d'un rendu (handler qui plante, Discord qui refuse) est rendue.
  */
 export class OutcomeRegistry {
-  private readonly pending = new Map<string, PendingDeletion>();
+  private readonly reservations = new Map<string, Reservation>();
 
   constructor(
     readonly clock: OutcomeClock = realClock,
@@ -94,28 +96,42 @@ export class OutcomeRegistry {
   ) {}
 
   ownerOf(messageId: string): InteractionOutcome | null {
-    return this.pending.get(messageId)?.owner ?? null;
+    return this.reservations.get(messageId)?.owner ?? null;
+  }
+
+  private hold(messageId: string, owner: InteractionOutcome, ms: number, onExpiry: () => void): void {
+    this.reservations.get(messageId)?.cancel();
+    const cancel = this.clock.schedule(() => {
+      if (this.reservations.get(messageId)?.owner === owner) this.reservations.delete(messageId);
+      onExpiry();
+    }, ms);
+    this.reservations.set(messageId, { owner, cancel });
   }
 
   take(messageId: string, owner: InteractionOutcome): void {
-    const previous = this.pending.get(messageId);
-    if (previous?.owner === owner) return;
-    previous?.cancel?.();
-    this.pending.set(messageId, { owner, cancel: null });
+    if (this.ownerOf(messageId) === owner) return;
+    this.hold(messageId, owner, CLAIM_HOLD_MS, () => {});
+  }
+
+  release(messageId: string, owner: InteractionOutcome): void {
+    const reservation = this.reservations.get(messageId);
+    if (reservation?.owner !== owner) return;
+    reservation.cancel();
+    this.reservations.delete(messageId);
   }
 
   expire(messageId: string | null, owner: InteractionOutcome, ttlMs: number, remove: () => Promise<unknown>): void {
     const run = () => {
-      void remove()
-        .catch((error) => {
-          if (!isAlreadyGone(error)) this.onError(error);
-        })
-        .finally(() => {
-          if (messageId && this.pending.get(messageId)?.owner === owner) this.pending.delete(messageId);
-        });
+      void remove().catch((error) => {
+        if (!isAlreadyGone(error)) this.onError(error);
+      });
     };
-    const cancel = this.clock.schedule(run, ttlMs);
-    if (messageId) this.pending.set(messageId, { owner, cancel });
+    if (!messageId) {
+      this.clock.schedule(run, ttlMs);
+      return;
+    }
+    if (this.ownerOf(messageId) !== owner) return;
+    this.hold(messageId, owner, ttlMs, run);
   }
 }
 
@@ -164,7 +180,12 @@ export class InteractionOutcome {
   async finish(card: OutcomeCard): Promise<void> {
     if (this.takenByAnother()) return this.acknowledgeSilently();
     this.claim();
-    await this.render(asPayload(cardComponents(card, this.registry.clock.now() + this.ttlMs)));
+    try {
+      await this.render(asPayload(cardComponents(card, this.registry.clock.now() + this.ttlMs)));
+    } catch (error) {
+      if (this.sourceId) this.registry.release(this.sourceId, this);
+      throw error;
+    }
     this.registry.expire(this.sourceId, this, this.ttlMs, () => this.port.deleteReply());
   }
 }

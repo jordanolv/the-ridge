@@ -353,6 +353,7 @@ export class EnigmeService {
     if (!EnigmeBankService.isCorrect(state.riddle, interaction.fields.getTextInputValue('answer'))) {
       const left = ENIGME_MAX_ATTEMPTS - attempt;
       if (left <= 0) {
+        outcome.claim();
         return outcome.finish({ text: `❌ Ce n'est pas ça, et c'était ton dernier essai. Réponse à ${ENIGME_REVEAL_HOUR}h !`, accentColor: ENIGME_ACCENT_COLOR });
       }
       const notice = `❌ Ce n'est pas ça. Il te reste **${left}** essai${left > 1 ? 's' : ''}.`;
@@ -365,6 +366,7 @@ export class EnigmeService {
     if (!(await EnigmeRepository.addSolver(userId, now, durationMs, usedHint))) {
       return outcome.finish({ text: ALREADY_FOUND, accentColor: ENIGME_ACCENT_COLOR });
     }
+    outcome.claim();
     void this.refreshSolvers(interaction.client, state);
     await outcome.finish({
       text: usedHint

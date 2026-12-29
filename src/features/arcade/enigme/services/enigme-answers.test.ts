@@ -182,6 +182,35 @@ test('deux réponses justes envoyées ensemble depuis deux énigmes ouvertes : u
   assert.equal(second.calls.at(-1), 'deleteReply');
 });
 
+test('deux réponses justes depuis la même fenêtre, le perdant répondu en premier : le chrono enregistré reste affiché', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const winner = screenOf();
+  const loser = { ...screenOf(), messageId: winner.messageId };
+  let releaseWinner!: () => void;
+  const winnerWritten = new Promise<void>((resolve) => (releaseWinner = resolve));
+  let calls = 0;
+  mock.method(EnigmeRepository, 'addSolver', async (userId: string, at: Date, durationMs: number, usedHint: boolean) => {
+    if (++calls === 1) {
+      await winnerWritten;
+      state.solvers.push({ userId, at, durationMs, usedHint });
+      return true;
+    }
+    return false;
+  });
+
+  const won = submit(winner, 'alice', 'âge');
+  await new Promise((resolve) => setImmediate(resolve));
+  await submit(loser, 'alice', 'âge');
+  releaseWinner();
+  await won;
+  await elapse(t, 10_000);
+
+  assert.match(loser.texts[0]!, /déjà trouvé/);
+  assert.match(winner.texts.at(-1)!, /Trouvé sans indice/);
+  assert.deepEqual(winner.calls, ['deferUpdate', 'editReply', 'deleteReply']);
+  assert.deepEqual(loser.calls, ['deferUpdate', 'editReply']);
+});
+
 test('indice ou « Répondre » sur une énigme déjà trouvée : l’ancienne fenêtre se ferme, sans indice pris', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   state.solvers.push({ userId: 'alice', at: new Date(), durationMs: 1_000, usedHint: false });
