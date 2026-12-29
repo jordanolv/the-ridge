@@ -74,7 +74,7 @@ async function scenario(browser, mode, { name, query }) {
   const problems = [];
   page.on('pageerror', error => problems.push(String(error)));
   await page.goto(`${BASE}/${query}`);
-  await page.getByTestId('top-bar').waitFor({ timeout: 20_000 });
+  await page.getByTestId('top-bar').waitFor({ state: 'attached', timeout: 20_000 });
   await page.locator('main .glass').first().waitFor({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1500);
