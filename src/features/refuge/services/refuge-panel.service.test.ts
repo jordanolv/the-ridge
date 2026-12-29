@@ -23,14 +23,16 @@ test('publier sans salon réglé échoue proprement', async () => {
   assert.equal(h.messages.messages.size, 0);
 });
 
+const HIDE_BALANCE = { actions: { balance: { enabled: false } } };
+
 test('republier édite le message en place au lieu d’en poster un second', async () => {
   const h = await harness();
   assert.equal(await h.service.publishOrUpdatePanel('g1'), 'created');
-  await h.config.update('g1', { title: 'Camp' });
+  await h.config.update('g1', HIDE_BALANCE);
   assert.equal(await h.service.publishOrUpdatePanel('g1'), 'updated');
   assert.deepEqual(h.messages.log, ['post:' + CHANNEL_A, 'edit:' + CHANNEL_A]);
   assert.equal(h.messages.messages.size, 1);
-  assert.match([...h.messages.messages.values()][0].body, /## Camp/);
+  assert.doesNotMatch([...h.messages.messages.values()][0].body, /refuge:action:balance/);
 });
 
 test('publications simultanées : un seul message', async () => {
@@ -95,7 +97,7 @@ test('statut : publié, salon et fraîcheur du rendu', async () => {
   const published = await h.service.status('g1');
   assert.equal(published.published, true);
   assert.equal(published.upToDate, true);
-  await h.config.update('g1', { description: 'Nouveau texte' });
+  await h.config.update('g1', HIDE_BALANCE);
   assert.equal((await h.service.status('g1')).upToDate, false);
   await h.config.update('g1', { actions: { profile: { cooldownSeconds: 10 } } });
   await h.service.publishOrUpdatePanel('g1');
@@ -109,19 +111,19 @@ test('démarrage : synchronise en place si le rendu a changé, sans doublon', as
   assert.deepEqual(await h.service.syncPublishedPanels(), []);
   assert.deepEqual(h.messages.log, ['post:' + CHANNEL_A], 'rendu identique : aucun appel Discord');
 
-  await h.config.update('g1', { title: 'Camp v2' });
+  await h.config.update('g1', HIDE_BALANCE);
   const restarted = new RefugePanelService({ config: h.config, messages: h.messages, render: settings => refugePanel(settings) });
   assert.deepEqual(await restarted.syncPublishedPanels(), []);
   assert.deepEqual(h.messages.log, ['post:' + CHANNEL_A, 'edit:' + CHANNEL_A]);
   assert.equal(h.messages.messages.size, 1);
-  assert.match([...h.messages.messages.values()][0].body, /Camp v2/);
+  assert.doesNotMatch([...h.messages.messages.values()][0].body, /refuge:action:balance/);
 });
 
 test('démarrage : un panneau supprimé à la main est oublié, pas reposté', async () => {
   const h = await harness();
   await h.service.publishOrUpdatePanel('g1');
   h.messages.messages.clear();
-  await h.config.update('g1', { title: 'Autre' });
+  await h.config.update('g1', HIDE_BALANCE);
   assert.deepEqual(await h.service.syncPublishedPanels(), []);
   assert.equal(h.messages.messages.size, 0);
   assert.equal((await h.config.load('g1')).panel.messageId, null);
@@ -130,7 +132,7 @@ test('démarrage : un panneau supprimé à la main est oublié, pas reposté', a
 test('démarrage : un salon inaccessible est remonté sans bloquer', async () => {
   const h = await harness();
   await h.service.publishOrUpdatePanel('g1');
-  await h.config.update('g1', { title: 'Autre' });
+  await h.config.update('g1', HIDE_BALANCE);
   h.messages.lockedChannels.add(CHANNEL_A);
   const failures = await h.service.syncPublishedPanels();
   assert.equal(failures.length, 1);

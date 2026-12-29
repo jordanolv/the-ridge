@@ -1,6 +1,6 @@
 import type { ChallengeConfig, ChallengeRecord, ChallengeStatus, MessageView, ProofRecord, RelayReward, RelayState } from '../../features/challenges/challenge.types';
 import type { GamesHubSettings } from '../../features/games-hub/games-hub.types';
-import type { RefugePanelSection } from '../../features/refuge/refuge-panel.catalog';
+import type { RefugePanelSection, RefugePlacementView } from '../../features/refuge/refuge-panel.catalog';
 import type { RefugeActionKey, RefugeSettings, RefugeTargetChannel } from '../../features/refuge/refuge.types';
 
 export interface NamedOption {
@@ -41,13 +41,12 @@ export interface RefugeTargetView {
 }
 
 export interface RefugeCatalogView {
+  placements: readonly RefugePlacementView[];
   sections: readonly RefugePanelSection[];
   actions: readonly RefugeActionKey[];
   limits: {
     maxRows: number;
     maxButtonsPerRow: number;
-    titleMaxLength: number;
-    descriptionMaxLength: number;
     maxCooldownSeconds: number;
     maxMilestones: number;
   };

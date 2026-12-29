@@ -25,7 +25,7 @@
           "components": [
             {
               "type": 17,
-              "accent_color": 15901276,
+              "accent_color": 5092080,
               "components": [
                 {
                   "type": 12,
@@ -40,7 +40,7 @@
                 },
                 {
                   "type": 10,
-                  "content": "## 🏔️ Le Refuge\nTout The Ridge à portée de clic. Tes réponses ici sont privées et les moments marquants vivent dans les salons."
+                  "content": "### 📍 Topo du jour\n🟢 **Bingo** en cours　·　**13 h**　Quiz du jour　·　**20 h**　Soirée Among Us"
                 },
                 {
                   "type": 14,
@@ -48,17 +48,29 @@
                   "spacing": 1
                 },
                 {
-                  "type": 10,
-                  "content": "### 🗺️ Topo du jour · lundi 28 décembre\n`11:30` 🎯 **Bingo** · 🟢 **en cours**\n`13:00` ❓ **Quiz du jour** · réponses à 22h\n`20:00` 🎉 **Soirée Among Us** · Among Us\n> ⏭️ Prochain rendez-vous : **Quiz du jour** à 13:00, <t:1798459200:R>"
-                },
-                {
-                  "type": 14,
-                  "divider": true,
-                  "spacing": 1
-                },
-                {
-                  "type": 10,
-                  "content": "**Mon espace**"
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🚀",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:home",
+                      "label": "Ouvrir The Ridge",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🎁",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:daily",
+                      "label": "Daily",
+                      "style": 3
+                    }
+                  ]
                 },
                 {
                   "type": 1,
@@ -86,16 +98,6 @@
                     {
                       "type": 2,
                       "emoji": {
-                        "name": "🎁",
-                        "animated": false
-                      },
-                      "custom_id": "refuge:action:daily",
-                      "label": "Daily",
-                      "style": 2
-                    },
-                    {
-                      "type": 2,
-                      "emoji": {
                         "name": "🎭",
                         "animated": false
                       },
@@ -106,27 +108,8 @@
                   ]
                 },
                 {
-                  "type": 14,
-                  "divider": false,
-                  "spacing": 1
-                },
-                {
-                  "type": 10,
-                  "content": "**Progression**"
-                },
-                {
                   "type": 1,
                   "components": [
-                    {
-                      "type": 2,
-                      "emoji": {
-                        "name": "🏆",
-                        "animated": false
-                      },
-                      "custom_id": "refuge:action:leaderboard",
-                      "label": "Classement",
-                      "style": 2
-                    },
                     {
                       "type": 2,
                       "emoji": {
@@ -146,84 +129,64 @@
                       "custom_id": "activity:open:shop",
                       "label": "Boutique",
                       "style": 2
-                    }
-                  ]
-                },
-                {
-                  "type": 14,
-                  "divider": false,
-                  "spacing": 1
-                },
-                {
-                  "type": 10,
-                  "content": "**Rocket League**"
-                },
-                {
-                  "type": 1,
-                  "components": [
-                    {
-                      "type": 2,
-                      "emoji": {
-                        "name": "🚗",
-                        "animated": false
-                      },
-                      "custom_id": "refuge:action:rl-rank",
-                      "label": "Mon rank",
-                      "style": 2
                     },
                     {
                       "type": 2,
                       "emoji": {
-                        "name": "📊",
+                        "name": "🏆",
                         "animated": false
                       },
-                      "custom_id": "refuge:action:rl-leaderboard",
-                      "label": "Classement RL",
+                      "custom_id": "refuge:action:leaderboard",
+                      "label": "Classement",
                       "style": 2
                     }
                   ]
                 },
                 {
-                  "type": 14,
-                  "divider": false,
-                  "spacing": 1
-                },
-                {
-                  "type": 10,
-                  "content": "**Collection & Activity**"
-                },
-                {
                   "type": 1,
                   "components": [
                     {
-                      "type": 2,
-                      "emoji": {
-                        "name": "🃏",
-                        "animated": false
-                      },
-                      "custom_id": "activity:open:collection",
-                      "label": "Mes cartes",
-                      "style": 2
-                    },
-                    {
-                      "type": 2,
-                      "emoji": {
-                        "name": "📦",
-                        "animated": false
-                      },
-                      "custom_id": "activity:open:packs",
-                      "label": "Boosters",
-                      "style": 2
-                    },
-                    {
-                      "type": 2,
-                      "emoji": {
-                        "name": "🚀",
-                        "animated": false
-                      },
-                      "custom_id": "activity:open:home",
-                      "label": "Ouvrir The Ridge",
-                      "style": 1
+                      "type": 3,
+                      "custom_id": "refuge:universe",
+                      "placeholder": "Accéder à un univers…",
+                      "options": [
+                        {
+                          "emoji": {
+                            "name": "🚗",
+                            "animated": false
+                          },
+                          "value": "rocket-league",
+                          "label": "Rocket League",
+                          "description": "Ton rang et le classement du serveur."
+                        },
+                        {
+                          "emoji": {
+                            "name": "🃏",
+                            "animated": false
+                          },
+                          "value": "collection",
+                          "label": "Ridge TCG",
+                          "description": "Ta collection, tes boosters et l’onglet Ridge TCG."
+                        },
+                        {
+                          "emoji": {
+                            "name": "🏟️",
+                            "animated": false
+                          },
+                          "value": "arena",
+                          "label": "Arène",
+                          "description": "Tournois simulés : programme, matchs et palmarès."
+                        },
+                        {
+                          "emoji": {
+                            "name": "🧗",
+                            "animated": false
+                          },
+                          "value": "ascension",
+                          "label": "Ascension",
+                          "description": "Grimpe les voies et vise les records du serveur."
+                        }
+                      ]
                     }
                   ]
                 }

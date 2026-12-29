@@ -1,5 +1,6 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { REFUGE_SECTION_IDS } from '../../features/refuge/refuge.types';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'net';
@@ -81,7 +82,7 @@ test('toutes les routes /api/refuge exigent le jeton admin', async () => {
   const notAdmin = jwt.sign({ admin: false }, 'secret-de-test');
   const forged = jwt.sign({ admin: true }, 'autre-secret');
   for (const [method, path] of ROUTES) {
-    const body = method === 'PUT' ? { title: 'Pirate' } : undefined;
+    const body = method === 'PUT' ? { contextualButtonsEnabled: false } : undefined;
     assert.equal((await call(method, path, body, null)).status, 401, `${method} ${path} sans jeton`);
     assert.equal((await call(method, path, body, notAdmin)).status, 401, `${method} ${path} non admin`);
     assert.equal((await call(method, path, body, forged)).status, 401, `${method} ${path} jeton forgé`);
@@ -93,25 +94,23 @@ test('toutes les routes /api/refuge exigent le jeton admin', async () => {
 test('GET : config par défaut, statut du panneau, salons et catalogue', async () => {
   const res = await call('GET', '/api/refuge/config');
   assert.equal(res.status, 200);
-  assert.equal(res.body.config.title, '🏔️ Le Refuge');
   assert.equal(res.body.config.actions.daily.publicEcho, 'milestone_only');
   assert.deepEqual(res.body.panel, { configuredChannelId: null, published: false, channelId: null, messageId: null, upToDate: false });
   assert.deepEqual(res.body.targets.rocketLeagueChannelId, { channelId: CHANNEL_RL, source: 'fallback' });
   assert.deepEqual(res.body.channels, CHANNELS);
-  assert.equal(res.body.catalog.sections.length, 4);
+  assert.equal(res.body.catalog.sections.length, 7);
+  assert.deepEqual(res.body.catalog.placements.map((placement: { id: string }) => placement.id), ['lead', 'row', 'universe']);
   assert.equal(res.body.catalog.limits.maxRows, 5);
 });
 
 test('PUT : enregistre un patch valide et le renvoie', async () => {
   const res = await call('PUT', '/api/refuge/config', {
     panelChannelId: CHANNEL_A,
-    title: 'Camp',
     actions: { balance: { publicEcho: 'always', cooldownSeconds: 60 } },
     highlights: { dailyStreakMilestones: [30, 7] },
     contextualButtonsEnabled: false,
   });
   assert.equal(res.status, 200);
-  assert.equal(res.body.config.title, 'Camp');
   assert.equal(res.body.config.actions.balance.cooldownSeconds, 60);
   assert.deepEqual(res.body.config.highlights.dailyStreakMilestones, [7, 30]);
   assert.equal(res.body.panelSync.outcome, 'none');
@@ -125,8 +124,9 @@ test('PUT : cas invalides refusés en 400 sans rien écrire', async () => {
     [{ actions: { profile: { publicEcho: 'loud' } } }, /publicEcho/],
     [{ actions: { profile: { cooldownSeconds: -3 } } }, /cooldownSeconds/],
     [{ highlights: { dailyStreakMilestones: [0] } }, /dailyStreakMilestones/],
-    [{ sections: [{ id: 'my-space', enabled: true }] }, /doit apparaître une fois/],
-    [{ sections: ['my-space', 'progression', 'rocket-league', 'collection'].map(id => ({ id, enabled: false })) }, /au moins un bouton/],
+    [{ sections: ['my-space', 'my-space'].map(id => ({ id, enabled: true })) }, /doit apparaître une fois/],
+    [{ title: 'Camp' }, /title : champ inconnu/],
+    [{ sections: REFUGE_SECTION_IDS.map(id => ({ id, enabled: false })) }, /au moins un bouton/],
     [{ unknownField: true }, /champ inconnu/],
     [[1, 2], /objet attendu/],
   ];
@@ -156,10 +156,10 @@ test('parcours dashboard : publier, modifier (mise à jour en place), déplacer,
   assert.equal(again.body.outcome, 'updated');
   assert.equal(messages.messages.size, 1);
 
-  const retitled = await call('PUT', '/api/refuge/config', { title: 'Nouveau camp' });
-  assert.equal(retitled.body.panelSync.outcome, 'updated');
-  assert.equal(retitled.body.panel.upToDate, true);
-  assert.match([...messages.messages.values()][0].body, /Nouveau camp/);
+  const withoutBalance = await call('PUT', '/api/refuge/config', { actions: { balance: { enabled: false } } });
+  assert.equal(withoutBalance.body.panelSync.outcome, 'updated');
+  assert.equal(withoutBalance.body.panel.upToDate, true);
+  assert.doesNotMatch([...messages.messages.values()][0].body, /refuge:action:balance/);
 
   const cooldownOnly = await call('PUT', '/api/refuge/config', { actions: { daily: { cooldownSeconds: 30 } } });
   assert.equal(cooldownOnly.body.panelSync.outcome, 'none');
@@ -192,9 +192,9 @@ test('PUT : un échec Discord à la mise à jour garde la config et le signale',
   await call('PUT', '/api/refuge/config', { panelChannelId: CHANNEL_A });
   await call('POST', '/api/refuge/panel/publish');
   messages.lockedChannels.add(CHANNEL_A);
-  const res = await call('PUT', '/api/refuge/config', { title: 'Bloqué' });
+  const res = await call('PUT', '/api/refuge/config', { actions: { balance: { enabled: false } } });
   assert.equal(res.status, 200);
-  assert.equal(res.body.config.title, 'Bloqué');
+  assert.equal(res.body.config.actions.balance.enabled, false);
   assert.equal(res.body.panelSync.outcome, 'failed');
   assert.match(res.body.panelSync.error, /Missing Access/);
   assert.equal(res.body.panel.upToDate, false);

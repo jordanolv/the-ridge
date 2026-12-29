@@ -14,7 +14,7 @@ import { highlightsHarness, rlMember, rlRank } from '../../features/highlights/t
 import { activeRefugeActionKeys, activeRefugeSections } from '../../features/refuge/refuge-panel.catalog';
 import { defaultRefugeSettings } from '../../features/refuge/services/refuge-config.rules';
 import { contextualButtons } from '../../features/refuge/services/refuge-contextual-buttons';
-import { panelRows, refugePanel } from '../../features/refuge/services/refuge-panel.view';
+import { panelLayout, refugePanel } from '../../features/refuge/services/refuge-panel.view';
 import { planDiscordRefugeSetup } from '../../features/refuge/services/refuge-setup.planner';
 import { guildSnapshot, refugeConfig } from '../../features/refuge/testing/refuge-setup-fakes';
 import { RocketLeagueCron } from '../../features/rocket-league/cron/rl.cron';
@@ -199,8 +199,6 @@ test('FEATURE_ROCKET_LEAGUE=false et branding custom adaptent Le Refuge, les hig
   process.env.REFUGE_DEFAULT_NAME = 'Le Hub';
 
   const settings = defaultRefugeSettings();
-  assert.equal(settings.title, '🏔️ Le Hub');
-  assert.match(settings.description, /Tout Base Nova à portée de clic/);
   assert.equal(settings.sections.find(s => s.id === 'rocket-league')?.enabled, false);
   assert.equal(settings.actions['rl-rank'].enabled, false);
   assert.equal(settings.actions['rl-leaderboard'].enabled, false);
@@ -210,8 +208,8 @@ test('FEATURE_ROCKET_LEAGUE=false et branding custom adaptent Le Refuge, les hig
   assert.ok(!activeRefugeSections().some(s => s.id === 'rocket-league'));
   assert.ok(!activeRefugeActionKeys().includes('rl-rank'));
 
-  const rows = panelRows(settings);
-  assert.ok(!rows.some(r => r.section.id === 'rocket-league'));
+  const { rows, universes } = panelLayout(settings);
+  assert.ok(![...rows, ...universes].some(r => r.section.id === 'rocket-league'));
   const panelJson = JSON.stringify(refugePanel(settings).toJSON());
   assert.ok(panelJson.includes('Ouvrir Base Nova'));
   assert.ok(!panelJson.includes('rl-rank'));

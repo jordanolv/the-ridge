@@ -2,56 +2,36 @@ import { escapeMarkdown } from 'discord.js';
 import { PARIS_TZ } from '../../../shared/time/day-split';
 import type { RefugeProgramItem } from '../refuge-scene.types';
 
-export const MAX_PROGRAM_LINES = 6;
+export const MAX_TOPO_ITEMS = 4;
+export const TOPO_HEADING = '### 📍 Topo du jour';
 
-const parisClock = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS_TZ, hour: '2-digit', minute: '2-digit' });
-const parisDay = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS_TZ, weekday: 'long', day: 'numeric', month: 'long' });
+const parisClock = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS_TZ, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' });
 
-export const parisTime = (date: Date) => parisClock.format(date);
+export function parisHour(date: Date): string {
+  const parts = parisClock.formatToParts(date);
+  const hour = parts.find(part => part.type === 'hour')?.value ?? '';
+  const minute = parts.find(part => part.type === 'minute')?.value ?? '00';
+  return minute === '00' ? `${hour} h` : `${hour} h ${minute}`;
+}
 
 const safe = (text: string) => escapeMarkdown(text).replace(/@/g, '@\u200b');
 
-type ItemStatus = 'live' | 'upcoming' | 'done';
+const isOver = (item: RefugeProgramItem, now: Date) => !item.live && item.startsAt.getTime() <= now.getTime();
 
-function statusOf(item: RefugeProgramItem, now: Date): ItemStatus {
-  if (item.live) return 'live';
-  return item.startsAt.getTime() > now.getTime() ? 'upcoming' : 'done';
+function itemText(item: RefugeProgramItem): string {
+  if (item.live) return `🟢 **${safe(item.title)}** en cours`;
+  return `**${parisHour(item.startsAt)}**　${safe(item.title)}`;
 }
 
-function itemLine(item: RefugeProgramItem, status: ItemStatus): string {
-  const detail = item.detail ? ` · ${safe(item.detail)}` : '';
-  const title = `${item.emoji} ${safe(item.title)}`;
-  if (status === 'done') return `-# ✓ ${parisTime(item.startsAt)} · ${title} · terminé`;
-  const live = status === 'live' ? ' · 🟢 **en cours**' : '';
-  return `\`${parisTime(item.startsAt)}\` ${item.emoji} **${safe(item.title)}**${detail}${live}`;
-}
-
-function nextLine(items: readonly RefugeProgramItem[], now: Date): string {
-  const next = items.find(item => statusOf(item, now) === 'upcoming');
-  if (next) {
-    const unix = Math.floor(next.startsAt.getTime() / 1000);
-    return `> ⏭️ Prochain rendez-vous : **${safe(next.title)}** à ${parisTime(next.startsAt)}, <t:${unix}:R>`;
-  }
-  if (items.some(item => item.live)) return '> 🔥 Ça se passe maintenant, rejoins le mouvement !';
-  return '> 🌙 Plus rien au programme aujourd’hui. Rendez-vous demain !';
-}
-
-function shownItems(items: readonly RefugeProgramItem[], now: Date): RefugeProgramItem[] {
-  if (items.length <= MAX_PROGRAM_LINES) return [...items];
-  const pending = items.filter(item => statusOf(item, now) !== 'done');
-  const done = items.filter(item => statusOf(item, now) === 'done');
-  const doneShown = Math.max(0, MAX_PROGRAM_LINES - pending.length);
-  const kept = new Set([...done.slice(done.length - doneShown), ...pending.slice(0, MAX_PROGRAM_LINES)]);
-  return items.filter(item => kept.has(item));
+function topoLine(program: readonly RefugeProgramItem[], now: Date): string {
+  if (!program.length) return 'Journée calme : rien au programme aujourd’hui.';
+  const pending = [...program].filter(item => !isOver(item, now)).sort((a, b) => Number(b.live) - Number(a.live) || a.startsAt.getTime() - b.startsAt.getTime());
+  if (!pending.length) return 'Plus rien au programme aujourd’hui. Rendez-vous demain !';
+  const shown = pending.slice(0, MAX_TOPO_ITEMS).map(itemText);
+  const hidden = pending.length - shown.length;
+  return [...shown, ...(hidden > 0 ? [`+ ${hidden}`] : [])].join('　·　');
 }
 
 export function topoText(program: readonly RefugeProgramItem[], now: Date): string {
-  const heading = `### 🗺️ Topo du jour · ${parisDay.format(now)}`;
-  if (!program.length) return [heading, 'Journée calme : rien au programme aujourd’hui.', '-# Les jeux du midi, le quiz et les soirées s’affichent ici dès qu’ils sont prévus.'].join('\n');
-
-  const items = [...program].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
-  const shown = shownItems(items, now);
-  const hidden = items.length - shown.length;
-  const more = hidden > 0 ? [`-# + ${hidden} autre${hidden > 1 ? 's' : ''} rendez-vous aujourd’hui.`] : [];
-  return [heading, ...shown.map(item => itemLine(item, statusOf(item, now))), ...more, nextLine(items, now)].join('\n');
+  return `${TOPO_HEADING}\n${topoLine(program, now)}`;
 }

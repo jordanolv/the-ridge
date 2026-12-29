@@ -2,8 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applySettingsPatch,
-  DEFAULT_DESCRIPTION,
-  DEFAULT_TITLE,
   defaultRefugeSettings,
   MAX_COOLDOWN_SECONDS,
   normalizeStoredSettings,
@@ -25,8 +23,7 @@ const valueOf = (patch: unknown) => {
 
 test('valeurs par défaut du ticket', () => {
   const settings = defaultRefugeSettings();
-  assert.equal(settings.title, DEFAULT_TITLE);
-  assert.equal(settings.description, DEFAULT_DESCRIPTION);
+  assert.ok(!('title' in settings) && !('description' in settings));
   assert.equal(settings.panelChannelId, null);
   assert.deepEqual(settings.sections.map(s => s.id), [...REFUGE_SECTION_IDS]);
   assert.ok(settings.sections.every(s => s.enabled));
@@ -52,12 +49,11 @@ test('valeurs par défaut du ticket', () => {
 });
 
 test('un patch partiel ne touche que ce qu’il nomme', () => {
-  const next = valueOf({ title: '  Camp  ', actions: { daily: { cooldownSeconds: 0 } }, rocketLeagueChannelId: CHANNEL_RL });
-  assert.equal(next.title, 'Camp');
+  const next = valueOf({ actions: { daily: { cooldownSeconds: 0 } }, rocketLeagueChannelId: CHANNEL_RL });
   assert.equal(next.actions.daily.cooldownSeconds, 0);
   assert.equal(next.actions.daily.publicEcho, 'milestone_only');
   assert.equal(next.rocketLeagueChannelId, CHANNEL_RL);
-  assert.equal(next.description, DEFAULT_DESCRIPTION);
+  assert.equal(next.panelChannelId, null);
 });
 
 test('un salon vide ou null efface la surcharge', () => {
@@ -82,11 +78,12 @@ test('champs et actions inconnus sont refusés', () => {
   assert.match(errorsOf('nope').join(), /objet attendu/);
 });
 
-test('titre requis et longueurs bornées', () => {
-  assert.match(errorsOf({ title: '   ' }).join(), /title : ne peut pas être vide/);
-  assert.match(errorsOf({ title: 'x'.repeat(81) }).join(), /80 caractères/);
-  assert.match(errorsOf({ description: 'x'.repeat(1001) }).join(), /1000 caractères/);
-  assert.equal(valueOf({ description: '' }).description, '');
+test('titre et description ont quitté le panneau : refusés en écriture, ignorés à la relecture', () => {
+  assert.match(errorsOf({ title: 'Camp' }).join(), /title : champ inconnu/);
+  assert.match(errorsOf({ description: 'Texte' }).join(), /description : champ inconnu/);
+  const settings = normalizeStoredSettings({ title: 'Ancien titre', description: 'Ancienne description', panelChannelId: CHANNEL_A });
+  assert.equal(settings.panelChannelId, CHANNEL_A);
+  assert.ok(!('title' in settings) && !('description' in settings));
 });
 
 test('paliers Daily : entiers positifs, triés et dédoublonnés', () => {
@@ -99,30 +96,49 @@ test('paliers Daily : entiers positifs, triés et dédoublonnés', () => {
 });
 
 test('sections : réordonnables, chacune une seule fois', () => {
-  const reordered = valueOf({ sections: [
-    { id: 'rocket-league', enabled: true },
-    { id: 'my-space', enabled: false },
-    { id: 'collection', enabled: true },
-    { id: 'progression', enabled: true },
-  ] });
-  assert.deepEqual(reordered.sections.map(s => s.id), ['rocket-league', 'my-space', 'collection', 'progression']);
-  assert.equal(reordered.sections[1].enabled, false);
+  const order = ['ascension', 'rocket-league', 'arena', 'my-space', 'collection', 'essentials', 'progression'] as const;
+  const reordered = valueOf({ sections: order.map(id => ({ id, enabled: id !== 'my-space' })) });
+  assert.deepEqual(reordered.sections.map(s => s.id), [...order]);
+  assert.equal(reordered.sections[3].enabled, false);
 
-  assert.match(errorsOf({ sections: [{ id: 'my-space', enabled: true }] }).join(), /doit apparaître une fois/);
-  assert.match(errorsOf({ sections: [...REFUGE_SECTION_IDS, 'my-space'].map(id => ({ id, enabled: true })) }).join(), /doit apparaître une fois/);
+  assert.match(errorsOf({ sections: [...REFUGE_SECTION_IDS, 'my-space'].map(id => ({ id, enabled: true })) }).join(), /doit apparaître une fois au plus/);
   assert.match(errorsOf({ sections: [{ id: 'arcade', enabled: true }] }).join(), /sections\[0\]\.id/);
 });
 
+test('sections enregistrées avant le menu des univers : les nouvelles prennent leur place, l’ordre et les choix restent', () => {
+  const stored = [
+    { id: 'rocket-league', enabled: false },
+    { id: 'my-space', enabled: true },
+    { id: 'collection', enabled: true },
+    { id: 'progression', enabled: false },
+  ];
+  const settings = normalizeStoredSettings({ sections: stored });
+  assert.deepEqual(settings.sections, [
+    { id: 'essentials', enabled: true },
+    { id: 'rocket-league', enabled: false },
+    { id: 'my-space', enabled: true },
+    { id: 'collection', enabled: true },
+    { id: 'arena', enabled: true },
+    { id: 'ascension', enabled: true },
+    { id: 'progression', enabled: false },
+  ]);
+  assert.deepEqual(valueOf({ sections: [{ id: 'my-space', enabled: false }] }).sections.find(s => s.id === 'my-space'), { id: 'my-space', enabled: false });
+});
+
+test('boutons Activity enregistrés avant les univers : les nouveaux sont affichés, les choix existants restent', () => {
+  const settings = normalizeStoredSettings({ activityButtons: { inventory: false, shop: true, cards: true, boosters: false, home: true } });
+  assert.deepEqual(settings.activityButtons, { inventory: false, shop: true, cards: true, boosters: false, home: true, tcg: true, arena: true, ascension: true });
+});
+
 test('un patch invalide n’applique rien', () => {
-  const result = applySettingsPatch(defaultRefugeSettings(), { title: 'Nouveau', panelChannelId: 'bad' });
+  const result = applySettingsPatch(defaultRefugeSettings(), { contextualButtonsEnabled: false, panelChannelId: 'bad' });
   assert.equal(result.ok, false);
 });
 
 test('relecture : un document partiel ou abîmé retombe sur les défauts champ par champ', () => {
-  const settings = normalizeStoredSettings({ title: 'Camp', panelChannelId: CHANNEL_A, description: 42, actions: { daily: { cooldownSeconds: 60 } } });
-  assert.equal(settings.title, 'Camp');
+  const settings = normalizeStoredSettings({ panelChannelId: CHANNEL_A, contextualButtonsEnabled: 42, actions: { daily: { cooldownSeconds: 60 } } });
   assert.equal(settings.panelChannelId, CHANNEL_A);
-  assert.equal(settings.description, DEFAULT_DESCRIPTION);
+  assert.equal(settings.contextualButtonsEnabled, true);
   assert.equal(settings.actions.daily.cooldownSeconds, 60);
   assert.deepEqual(normalizeStoredSettings(undefined), defaultRefugeSettings());
 });

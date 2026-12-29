@@ -1,7 +1,7 @@
 import { EMPTY_PANEL_STATE, REFUGE_TARGET_CHANNELS, type RefugeConfig, type RefugePanelState, type RefugeSettings, type RefugeTargetChannel } from '../refuge.types';
 import { KeyedQueue } from '../../../shared/utils/keyed-queue';
 import { applySettingsPatch, normalizeStoredSettings } from './refuge-config.rules';
-import { panelLayoutErrors, panelRows } from './refuge-panel.view';
+import { panelLayout, panelLayoutErrors } from './refuge-panel.view';
 
 export interface StoredRefugeConfig {
   guildId: string;
@@ -54,7 +54,7 @@ export class RefugeConfigService {
       const current = await this.load(guildId);
       const result = applySettingsPatch(current.settings, patch);
       if (result.ok === false) throw new RefugeConfigValidationError(result.errors);
-      const layoutErrors = panelLayoutErrors(panelRows(result.value));
+      const layoutErrors = panelLayoutErrors(panelLayout(result.value));
       if (layoutErrors.length) throw new RefugeConfigValidationError(layoutErrors);
       await this.store.saveSettings(guildId, result.value);
       return { ...current, settings: result.value };

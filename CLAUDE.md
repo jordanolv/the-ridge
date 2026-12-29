@@ -460,6 +460,13 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   `config.channels.commandes`, salon des annonces RL, salon des packs Activity, `config.channels.challenges`.
 - Boutons : Activity via `activityLaunchButtonId` (même customId que `launchButtonId`),
   actions Discord en `refuge:action:<clé>`. Sans handler, le clic répond « Action bientôt disponible ».
+- **Disposition** (`refuge-panel.catalog.ts`, maquette `refuge-hybride-3e`) : ni titre ni description, accent bleu
+  `SKY`. Chaque section a un emplacement : `lead` (🚀 Ouvrir en bleu, 🎁 Daily en vert), `row` (Profil · Solde ·
+  Mes rôles, puis Inventaire · Boutique · Classement, sans titre) ou `universe` : une entrée du menu
+  `refuge:universe` « Accéder à un univers… » (Rocket League, Ridge TCG, Arène, Ascension), qui répond en éphémère
+  par une carte avec les boutons de l'univers (`refuge-universe.*`). L'ordre des `sections` ne joue qu'à
+  l'intérieur d'un emplacement ; une section absente d'une liste enregistrée y est insérée à sa place par défaut,
+  interrupteurs conservés. 5 lignes au plus, menu compris.
 - **« Le Refuge déclenche en éphémère, les salons racontent en public. »** Une action (`actions/`,
   catalogue dans `actions/index.ts`) rend `{ reply, echo? }` ; le runner répond en éphémère puis confie
   l'écho à `RefugeEchoService`. Les données viennent de `RefugeActionSources`, branché sur les services
@@ -487,7 +494,8 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
 - `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
   serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
 - **Scène du panneau** (au-dessus des boutons) : bannière `refuge` (voir § Bannières), **Topo du jour** (`src/shared/refuge/refuge-day-program*.ts` : jeu du midi, quiz,
-  soirées des salons ouverts à `@everyone`, heures de Paris, prochain rendez-vous en `<t:…:R>`, ni réponse ni gagnant).
+  soirées des salons ouverts à `@everyone`, ni réponse ni gagnant), condensé sur une ligne : en cours d'abord, puis
+  les prochains rendez-vous en heures de Paris (« 13 h », « 21 h 30 »), 4 au plus, le passé retiré.
   Pas de bloc vocal : Discord affiche déjà qui est en vocal, l'ancienne Veillée a été retirée. Chaque bloc illisible est
   retiré seul et journalisé. `refugePanelRefresh` réédite en place, une fois par minute au plus :
   `games-hub:activity:changed`, records Ascension, `RefugePanelCron` (5 min) ; rendu identique = aucun appel Discord.

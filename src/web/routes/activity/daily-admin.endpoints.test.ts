@@ -145,11 +145,11 @@ test('le Refuge de l’Activity sert exactement la même logique que le dashboar
   assert.equal(web.status, 200);
   assert.deepEqual(activity.body, web.body);
 
-  const saved = await asAdmin('PUT', '/api/activity/admin/refuge/config', { panelChannelId: CHANNEL_A, title: 'Le Refuge du camp' });
+  const saved = await asAdmin('PUT', '/api/activity/admin/refuge/config', { panelChannelId: CHANNEL_A, contextualButtonsEnabled: false });
   assert.equal(saved.status, 200);
-  assert.equal(saved.body.config.title, 'Le Refuge du camp');
+  assert.equal(saved.body.config.contextualButtonsEnabled, false);
   assert.deepEqual(saved.body.panelSync, { outcome: 'none' });
-  assert.equal((await call('GET', '/api/refuge/config', webToken)).body.config.title, 'Le Refuge du camp');
+  assert.equal((await call('GET', '/api/refuge/config', webToken)).body.config.contextualButtonsEnabled, false);
 
   const unknownChannel = await asAdmin('PUT', '/api/activity/admin/refuge/config', { panelChannelId: '999999999999999990' });
   assert.equal(unknownChannel.status, 400);

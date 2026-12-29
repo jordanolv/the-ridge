@@ -60,15 +60,15 @@ test('rejouer la mise en place met le panneau à jour en place, sans doublon', a
   assert.ok(!h.messages.log.some(entry => entry.startsWith('delete')));
 });
 
-test('fusion : les réglages existants (titre, salons choisis) ne sont pas écrasés', async () => {
+test('fusion : les réglages existants (boutons, salons choisis) ne sont pas écrasés', async () => {
   const h = harness();
   const general = channel('général');
   const rl = channel('rocket-league');
-  await h.config.update(GUILD_ID, { title: 'Camp de base', activityChannelId: general.id });
+  await h.config.update(GUILD_ID, { contextualButtonsEnabled: false, activityChannelId: general.id });
 
   const report = await applyRefugeSetupPlan(planFor({ guild: guildSnapshot([general, rl, channel('le-refuge')]), config: await h.config.load(GUILD_ID) }), h.deps);
   const { settings } = await h.config.load(GUILD_ID);
-  assert.equal(settings.title, 'Camp de base');
+  assert.equal(settings.contextualButtonsEnabled, false);
   assert.equal(settings.activityChannelId, general.id);
   assert.equal(settings.rocketLeagueChannelId, rl.id);
   assert.ok(!('activityChannelId' in report.configWritten));
