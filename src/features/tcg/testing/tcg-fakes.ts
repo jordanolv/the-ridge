@@ -243,6 +243,7 @@ export class MemoryTcgTransitionWorld {
   readonly boosterReceipts = new Map<string, Set<string>>();
   readonly logs: TcgTransitionResult[] = [];
   failMintFor = new Set<string>();
+  freeChoiceBoosters = 0;
 
   addMember(member: MemoryPeakHuntersMember): void {
     this.members.set(member.userId, member);
@@ -256,7 +257,7 @@ export class MemoryTcgTransitionWorld {
         markStarted: (guildId, at) => this.catalog.markStarted(guildId, at),
       },
       waitForPeakHuntersCutoff: async () => {},
-      playable: guildId => this.catalog.playable(guildId),
+      playable: async guildId => ({ ...(await this.catalog.playable(guildId)), freeChoiceBoosters: this.freeChoiceBoosters }),
       rates: () => SHOP_RATES,
       stocks: {
         list: async receipt =>
@@ -334,6 +335,7 @@ export class MemoryTcgTransitionWorld {
       customOverlayAssetId: null,
       customOverlayHidesText: false,
     });
+    this.freeChoiceBoosters = 1;
   }
 }
 

@@ -2,6 +2,8 @@ import {
   defaultFullArt,
   TCG_DEFAULT_FOCUS_Y,
   defaultTcgBoosterSlots,
+  isFreeChoiceBooster,
+  isTcgPlayable,
   tcgPoolRarities,
   TCG_IMAGE_MAX_BYTES,
   tcgSetCounts,
@@ -13,6 +15,7 @@ import {
   type TcgImageType,
   type TcgOverlayInput,
   type TcgOverlaySlot,
+  type TcgPlayableContent,
   type TcgSetView,
   type TcgWorkshopView,
 } from '../../../src/features/tcg/tcg.types';
@@ -163,15 +166,13 @@ export function previewTcgCall(method: AdminMethod, path: string, body?: unknown
     return previewTcgCall('GET', '/tcg');
   }
   if (method === 'GET' && path === '/tcg/transition') {
-    const playable = sets.filter(set => set.status === 'active').map(set => cards.filter(card => card.setId === set.id).length).filter(Boolean);
-    const activeSets = playable.length;
-    const playableCards = playable.reduce((total, count) => total + count, 0);
-    return { ...SAMPLE_TCG_TRANSITION, enabled, prerequisites: { activeSets, playableCards, ready: activeSets > 0 } };
+    const content = playableContent();
+    return { ...SAMPLE_TCG_TRANSITION, enabled, prerequisites: { ...content, ready: isTcgPlayable(content) } };
   }
   if (method === 'POST' && path === '/tcg/transition') {
-    if (!sets.some(set => set.status === 'active' && cards.some(card => card.setId === set.id))) {
-      throw new Error('Il faut au moins une série active avec une carte avant d’activer le TCG');
-    }
+    const content = playableContent();
+    if (content.playableCards === 0) throw new Error('Il faut au moins une série active avec une carte avant d’activer le TCG');
+    if (!isTcgPlayable(content)) throw new Error('Il faut au moins un booster standard en vente avant d’activer le TCG : sans lui, les boosters au choix ne s’ouvrent pas');
     enabled = true;
     return SAMPLE_TCG_TRANSITION_RESULT;
   }
@@ -191,6 +192,15 @@ let gains: Omit<TcgConfigView, 'enabled' | 'transitionDoneAt' | 'boosterPrice' |
   tradeMinAccountDays: 30,
 };
 const boosters: TcgBoosterView[] = [];
+
+function playableContent(): TcgPlayableContent {
+  const playable = sets.filter(set => set.status === 'active').map(set => cards.filter(card => card.setId === set.id).length).filter(Boolean);
+  return {
+    activeSets: playable.length,
+    playableCards: playable.reduce((total, count) => total + count, 0),
+    freeChoiceBoosters: boosters.map(boosterView).filter(booster => isFreeChoiceBooster(booster) && booster.poolSize > 0).length,
+  };
+}
 
 function boosterView(booster: TcgBoosterView): TcgBoosterView {
   const published = new Set(sets.filter(set => set.status !== 'draft' && booster.setIds.includes(set.id)).map(set => set.id));

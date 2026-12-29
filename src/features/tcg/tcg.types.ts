@@ -199,6 +199,19 @@ export interface TcgTransitionLine {
   money: number;
 }
 
+export interface TcgPlayableContent {
+  activeSets: number;
+  playableCards: number;
+  freeChoiceBoosters: number;
+}
+
+export interface TcgTransitionPrerequisites extends TcgPlayableContent {
+  ready: boolean;
+}
+
+export const isTcgPlayable = ({ activeSets, playableCards, freeChoiceBoosters }: TcgPlayableContent): boolean =>
+  activeSets > 0 && playableCards > 0 && freeChoiceBoosters > 0;
+
 export interface TcgTransitionPreview {
   enabled: boolean;
   transitionDoneAt: string | null;
@@ -209,7 +222,7 @@ export interface TcgTransitionPreview {
   fragments: TcgTransitionLine;
   totalMoney: number;
   transitionBoosters: number;
-  prerequisites: { activeSets: number; playableCards: number; ready: boolean };
+  prerequisites: TcgTransitionPrerequisites;
 }
 
 export interface TcgTransitionFailure {
@@ -242,6 +255,9 @@ export const TCG_BOOSTER_STATUS_LABELS: Record<TcgBoosterStatus, string> = {
   active: 'En vente',
   retired: 'Retiré',
 };
+
+export const isFreeChoiceBooster = (booster: { kind: TcgBoosterKind; status: TcgBoosterStatus; price: number | null }): boolean =>
+  booster.kind === 'standard' && booster.status === 'active' && booster.price !== null;
 
 export const TCG_BOOSTER_CARDS = 5;
 export const TCG_SWITCH_CACHE_MS = 10_000;

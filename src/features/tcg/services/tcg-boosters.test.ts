@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultTcgBoosterSlots, effectiveTcgSlot, tcgRarityRank, type TcgRarity } from '../tcg.types';
+import { defaultTcgBoosterSlots, effectiveTcgSlot, isFreeChoiceBooster, tcgRarityRank, type TcgRarity } from '../tcg.types';
 import { MemoryTcgInventory, MemoryTcgOpeningStore, MemoryTcgPurchaseStore, MemoryTcgShopWeeks, MemoryTcgWallet } from '../testing/tcg-opening-fakes';
 import { tcgBoosterFields, tcgConfigFields } from './tcg-booster.rules';
 import { availableRarity, drawBooster } from './tcg-draw';
@@ -217,6 +217,15 @@ test('boosters du joueur : un booster possédé reste visible sans carte à tire
   assert.equal(owned.owned, 2);
   assert.equal(owned.forSale, false);
   assert.equal(owned.openable, false);
+});
+
+test('booster au choix : seulement un standard en vente, jamais un exceptionnel, un booster hors boutique ou retiré', () => {
+  const booster = { kind: 'standard' as const, status: 'active' as const, price: 25 };
+  assert.equal(isFreeChoiceBooster(booster), true);
+  assert.equal(isFreeChoiceBooster({ ...booster, price: null }), false);
+  assert.equal(isFreeChoiceBooster({ ...booster, kind: 'exceptional' }), false);
+  assert.equal(isFreeChoiceBooster({ ...booster, kind: 'archive' }), false);
+  assert.equal(isFreeChoiceBooster({ ...booster, status: 'retired' }), false);
 });
 
 test('ouverture : une panne après la réservation est terminée par la reprise, avec les cartes tirées au départ', async () => {

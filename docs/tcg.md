@@ -1,6 +1,7 @@
 # tcg.md — Le TCG, successeur de Peak Hunters
 
-Suivi : issue #173. L'Étape 1 pose le socle : données, atelier dans ⚙️ Admin → TCG, composant
+Suivi : issue #173, dont les chiffres d'origine (boosters de 3 cartes, 4 raretés, 1 carte contre 1 et
+2 échanges par semaine) sont dépassés : ce fichier fait foi. L'Étape 1 pose le socle : données, atelier dans ⚙️ Admin → TCG, composant
 `<TcgCard />` et bascule depuis Peak Hunters. L'Étape 2 est livrée en trois PR, sur les règles fixées
 le 2026-12-23 :
 
@@ -299,7 +300,9 @@ sélecteur ouvert par `+` ou `~`, 20 000 caractères au-delà. Les parties visé
 ## Bascule Peak Hunters → TCG
 
 `POST /api/activity/admin/tcg/transition` (confirmation obligatoire), refusée sans série active avec au
-moins une carte. Pour chaque membre qui a un stock, une montagne ou déjà un reçu :
+moins une carte ou sans booster standard en vente avec des cartes à tirer (`isTcgPlayable`) : sans lui, les
+boosters au choix (bascule, lundi, vocal, jeux) ne s'ouvriraient nulle part. L'onglet affiche alors au joueur
+ses boosters au choix en réserve. Pour chaque membre qui a un stock, une montagne ou déjà un reçu :
 
 1. Packs, expéditions et fragments sont **figés et remis à zéro en une écriture** sur `user_mountains`
    (`stockConversions`, reçu `tcg-transition:<guildId>`) ; les montagnes restent pour l'album.
@@ -307,7 +310,9 @@ moins une carte. Pour chaque membre qui a un stock, une montagne ou déjà un re
 3. Un booster de transition est crédité s'il a au moins une montagne, reçu dans `tcg_user_inventory`.
 
 Relancer reprend sans rien verser deux fois : une étape déjà faite rend son résultat figé. Le TCG n'est
-activé (`enabled`, `transitionDoneAt`) qu'une fois tous les membres passés.
+activé (`enabled`, `transitionDoneAt`) qu'une fois tous les membres passés. Le parcours complet est joué sur
+une vraie Mongo avec des données fictives (`repositories/tcg-transition.mongo.test.ts`, en CI) : refus sans
+booster en vente, conversion, reprise après un versement en échec, relance sans double versement.
 
 **Coupure de Peak Hunters.** Avant la première conversion, la bascule écrit `transitionStartedAt` puis
 attend 11 s, le temps que le cache de l'interrupteur (`TCG_SWITCH_CACHE_MS`, 10 s) expire : aucun crédit
