@@ -3,7 +3,6 @@ import { toComponents, toFiles } from '../../../../shared/discord/panel-messages
 import { defaultRefugeSettings } from '../../../../features/refuge/services/refuge-config.rules';
 import { refugePanelRenderer } from '../../../../features/refuge/services/refuge-panel.render';
 import { defineDiscordPreview } from '../discord-preview';
-import { CAMPFIRE_CHANNEL, ROPE_CHANNEL } from '../samples';
 
 const HOUR = 3_600_000;
 
@@ -26,7 +25,6 @@ export default defineDiscordPreview({
         { emoji: '❓', title: 'Quiz du jour', detail: 'réponses à 22h', startsAt: new Date(now.getTime() + HOUR), live: false },
         { emoji: '🎉', title: 'Soirée Among Us', detail: 'Among Us', startsAt: new Date(now.getTime() + 8 * HOUR), live: false },
       ],
-      campfire: () => ({ channels: [{ id: CAMPFIRE_CHANNEL, humans: 3 }, { id: ROPE_CHANNEL, humans: 1 }] }),
       records: async () => [
         {
           name: 'Le Mélèze',

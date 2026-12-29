@@ -14,12 +14,11 @@ const BANNER = { name: 'refuge-abc.jpg', data: Buffer.from('png') };
 const SETTINGS = { ...defaultRefugeSettings(), panelChannelId: 'c1' };
 
 function sources(overrides: Partial<RefugePanelSources> = {}) {
-  const calls = { records: [] as number[], program: [] as string[], campfire: [] as string[] };
+  const calls = { records: [] as number[], program: [] as string[] };
   const errors: { block: RefugePanelBlock; error: unknown }[] = [];
   const all: RefugePanelSources = {
     records: async limit => (calls.records.push(limit), BOARD),
     program: async guildId => (calls.program.push(guildId), [QUIZ]),
-    campfire: guildId => (calls.campfire.push(guildId), { channels: [{ id: '42', humans: 3 }] }),
     banner: async () => BANNER,
     canAttachFiles: () => true,
     onError: (block, error) => void errors.push({ block, error }),
@@ -31,7 +30,7 @@ function sources(overrides: Partial<RefugePanelSources> = {}) {
 
 const text = (content: Awaited<ReturnType<ReturnType<typeof refugePanelRenderer>>>) => JSON.stringify(toComponents(content).map(container => container.toJSON()));
 
-test('panneau complet : bannière jointe, Topo et Veillée du serveur demandé, records dans le même message', async () => {
+test('panneau complet : bannière jointe, Topo du serveur demandé, records dans le même message, sans Veillée', async () => {
   const { calls, errors, all } = sources();
   const content = await refugePanelRenderer(all)(SETTINGS, 'g1');
   const [panel, records] = toComponents(content);
@@ -40,9 +39,9 @@ test('panneau complet : bannière jointe, Topo et Veillée du serveur demandé, 
   assert.match(JSON.stringify(panel.toJSON()), /attachment:\/\/refuge-abc\.jpg/);
   assert.match(text(content), /Topo du jour/);
   assert.match(text(content), /Quiz du jour/);
-  assert.match(text(content), /<#42> · 3 membres/);
+  assert.doesNotMatch(text(content), /Veillée|autour du feu|🔊/);
   assert.match(JSON.stringify(records.toJSON()), /Records Ascension/);
-  assert.deepEqual(calls, { records: [3], program: ['g1'], campfire: ['g1'] });
+  assert.deepEqual(calls, { records: [3], program: ['g1'] });
   assert.deepEqual(errors, []);
 });
 
@@ -51,7 +50,7 @@ test('records désactivés : pas de lecture des records, le reste du panneau sor
   const content = await refugePanelRenderer(all)({ ...defaultRefugeSettings(), ascensionRecordsEnabled: false }, 'g1');
   assert.equal(toComponents(content).length, 1);
   assert.deepEqual(calls.records, []);
-  assert.match(text(content), /Veillée/);
+  assert.match(text(content), /Topo du jour/);
 });
 
 test('chaque bloc illisible est retiré seul, l’erreur est remontée, les boutons restent', async () => {
@@ -61,25 +60,17 @@ test('chaque bloc illisible est retiré seul, l’erreur est remontée, les bout
   const { errors, all } = sources({
     records: async () => boom('mongo')(),
     program: async () => boom('arcade')(),
-    campfire: boom('cache'),
     banner: async () => null,
   });
   const content = await refugePanelRenderer(all)(defaultRefugeSettings(), 'g1');
   assert.deepEqual(toFiles(content), []);
   assert.equal(toComponents(content).length, 1);
-  assert.doesNotMatch(text(content), /Topo du jour|Veillée|attachment:/);
+  assert.doesNotMatch(text(content), /Topo du jour|attachment:/);
   assert.match(text(content), /refuge:action:profile/);
   assert.deepEqual(
     errors.map(({ block, error }) => `${block}:${(error as Error).message}`).sort(),
-    ['campfire:cache', 'program:arcade', 'records:mongo'],
+    ['program:arcade', 'records:mongo'],
   );
-});
-
-test('serveur absent du cache : pas de Veillée plutôt qu’un feu vide trompeur', async () => {
-  const { all } = sources({ campfire: () => null });
-  const content = await refugePanelRenderer(all)(defaultRefugeSettings(), 'g1');
-  assert.doesNotMatch(text(content), /Veillée/);
-  assert.match(text(content), /Topo du jour/);
 });
 
 test('sans permission de joindre un fichier dans le salon du panneau : pas de bannière, le reste sort', async () => {
