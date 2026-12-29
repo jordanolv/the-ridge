@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DiscordAPIError, MessageFlags, RESTJSONErrorCodes, type ButtonInteraction, type Message } from 'discord.js';
+import { ContainerBuilder, DiscordAPIError, MessageFlags, MessageFlagsBitField, RESTJSONErrorCodes, type ButtonInteraction, type Message } from 'discord.js';
 import type { BotClient } from '../../../../bot/client';
 import { LivePanel, type PanelRender } from '../../../../shared/discord/live-panel';
 import { LogService } from '../../../../shared/logs/logs.service';
@@ -243,25 +243,56 @@ test('après minuit, avant l’expiration : ni coup accepté ni tableau reposté
 interface Clicked {
   replies: string[];
   deferred: boolean;
+  deleted: number;
 }
 
+const replyText = (components: ContainerBuilder[]) =>
+  (components[0]!.toJSON().components[0] as { content: string }).content.split('\n-# Ce message s’efface')[0]!;
+
 async function click(userId: string): Promise<Clicked> {
-  const clicked: Clicked = { replies: [], deferred: false };
+  const clicked: Clicked = { replies: [], deferred: false, deleted: 0 };
   const interaction = {
     user: { id: userId },
     client: {},
+    deferred: false,
+    replied: false,
+    message: { id: 'tableau', flags: new MessageFlagsBitField(0) },
+    isButton: () => true,
     deferReply: async ({ flags }: { flags: number }) => {
       assert.equal(flags, MessageFlags.Ephemeral);
       clicked.deferred = true;
+      interaction.deferred = true;
     },
-    editReply: async ({ content }: { content: string }) => {
+    deferUpdate: async () => assert.fail('le tableau public n’est jamais modifié par une réponse'),
+    update: async () => assert.fail('le tableau public n’est jamais modifié par une réponse'),
+    editReply: async ({ components }: { components: ContainerBuilder[] }) => {
       assert.equal(clicked.deferred, true, 'réponse éphémère différée avant tout accès à la base');
-      clicked.replies.push(content);
+      clicked.replies.push(replyText(components));
     },
-  } as unknown as ButtonInteraction;
-  await BingoService.handleButton(interaction);
+    deleteReply: async () => {
+      clicked.deleted++;
+    },
+  };
+  await BingoService.handleButton(interaction as unknown as ButtonInteraction);
   return clicked;
 }
+
+test('« Aléatoire » : la réponse éphémère s’efface au bout de 10 s, le tableau public reste', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  cooldownSeconds = 300;
+  bingo.activeGuesses = [1, 2, 3];
+  bingo.activeGuessers = ['bob', 'carol', 'bob'];
+  bingo.activeLastGuesserId = 'bob';
+  mock.method(Math, 'random', () => 0);
+
+  const clicked = await click('alice');
+  t.mock.timers.tick(9_999);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(clicked.deleted, 0);
+  t.mock.timers.tick(1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(clicked.deleted, 1);
+});
 
 test('« Aléatoire » joue tout de suite un numéro restant pour celui qui clique', async () => {
   cooldownSeconds = 300;

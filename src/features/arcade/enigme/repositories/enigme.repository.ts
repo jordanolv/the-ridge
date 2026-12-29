@@ -50,12 +50,23 @@ export class EnigmeRepository {
     await doc.save();
   }
 
-  static async incrementAttempt(userId: string): Promise<void> {
-    await EnigmeStateModel.updateOne({}, { $inc: { [`attempts.${userId}`]: 1 } });
+  /** Rend le numéro de l'essai pris, ou null s'il n'en reste plus : deux réponses envoyées ensemble n'en volent pas un de plus. */
+  static async claimAttempt(userId: string, activeThreadId: string, maxAttempts: number): Promise<number | null> {
+    const key = `attempts.${userId}`;
+    const doc = await EnigmeStateModel.findOneAndUpdate(
+      { activeThreadId, [key]: { $not: { $gte: maxAttempts } }, 'solvers.userId': { $ne: userId } },
+      { $inc: { [key]: 1 } },
+      { new: true },
+    );
+    return doc?.attempts?.[userId] ?? null;
   }
 
-  static async addSolver(userId: string, at: Date, durationMs: number, usedHint: boolean): Promise<void> {
-    await EnigmeStateModel.updateOne({}, { $push: { solvers: { userId, at, durationMs, usedHint } } });
+  static async addSolver(userId: string, at: Date, durationMs: number, usedHint: boolean): Promise<boolean> {
+    const result = await EnigmeStateModel.updateOne(
+      { 'solvers.userId': { $ne: userId } },
+      { $push: { solvers: { userId, at, durationMs, usedHint } } },
+    );
+    return result.modifiedCount === 1;
   }
 
   /** Pose le départ du chrono au premier appel, puis renvoie toujours la même date. */

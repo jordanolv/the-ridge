@@ -535,6 +535,11 @@ place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/ap
 - **Notifications** : une carte éphémère avec Oui / Non par jeu (`games-hub:notif:<jeu>:on|off`), éditée en place ;
   les rôles viennent de `gamesPingRoles` (`src/shared/games/games-notification-roles.ts`). Rôle absent : boutons
   désactivés ; refus Discord (*Gérer les rôles*, hiérarchie) : message clair et avertissement journalisé. Données via `src/shared/games/games-hub-sources.ts`.
+- **Réponses éphémères** (`src/shared/discord/ephemeral-outcome.ts`) : une issue définitive (énigme trouvée ou
+  dernier essai, coup aléatoire du bingo, réponse au quiz) remplace la question éphémère, puis s'efface après 10 s,
+  30 s pour le quiz dont la confirmation garde 🚩 Signaler (toujours proposé ensuite par « Réponses du quiz »). Une
+  tentative encore jouable reste à l'écran ; un bouton d'un message public reçoit une réponse éphémère neuve, seule
+  effacée. Deux clics simultanés : celui qui a écrit en base (`claimAnswer`, `claimAttempt`) garde l'écran.
 - **Anti-spoiler** : « Réponses du quiz » ne lit que le dernier quiz archivé à la révélation
   (`quiz_config.lastRevealed*`), jamais `activeQuestions`. « Gagnants » écarte tout résultat d'un jeu en cours.
 - **Minuit** : `GamesMidnightCron` (`src/shared/cron/games-midnight.cron.ts`) enchaîne nettoyage du salon

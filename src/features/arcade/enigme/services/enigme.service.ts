@@ -51,9 +51,17 @@ import {
 import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
 import { LivePanel } from '../../../../shared/discord/live-panel';
 import { signalHubActivityChanged } from '../../../../shared/games/games-hub-signal';
+import { GAME_OUTCOME_TTL_MS, gameOutcome } from '../../../../shared/discord/ephemeral-outcome';
 
 const LOG_FEATURE = '🧩 Énigme';
 const PANEL_MIN_EDIT_INTERVAL_MS = 1500;
+const ENDED = "L'énigme est terminée.";
+const ALREADY_FOUND = '✅ Tu as déjà trouvé, bravo ! Rendez-vous à la révélation.';
+
+type OpenEnigme = IEnigmeStateDoc & { activeThreadId: string; riddle: NonNullable<IEnigmeStateDoc['riddle']> };
+
+const isOpen = (state: IEnigmeStateDoc | null): state is OpenEnigme =>
+  Boolean(state?.activeThreadId && state.riddle && !(state.endsAt && state.endsAt.getTime() <= Date.now()));
 
 export class EnigmeService {
   private static async isEnabled(): Promise<boolean> {
@@ -109,7 +117,14 @@ export class EnigmeService {
     );
   }
 
-  private static buildRiddleView(state: IEnigmeStateDoc, usedHint: boolean): ContainerBuilder {
+  /** Ce que voit un joueur qui ne peut plus répondre, null tant qu'il lui reste un essai. */
+  private static closedFor(state: IEnigmeStateDoc, userId: string): string | null {
+    if ((state.solvers ?? []).some((s) => s.userId === userId)) return ALREADY_FOUND;
+    if ((state.attempts?.[userId] ?? 0) >= ENIGME_MAX_ATTEMPTS) return `❌ Tu as épuisé tes ${ENIGME_MAX_ATTEMPTS} essais. Réponse à ${ENIGME_REVEAL_HOUR}h !`;
+    return null;
+  }
+
+  private static buildRiddleView(state: IEnigmeStateDoc, usedHint: boolean, notice?: string): ContainerBuilder {
     const riddle = state.riddle!;
     const container = new ContainerBuilder()
       .setAccentColor(ENIGME_ACCENT_COLOR)
@@ -123,13 +138,15 @@ export class EnigmeService {
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(`💡 **Indice :** ${riddle.hint}`));
     }
 
-    return container
+    container
       .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
         usedHint
           ? `⏱️ Ton chrono tourne, dévoilé à la révélation · 💡 indice pris, tu joues pour les fragments.`
           : `⏱️ Ton chrono tourne, dévoilé à la révélation · l'indice te sort du podium, à toi de voir.`,
       ));
+    if (notice) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(notice));
+    return container;
   }
 
   /** Le podium se joue au chrono personnel, pas à l'ordre d'arrivée. */
@@ -264,59 +281,40 @@ export class EnigmeService {
   }
 
   static async handleReveal(interaction: ButtonInteraction): Promise<void> {
+    const outcome = gameOutcome(interaction, GAME_OUTCOME_TTL_MS);
     const state = await EnigmeRepository.get();
-    if (!state?.activeThreadId || !state.riddle || (state.endsAt && state.endsAt.getTime() <= Date.now())) {
-      await interaction.reply({ content: "L'énigme est terminée.", flags: MessageFlags.Ephemeral });
-      return;
-    }
+    if (!isOpen(state)) return outcome.finish({ text: ENDED });
 
     const userId = interaction.user.id;
     await EnigmeRepository.revealFor(userId);
     const usedHint = Boolean(state.hintedAt?.[userId]);
-    const solved = (state.solvers ?? []).some((s) => s.userId === userId);
-    const exhausted = (state.attempts?.[userId] ?? 0) >= ENIGME_MAX_ATTEMPTS;
     const view = this.buildRiddleView(state, usedHint);
-
-    await interaction.reply({
-      components: solved || exhausted ? [view] : [view, this.buildPlayRow(usedHint)],
-      flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
-    });
+    await outcome.keep(this.closedFor(state, userId) ? [view] : [view, this.buildPlayRow(usedHint)]);
   }
 
   static async handleHint(interaction: ButtonInteraction): Promise<void> {
+    const outcome = gameOutcome(interaction, GAME_OUTCOME_TTL_MS);
     const state = await EnigmeRepository.get();
-    if (!state?.activeThreadId || !state.riddle || (state.endsAt && state.endsAt.getTime() <= Date.now())) {
-      await interaction.reply({ content: "L'énigme est terminée.", flags: MessageFlags.Ephemeral });
-      return;
-    }
+    if (!isOpen(state)) return outcome.finish({ text: ENDED });
 
     const userId = interaction.user.id;
+    const closed = this.closedFor(state, userId);
+    if (closed) return outcome.finish({ text: closed, accentColor: ENIGME_ACCENT_COLOR });
+
     await EnigmeRepository.takeHint(userId);
-    await interaction.update({
-      components: [this.buildRiddleView(state, true), this.buildPlayRow(true)],
-      flags: MessageFlags.IsComponentsV2,
-    });
+    await outcome.keep([this.buildRiddleView(state, true), this.buildPlayRow(true)]);
   }
 
   static async handleButton(interaction: ButtonInteraction): Promise<void> {
+    const outcome = gameOutcome(interaction, GAME_OUTCOME_TTL_MS);
     const state = await EnigmeRepository.get();
-    if (!state?.activeThreadId || !state.riddle || (state.endsAt && state.endsAt.getTime() <= Date.now())) {
-      await interaction.reply({ content: "L'énigme est terminée.", flags: MessageFlags.Ephemeral });
-      return;
-    }
+    if (!isOpen(state)) return outcome.finish({ text: ENDED });
 
     const userId = interaction.user.id;
-    if ((state.solvers ?? []).some((s) => s.userId === userId)) {
-      await interaction.reply({ content: '✅ Tu as déjà trouvé, bravo ! Rendez-vous à la révélation.', flags: MessageFlags.Ephemeral });
-      return;
-    }
-    const used = state.attempts?.[userId] ?? 0;
-    if (used >= ENIGME_MAX_ATTEMPTS) {
-      await interaction.reply({ content: `❌ Tu as épuisé tes ${ENIGME_MAX_ATTEMPTS} essais. Réponse à ${ENIGME_REVEAL_HOUR}h !`, flags: MessageFlags.Ephemeral });
-      return;
-    }
+    const closed = this.closedFor(state, userId);
+    if (closed) return outcome.finish({ text: closed, accentColor: ENIGME_ACCENT_COLOR });
 
-    const remaining = ENIGME_MAX_ATTEMPTS - used;
+    const remaining = ENIGME_MAX_ATTEMPTS - (state.attempts?.[userId] ?? 0);
     const modal = new ModalBuilder()
       .setCustomId(ENIGME_MODAL_ID)
       .setTitle(`🧩 Ta réponse (${remaining} essai${remaining > 1 ? 's' : ''} restant${remaining > 1 ? 's' : ''})`)
@@ -336,51 +334,44 @@ export class EnigmeService {
   }
 
   static async handleModal(interaction: ModalSubmitInteraction): Promise<void> {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
+    const outcome = await gameOutcome(interaction, GAME_OUTCOME_TTL_MS).defer();
     const state = await EnigmeRepository.get();
-    if (!state?.activeThreadId || !state.riddle || (state.endsAt && state.endsAt.getTime() <= Date.now())) {
-      await interaction.editReply({ content: "L'énigme est terminée." });
-      return;
-    }
+    if (!isOpen(state)) return outcome.finish({ text: ENDED });
 
     const userId = interaction.user.id;
-    if ((state.solvers ?? []).some((s) => s.userId === userId)) {
-      await interaction.editReply({ content: '✅ Tu as déjà trouvé !' });
-      return;
-    }
-    const used = state.attempts?.[userId] ?? 0;
-    if (used >= ENIGME_MAX_ATTEMPTS) {
-      await interaction.editReply({ content: `❌ Plus d'essai disponible. Réponse à ${ENIGME_REVEAL_HOUR}h !` });
-      return;
-    }
+    const closed = this.closedFor(state, userId);
+    if (closed) return outcome.finish({ text: closed, accentColor: ENIGME_ACCENT_COLOR });
 
-    const raw = interaction.fields.getTextInputValue('answer');
-    await EnigmeRepository.incrementAttempt(userId);
-    if (used === 0) await UserService.recordArcadeAttempt(userId, 'enigme');
+    const attempt = await EnigmeRepository.claimAttempt(userId, state.activeThreadId, ENIGME_MAX_ATTEMPTS);
+    if (attempt === null) {
+      const fresh = await EnigmeRepository.get();
+      return outcome.finish({ text: (isOpen(fresh) && this.closedFor(fresh, userId)) || ENDED, accentColor: ENIGME_ACCENT_COLOR });
+    }
+    if (attempt === 1) await UserService.recordArcadeAttempt(userId, 'enigme');
 
-    if (!EnigmeBankService.isCorrect(state.riddle, raw)) {
-      const left = ENIGME_MAX_ATTEMPTS - used - 1;
-      await interaction.editReply({
-        content: left > 0
-          ? `❌ Ce n'est pas ça. Il te reste **${left}** essai${left > 1 ? 's' : ''}.`
-          : `❌ Ce n'est pas ça, et c'était ton dernier essai. Réponse à ${ENIGME_REVEAL_HOUR}h !`,
-      });
-      return;
+    const usedHint = Boolean(state.hintedAt?.[userId]);
+    if (!EnigmeBankService.isCorrect(state.riddle, interaction.fields.getTextInputValue('answer'))) {
+      const left = ENIGME_MAX_ATTEMPTS - attempt;
+      if (left <= 0) {
+        return outcome.finish({ text: `❌ Ce n'est pas ça, et c'était ton dernier essai. Réponse à ${ENIGME_REVEAL_HOUR}h !`, accentColor: ENIGME_ACCENT_COLOR });
+      }
+      const notice = `❌ Ce n'est pas ça. Il te reste **${left}** essai${left > 1 ? 's' : ''}.`;
+      return outcome.keep([this.buildRiddleView(state, usedHint, notice), this.buildPlayRow(usedHint)]);
     }
 
     const now = new Date();
     const startedFrom = state.revealedAt?.[userId] ?? state.startedAt ?? now;
     const durationMs = now.getTime() - new Date(startedFrom).getTime();
-    const usedHint = Boolean(state.hintedAt?.[userId]);
-    await EnigmeRepository.addSolver(userId, now, durationMs, usedHint);
-    await interaction.editReply({
-      content: usedHint
+    if (!(await EnigmeRepository.addSolver(userId, now, durationMs, usedHint))) {
+      return outcome.finish({ text: ALREADY_FOUND, accentColor: ENIGME_ACCENT_COLOR });
+    }
+    void this.refreshSolvers(interaction.client, state);
+    await outcome.finish({
+      text: usedHint
         ? `✅ **Trouvé**, mais avec l'indice 💡 — hors podium. Ton chrono est enregistré et tu repars avec **${ENIGME_SOLVER_FRAGMENTS}** fragments à ${ENIGME_REVEAL_HOUR}h.`
         : `✅ **Trouvé sans indice 🧠 !** Ton chrono est enregistré : tous les chronos et le podium sont dévoilés à la révélation de ${ENIGME_REVEAL_HOUR}h.`,
+      accentColor: ENIGME_ACCENT_COLOR,
     });
-
-    void this.refreshSolvers(interaction.client, state);
   }
 
   static async resolve(client: BotClient): Promise<void> {

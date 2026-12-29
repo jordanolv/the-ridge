@@ -32,6 +32,7 @@ import { withCorrectedAnswer } from './quiz-question-overrides';
 import { QUIZ_WIN_LOG } from '../repositories/quiz-history.repository';
 import { adoptLegacyQuizSessions, reconcileActiveParticipations } from './quiz-legacy-session';
 import { recordQuizAnswer, resetWeeklyQuizCounters } from '../../../shared/games/quiz-player-stats';
+import { gameOutcome, QUIZ_OUTCOME_TTL_MS } from '../../../shared/discord/ephemeral-outcome';
 
 export interface QuizQuestion {
   id: string;
@@ -47,6 +48,7 @@ export interface QuizQuestion {
 export const QUIZ_BUTTON_PREFIX = 'quiz:answer';
 export const QUIZ_THEME_PREFIX = 'quiz:theme';
 const REVEAL_HOUR = 19;
+const ALREADY_ANSWERED = 'Tu as déjà répondu à ta question du jour. Rendez-vous au récap !';
 const TZ = 'Europe/Paris';
 const CHOICE_EMOJIS = ['🅰️', '🅱️', '🅲', '🅳'];
 
@@ -358,29 +360,19 @@ export class QuizService {
   }
 
   static async handleThemePick(client: BotClient, interaction: ButtonInteraction): Promise<void> {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const outcome = await gameOutcome(interaction, QUIZ_OUTCOME_TTL_MS).defer();
 
     const pickedId = interaction.customId.split(':').slice(2).join(':');
     const userId = interaction.user.id;
 
     const config = await QuizConfigRepository.getOrCreate();
     const questions = config.activeQuestions ?? [];
-    if (questions.length === 0) {
-      await interaction.editReply({ content: 'La question du jour est terminée.' });
-      return;
-    }
-
-    if (config.activeAnswers?.[userId] !== undefined) {
-      await interaction.editReply({ content: 'Tu as déjà répondu à ta question du jour. Rendez-vous au récap !' });
-      return;
-    }
+    if (questions.length === 0) return outcome.finish({ text: 'La question du jour est terminée.' });
+    if (config.activeAnswers?.[userId] !== undefined) return outcome.finish({ text: ALREADY_ANSWERED });
 
     const lockedId = config.activeThemeChoices?.[userId];
     const question = questions.find((q) => q.id === (lockedId ?? pickedId));
-    if (!question) {
-      await interaction.editReply({ content: 'Ce thème ne fait pas partie de la question du jour.' });
-      return;
-    }
+    if (!question) return outcome.finish({ text: 'Ce thème ne fait pas partie de la question du jour.' });
 
     if (!lockedId) {
       await QuizConfigRepository.saveThemeChoice(userId, question.id);
@@ -389,14 +381,11 @@ export class QuizService {
 
     const note = lockedId && lockedId !== pickedId ? '⚠️ Ton thème est déjà verrouillé, voici ta question :' : undefined;
     const { container, row } = this.buildQuestion(question, note);
-    await interaction.editReply({
-      components: [container, row],
-      flags: MessageFlags.IsComponentsV2,
-    });
+    await outcome.keep([container, row]);
   }
 
   static async handleAnswer(client: BotClient, interaction: ButtonInteraction): Promise<void> {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const outcome = await gameOutcome(interaction, QUIZ_OUTCOME_TTL_MS).defer();
 
     const parts = interaction.customId.split(':');
     const choiceIndex = parseInt(parts[parts.length - 1]!, 10);
@@ -407,27 +396,18 @@ export class QuizService {
     const questionIndex = config.activeQuestions?.findIndex((q) => q.id === questionId) ?? -1;
     const activeQuestion = config.activeQuestions?.[questionIndex];
 
-    if (!activeQuestion) {
-      await interaction.editReply({ content: 'Cette question est déjà terminée.' });
-      return;
-    }
+    if (!activeQuestion) return outcome.finish({ text: 'Cette question est déjà terminée.' });
     const override = await quizOverrideStore.find(questionId);
     const question = override ? withCorrectedAnswer(activeQuestion, new Map([[questionId, override]])) : activeQuestion;
 
-    if (config.activeAnswers?.[userId] !== undefined) {
-      await interaction.editReply({ content: 'Tu as déjà répondu à ta question du jour.' });
-      return;
-    }
-
-    if (config.activeThemeChoices?.[userId] !== questionId) {
-      await interaction.editReply({ content: 'Ce n\'est pas le thème que tu as choisi.' });
-      return;
-    }
+    if (config.activeAnswers?.[userId] !== undefined) return outcome.finish({ text: ALREADY_ANSWERED });
+    if (config.activeThemeChoices?.[userId] !== questionId) return outcome.finish({ text: 'Ce n\'est pas le thème que tu as choisi.' });
 
     const isCorrect = choiceIndex === question.answer;
-    const isFirst = isCorrect && !config.firstCorrectByQuestion?.[questionId];
+    const { claimed, isFirst } = await QuizConfigRepository.claimAnswer(userId, choiceIndex, questionId, isCorrect, config.activeSessionId);
+    if (!claimed) return outcome.finish({ text: ALREADY_ANSWERED });
+    outcome.claim();
 
-    await QuizConfigRepository.saveAnswer(userId, choiceIndex, questionId, isCorrect, isFirst);
     const { streak, previousStreak } = await recordQuizAnswer(userId, isCorrect);
     const sessionId = config.activeSessionId;
     if (sessionId) {
@@ -444,9 +424,10 @@ export class QuizService {
         answeredAt: new Date(),
       }).catch((error) => LogService.warning(`Réponse au quiz de <@${userId}> non archivée : ${(error as Error).message}`, { feature: 'Quiz' }));
     }
-    const reportRow = sessionId
+    const rows = sessionId
       ? [new ActionRowBuilder<ButtonBuilder>().addComponents(quizReportButton({ sessionId, questionIndex }))]
       : [];
+    const recap = `-# ${question.theme ?? 'Question du jour'} · ta réponse : **${question.choices[choiceIndex] ?? '?'}**`;
 
     if (isCorrect) {
       const streakBonus = streak > 0 && streak % 5 === 0 ? 1 : 0;
@@ -464,12 +445,11 @@ export class QuizService {
         const next = Math.ceil(streak / 5) * 5;
         parts.push(`-# Encore ${next - streak} bonne${next - streak > 1 ? 's' : ''} réponse${next - streak > 1 ? 's' : ''} pour l'expédition bonus.`);
       }
-      await interaction.editReply({ content: parts.join('\n'), components: reportRow });
+      await outcome.finish({ text: [recap, ...parts].join('\n'), rows });
     } else {
-      await interaction.editReply({
-        content: '❌ Mauvaise réponse. La bonne réponse au récap !' +
-          (streak > 1 ? `\n💔 Ta série de **${streak}** s'arrête là.` : ''),
-        components: reportRow,
+      await outcome.finish({
+        text: `${recap}\n❌ Mauvaise réponse. La bonne réponse au récap !` + (streak > 1 ? `\n💔 Ta série de **${streak}** s'arrête là.` : ''),
+        rows,
       });
     }
 

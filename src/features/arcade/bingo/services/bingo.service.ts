@@ -39,6 +39,7 @@ import { signalHubActivityChanged } from '../../../../shared/games/games-hub-sig
 import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
 import { LivePanel } from '../../../../shared/discord/live-panel';
 import { sendTransientNotice } from '../../../../shared/discord/transient-notice';
+import { GAME_OUTCOME_TTL_MS, gameOutcome } from '../../../../shared/discord/ephemeral-outcome';
 import { buildBingoBoard, type BingoBoardView } from './bingo-board';
 import { GameMessageCleaner } from '../../../../shared/discord/game-message-cleaner';
 import { launchBingo } from './bingo-launch';
@@ -484,16 +485,16 @@ export class BingoService {
   }
 
   static async handleButton(interaction: ButtonInteraction): Promise<void> {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const answer = await gameOutcome(interaction, GAME_OUTCOME_TTL_MS).defer();
     try {
       const outcome = await this.playRandom(interaction.client as BotClient, interaction.user.id);
-      await interaction.editReply({ content: this.randomPlayAnswer(outcome) });
+      await answer.finish({ text: this.randomPlayAnswer(outcome) });
     } catch (err) {
       LogService.error(`Coup aléatoire du bingo en échec : ${err instanceof Error ? err.message : String(err)}`, {
         feature: LOG_FEATURE,
         title: '⚠️ Aléatoire',
       }).catch(() => {});
-      await interaction.editReply({ content: '⚠️ Une erreur m’a empêché de traiter ton coup : vérifie le tableau avant de rejouer.' }).catch(() => {});
+      await answer.finish({ text: '⚠️ Une erreur m’a empêché de traiter ton coup : vérifie le tableau avant de rejouer.' }).catch(() => {});
     }
   }
 

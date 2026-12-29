@@ -47,17 +47,26 @@ export class QuizConfigRepository {
     await QuizConfigModel.updateOne({}, { $set: { [`activeThemeChoices.${userId}`]: questionId } });
   }
 
-  static async saveAnswer(userId: string, choiceIndex: number, questionId: string, isCorrect: boolean, isFirstCorrect: boolean): Promise<void> {
-    await QuizConfigModel.updateOne(
-      {},
-      {
-        $set: {
-          [`activeAnswers.${userId}`]: choiceIndex,
-          [`activeAnswerCorrect.${userId}`]: isCorrect,
-          ...(isFirstCorrect ? { [`firstCorrectByQuestion.${questionId}`]: userId } : {}),
-        },
-      },
+  /** Une seule réponse par joueur, même sur deux clics simultanés : seul celui qui écrit la réponse est payé. */
+  static async claimAnswer(
+    userId: string,
+    choiceIndex: number,
+    questionId: string,
+    isCorrect: boolean,
+    sessionId: string | undefined,
+  ): Promise<{ claimed: boolean; isFirst: boolean }> {
+    const sameSession = sessionId ? { activeSessionId: sessionId } : {};
+    const answer = await QuizConfigModel.updateOne(
+      { ...sameSession, [`activeAnswers.${userId}`]: { $exists: false }, [`activeThemeChoices.${userId}`]: questionId },
+      { $set: { [`activeAnswers.${userId}`]: choiceIndex, [`activeAnswerCorrect.${userId}`]: isCorrect } },
     );
+    if (answer.modifiedCount !== 1) return { claimed: false, isFirst: false };
+    if (!isCorrect) return { claimed: true, isFirst: false };
+    const first = await QuizConfigModel.updateOne(
+      { ...sameSession, [`firstCorrectByQuestion.${questionId}`]: { $exists: false } },
+      { $set: { [`firstCorrectByQuestion.${questionId}`]: userId } },
+    );
+    return { claimed: true, isFirst: first.modifiedCount === 1 };
   }
 
   static async archiveReveal(
