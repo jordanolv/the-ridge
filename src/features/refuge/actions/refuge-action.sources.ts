@@ -26,7 +26,6 @@ export type DailyClaim =
   | { status: 'claimed'; card: RefugeCard; streak: number; specialReward: boolean; streakAnnounced: boolean }
   | { status: 'refused'; message: string };
 
-/** `expiresAfterMs` : la réponse privée s'efface après ce délai. */
 export interface ExpiringCard {
   card: RefugeCard;
   expiresAfterMs: number | null;

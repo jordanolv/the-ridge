@@ -31,7 +31,6 @@ export interface RefugeEcho {
 export interface RefugeActionResult {
   reply: RefugeCard;
   echo?: RefugeEcho;
-  /** La réponse privée s'efface après ce délai. */
   expiresAfterMs?: number;
 }
 
