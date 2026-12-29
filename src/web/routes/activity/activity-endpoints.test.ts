@@ -55,6 +55,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/daily/claim',
     'post /api/activity/expeditions/launch',
     'post /api/activity/inventory/color-role',
+    'post /api/activity/inventory/layout',
     'post /api/activity/inventory/theme',
     'post /api/activity/kickoff/conceal',
     'post /api/activity/kickoff/registration',

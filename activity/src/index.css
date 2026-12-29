@@ -90,6 +90,12 @@
   :where(label:has(> input:disabled)) {
     cursor: not-allowed;
   }
+
+  :root[data-bag-dragging],
+  :root[data-bag-dragging] * {
+    cursor: grabbing !important;
+    user-select: none;
+  }
 }
 
 @utility pt-below-overlay-* {

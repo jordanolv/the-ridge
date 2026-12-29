@@ -5,6 +5,7 @@ import {
   equipInventoryTheme,
   readActivityDailyStatus,
   renderInventoryThemePreview,
+  saveInventoryBagLayout,
   updateInventoryColorRole,
   type ActivityInventoryDeps,
 } from '../../../features/activity/services/activity-inventory';
@@ -34,6 +35,10 @@ export const inventoryEndpoints = (depsFor: (client: BotClient) => ActivityInven
         return;
       }
       res.set('Cache-Control', 'private, no-store').json(await equipInventoryTheme(activityUser(res).id, themeId, deps));
+    });
+
+    router.post('/api/activity/inventory/layout', requireActivityUser, async (req, res) => {
+      res.set('Cache-Control', 'private, no-store').json(await saveInventoryBagLayout(activityUser(res).id, req.body?.slots, deps));
     });
 
     router.get('/api/activity/inventory/themes/:id/preview', requireActivityUser, async (req, res) => {

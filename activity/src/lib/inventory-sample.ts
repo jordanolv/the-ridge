@@ -1,9 +1,12 @@
+import { normalizeBagLayout } from '../../../src/features/activity/inventory-bag';
 import type {
+  BagSlot,
   ColorRoleState,
   DailyClaimResult,
   DailyStatus,
   EquipThemeResult,
   InventorySummary,
+  SaveBagLayoutResult,
   UpdateColorRoleResult,
 } from '../../../src/features/activity/inventory.types';
 import { SAMPLE_HOME } from './sample';
@@ -83,9 +86,9 @@ let previewState: InventorySummary = {
         id: 'aurore',
         label: 'Aurore',
         isDefault: false,
-        owned: false,
+        owned: true,
         equipped: false,
-        expiresAt: null,
+        expiresAt: Date.now() + 9 * DAY,
         forever: false,
         style: { panelColor: '#162c32', panelOpacity: 0.52, accent: '#36e0be' },
       },
@@ -102,6 +105,7 @@ let previewState: InventorySummary = {
     expiresAt: Date.now() + 14 * DAY,
     presets: PRESETS,
   },
+  bagLayout: [],
 };
 
 const EMPTY_TIERS = { sentier: 0, falaise: 0, sommet: 0 };
@@ -129,13 +133,66 @@ const EMPTY_LOCKER: InventorySummary = {
     label: null,
     expiresAt: null,
   },
+  bagLayout: [],
 };
 
 /** `#inventaire-vide` montre en aperçu le casier d'un nouveau membre. */
 const isEmptyLockerPreview = () => window.location.hash === '#inventaire-vide';
+/** `#inventaire-hors-ligne` fait échouer l'enregistrement du rangement, pour voir le retour en arrière. */
+const isOfflineLockerPreview = () => window.location.hash === '#inventaire-hors-ligne';
+
+/** L'aperçu garde rangement et design équipé d'un rechargement à l'autre, comme le ferait le serveur. */
+const PREVIEW_STORAGE_KEY = 'apercu-inventaire';
+
+function restorePreview() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREVIEW_STORAGE_KEY) ?? 'null') as { activeId?: unknown; bagLayout?: unknown } | null;
+    if (!saved) return;
+    const active = previewState.themes.items.find(theme => theme.owned && theme.id === saved.activeId);
+    if (active) equipPreviewTheme(active.id);
+    previewState = { ...previewState, bagLayout: normalizeBagLayout(saved.bagLayout) ?? [] };
+  } catch {
+    localStorage.removeItem(PREVIEW_STORAGE_KEY);
+  }
+}
+
+function persistPreview() {
+  try {
+    localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify({ activeId: previewState.themes.activeId, bagLayout: previewState.bagLayout }));
+  } catch {
+    return;
+  }
+}
+
+function equipPreviewTheme(themeId: string) {
+  previewState = {
+    ...previewState,
+    themes: {
+      ...previewState.themes,
+      activeId: themeId,
+      items: previewState.themes.items.map(item => ({ ...item, equipped: item.id === themeId })),
+    },
+  };
+}
+
+let restored = false;
 
 export function sampleInventory(): InventorySummary {
+  if (!restored) {
+    restored = true;
+    restorePreview();
+  }
   return structuredClone(isEmptyLockerPreview() ? EMPTY_LOCKER : previewState);
+}
+
+export async function sampleSaveBagLayout(slots: BagSlot[]): Promise<SaveBagLayoutResult> {
+  await new Promise(resolve => setTimeout(resolve, 120));
+  if (isOfflineLockerPreview()) throw new Error('Aperçu hors ligne');
+  const bagLayout = normalizeBagLayout(slots);
+  if (!bagLayout) return { ok: false, reason: 'invalid-layout' };
+  previewState = { ...previewState, bagLayout };
+  persistPreview();
+  return { ok: true, bagLayout };
 }
 
 export function sampleDailyStatus(): DailyStatus {
@@ -190,14 +247,8 @@ export function sampleEquipTheme(themeId: string): EquipThemeResult {
   const theme = previewState.themes.items.find(item => item.id === themeId);
   if (!theme) return { ok: false, reason: 'unknown-theme' };
   if (!theme.owned) return { ok: false, reason: 'not-owned' };
-  previewState = {
-    ...previewState,
-    themes: {
-      ...previewState.themes,
-      activeId: themeId,
-      items: previewState.themes.items.map(item => ({ ...item, equipped: item.id === themeId })),
-    },
-  };
+  equipPreviewTheme(themeId);
+  persistPreview();
   return { ok: true, activeThemeId: themeId };
 }
 

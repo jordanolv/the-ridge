@@ -20,6 +20,7 @@ import {
   updateMemberRentalVariant,
   writeMemberCardTheme,
 } from '../../../shared/inventory/member-inventory';
+import { ActivityInventoryLayoutRepository } from '../repositories/activity-inventory-layout.repository';
 import type { ActivityInventoryDeps } from './activity-inventory';
 
 export function inventoryDeps(client: BotClient): ActivityInventoryDeps {
@@ -75,5 +76,7 @@ export function inventoryDeps(client: BotClient): ActivityInventoryDeps {
       const member = await fetchMember(userId);
       await revokeMemberColorRole(target, userId, member);
     },
+    readBagLayout: userId => ActivityInventoryLayoutRepository.read(userId),
+    writeBagLayout: (userId, slots) => ActivityInventoryLayoutRepository.write(userId, slots),
   };
 }

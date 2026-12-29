@@ -81,6 +81,7 @@ export function fakeInventoryFixture(options: {
   const appliedRoles: { userId: string; variant: ShopVariant }[] = [];
   const revokedRoles: string[] = [];
   const previewCalls: { userId: string; themeId: string }[] = [];
+  const bagLayouts = new Map<string, (string | null)[]>();
 
   const dailyDeps: DailyClaimDeps = {
     now: () => nowRef.current,
@@ -274,9 +275,15 @@ export function fakeInventoryFixture(options: {
     async revokeColorRole(userId) {
       revokedRoles.push(userId);
     },
+    async readBagLayout(userId) {
+      return [...(bagLayouts.get(userId) ?? [])];
+    },
+    async writeBagLayout(userId, slots) {
+      bagLayouts.set(userId, [...slots]);
+    },
   };
 
-  return { nowRef, accounts, rentals, members, economyLogs, appliedRoles, revokedRoles, previewCalls, deps };
+  return { nowRef, accounts, rentals, members, economyLogs, appliedRoles, revokedRoles, previewCalls, bagLayouts, deps };
 }
 
 export { COLOR_ROLE_ITEM_ID, PROFILE_THEME_ITEM_ID };

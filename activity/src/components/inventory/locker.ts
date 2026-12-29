@@ -1,5 +1,5 @@
 import type { ExpeditionTierName } from '../../../../src/features/activity/activity.types';
-import type { ColorRoleState, InventorySummary, InventoryTheme } from '../../../../src/features/activity/inventory.types';
+import type { BagSlot, ColorRoleState, InventorySummary, InventoryTheme } from '../../../../src/features/activity/inventory.types';
 
 export const TIER_ORDER: readonly ExpeditionTierName[] = ['sentier', 'falaise', 'sommet'];
 
@@ -39,9 +39,46 @@ export function bagItems(summary: InventorySummary): LockerItem[] {
       count: expeditions[tier],
     })),
     ...summary.themes.items
-      .filter(theme => theme.owned && !theme.isDefault)
-      .map(theme => ({ key: `theme:${theme.id}`, kind: 'theme' as const, theme })),
+      .filter(theme => theme.owned && !theme.isDefault && theme.id !== summary.themes.activeId)
+      .map(bagTheme),
   ];
+}
+
+export function bagTheme(theme: InventoryTheme): LockerItem {
+  return { key: `theme:${theme.id}`, kind: 'theme', theme: { ...theme, equipped: false } };
+}
+
+export type BagCell = LockerItem | null;
+
+/**
+ * Chaque objet reprend la case enregistrée ; un objet sans case (nouveau, ou retiré de l'équipement par la fiche)
+ * prend la première libre. Une clé d'objet disparu libère sa case.
+ */
+export function arrangeBag(items: readonly LockerItem[], layout: readonly BagSlot[]): BagCell[] {
+  const byKey = new Map(items.map(item => [item.key, item]));
+  const cells: BagCell[] = [];
+  const placed = new Set<string>();
+  layout.forEach((key, index) => {
+    const item = key ? byKey.get(key) : undefined;
+    if (!item || placed.has(item.key)) return;
+    cells[index] = item;
+    placed.add(item.key);
+  });
+  let free = 0;
+  for (const item of items) {
+    if (placed.has(item.key)) continue;
+    while (cells[free]) free++;
+    cells[free] = item;
+    placed.add(item.key);
+  }
+  const capacity = bagCapacity(Math.max(items.length, cells.length));
+  return Array.from({ length: capacity }, (_, index) => cells[index] ?? null);
+}
+
+export function layoutOf(cells: readonly BagCell[]): BagSlot[] {
+  const layout = cells.map(cell => cell?.key ?? null);
+  while (layout.length > 0 && layout[layout.length - 1] === null) layout.pop();
+  return layout;
 }
 
 export function bagCapacity(itemCount: number): number {

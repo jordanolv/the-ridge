@@ -14,13 +14,16 @@ import {
   type ShopVariant,
 } from '../../../shared/inventory/member-inventory';
 import type { ActivityUser } from '../activity.types';
+import { normalizeBagLayout } from '../inventory-bag';
 import type {
+  BagSlot,
   ColorRoleBlockReason,
   ColorRoleState,
   DailyClaimResult,
   DailyStatus,
   EquipThemeResult,
   InventorySummary,
+  SaveBagLayoutResult,
   UpdateColorRoleResult,
 } from '../inventory.types';
 import { mountainImagePath } from './mountain-image';
@@ -47,6 +50,8 @@ export interface ActivityInventoryDeps {
   renderThemePreview: (user: ActivityUser, theme: ProfileTheme) => Promise<Buffer>;
   applyColorRole: (userId: string, variant: ShopVariant) => Promise<void>;
   revokeColorRole: (userId: string) => Promise<void>;
+  readBagLayout: (userId: string) => Promise<BagSlot[]>;
+  writeBagLayout: (userId: string, slots: BagSlot[]) => Promise<void>;
 }
 
 export type ThemePreviewResult =
@@ -92,13 +97,14 @@ function buildColorRoleState(
 
 export async function buildInventorySummary(userId: string, deps: ActivityInventoryDeps): Promise<InventorySummary> {
   const now = deps.now();
-  const [balance, peakHunters, rentals, cardThemeState, ownedForever, isMember] = await Promise.all([
+  const [balance, peakHunters, rentals, cardThemeState, ownedForever, isMember, storedLayout] = await Promise.all([
     deps.readBalance(userId),
     deps.readStock(userId),
     deps.readRentals(userId, now),
     deps.readCardTheme(userId),
     deps.readOwnedCardThemes(userId),
     deps.isMember(userId),
+    deps.readBagLayout(userId),
   ]);
 
   const themeRental = rentals.find(rental => rental.itemId === PROFILE_THEME_ITEM_ID) ?? null;
@@ -146,7 +152,17 @@ export async function buildInventorySummary(userId: string, deps: ActivityInvent
       canManage,
       supportsGradient: deps.supportsGradient(),
     }),
+    bagLayout: normalizeBagLayout(storedLayout) ?? [],
   };
+}
+
+export async function saveInventoryBagLayout(userId: string, input: unknown, deps: ActivityInventoryDeps): Promise<SaveBagLayoutResult> {
+  const bagLayout = normalizeBagLayout(input);
+  if (!bagLayout) return { ok: false, reason: 'invalid-layout' };
+  if (!(await deps.isMember(userId))) return { ok: false, reason: 'not-member' };
+
+  await deps.writeBagLayout(userId, bagLayout);
+  return { ok: true, bagLayout };
 }
 
 export function readActivityDailyStatus(userId: string, deps: ActivityInventoryDeps): Promise<DailyStatus> {
