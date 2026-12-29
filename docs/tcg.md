@@ -81,6 +81,10 @@ avant chaque étape : une exécution qui l'a perdu s'arrête avant d'écrire le 
 l'Activity renvoie la même clé et la même quantité pour ce booster tant que l'achat n'est pas réglé. La limite boutique
 est la seule limite : aucune autre source de boosters n'est plafonnée.
 
+Dès la coupure de Peak Hunters, la boutique renvoie vers cet onglet à la place des packs : carte
+« Boosters du Ridge TCG » dans la Boutique de l'Activity (`packsReplacedByTcg`), section et bouton
+`activity:open:tcg?section=boosters` dans `/shop` (texte seul dans un fil, où l'Activity ne se lance pas).
+
 ### Ouverture (`POST /api/activity/tcg/boosters/open`)
 
 Clé `requestId` par clic. Les cartes sont tirées puis figées dans `tcg_booster_openings` avant toute

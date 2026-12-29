@@ -622,6 +622,7 @@ const sampleShopState: ShopSummary = {
   colorPresets: SAMPLE_SHOP_PRESETS,
   packStock: { sentier: 2, falaise: 1, sommet: 1 },
   activeCardTheme: null,
+  packsReplacedByTcg: false,
 };
 
 export function sampleShop(): ShopSummary {
