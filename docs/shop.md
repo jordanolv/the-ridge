@@ -96,7 +96,7 @@ Référence de revenu : **paie médiane 237 RC / semaine**, soit ~1 030 / mois.
 ### Les packs
 
 Après la bascule vers le TCG, la boutique ne vend plus de packs : les boosters TCG s'achètent dans
-l'onglet 🃏 Cartes de l'Activity ([`tcg.md`](tcg.md)).
+l'onglet 🃏 Ridge TCG de l'Activity ([`tcg.md`](tcg.md)).
 
 Une **expédition** (gagnée en vocal) donne une carte. Un **pack** (acheté) en donne
 plusieurs, dont une garantie. C'est ce qui les distingue : la boutique ne vend pas la

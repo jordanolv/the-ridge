@@ -3,14 +3,15 @@ import { ensurePlayerAccount, mintOnce } from '../../../shared/economy/wallet';
 import { LogService } from '../../../shared/logs/logs.service';
 import { peakHuntersGateway } from '../../../shared/peak-hunters';
 import { TcgAssetRepository } from '../repositories/tcg-asset.repository';
+import { TcgBoosterRepository } from '../repositories/tcg-booster.repository';
 import { TcgCatalogRepository } from '../repositories/tcg-catalog.repository';
 import { TcgInventoryRepository } from '../repositories/tcg-inventory.repository';
 import { TcgStyleRepository } from '../repositories/tcg-style.repository';
-import { TCG_SWITCH_CACHE_MS, type TcgTransitionResult } from '../tcg.types';
+import { isFreeChoiceBooster, TCG_SWITCH_CACHE_MS, type TcgPlayableContent, type TcgTransitionResult } from '../tcg.types';
 import { TcgCatalogService } from './tcg-catalog.service';
 import { tcgShopRates } from './tcg-shop-rates';
 import { byTier } from './tcg-transition.rates';
-import { TcgTransitionService } from './tcg-transition.service';
+import { TcgTransitionService, type TcgTransitionDeps } from './tcg-transition.service';
 
 export const TCG_LOG = { feature: 'tcg', title: '🃏 TCG' };
 
@@ -30,6 +31,11 @@ async function logTransition(result: TcgTransitionResult): Promise<void> {
   await LogService.warning(`Bascule Peak Hunters → TCG incomplète, TCG non activé : ${summary}. À relancer pour ${failed}.`, TCG_LOG);
 }
 
+async function playableContent(guildId: string): Promise<TcgPlayableContent> {
+  const [sets, boosters] = await Promise.all([TcgCatalogRepository.playable(guildId), TcgBoosterRepository.list(guildId)]);
+  return { ...sets, freeChoiceBoosters: boosters.filter(booster => isFreeChoiceBooster(booster) && booster.poolSize > 0).length };
+}
+
 let catalog: TcgCatalogService | null = null;
 
 export function tcgCatalog(): TcgCatalogService {
@@ -37,13 +43,13 @@ export function tcgCatalog(): TcgCatalogService {
   return catalog;
 }
 
-let transition: TcgTransitionService | null = null;
+type TcgTransitionClient = { users: Pick<Client['users'], 'fetch'> };
 
-export function tcgTransition(client: Client): TcgTransitionService {
-  transition ??= new TcgTransitionService({
+export function tcgTransitionDeps(client: TcgTransitionClient): TcgTransitionDeps {
+  return {
     config: { get: guildId => TcgCatalogRepository.config(guildId), markEnabled: TcgCatalogRepository.markEnabled, markStarted: TcgCatalogRepository.markStarted },
     waitForPeakHuntersCutoff: () => new Promise(resolve => setTimeout(resolve, TCG_SWITCH_CACHE_MS + 1_000)),
-    playable: TcgCatalogRepository.playable,
+    playable: playableContent,
     rates: peakHuntersShopRates,
     stocks: {
       list: receipt => peakHuntersGateway.memberStocks(receipt),
@@ -57,7 +63,13 @@ export function tcgTransition(client: Client): TcgTransitionService {
     creditTransitionBooster: TcgInventoryRepository.creditTransitionBooster,
     log: logTransition,
     now: () => new Date(),
-  });
+  };
+}
+
+let transition: TcgTransitionService | null = null;
+
+export function tcgTransition(client: Client): TcgTransitionService {
+  transition ??= new TcgTransitionService(tcgTransitionDeps(client));
   return transition;
 }
 

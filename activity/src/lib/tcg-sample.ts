@@ -148,7 +148,7 @@ export const SAMPLE_TCG_TRANSITION: TcgTransitionPreview = {
   fragments: { count: 412, money: 98 },
   totalMoney: 1673,
   transitionBoosters: 41,
-  prerequisites: { activeSets: 0, playableCards: 0, ready: false },
+  prerequisites: { activeSets: 0, playableCards: 0, freeChoiceBoosters: 0, ready: false },
 };
 
 export const SAMPLE_TCG_TRANSITION_RESULT: TcgTransitionResult = { enabled: true, processed: 44, moneyMinted: 1673, boostersCredited: 41, failures: [] };
