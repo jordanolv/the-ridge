@@ -1,10 +1,10 @@
 import {
   defaultTcgBoosterSlots,
+  guaranteedTcgSlot,
   TCG_BOOSTER_KINDS,
   TCG_BOOSTER_CARDS,
   TCG_GUARANTEE_CAP,
   TCG_RARITY_LABELS,
-  tcgRarityRank,
   TCG_BOOSTER_STATUSES,
   TCG_RARITIES,
   TCG_SLOT_WEIGHT_MAX,
@@ -44,11 +44,10 @@ function setIds(raw: unknown): string[] {
   return ids as string[];
 }
 
-function checkGuarantees(list: TcgBoosterSlot[], kind: TcgBoosterKind): void {
-  if (kind === 'exceptional') return;
-  const floor = tcgRarityRank(TCG_GUARANTEE_CAP);
-  const guaranteed = list.findIndex(slot => slot.weights.every(({ rarity }) => tcgRarityRank(rarity) >= floor));
-  if (guaranteed >= 0) fail(`Emplacement ${guaranteed + 1} : garantir une ${TCG_RARITY_LABELS[TCG_GUARANTEE_CAP]} ou mieux est réservé au booster exceptionnel`);
+export function tcgGuaranteeError(slots: readonly TcgBoosterSlot[], kind: TcgBoosterKind): string | null {
+  const guaranteed = guaranteedTcgSlot(slots, kind);
+  if (guaranteed < 0) return null;
+  return `Emplacement ${guaranteed + 1} : garantir une ${TCG_RARITY_LABELS[TCG_GUARANTEE_CAP]} ou mieux est réservé au booster exceptionnel`;
 }
 
 function slots(raw: unknown): TcgBoosterSlot[] {
@@ -82,7 +81,6 @@ export function tcgBoosterFields(input: unknown, current?: TcgBoosterFields): Tc
     if (typeof featured !== 'boolean') fail('Mis en avant : vrai ou faux attendu');
     const kind = oneOf(pick('kind') ?? 'standard', TCG_BOOSTER_KINDS, 'Type');
     const checkedSlots = slots(pick('slots') ?? defaultTcgBoosterSlots());
-    checkGuarantees(checkedSlots, kind);
     return {
       name: text(pick('name'), 'Nom', 60, { required: true }),
       description: text(pick('description'), 'Description', 280),

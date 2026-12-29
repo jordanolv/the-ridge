@@ -1,5 +1,5 @@
 import type { TcgBoosterView, TcgConfigInput, TcgConfigView, TcgRarity } from '../tcg.types';
-import { tcgBoosterFields, tcgConfigFields, type TcgBoosterFields } from './tcg-booster.rules';
+import { tcgBoosterFields, tcgConfigFields, tcgGuaranteeError, type TcgBoosterFields } from './tcg-booster.rules';
 import type { TcgResult } from './tcg-catalog.service';
 import type { TcgOpenableBooster } from './tcg-opening.service';
 import type { TcgPurchasableBooster } from './tcg-purchase.service';
@@ -44,6 +44,8 @@ export class TcgBoosterCatalogService {
   async create(guildId: string, input: unknown): Promise<TcgResult<TcgBoosterView>> {
     const fields = tcgBoosterFields(input);
     if ('error' in fields) return { ok: false, status: 400, error: fields.error };
+    const guarantee = tcgGuaranteeError(fields.value.slots, fields.value.kind);
+    if (guarantee) return { ok: false, status: 400, error: guarantee };
     const invalid = await this.check(guildId, fields.value);
     if (invalid) return invalid;
     return { ok: true, data: await this.store.create(guildId, fields.value) };
@@ -60,6 +62,9 @@ export class TcgBoosterCatalogService {
     if (current.status !== 'draft' && JSON.stringify(fields.value.slots) !== JSON.stringify(current.slots)) {
       return { ok: false, status: 409, error: 'Les taux d’un booster publié sont figés : crée un nouveau booster pour en changer' };
     }
+    const frozen = current.status !== 'draft' && fields.value.kind === current.kind;
+    const guarantee = frozen ? null : tcgGuaranteeError(fields.value.slots, fields.value.kind);
+    if (guarantee) return { ok: false, status: 400, error: guarantee };
     const invalid = await this.check(guildId, fields.value);
     if (invalid) return invalid;
     const updated = await this.store.update(guildId, boosterId, fields.value);

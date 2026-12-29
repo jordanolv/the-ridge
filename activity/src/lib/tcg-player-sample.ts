@@ -13,7 +13,7 @@ import { SAMPLE_TCG_CARDS, SAMPLE_TCG_SET } from './tcg-sample';
 const BOOSTER: TcgShopBooster = {
   id: '64d000000000000000000001',
   name: 'Booster Première ascension',
-  description: 'Cinq cartes de la série de lancement, dont une Rare garantie.',
+  description: 'Cinq cartes de la série de lancement.',
   icon: '⛰️',
   accentColor: '#F5C451',
   kind: 'standard',

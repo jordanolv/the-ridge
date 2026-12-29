@@ -34,11 +34,11 @@ Le prix par défaut d'un booster (25) est celui d'un Pack Falaise : cinq cartes 
 
 Les ids ne changent pas (pas de migration), seuls les libellés suivent l'échelle validée :
 
-| Id | Libellé | Symbole | Rendu | Chance dans le slot chance |
+| Id | Libellé | Symbole | Rendu | Chance dans le slot chance (proposée) |
 |---|---|:---:|---|---:|
 | `common` | Commune | ● | classique | — |
-| `uncommon` | Peu commune | ◆ | classique | — |
-| `rare` | Rare | ★ | classique | ~54 % |
+| `uncommon` | Peu commune | ◆ | classique | 30 % |
+| `rare` | Rare | ★ | classique | ~24 % |
 | `holo` | Rare Holo | ★ | classique, illustration brillante | ~1/3 |
 | `epic` | Ultra Rare | ★★ | full art | ~1/15 |
 | `illustration` | Illustration Rare | ★★ | full art, scène sans cadre | ~1/25 |
@@ -53,15 +53,27 @@ Le mode par défaut d'une carte est full art à partir d'Ultra Rare ; l'atelier 
 Un type de booster (⚙️ Admin → TCG → *Boosters et boutique*) tire dans les cartes des séries publiées
 qu'il liste. Chaque emplacement porte des poids relatifs par rareté (`TcgBoosterSlot`), affichés en
 chances dans l'atelier comme dans la boutique. Un booster contient toujours 5 cartes (`TCG_BOOSTER_CARDS`).
-Composition par défaut (`defaultTcgBoosterSlots`) : trois Commune / Peu commune (70 / 30), **une Rare
-garantie** (validé par Jordan pour tout booster), un slot chance (tableau ci-dessus). Aucun pity. Seule la
-garantie d'une Illustration Spéciale ou mieux (`TCG_GUARANTEE_CAP`) est réservée au booster *exceptionnel* :
-le serveur refuse, pour un autre type, un emplacement dont toutes les raretés pondérées sont à ce niveau ou
-au-dessus. Une rareté absente des séries tirées retombe sur la plus proche, d'abord vers le bas ; la boutique
-affiche les chances effectives (`effectiveTcgSlot`), pas les poids bruts.
+**Aucune rareté garantie hors booster exceptionnel** (choix de Jordan, 29/12/2026, qui remplace la Rare garantie
+validée le 23/12) : un emplacement dont toutes les raretés pondérées sont Rare ou mieux (`TCG_GUARANTEE_CAP`) est une
+garantie, refusée par le serveur pour un booster standard ou Archives (`tcgGuaranteeError`). Un booster sans garantie
+peut donc s'ouvrir sans aucune Rare. Aucun pity.
 
-- `standard` : booster d'une extension, reste en vente après la suivante ; `exceptional` : garanties par
-  emplacement ; `archive` : anciennes saisonnières, taux plus faibles.
+Composition par défaut (`defaultTcgBoosterSlots`), **proposée, à arbitrer en jeu** : trois Commune / Peu commune
+(70 / 30), un emplacement Peu commune / Rare (30 / 70), un slot chance (tableau ci-dessus). Hypothèse retenue pour
+toucher le moins possible aux probabilités : seules des Rares deviennent des Peu communes, 30 % dans chacun des deux
+emplacements qui en garantissaient une. Les chances des Holo et au-dessus par booster ne bougent pas. Conséquences :
+1,4 Rare ou mieux par booster en moyenne au lieu de 2, et 9 % de boosters sans aucune Rare (0,3 × 0,3). Ce sont les
+deux réglages à arbitrer (la part de Peu commune de l'emplacement 4 et celle du slot chance). Une rareté absente des
+séries tirées retombe sur la plus proche, d'abord vers le bas : une série sans Commune ni Peu commune redonnerait une
+Rare à coup sûr ; la boutique affiche les chances effectives (`effectiveTcgSlot`), pas les poids bruts.
+
+Configurations existantes : un booster publié avant ce changement garde ses taux (figés). Il reste ouvrable, se
+renomme et se retire, mais ne change pas de type sans respecter la règle ; l'atelier le marque « Rare garantie » et
+demande de le remplacer. Un brouillon aux anciens taux par défaut doit les remettre à jour (« Taux par défaut ») avant
+la mise en vente. Aucun booster n'est en production à ce jour.
+
+- `standard` : booster d'une extension, reste en vente après la suivante ; `exceptional` : seul type qui garantit,
+  par emplacement ; `archive` : anciennes saisonnières, taux plus faibles.
 - Un booster en vente ou retiré ne repasse jamais en brouillon ; seul un brouillon se supprime. Un booster
   retiré n'est plus vendu mais ceux déjà possédés restent ouvrables.
 - Les taux d'un booster publié sont figés : ceux déjà achetés s'ouvrent avec les chances affichées. Pour
