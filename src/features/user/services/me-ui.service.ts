@@ -35,7 +35,6 @@ function tabButtons(active: ProfileTab<unknown>, targetId: string, ownerId: stri
   );
 }
 
-/** La carte prend le design de celui qui a lancé la commande, même devant le profil d'un autre. */
 export async function viewerTheme(
   target: TabTarget,
   viewerId: string,

@@ -6,7 +6,6 @@ export function cardLookOfTheme(themeId: string | null | undefined): CardLook {
   return themeId ? getTheme(themeId).look : DEFAULT_CARD_LOOK;
 }
 
-/** La DA des images demandées par ce membre : celle du design de carte qu'il a équipé. Une lecture ratée rend la DA par défaut. */
 export async function memberCardLook(
   userId: string,
   readCardTheme: (userId: string) => Promise<string | null> = id => UserService.cardThemeOf(id),
