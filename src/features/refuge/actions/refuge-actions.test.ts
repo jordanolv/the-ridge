@@ -18,7 +18,7 @@ import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig } from '../
 import { FAILED_MESSAGE, RefugeActionRegistry } from '../services/refuge-action.registry';
 import { contextualEchoRows } from '../services/refuge-contextual-buttons';
 import { ACTIVITY_CHANNEL, echoHarness, GUILD, REFUGE_CHANNEL, enableAllActions, refugeConfigWith, RL_CHANNEL, setEcho, type EchoHarness } from '../testing/refuge-echo-fakes';
-import { balanceText } from './balance.action';
+import { BALANCE_BANNER_NAME, balanceText } from './balance.action';
 import { dailyEchoPlan } from './daily.action';
 import { registerRefugeActions } from './index';
 import { NO_PROFILE_MESSAGE } from './profile.action';
@@ -78,6 +78,7 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
   return {
     profile: async () => ({ reply: { files: [picture()], components: [tabsRow()] }, share: { files: [picture()] } }),
     balance: async () => ({ money: 1234, level: 5, xp: { current: 40, required: 200 }, daily: { canClaim: true, nextAvailableAt: null }, streak: 3 }),
+    balanceBanner: async money => Buffer.from(`jpeg ${money}`),
     claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder().setTitle('🎁 Récompense Quotidienne')] }, streak: 3, specialReward: false, streakAnnounced: false }),
     leaderboard: async () => ({ reply: { components: [container('Classement — Tu es #2')], componentsV2: true }, share: { components: [container('Classement — <@u1> est #2')], componentsV2: true } }),
     rlRank: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Ranks')] }, share: { embeds: [new EmbedBuilder().setTitle('Ranks')] } }),
@@ -188,11 +189,76 @@ test('classement (Components V2) : la mention du partage s ajoute en bas de la r
 
 test('solde, tournois et daily ordinaire restent privés avec les échos par défaut', async () => {
   const h = harness({ config: refugeConfigWith(enableAllActions) });
-  const balance = await h.click('balance');
-  assert.match(String(balance.edits()[0].content), /1\s234/);
+  await h.click('balance');
   await h.click('rl-tournaments');
   await h.click('daily');
   assert.equal(h.publisher.sent.length, 0);
+});
+
+type Json = { type: number; content?: string; custom_id?: string; items?: { media: { url: string }; description?: string }[]; components?: Json[] };
+
+function balanceReply(interaction: FakeButton) {
+  const [reply] = interaction.edits();
+  const [container] = (reply.components as ContainerBuilder[]).map(component => component.toJSON() as unknown as Json);
+  const blocks = container.components ?? [];
+  return {
+    reply,
+    files: (reply.files as AttachmentBuilder[] | undefined) ?? [],
+    gallery: blocks.find(block => block.items),
+    text: blocks.filter(block => block.content).map(block => block.content).join('\n'),
+    buttons: blocks.flatMap(block => block.components ?? []).map(button => button.custom_id),
+  };
+}
+
+test('solde : carte privée avec la bannière du vrai montant et le bouton Boutique', async () => {
+  const h = harness();
+  const interaction = await h.click('balance');
+  assert.deepEqual(interaction.calls[0], { via: 'defer', payload: { flags: MessageFlags.Ephemeral } });
+  const { reply, files, gallery, text, buttons } = balanceReply(interaction);
+  assert.equal(reply.flags, MessageFlags.IsComponentsV2);
+  assert.deepEqual(files.map(file => [file.name, String(file.attachment)]), [[BALANCE_BANNER_NAME, 'jpeg 1234']]);
+  assert.deepEqual(gallery?.items, [{ media: { url: `attachment://${BALANCE_BANNER_NAME}` }, description: 'Mon solde : 1 234 RC' }]);
+  assert.match(text, /Niveau \*\*5\*\*/);
+  assert.doesNotMatch(text, /💰/);
+  assert.deepEqual(buttons, ['activity:open:shop']);
+  assert.equal(h.publisher.sent.length, 0);
+});
+
+test('solde : chaque clic relit le solde et redessine son montant', async () => {
+  let money = 10;
+  const drawn: number[] = [];
+  const h = harness({
+    sources: {
+      balance: async () => ({ money, level: 1, xp: { current: 0, required: 100 }, daily: { canClaim: false, nextAvailableAt: null }, streak: 0 }),
+      balanceBanner: async amount => {
+        drawn.push(amount);
+        return Buffer.from('jpeg');
+      },
+    },
+  });
+  await h.click('balance');
+  money = 1_250;
+  const second = await h.click('balance');
+  assert.deepEqual(drawn, [10, 1_250]);
+  assert.equal(balanceReply(second).gallery?.items?.[0].description, 'Mon solde : 1 250 RC');
+});
+
+test('solde : rendu en échec, le montant part en texte et la Boutique reste', async () => {
+  const h = harness({ sources: { balanceBanner: async () => null } });
+  const { files, gallery, text, buttons } = balanceReply(await h.click('balance'));
+  assert.deepEqual(files, []);
+  assert.equal(gallery, undefined);
+  assert.match(text, /💰 \*\*1\s234\*\*/);
+  assert.deepEqual(buttons, ['activity:open:shop']);
+});
+
+test('solde : pas de bouton Boutique si le dashboard l a retiré ou dans un fil', async () => {
+  const hidden = harness({ config: refugeConfigWith(settings => void (settings.activityButtons.shop = false)) });
+  assert.deepEqual(balanceReply(await hidden.click('balance')).buttons, []);
+
+  const inThread = harness();
+  const interaction = await inThread.click('balance', 'u1', REFUGE_CHANNEL, button => Object.assign(button, { channel: { isThread: () => true } }));
+  assert.deepEqual(balanceReply(interaction).buttons, []);
 });
 
 test('solde : publié si le dashboard l active', async () => {

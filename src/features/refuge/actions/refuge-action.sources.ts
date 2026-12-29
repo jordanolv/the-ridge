@@ -32,6 +32,8 @@ export type RlCards = ({ status: 'ok' } & SharedCards) | { status: 'not-linked' 
 export interface RefugeActionSources {
   profile(requester: RefugeRequester): Promise<SharedCards | null>;
   balance(userId: string): Promise<BalanceSnapshot | null>;
+  /** `null` si le rendu échoue : le solde part alors en texte. */
+  balanceBanner(money: number): Promise<Buffer | null>;
   claimDaily(requester: RefugeRequester): Promise<DailyClaim>;
   roles(requester: RefugeRequester): Promise<RolesOutcome>;
   leaderboard(requester: RefugeRequester): Promise<SharedCards>;

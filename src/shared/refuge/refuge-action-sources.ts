@@ -24,7 +24,7 @@ function toRlCards(result: RlCardResult, inThread: boolean): RlCards {
 
 const rlCards = () => new RlRankCards(rlRankServices());
 
-export const refugeActionSources: Omit<RefugeActionSources, 'roles'> = {
+export const refugeActionSources: Omit<RefugeActionSources, 'roles' | 'balanceBanner'> = {
   async profile({ guild, user }) {
     const target = await resolveTarget(guild, user.id);
     if (!target) return null;
