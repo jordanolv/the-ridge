@@ -39,6 +39,8 @@ export interface MemberPhotosReviewSummary {
   displayName: string;
   photoCount: number;
   status: MemberPhotosStatus;
+  /** Renvoyées telles quelles avec la décision : `revision` repart à 1 quand une fiche est recréée, pas `generation`. */
+  generation: string;
   revision: number;
   updatedAt: string;
   reviewedAt: string | null;
@@ -54,5 +56,7 @@ export interface MemberPhotosReviewDetail extends MemberPhotosReviewSummary {
 }
 
 export type MemberPhotosReviewDecision = 'approve' | 'reject';
+
+export type MemberPhotosReviewVersion = Pick<MemberPhotosReviewSummary, 'generation' | 'revision'>;
 
 export type MemberPhotosResult<T> = { ok: true; data: T } | { ok: false; status: 400 | 403 | 404 | 409 | 413 | 415 | 422 | 429 | 503; error: string };

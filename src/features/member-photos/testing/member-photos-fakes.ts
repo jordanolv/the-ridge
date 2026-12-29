@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { MemberPhotosRecord, MemberPhotosRepository } from '../repositories/member-photos.repository';
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -17,7 +18,7 @@ export function memoryMemberPhotosRepository(): MemberPhotosRepository & { recor
       const current = get(guildId, userId);
       if ((current?.revision ?? null) !== expectedRevision) return false;
       records.set(keyOf(guildId, userId), {
-        ...(current ?? { guildId, userId, createdAt: at }),
+        ...(current ?? { guildId, userId, generation: randomUUID(), createdAt: at }),
         photos: clone(photos),
         revision: (current?.revision ?? 0) + 1,
         review: { status: 'pending' },
@@ -32,9 +33,9 @@ export function memoryMemberPhotosRepository(): MemberPhotosRepository & { recor
       return clone(current);
     },
 
-    async review(guildId, userId, revision, review) {
+    async review(guildId, userId, { generation, revision }, review) {
       const current = get(guildId, userId);
-      if (!current || current.revision !== revision) return null;
+      if (!current || current.generation !== generation || current.revision !== revision) return null;
       current.review = { ...review };
       return clone(current);
     },

@@ -99,7 +99,8 @@ test('validation : 403 pour tout membre, admin Discord compris, sauf le compte c
     assert.equal((await call('GET', '', 'p-jordan')).body.reviewer, true);
     const list = await call('GET', '/review', 'p-jordan');
     assert.deepEqual(list.body.members.map((member: { displayName: string }) => member.displayName), ['Alice']);
-    const decided = await call('POST', `/review/${ALICE}/decision`, 'p-jordan', { decision: 'approve', revision: 2 });
+    const [{ generation, revision }] = list.body.members;
+    const decided = await call('POST', `/review/${ALICE}/decision`, 'p-jordan', { decision: 'approve', generation, revision });
     assert.equal(decided.status, 200);
     assert.equal(decided.body.status, 'approved');
     assert.equal((await call('GET', '', 'p-alice')).body.status, 'approved');

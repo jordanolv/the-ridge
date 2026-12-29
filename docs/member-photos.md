@@ -58,8 +58,10 @@ Droits attendus sur l'hôte : `/srv/the-ridge-photos` en `root:root`, mode `0700
   et profils retirés, orientation appliquée, 2048 px au plus. Refus clairs : autre format que JPEG / PNG / WebP (lu dans
   les octets), plus de 10 Mo, moins de 600 px de côté, plus de 50 mégapixels ou 12 000 px annoncés dans l'en-tête
   (refusé avant décodage), fichier illisible. Sur iPhone, le sélecteur de la page convertit en général le HEIC en JPEG ; sinon le refus de format s'affiche.
-- Remplacer une photo annule la validation (révision suivante, statut « en attente »). « Supprimer mes photos » efface
-  la fiche puis les fichiers et le dossier du membre. Un fichier sans fiche (crash, effacement raté) est supprimé par
+- Remplacer une photo annule la validation (révision suivante, statut « en attente »). Une décision n'est enregistrée que
+  pour la génération et la révision affichées à Jordan : une fiche recréée après suppression reçoit une nouvelle génération,
+  une décision prise sur l'ancienne est refusée (409). « Supprimer mes photos » efface la fiche puis les fichiers et le
+  dossier du membre ; elle est refusée (429) tant qu'un envoi du membre est en cours, sinon cet envoi recréerait la fiche. Un fichier sans fiche (crash, effacement raté) est supprimé par
   `MemberPhotosCron` (au démarrage puis toutes les heures, après 15 min de grâce) ; il ne touche qu'aux noms qu'il a
   lui-même créés.
 

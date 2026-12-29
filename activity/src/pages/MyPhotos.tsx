@@ -77,7 +77,7 @@ function DeleteAll({ disabled, onConfirm }: { disabled: boolean; onConfirm: () =
       <span className="text-white/75">Tout effacer, fichiers et validation compris ?</span>
       <button
         type="button"
-        disabled={busy}
+        disabled={busy || disabled}
         onClick={async () => {
           setBusy(true);
           await onConfirm().finally(() => setBusy(false));
@@ -159,7 +159,7 @@ function MinePanel({ session, view, onChange }: { session: Session; view: Member
         <p className="flex items-center gap-2 text-xs text-white/50">
           <ShieldCheck size={14} /> Remplacer une photo relance la validation.
         </p>
-        <DeleteAll disabled={count === 0} onConfirm={removeAll} />
+        <DeleteAll disabled={count === 0 || busySlot !== null} onConfirm={removeAll} />
       </div>
     </div>
   );

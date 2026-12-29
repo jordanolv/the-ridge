@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import MemberPhotosModel from '../models/member-photos.model';
 
 export interface MemberPhotoRecord {
@@ -20,11 +21,15 @@ export interface MemberPhotosRecord {
   guildId: string;
   userId: string;
   photos: MemberPhotoRecord[];
+  /** Tirée à la création de la fiche : une fiche recréée après « Supprimer mes photos » repart à la révision 1 avec une autre génération. */
+  generation: string;
   revision: number;
   review?: MemberPhotosReviewRecord;
   createdAt: Date;
   updatedAt: Date;
 }
+
+export type MemberPhotosVersion = Pick<MemberPhotosRecord, 'generation' | 'revision'>;
 
 export interface MemberPhotosRepository {
   find(guildId: string, userId: string): Promise<MemberPhotosRecord | null>;
@@ -36,8 +41,8 @@ export interface MemberPhotosRepository {
    */
   savePhotos(guildId: string, userId: string, expectedRevision: number | null, photos: MemberPhotoRecord[], at: Date): Promise<boolean>;
   removeAll(guildId: string, userId: string): Promise<MemberPhotosRecord | null>;
-  /** `null` si la révision a changé depuis l'affichage : une photo remplacée entre-temps n'est jamais validée. */
-  review(guildId: string, userId: string, revision: number, review: Required<MemberPhotosReviewRecord>): Promise<MemberPhotosRecord | null>;
+  /** `null` si la fiche ou sa révision a changé depuis l'affichage : une photo remplacée entre-temps n'est jamais validée. */
+  review(guildId: string, userId: string, version: MemberPhotosVersion, review: Required<MemberPhotosReviewRecord>): Promise<MemberPhotosRecord | null>;
 }
 
 const DUPLICATE_KEY = 11000;
@@ -53,7 +58,7 @@ export const mongoMemberPhotosRepository: MemberPhotosRepository = {
 
   async savePhotos(guildId, userId, expectedRevision, photos, at) {
     if (expectedRevision === null) {
-      return MemberPhotosModel.create({ guildId, userId, photos, revision: 1, review: { status: 'pending' }, createdAt: at, updatedAt: at }).then(
+      return MemberPhotosModel.create({ guildId, userId, photos, generation: randomUUID(), revision: 1, review: { status: 'pending' }, createdAt: at, updatedAt: at }).then(
         () => true,
         (error: { code?: number }) => {
           if (error?.code === DUPLICATE_KEY) return false;
@@ -70,6 +75,6 @@ export const mongoMemberPhotosRepository: MemberPhotosRepository = {
 
   removeAll: (guildId, userId) => lean(MemberPhotosModel.findOneAndDelete({ guildId, userId })),
 
-  review: (guildId, userId, revision, review) =>
-    lean(MemberPhotosModel.findOneAndUpdate({ guildId, userId, revision }, { $set: { review } }, { new: true })),
+  review: (guildId, userId, { generation, revision }, review) =>
+    lean(MemberPhotosModel.findOneAndUpdate({ guildId, userId, generation, revision }, { $set: { review } }, { new: true })),
 };

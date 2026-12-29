@@ -100,6 +100,7 @@ const summaryOf = (member: SampleMember): MemberPhotosReviewSummary => ({
   displayName: member.displayName,
   photoCount: count(member),
   status: statusOf(member),
+  generation: `apercu-${member.userId}`,
   revision: member.revision,
   updatedAt: new Date(Math.max(...member.photos.map(photo => photo?.uploadedAt ?? 0))).toISOString(),
   reviewedAt: member.decision ? new Date().toISOString() : null,
@@ -161,10 +162,10 @@ export function previewPhotosApi(): MemberPhotosApi {
 
     reviewPhotoUrl: (userId, slot) => memberOf(userId).photos[slot]?.url ?? '',
 
-    decide: (userId, decision, revision) =>
+    decide: (userId, decision, seen) =>
       delay(() => {
         const member = memberOf(userId);
-        if (member.revision !== revision) throw new PhotosApiError('Les photos ont changé depuis l’affichage : recharge avant de décider.', 409);
+        if (summaryOf(member).generation !== seen.generation || member.revision !== seen.revision) throw new PhotosApiError('Les photos ont changé depuis l’affichage : recharge avant de décider.', 409);
         member.decision = decision === 'approve' ? 'approved' : 'rejected';
         return { ...summaryOf(member), slots: slotsOf(member) };
       }),

@@ -93,7 +93,7 @@ function ReviewDetail({ session, api, userId, onBack }: { session: Session; api:
         <button
           type="button"
           disabled={busy || !canApprove}
-          onClick={() => void act(() => api.decide(userId, 'approve', detail.revision))}
+          onClick={() => void act(() => api.decide(userId, 'approve', detail))}
           className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/80 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Check size={16} /> Valider
@@ -101,7 +101,7 @@ function ReviewDetail({ session, api, userId, onBack }: { session: Session; api:
         <button
           type="button"
           disabled={busy || detail.status === 'rejected'}
-          onClick={() => void act(() => api.decide(userId, 'reject', detail.revision))}
+          onClick={() => void act(() => api.decide(userId, 'reject', detail))}
           className="inline-flex items-center gap-2 rounded-xl border border-rose-300/30 px-4 py-2 text-sm font-semibold text-rose-200 transition hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <X size={16} /> Refuser

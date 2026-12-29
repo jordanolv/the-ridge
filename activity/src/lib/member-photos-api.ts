@@ -2,6 +2,7 @@ import type {
   MemberPhotosReviewDecision,
   MemberPhotosReviewDetail,
   MemberPhotosReviewList,
+  MemberPhotosReviewVersion,
   MemberPhotosView,
 } from '../../../src/features/member-photos/member-photos.types';
 import { PhotosApiError } from './member-photos-error';
@@ -18,7 +19,7 @@ export interface MemberPhotosApi {
   reviewList(): Promise<MemberPhotosReviewList>;
   reviewDetail(userId: string): Promise<MemberPhotosReviewDetail>;
   reviewPhotoUrl(userId: string, slot: number, version: string): string;
-  decide(userId: string, decision: MemberPhotosReviewDecision, revision: number): Promise<MemberPhotosReviewDetail>;
+  decide(userId: string, decision: MemberPhotosReviewDecision, seen: MemberPhotosReviewVersion): Promise<MemberPhotosReviewDetail>;
 }
 
 function liveApi(accessToken: string): MemberPhotosApi {
@@ -45,7 +46,7 @@ function liveApi(accessToken: string): MemberPhotosApi {
     reviewList: () => call('GET', '/review'),
     reviewDetail: userId => call('GET', `/review/${userId}`),
     reviewPhotoUrl: (userId, slot, version) => `${BASE}/review/${userId}/files/${slot}?v=${version}`,
-    decide: (userId, decision, revision) => call('POST', `/review/${userId}/decision`, { decision, revision }),
+    decide: (userId, decision, { generation, revision }) => call('POST', `/review/${userId}/decision`, { decision, generation, revision }),
   };
 }
 

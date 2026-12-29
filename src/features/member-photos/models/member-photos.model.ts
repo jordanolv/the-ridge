@@ -45,6 +45,9 @@ export class MemberPhotos {
   @prop({ type: () => [MemberPhotoFile], _id: false, default: [] })
   photos!: MemberPhotoFile[];
 
+  @prop({ required: true })
+  generation!: string;
+
   @prop({ default: 0 })
   revision!: number;
 

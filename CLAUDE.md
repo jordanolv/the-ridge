@@ -534,8 +534,9 @@ Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacemen
   étiquette : le dossier est retrouvé par l'ID et renommé au dépôt suivant un changement de pseudo. Dossier absent : dépôt fermé, jamais de repli.
 - Réencodage en JPEG (EXIF/GPS retirés, 2048 px) dans un **processus à part** (`photo-decoder.process.ts`) : Skia
   plante le processus sur certains fichiers tronqués. Dimensions lues dans l'en-tête avant tout décodage.
-- Remplacer une photo monte la révision et annule la validation ; « Supprimer mes photos » efface fiche puis fichiers,
-  `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
+- Remplacer une photo monte la révision et annule la validation ; une décision exige génération (tirée à la création de
+  la fiche) et révision affichées. « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
+  membre) ; `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
 - Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
 
 ## TCG (`src/features/tcg/`)

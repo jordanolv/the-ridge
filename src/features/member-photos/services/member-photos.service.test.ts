@@ -2,12 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, utimesSync } from 'node:fs';
 import path from 'node:path';
-import { ADA, ALICE, BOB, JORDAN, memberPhotosHarness, TEST_GUILD } from '../testing/member-photos-harness';
+import type { MemberPhotosRepository } from '../repositories/member-photos.repository';
+import { acceptingSanitizer, ADA, ALICE, BOB, JORDAN, memberPhotosHarness, TEST_GUILD } from '../testing/member-photos-harness';
 import { sweepOrphanPhotos } from './photo-sweep';
 
 const photo = (label: string) => Buffer.from(`photo-${label}`);
 const foldersOf = (root: string, userId: string) => readdirSync(root).filter(name => name.endsWith(`__${userId}`));
 const filesOf = (root: string, userId: string) => foldersOf(root, userId).flatMap(folder => readdirSync(path.join(root, folder)));
+const seenByJordan = async (repository: MemberPhotosRepository, revision: number) => ({
+  generation: (await repository.find(TEST_GUILD, ALICE))?.generation ?? '',
+  revision,
+});
 
 async function withHarness(run: (harness: ReturnType<typeof memberPhotosHarness>) => Promise<void>, options?: Parameters<typeof memberPhotosHarness>[0]) {
   const harness = memberPhotosHarness(options);
@@ -40,7 +45,7 @@ test('trois emplacements, une photo par emplacement, privée par défaut', () =>
   }));
 
 test('isolation : un membre ne lit que ses propres photos', () =>
-  withHarness(async ({ service }) => {
+  withHarness(async ({ service, repository }) => {
     await service.upload(ALICE, '0', photo('alice-0'));
     await service.upload(BOB, '0', photo('bob-0'));
     assert.equal((await service.ownFile(ALICE, '0'))?.toString(), 'photo-alice-0');
@@ -52,7 +57,7 @@ test('isolation : un membre ne lit que ses propres photos', () =>
       assert.equal((await service.reviewList(userId)).ok, false);
       assert.equal((await service.reviewDetail(userId, ALICE)).ok, false);
       assert.equal(await service.reviewFile(userId, ALICE, '0'), null);
-      assert.equal((await service.decide(userId, ALICE, { decision: 'approve', revision: 1 })).ok, false);
+      assert.equal((await service.decide(userId, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 1)) })).ok, false);
     }
   }));
 
@@ -78,31 +83,31 @@ test('seul le compte de validation configuré consulte et décide ; non configur
 });
 
 test('validation : 2 photos au moins, révision vue exigée, refus possible', () =>
-  withHarness(async ({ service, logs }) => {
+  withHarness(async ({ service, repository, logs }) => {
     await service.upload(ALICE, '0', photo('alice-0'));
-    const alone = await service.decide(JORDAN, ALICE, { decision: 'approve', revision: 1 });
+    const alone = await service.decide(JORDAN, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 1)) });
     assert.equal(alone.ok === false && alone.status, 422);
 
     await service.upload(ALICE, '1', photo('alice-1'));
-    const stale = await service.decide(JORDAN, ALICE, { decision: 'approve', revision: 1 });
+    const stale = await service.decide(JORDAN, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 1)) });
     assert.equal(stale.ok === false && stale.status, 409);
-    assert.equal((await service.decide(JORDAN, ALICE, { decision: 'peut-être', revision: 2 })).ok, false);
+    assert.equal((await service.decide(JORDAN, ALICE, { decision: 'peut-être', ...(await seenByJordan(repository, 2)) })).ok, false);
 
-    const approved = await service.decide(JORDAN, ALICE, { decision: 'approve', revision: 2 });
+    const approved = await service.decide(JORDAN, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 2)) });
     assert.equal(approved.ok === true && approved.data.status, 'approved');
     assert.equal((await service.view(ALICE)).status, 'approved');
 
-    const rejected = await service.decide(JORDAN, ALICE, { decision: 'reject', revision: 2 });
+    const rejected = await service.decide(JORDAN, ALICE, { decision: 'reject', ...(await seenByJordan(repository, 2)) });
     assert.equal(rejected.ok === true && rejected.data.status, 'rejected');
     assert.equal((await service.view(ALICE)).status, 'rejected');
     assert.ok(logs.some(entry => entry.includes('refusées')));
   }));
 
 test('remplacer une photo efface l’ancien fichier et annule la validation', () =>
-  withHarness(async ({ service, root }) => {
+  withHarness(async ({ service, repository, root }) => {
     await service.upload(ALICE, '0', photo('alice-0'));
     await service.upload(ALICE, '1', photo('alice-1'));
-    await service.decide(JORDAN, ALICE, { decision: 'approve', revision: 2 });
+    await service.decide(JORDAN, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 2)) });
     const before = filesOf(root!, ALICE);
 
     const replaced = await service.upload(ALICE, '1', photo('alice-1-bis'));
@@ -115,7 +120,7 @@ test('remplacer une photo efface l’ancien fichier et annule la validation', ()
     const detail = await service.reviewDetail(JORDAN, ALICE);
     assert.equal(detail.ok === true && detail.data.status, 'pending');
     assert.equal(detail.ok === true && detail.data.reviewedAt, null);
-    const oldApproval = await service.decide(JORDAN, ALICE, { decision: 'approve', revision: 2 });
+    const oldApproval = await service.decide(JORDAN, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 2)) });
     assert.equal(oldApproval.ok === false && oldApproval.status, 409);
   }));
 
@@ -124,7 +129,7 @@ test('« Supprimer mes photos » efface fichiers, fiche et validation, sans touc
     await service.upload(ALICE, '0', photo('alice-0'));
     await service.upload(ALICE, '1', photo('alice-1'));
     await service.upload(BOB, '0', photo('bob-0'));
-    await service.decide(JORDAN, ALICE, { decision: 'approve', revision: 2 });
+    await service.decide(JORDAN, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 2)) });
 
     const removed = await service.removeAll(ALICE);
     assert.equal(removed.ok === true && removed.data.status, 'empty');
@@ -156,7 +161,7 @@ test('dépôt et validation sans aucune date de naissance ni condition d’âge'
   withHarness(async ({ service, repository }) => {
     await service.upload(ALICE, '0', photo('alice-0'));
     await service.upload(ALICE, '1', photo('alice-1'));
-    const approved = await service.decide(JORDAN, ALICE, { decision: 'approve', revision: 2 });
+    const approved = await service.decide(JORDAN, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 2)) });
     assert.equal(approved.ok === true && approved.data.status, 'approved');
     const stored = JSON.stringify(await repository.find(TEST_GUILD, ALICE));
     assert.doesNotMatch(stored, /birth|minor|naissance|âge/i);
@@ -194,6 +199,44 @@ test('deux envois simultanés du même membre : le second est refusé', () =>
     assert.equal(first.ok, true);
     assert.equal(second.ok === false && second.status, 429);
   }));
+
+test('une fiche recréée après suppression n’hérite pas d’une décision prise sur l’ancienne', () =>
+  withHarness(async ({ service, repository }) => {
+    await service.upload(ALICE, '0', photo('alice-0'));
+    await service.upload(ALICE, '1', photo('alice-1'));
+    const shown = await seenByJordan(repository, 2);
+
+    await service.removeAll(ALICE);
+    await service.upload(ALICE, '0', photo('alice-0-bis'));
+    await service.upload(ALICE, '1', photo('alice-1-bis'));
+    assert.equal((await repository.find(TEST_GUILD, ALICE))?.revision, 2);
+
+    const stale = await service.decide(JORDAN, ALICE, { decision: 'approve', ...shown });
+    assert.equal(stale.ok === false && stale.status, 409);
+    assert.equal((await service.view(ALICE)).status, 'pending');
+    const missing = await service.decide(JORDAN, ALICE, { decision: 'approve', revision: 2 });
+    assert.equal(missing.ok === false && missing.status, 400);
+  }));
+
+test('« Supprimer mes photos » est refusé tant qu’un envoi est en cours : la photo envoyée ne réapparaît pas après coup', async () => {
+  let release!: () => void;
+  const decoding = new Promise<void>(resolve => (release = resolve));
+  await withHarness(
+    async ({ service, repository }) => {
+      const upload = service.upload(ALICE, '0', photo('alice-0'));
+      await new Promise(resolve => setImmediate(resolve));
+      const removed = await service.removeAll(ALICE);
+      assert.equal(removed.ok === false && removed.status, 429);
+
+      release();
+      assert.equal((await upload).ok, true);
+      assert.equal((await service.removeAll(ALICE)).ok, true);
+      assert.equal(await repository.find(TEST_GUILD, ALICE), null);
+      assert.equal(await service.ownFile(ALICE, '0'), null);
+    },
+    { sanitize: async data => decoding.then(() => acceptingSanitizer(data)) },
+  );
+});
 
 test('ménage : un fichier écrit sans fiche (crash) est effacé après le délai de grâce', () =>
   withHarness(async ({ service, repository, storage, root }) => {

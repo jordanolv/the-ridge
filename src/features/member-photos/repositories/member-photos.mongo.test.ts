@@ -37,8 +37,11 @@ describe('fiches Mes photos sur une vraie Mongo', { skip: MONGO_URI ? false : 'M
 
   test('validation liée à la révision, annulée par un remplacement, effacée avec la fiche', async () => {
     await repository.savePhotos(GUILD, ALICE, null, [photo(0, 'a'), photo(1, 'b')], at);
-    assert.equal(await repository.review(GUILD, ALICE, 2, { status: 'approved', revision: 2, reviewerId: 'j', reviewedAt: at }), null);
-    assert.equal((await repository.review(GUILD, ALICE, 1, { status: 'approved', revision: 1, reviewerId: 'j', reviewedAt: at }))?.review?.status, 'approved');
+    const generation = (await repository.find(GUILD, ALICE))!.generation;
+    assert.match(generation, /^[0-9a-f-]{36}$/);
+    assert.equal(await repository.review(GUILD, ALICE, { generation, revision: 2 }, { status: 'approved', revision: 2, reviewerId: 'j', reviewedAt: at }), null);
+    assert.equal(await repository.review(GUILD, ALICE, { generation: 'autre', revision: 1 }, { status: 'approved', revision: 1, reviewerId: 'j', reviewedAt: at }), null);
+    assert.equal((await repository.review(GUILD, ALICE, { generation, revision: 1 }, { status: 'approved', revision: 1, reviewerId: 'j', reviewedAt: at }))?.review?.status, 'approved');
 
     await repository.savePhotos(GUILD, ALICE, 1, [photo(0, 'a'), photo(1, 'c')], at);
     assert.equal((await repository.find(GUILD, ALICE))?.review?.status, 'pending');
@@ -46,5 +49,8 @@ describe('fiches Mes photos sur une vraie Mongo', { skip: MONGO_URI ? false : 'M
     assert.deepEqual((await repository.removeAll(GUILD, ALICE))?.photos.map(entry => entry.fileId), ['a', 'c']);
     assert.equal(await repository.find(GUILD, ALICE), null);
     assert.equal((await repository.listAll()).length, 0);
+
+    await repository.savePhotos(GUILD, ALICE, null, [photo(0, 'd')], at);
+    assert.notEqual((await repository.find(GUILD, ALICE))?.generation, generation);
   });
 });
