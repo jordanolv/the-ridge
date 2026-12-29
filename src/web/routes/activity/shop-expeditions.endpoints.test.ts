@@ -119,6 +119,7 @@ test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200
       }),
       activeRentals: async () => [],
       activeCardTheme: async () => null,
+      ownedCardThemes: async () => [],
       supportsGradient: () => true,
       purchase: async req => {
         const item = findItem(req.itemId)!;

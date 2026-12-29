@@ -10,10 +10,12 @@ import { rect, type Rect } from '../engine/geometry';
 import type { ThemeStyle } from '../engine/themes';
 import { defineTab } from './tab';
 
+export type { ResultGame };
+
 const COLUMN_WIDTH = 344;
 const column = (i: number) => 28 + i * (COLUMN_WIDTH + 22);
 
-const PANELS = {
+export const PANELS = {
   duels: [0, 1, 2, 3].map(i => rect(column(i), 28, COLUMN_WIDTH, 200)),
   servers: [0, 1, 2, 3].map(i => rect(column(i), 250, COLUMN_WIDTH, 200)),
   quiz: rect(28, 472, 710, 400),
@@ -22,21 +24,21 @@ const PANELS = {
 
 const LAYOUT = { id: 'jeux', panels: [...PANELS.duels, ...PANELS.servers, PANELS.quiz, PANELS.record] };
 
-const DUELS = [
+export const DUELS = [
   { key: 'shifumi', title: '✊ Shifumi' },
   { key: 'puissance4', title: '🔴 Puissance 4' },
   { key: 'morpion', title: '⭕ Morpion' },
   { key: 'battle', title: '⚔️ Battle' },
 ] as const;
 
-const SERVER_GAMES: { key: ResultGame; title: string; wins: string; attempts: string }[] = [
+export const SERVER_GAMES: { key: ResultGame; title: string; wins: string; attempts: string }[] = [
   { key: 'bingo', title: '🎯 Bingo', wins: 'victoires', attempts: 'coups joués' },
   { key: 'justePrix', title: '💰 Juste Prix', wins: 'victoires', attempts: 'manches jouées' },
   { key: 'avalanche', title: '🏔️ Avalanche', wins: 'victoires', attempts: 'parties jouées' },
   { key: 'enigme', title: '🧩 Énigme', wins: 'podiums en or', attempts: 'énigmes tentées' },
 ];
 
-interface Score {
+export interface Score {
   wins: number;
   losses: number;
   attempts: number;
@@ -49,7 +51,7 @@ export interface GamesData {
 }
 
 const score = (stats?: Partial<Score>): Score => ({ wins: stats?.wins ?? 0, losses: stats?.losses ?? 0, attempts: stats?.attempts ?? 0 });
-const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+export const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 function headline(value: string, label: string): CardNode {
   return box(

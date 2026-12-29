@@ -70,7 +70,7 @@ export function leaderboardMessage(
       const top = rows[0];
       return {
         name: meta ? `${meta.label} (${meta.format})` : playlist,
-        value: top ? `<@${top.discordId}>\n${tierInfo(top.rank.tier).label} · ${formatNumber(top.rank.mmr)} MMR` : 'Personne',
+        value: top ? `<@${top.discordId}>\n${rankField(top.rank)}` : 'Personne',
         inline: true,
       };
     }))

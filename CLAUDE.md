@@ -245,6 +245,12 @@ boutons, le fond flouté et le test de rendu suivent tout seuls.
   Pseudo et montants rétrécissent (`textFit`), jamais tronqués.
 - Le flou sous les panneaux est cuit une fois par thème × onglet (`engine/backdrop.ts`),
   préparé au démarrage (`ready`) : un `backdrop-filter` direct doublerait le temps de rendu.
+- Le design (`theme`) est celui de **qui demande** la carte (`viewerTheme`), pas du profil affiché. Un thème peut
+  changer de moteur de rendu (`"look"` dans `<id>.json`) : le design `2026` rend l'ancienne DA par
+  `looks/2026/` (une mise en page par onglet, même `load`). Nouvel onglet = sa mise en page 2026 aussi, sinon
+  repli sur le thème par défaut (`classique`, affiché « 2027 »). Un achat n'équipe rien : on équipe depuis
+  l'inventaire de l'Activity. Le 2026 se vend à vie (`profil.ownedCardThemes`, prix dans
+  `PERMANENT_CARD_THEME_PRICES`), les autres designs se louent. Règles dans `docs/shop.md`.
 - Aperçu sans bot : `npm run preview:images -- --only me [--theme <id>]` (voir § Images générées).
 
 ## Images générées (`src/shared/visual-identity/`)
@@ -273,6 +279,10 @@ licence dans `assets/fonts/`). Le module partagé fournit les briques : `palette
   et bleues de la DA (`assets/cards/classique.jpg`), panneaux transparents (`panelOpacity` 0) : seules les zones
   ouvertes (`openPanel`) d'un design acheté prennent un fond pour rester lisibles. Le grain porte le PNG à ~0,9 Mo.
 - Les visuels produits gardent leurs couleurs : badges de rank, raretés RL et Peak Hunters, art des objets.
+- Les images RL demandées par un membre (`/rl rank`, `/rl classement`, boutons du Refuge) prennent la DA de son design
+  équipé (`memberCardLook`, `src/shared/card-theme/`) ; sans demandeur (podium, boutique du cron), DA par défaut. Une
+  vitrine de la boutique, message partagé, garde la DA de l'auteur du message (`interactionMetadata`, aucun pour le
+  cron), jamais celle de qui pagine. Le cache de la boutique est rangé par DA.
 - Hors périmètre : Peak Hunters (canvas : carte, bandeau de pack, révélation), cartes TCG, panneaux du Refuge.
 - Aperçu sans bot ni base, données fictives réutilisables (`tabs/samples.ts`, `rocket-league/testing/`) :
 
@@ -332,8 +342,8 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   que la collection d'un autre membre), `discover` la sous-page `home?section=discover` avec « Retour à l'accueil ».
 - **Sous-onglets** : la page n'est remontée que quand la vue change, jamais pour un paramètre (`section`,
   `user`…). Une barre de sous-onglets reste donc fixe ; seul le conteneur du contenu porte une `key` et
-  `animate-fade-in`, sauf s'il contient un élément `backdrop-filter` collant (barre de filtres de Stats) : le fondu y
-  laisse une bande claire au survol (`e2e/home-glass.mjs`). Une page qui lit un paramètre doit suivre ses changements
+  `animate-fade-in`, sauf sur Stats. Un panneau collant reste opaque, jamais de `backdrop-filter` : au survol, son flou
+  laisse une bande claire sur les cartes en verre (`e2e/home-glass.mjs`, garde `lib/sticky-glass.test.ts`). Une page qui lit un paramètre doit suivre ses changements
   sans compter sur un remontage.
 - **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
   message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*

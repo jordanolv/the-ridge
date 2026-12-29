@@ -58,6 +58,7 @@ function normalizeHex(input: string): string | null {
 }
 
 function quantityText(item: ShopItemInfo, qty: number): string {
+  if (item.forever) return 'À vie';
   if (!item.durationDays) return `×${qty}`;
   const months = Math.round((item.durationDays * qty) / 30);
   return months <= 1 ? '1 mois' : `${months} mois`;
@@ -79,6 +80,8 @@ function failureMessage(reason: ShopBuyFailureReason, packLimit: number, currenc
       return 'La livraison a échoué — ton solde n’a pas été débité (ou a été remboursé).';
     case 'busy':
       return 'Cet achat est déjà en cours de traitement. Patiente un instant puis réessaie.';
+    case 'owned':
+      return 'Ce design est déjà à toi, rien n’a été débité : équipe-le depuis ton inventaire.';
     default:
       return 'Article introuvable.';
   }
@@ -572,6 +575,71 @@ function VariantCosmeticCard({
   );
 }
 
+function ForeverThemeCard({
+  item,
+  forever,
+  shop,
+  delay,
+  navigate,
+  onRequestBuy,
+}: {
+  item: ShopItemInfo;
+  forever: NonNullable<ShopItemInfo['forever']>;
+  shop: ShopSummary;
+  delay: number;
+  navigate: Navigate;
+  onRequestBuy: (pending: PendingPurchase) => void;
+}) {
+  const { currencySymbol } = useBranding();
+  const insufficientFunds = item.price > shop.wallet.balance;
+
+  return (
+    <Card delay={delay} className="flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="flex items-center gap-2 text-lg font-black tracking-tight">
+              <Sparkles size={18} className="text-glow-cyan" />
+              {item.label}
+            </h3>
+            {forever.owned && <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">À toi pour toujours</Badge>}
+          </div>
+          <p className="mt-1 text-sm text-white/55">{item.description}</p>
+        </div>
+        <Badge className="shrink-0 text-white/80">
+          {formatNumber(item.price)} {currencySymbol} · à vie
+        </Badge>
+      </div>
+
+      <div className="mt-auto">
+        {forever.owned ? (
+          <button
+            type="button"
+            onClick={() => navigate('inventory')}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15"
+          >
+            <Backpack size={16} />
+            Équiper ou retirer dans l’inventaire
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!shop.open || insufficientFunds}
+            onClick={() => onRequestBuy({ item, quantity: 1, requestId: crypto.randomUUID() })}
+            className="w-full rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet py-2.5 text-sm font-semibold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-white/40"
+          >
+            {!shop.open
+              ? 'Boutique fermée'
+              : insufficientFunds
+                ? `Manque ${formatNumber(item.price - shop.wallet.balance)} ${currencySymbol}`
+                : `Acheter à vie — ${formatNumber(item.price)} ${currencySymbol}`}
+          </button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function ConfirmPurchaseModal({
   pending,
   shop,
@@ -637,7 +705,7 @@ function ConfirmPurchaseModal({
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <dt className="text-white/55">{pending.item.durationDays ? 'Durée' : 'Quantité'}</dt>
+            <dt className="text-white/55">{pending.item.durationDays || pending.item.forever ? 'Durée' : 'Quantité'}</dt>
             <dd className="font-semibold">{quantityText(pending.item, pending.quantity)}</dd>
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
@@ -695,6 +763,7 @@ function PurchaseReceiptBanner({
   const { currencySymbol } = useBranding();
   const hasInventoryView = useMemo(() => VIEWS.some(view => view.id === 'inventory'), []);
   const isPack = receipt.packTier !== null;
+  const isCardTheme = receipt.itemId === 'profile-theme' || receipt.forever;
 
   return (
     <Card className="border-emerald-400/30 bg-emerald-400/[0.08]">
@@ -710,8 +779,15 @@ function PurchaseReceiptBanner({
             <p className="mt-1 text-sm text-emerald-200/80">
               {formatNumber(receipt.total)} {currencySymbol} débités · Solde actuel : {formatNumber(receipt.wallet.balance)} {currencySymbol}
               {receipt.expiresAt ? ` · Actif jusqu’au ${formatDate(receipt.expiresAt)}` : ''}
+              {receipt.forever ? ' · À toi pour toujours' : ''}
             </p>
-            {!isPack && !hasInventoryView && (
+            {isCardTheme && (
+              <p className="mt-1 text-xs text-white/60">
+                Pas encore équipé : choisis-le dans ton inventaire pour habiller <span className="font-mono">/me</span> et{' '}
+                <span className="font-mono">/rl</span>.
+              </p>
+            )}
+            {!isPack && !isCardTheme && !hasInventoryView && (
               <p className="mt-1 text-xs text-white/60">
                 Retrouve tes cosmétiques actifs dans <span className="font-mono">/me</span> (onglet Inventaire).
               </p>
@@ -736,7 +812,7 @@ function PurchaseReceiptBanner({
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-4 py-2 text-sm font-bold text-night-950 transition hover:brightness-110"
             >
               <Backpack size={16} />
-              Voir mon inventaire
+              {isCardTheme ? 'Équiper dans l’inventaire' : 'Voir mon inventaire'}
             </button>
           ) : (
             <button
@@ -872,11 +948,12 @@ export function Shop({
           ...current,
           wallet: result.wallet,
           packStock: result.packStock,
-          activeCardTheme:
-            result.itemId === 'profile-theme' && result.variantId ? result.variantId : current.activeCardTheme,
           items: current.items.map(item => {
             if (item.packTier) {
               return { ...item, ownedPacks: result.packStock[item.packTier] };
+            }
+            if (item.id === result.itemId && item.forever) {
+              return { ...item, forever: { ...item.forever, owned: true } };
             }
             if (item.id === result.itemId && result.expiresAt) {
               return {
@@ -971,6 +1048,8 @@ export function Shop({
           {itemsOf('cosmetics').map((item, index) =>
             item.colorPicker ? (
               <ColorRoleCard key={item.id} item={item} shop={shop} user={user} delay={100 + index * 60} onRequestBuy={setPending} />
+            ) : item.forever ? (
+              <ForeverThemeCard key={item.id} item={item} forever={item.forever} shop={shop} delay={100 + index * 60} navigate={navigate} onRequestBuy={setPending} />
             ) : (
               <VariantCosmeticCard key={item.id} item={item} shop={shop} delay={100 + index * 60} onRequestBuy={setPending} />
             ),

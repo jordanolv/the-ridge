@@ -69,6 +69,8 @@ export const shopGateway: ShopGateway = {
     return user?.profil?.cardTheme ?? null;
   },
 
+  ownedCardThemes: userId => ShopService.ownedCardThemes(userId),
+
   supportsGradient: guild => (guild ? guildSupportsGradient(guild) : false),
 
   async purchase(request) {

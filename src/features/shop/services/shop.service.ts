@@ -11,13 +11,14 @@ import { parisWeekKey } from '../../../shared/time/week-key';
 import { ColorRoleService } from './color-role.service';
 import {
   PACK_WEEKLY_BUDGET,
+  cardThemeAfterPurchase,
   findItem,
   packTierOf,
   type ShopItem,
   type ShopVariant,
   type ShopWallet,
 } from '../catalog';
-import { executeShopPurchase, type ShopPurchaseFailure, type ShopPurchaseResult } from './shop-purchase';
+import { executeShopPurchase, shopReceipt, type ShopPurchaseFailure, type ShopPurchaseResult } from './shop-purchase';
 import { tcgGateway } from '../../../shared/tcg';
 
 const LOG_FEATURE = '🛒 Boutique';
@@ -35,7 +36,7 @@ async function isRedenominated(): Promise<boolean> {
   return redenominated;
 }
 
-export type PurchaseFailure = 'closed' | 'soon' | 'variant' | 'limit' | 'funds' | 'grant';
+export type PurchaseFailure = 'closed' | 'soon' | 'variant' | 'limit' | 'funds' | 'grant' | 'owned';
 export type PurchaseResult =
   | { ok: true; expiresAt?: Date; wallet: ShopWallet }
   | { ok: false; reason: PurchaseFailure };
@@ -64,15 +65,20 @@ async function grantForUser(
       if (!member) throw new Error(`Membre Discord introuvable pour appliquer le rôle coloré de ${userId}`);
       await ColorRoleService.apply(member, variant!);
       return;
-    case 'profile-theme':
-      await UserModel.updateOne({ discordId: userId }, { $set: { 'profil.cardTheme': variant!.id } });
+    case 'profile-theme': {
+      const user = await UserModel.findOne({ discordId: userId }, { 'profil.cardTheme': 1, 'profil.ownedCardThemes': 1 }).lean();
+      const equipped = user?.profil?.cardTheme ?? null;
+      if (cardThemeAfterPurchase(equipped, variant!.id, user?.profil?.ownedCardThemes) !== equipped) {
+        await UserModel.updateOne({ discordId: userId, 'profil.cardTheme': equipped }, { $unset: { 'profil.cardTheme': '' } });
+      }
       return;
+    }
     default:
       throw new Error(`Aucune livraison définie pour l'article ${item.id}`);
   }
 }
 
-async function revokeItem(guild: Guild, userId: string, itemId: string): Promise<void> {
+async function revokeItem(guild: Guild, userId: string, itemId: string, variantId: string | undefined): Promise<void> {
   switch (itemId) {
     case 'role-color': {
       const member = await guild.members.fetch(userId).catch(() => null);
@@ -80,7 +86,7 @@ async function revokeItem(guild: Guild, userId: string, itemId: string): Promise
       return;
     }
     case 'profile-theme':
-      await UserModel.updateOne({ discordId: userId }, { $unset: { 'profil.cardTheme': '' } });
+      if (variantId) await UserModel.updateOne({ discordId: userId, 'profil.cardTheme': variantId }, { $unset: { 'profil.cardTheme': '' } });
       return;
     default:
       console.warn(`[Shop] Expiration ignorée : aucune révocation pour ${itemId}`);
@@ -115,6 +121,7 @@ export class ShopService {
         reservePackBudget: (userId, weekKey, amount, cap) => PackBudgetRepository.reserve(userId, weekKey, amount, cap),
         releasePackBudget: (userId, weekKey, amount) => PackBudgetRepository.release(userId, weekKey, amount),
         tryDebit: (userId, amount) => UserService.tryDebit(userId, amount),
+        buyCardThemeForever: (userId, themeId, amount, receipt) => UserService.buyCardThemeForever(userId, themeId, amount, receipt),
         refund: async (userId, amount) => {
           await UserModel.updateOne({ discordId: userId }, { $inc: { 'profil.money': amount } });
         },
@@ -131,6 +138,7 @@ export class ShopService {
         logBurn: (userId, amount, reason, requestId) =>
           LogService.economy(userId, amount, reason, LOG_FEATURE, 'burn', requestId ? `shop:${requestId}` : undefined),
         findCommitted: async (userId, requestId, targetItem) => {
+          if (targetItem.cardTheme) return (await UserService.hasDebitReceipt(userId, shopReceipt(requestId))) ? { expiresAt: null } : null;
           const committed = await LogService.hasEconomyRef(userId, `shop:${requestId}`, 'burn');
           if (!committed) return null;
           if (!targetItem.durationDays) return { expiresAt: null };
@@ -168,6 +176,10 @@ export class ShopService {
     return { ok: true, expiresAt: result.expiresAt, wallet: result.wallet };
   }
 
+  static ownedCardThemes(userId: string): Promise<string[]> {
+    return UserService.ownedCardThemes(userId);
+  }
+
   static async getWallet(userId: string): Promise<ShopWallet> {
     const [balance, spent] = await Promise.all([
       this.getBalance(userId),
@@ -187,7 +199,7 @@ export class ShopService {
 
     for (const rental of due) {
       try {
-        await revokeItem(guild, rental.userId, rental.itemId);
+        await revokeItem(guild, rental.userId, rental.itemId, rental.variantId);
         await ShopRentalRepository.remove(rental.userId, rental.itemId);
         revoked++;
       } catch (err) {

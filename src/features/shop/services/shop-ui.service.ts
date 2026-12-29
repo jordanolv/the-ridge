@@ -51,7 +51,7 @@ function homeId(category: ShopCategoryId, qty = 1): string {
 
 /** Un consommable s'achète en un clic depuis le catalogue ; une location passe par l'écran de l'article. */
 function catalogButtonId(item: ShopItem, qty: number): string {
-  return item.durationDays ? viewId(item.id, undefined, 1) : buyId(item.id, undefined, qty);
+  return item.durationDays || item.cardTheme ? viewId(item.id, undefined, 1) : buyId(item.id, undefined, qty);
 }
 
 function buyId(itemId: string, variantId: string | undefined, qty: number): string {
@@ -59,7 +59,7 @@ function buyId(itemId: string, variantId: string | undefined, qty: number): stri
 }
 
 function priceLine(item: ShopItem): string {
-  return `**${item.price}** ${rc()}${item.durationDays ? ` · ${item.durationDays} jours` : ''}`;
+  return `**${item.price}** ${rc()}${item.durationDays ? ` · ${item.durationDays} jours` : ''}${item.cardTheme ? ' · à vie' : ''}`;
 }
 
 function relative(date: Date): string {
@@ -101,9 +101,13 @@ function buildCategoryRow(active: ShopCategoryId, qty: number, packsRetired: boo
   );
 }
 
-function canBuyFromCatalog(item: ShopItem, qty: number, wallet: ShopWallet): boolean {
-  if (item.soon) return false;
-  if (item.durationDays) return true;
+const isOwned = (item: ShopItem, owned: readonly string[]) => item.cardTheme !== undefined && owned.includes(item.cardTheme);
+
+const ALREADY_OWNED_HINT = 'Déjà à toi : équipe-le ou retire-le quand tu veux dans l\'inventaire de l\'Activity (🎒).';
+
+function canBuyFromCatalog(item: ShopItem, qty: number, wallet: ShopWallet, owned: readonly string[] = []): boolean {
+  if (item.soon || isOwned(item, owned)) return false;
+  if (item.durationDays || item.cardTheme) return true;
   const total = item.price * qty;
   return wallet.balance >= total && (!packTierOf(item) || wallet.packBudgetLeft >= total);
 }
@@ -115,13 +119,21 @@ function packBudgetLine(left: number): string {
     : `-# 🧗 Limite de la semaine atteinte (${PACK_WEEKLY_BUDGET} ${rc()} en packs) — elle repart à zéro lundi`;
 }
 
-function catalogButtonLabel(item: ShopItem, qty: number): string {
+function catalogButtonLabel(item: ShopItem, qty: number, owned: readonly string[]): string {
   if (item.soon) return 'Bientôt';
-  if (item.durationDays || qty === 1) return `${item.price}`;
+  if (isOwned(item, owned)) return 'Possédé';
+  if (item.durationDays || item.cardTheme || qty === 1) return `${item.price}`;
   return `×${qty} — ${item.price * qty}`;
 }
 
-export function buildCatalogContainer(user: User, wallet: ShopWallet, wanted: ShopCategoryId, qty: number, packsRetired = false): ContainerBuilder {
+export function buildCatalogContainer(
+  user: User,
+  wallet: ShopWallet,
+  wanted: ShopCategoryId,
+  qty: number,
+  packsRetired = false,
+  ownedCardThemes: readonly string[] = [],
+): ContainerBuilder {
   const category =
     shownItems(wanted, packsRetired).length > 0 ? wanted : (SHOP_CATEGORIES.find(candidate => shownItems(candidate.id, packsRetired).length > 0)?.id ?? wanted);
   const header = [
@@ -141,10 +153,10 @@ export function buildCatalogContainer(user: User, wallet: ShopWallet, wanted: Sh
   for (const item of items) {
     const button = new ButtonBuilder()
       .setCustomId(catalogButtonId(item, qty))
-      .setLabel(catalogButtonLabel(item, qty))
-      .setStyle(item.soon ? ButtonStyle.Secondary : ButtonStyle.Primary)
-      .setDisabled(!canBuyFromCatalog(item, qty, wallet));
-    if (!item.soon) button.setEmoji(rc());
+      .setLabel(catalogButtonLabel(item, qty, ownedCardThemes))
+      .setStyle(item.soon || isOwned(item, ownedCardThemes) ? ButtonStyle.Secondary : ButtonStyle.Primary)
+      .setDisabled(!canBuyFromCatalog(item, qty, wallet, ownedCardThemes));
+    if (!item.soon && !isOwned(item, ownedCardThemes)) button.setEmoji(rc());
 
     container.addSeparatorComponents(new SeparatorBuilder());
     container.addSectionComponents(
@@ -158,7 +170,7 @@ export function buildCatalogContainer(user: User, wallet: ShopWallet, wanted: Sh
     );
   }
 
-  if (items.some(item => !item.durationDays)) {
+  if (items.some(item => !item.durationDays && !item.cardTheme)) {
     const quantityHint = items.some(item => packTierOf(item))
       ? `${packBudgetLine(wallet.packBudgetLeft)}\n-# Quantité à acheter`
       : '-# Quantité à acheter';
@@ -185,21 +197,25 @@ export function buildItemContainer(
   item: ShopItem,
   variant: ShopVariant | undefined,
   qty: number,
+  ownedCardThemes: readonly string[] = [],
 ): ContainerBuilder {
-  const total = item.price * qty;
+  const quantity = item.cardTheme ? 1 : qty;
+  const total = item.price * quantity;
   const needsVariant = Boolean(item.variants || item.colorPicker) && !variant;
   const affordable = balance >= total;
+  const owned = isOwned(item, ownedCardThemes);
 
   const lines = [
     `## ${item.emoji} ${item.label}`,
     `-# ${item.description}`,
     '',
     ...(item.colorPicker && variant ? [colorLine(variant)] : []),
-    `Quantité : **${quantityLabel(item, qty)}**`,
+    item.cardTheme ? 'Achat unique, **à vie**' : `Quantité : **${quantityLabel(item, quantity)}**`,
     `Total : **${total}** ${rc()}  ·  solde **${balance}** ${rc()}`,
   ];
 
-  if (needsVariant) lines.push('', item.colorPicker ? '-# Choisis une couleur toute prête, ou tape la tienne.' : '-# Choisis une couleur ci-dessous.');
+  if (owned) lines.push('', `-# ✅ ${ALREADY_OWNED_HINT}`);
+  else if (needsVariant) lines.push('', item.colorPicker ? '-# Choisis une couleur toute prête, ou tape la tienne.' : '-# Choisis une couleur ci-dessous.');
   else if (!affordable) lines.push('', `-# ❌ Il te manque **${total - balance}** ${rc()}.`);
 
   const container = new ContainerBuilder()
@@ -209,16 +225,18 @@ export function buildItemContainer(
   if (item.colorPicker) addColorPicker(container, item, variant, qty);
   else if (item.variants) addVariantSelect(container, item, item.variants, variant, qty);
 
-  container.addActionRowComponents(buildQuantityRow(quantityLabel(item, qty), qty, q => viewId(item.id, variant?.id, q)));
+  if (!item.cardTheme) {
+    container.addActionRowComponents(buildQuantityRow(quantityLabel(item, quantity), quantity, q => viewId(item.id, variant?.id, q)));
+  }
 
   return container.addActionRowComponents(
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
-        .setCustomId(buyId(item.id, variant?.id, qty))
-        .setLabel(`Acheter — ${total}`)
-        .setEmoji(rc())
+        .setCustomId(buyId(item.id, variant?.id, quantity))
+        .setLabel(owned ? 'Déjà à toi' : `Acheter — ${total}`)
+        .setEmoji(owned ? '✅' : rc())
         .setStyle(ButtonStyle.Success)
-        .setDisabled(needsVariant || !affordable),
+        .setDisabled(owned || needsVariant || !affordable),
       new ButtonBuilder()
         .setCustomId(homeId(item.category))
         .setLabel('Retour')
@@ -355,12 +373,19 @@ export function buildResultContainer(
   const packTier = packTierOf(item);
   const lines = [
     `## ✅ ${label}`,
-    expiresAt ? `-# Actif jusqu'au ${relative(expiresAt)}` : `-# ${quantityLabel(item, qty)} ajouté à ton inventaire.`,
+    expiresAt
+      ? `-# Actif jusqu'au ${relative(expiresAt)}`
+      : item.cardTheme
+        ? '-# À toi pour toujours, sans expiration.'
+        : `-# ${quantityLabel(item, qty)} ajouté à ton inventaire.`,
     '',
     `Il te reste **${wallet.balance}** ${rc()}`,
   ];
   if (packTier) {
     lines.push('', '-# Tes packs t\'attendent dans `/me onglet:Inventaire`, tu peux les ouvrir quand tu veux.', packBudgetLine(wallet.packBudgetLeft));
+  }
+  if (item.id === 'profile-theme' || item.cardTheme) {
+    lines.push('', '-# Pas encore équipé : choisis-le dans l\'inventaire de l\'Activity (🎒) pour habiller `/me` et `/rl`.');
   }
 
   const buttons = new ActionRowBuilder<ButtonBuilder>();

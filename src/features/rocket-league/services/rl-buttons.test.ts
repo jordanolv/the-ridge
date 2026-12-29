@@ -12,8 +12,15 @@ const NOW = 1_797_400_000;
 
 const payloads = new Map<string, unknown>();
 
-function interactionIn(channel: FakeChannel, customId: string, failures: Record<string, unknown> = {}) {
-  const interaction = { customId, user: { id: 'alice' }, channel, deferred: false, replied: false };
+function interactionIn(
+  channel: FakeChannel,
+  customId: string,
+  failures: Record<string, unknown> = {},
+  clicker = 'alice',
+  messageAuthor: string | null = null,
+) {
+  const message = { interactionMetadata: messageAuthor ? { user: { id: messageAuthor } } : null };
+  const interaction = { customId, user: { id: clicker }, message, channel, deferred: false, replied: false };
   const record = (name: string) => async (payload?: unknown) => {
     channel.events.push(name);
     if (failures[name]) throw failures[name];
@@ -34,6 +41,10 @@ const archivedPost = () => fakeChannel({ id: 'post', type: ChannelType.PublicThr
 
 async function click(channel: FakeChannel, customId: string, h: ReturnType<typeof rlHarness>, failures: Record<string, unknown> = {}) {
   await runRlButton(interactionIn(channel, customId, failures), () => h.services);
+}
+
+async function clickAs(channel: FakeChannel, customId: string, h: ReturnType<typeof rlHarness>, clicker: string, messageAuthor: string | null) {
+  await runRlButton(interactionIn(channel, customId, {}, clicker, messageAuthor), () => h.services);
 }
 
 async function withTournament(secondChanceTime: number | null = NOW + 4500) {
@@ -122,7 +133,40 @@ test('changer de boutique depuis un post archivé le rouvre avant de remplacer l
   const post = archivedPost();
   await click(post, shopButtonId(snapshot.id, 1), h);
   assert.deepEqual(post.events, ['deferUpdate', 'setArchived:false', 'editReply']);
-  assert.deepEqual(h.renderer.renders, [{ snapshotId: snapshot.id, sectionIndex: 1 }]);
+  assert.deepEqual(h.renderer.renders, [{ snapshotId: snapshot.id, sectionIndex: 1, look: '2027' }]);
+});
+
+test('la boutique publiée par le cron reste en DA par défaut quel que soit le design de celui qui pagine', async () => {
+  const h = rlHarness({ nowS: NOW });
+  const snapshot = await h.snapshots.save({
+    day: '2026-12-16', takenAt: NOW, endsAt: null,
+    sections: [{ title: 'Boutique du jour', lines: [] }, { title: 'Vitrine', lines: [] }],
+  });
+  h.looks.set('alice', '2026');
+  const channel = fakeChannel({ id: 'annonces', type: ChannelType.GuildText });
+  await clickAs(channel, shopButtonId(snapshot.id, 1), h, 'alice', null);
+  await clickAs(channel, shopButtonId(snapshot.id, 0), h, 'bob', null);
+
+  assert.deepEqual(h.renderer.renders.map(render => render.look), ['2027', '2027']);
+});
+
+test('une vitrine lancée par un membre garde son design pendant toute la pagination, sans prendre celui des autres', async () => {
+  const h = rlHarness({ nowS: NOW });
+  const snapshot = await h.snapshots.save({
+    day: '2026-12-16', takenAt: NOW, endsAt: null,
+    sections: [{ title: 'Boutique du jour', lines: [] }, { title: 'Vitrine', lines: [] }],
+  });
+  h.looks.set('carla', '2026');
+  const channel = fakeChannel({ id: 'annonces', type: ChannelType.GuildText });
+  await clickAs(channel, shopButtonId(snapshot.id, 1), h, 'alice', 'carla');
+  await clickAs(channel, shopButtonId(snapshot.id, 0), h, 'bob', 'carla');
+  await clickAs(channel, shopButtonId(snapshot.id, 1), h, 'carla', 'carla');
+
+  assert.deepEqual(h.renderer.renders.map(render => render.look), ['2026', '2026']);
+  h.looks.set('alice', '2026');
+  h.looks.delete('carla');
+  await clickAs(channel, shopButtonId(snapshot.id, 0), h, 'alice', 'carla');
+  assert.deepEqual(h.renderer.renders.map(render => render.look), ['2026', '2026', '2027'], 'l’auteur a retiré son design : la vitrine suit, pas celui qui clique');
 });
 
 test('un ancien message de boutique (texte et image en pièce jointe) devient l embed au premier clic', async () => {

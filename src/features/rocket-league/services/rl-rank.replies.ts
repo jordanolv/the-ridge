@@ -30,25 +30,30 @@ const unavailable = (outcome: 'disabled' | 'failed'): RlCardResult => ({ status:
 export class RlRankCards {
   constructor(private readonly services: RlRankServices) {}
 
-  async rank(lookup: MemberLookup, targetId: string): Promise<RlCardResult> {
+  /** `requesterId` choisit la DA de l'image (son design de carte), `targetId` les ranks affichés. */
+  async rank(lookup: MemberLookup, targetId: string, requesterId: string): Promise<RlCardResult> {
     if (!this.services.enabled) return unavailable('disabled');
     const result = await this.services.ranks.rankOf(targetId);
     if (result.outcome === 'not-linked') return { status: 'not-linked' };
     if (result.outcome !== 'ok') return unavailable(result.outcome);
-    const view = { member: await profileOf(lookup, targetId), epicName: result.link.epicName, ranks: result.ranks, totals: result.totals };
-    const image = await this.services.images.rankCard(view).catch((error) => {
+    const [member, look] = await Promise.all([profileOf(lookup, targetId), this.services.cardLook(requesterId)]);
+    const view = { member, epicName: result.link.epicName, ranks: result.ranks, totals: result.totals };
+    const image = await this.services.images.rankCard(view, look).catch((error) => {
       console.error('[Rocket League] Carte de rank non rendue :', error);
       return null;
     });
     return { status: 'ok', render: (includeActivityButton) => rankMessage(view, image, includeActivityButton) };
   }
 
-  async leaderboard(): Promise<RlCardResult> {
+  async leaderboard(requesterId: string): Promise<RlCardResult> {
     if (!this.services.enabled) return unavailable('disabled');
     const result = await this.services.ranks.standings();
     if (result.outcome !== 'ok') return unavailable(result.outcome);
     const ids = result.standings.flatMap((s) => s.rows.map((r) => r.discordId));
-    const profiles = await this.services.discord.memberProfiles(ids).catch(() => new Map<string, MemberProfile>());
+    const [profiles, look] = await Promise.all([
+      this.services.discord.memberProfiles(ids).catch(() => new Map<string, MemberProfile>()),
+      this.services.cardLook(requesterId),
+    ]);
     const view = {
       linkedCount: result.linkedCount,
       playlists: result.standings.map((s) => ({
@@ -60,7 +65,7 @@ export class RlRankCards {
         })),
       })),
     };
-    const image = await this.services.images.leaderboard(view).catch((error) => {
+    const image = await this.services.images.leaderboard(view, look).catch((error) => {
       console.error('[Rocket League] Classement non rendu :', error);
       return null;
     });

@@ -9,6 +9,7 @@ import type { ProfileTheme } from './themes';
 export interface Layout {
   id: string;
   panels: Rect[];
+  radius?: number;
 }
 
 export const backdropSrc = (theme: ProfileTheme, layout: Layout) => `backdrop:${theme.id}:${layout.id}`;
@@ -31,7 +32,7 @@ async function bake(theme: ProfileTheme, layout: Layout): Promise<ImageSource> {
         top: panel.y,
         width: panel.width,
         height: panel.height,
-        borderRadius: PANEL_RADIUS,
+        borderRadius: layout.radius ?? PANEL_RADIUS,
         backdropFilter: `blur(${theme.style.blur}px)`,
       }),
     ),

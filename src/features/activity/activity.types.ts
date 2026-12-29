@@ -417,6 +417,8 @@ export interface ShopItemInfo {
   colorPicker: boolean;
   variants: ShopVariantInfo[];
   activeRental: ShopRentalInfo | null;
+  /** Design de carte vendu à vie : un seul achat, `owned` une fois acheté. */
+  forever: { themeId: string; owned: boolean } | null;
 }
 
 export interface ShopPackBudget {
@@ -443,7 +445,7 @@ export interface ShopSummary {
   activeCardTheme: string | null;
 }
 
-export type ShopBuyFailureReason = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy';
+export type ShopBuyFailureReason = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy' | 'owned';
 
 export type ShopBuyResult =
   | {
@@ -457,6 +459,7 @@ export type ShopBuyResult =
       quantity: number;
       total: number;
       expiresAt: number | null;
+      forever: boolean;
       packTier: ExpeditionTierName | null;
       wallet: ShopWalletInfo;
       packStock: Record<ExpeditionTierName, number>;

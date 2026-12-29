@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { DEFAULT_CARD_LOOK, type CardLook } from '../../../../../shared/visual-identity/card-look';
 import { SHEET, SKY } from '../../../../../shared/visual-identity/palette';
 import { parseThemeConfig, type ThemeStyle } from './theme-config';
 
@@ -9,6 +10,7 @@ export interface ProfileTheme {
   id: string;
   label: string;
   background: string;
+  look: CardLook;
   style: ThemeStyle;
 }
 
@@ -31,13 +33,19 @@ function prettify(slug: string): string {
 function loadTheme(file: string): ProfileTheme {
   const id = path.basename(file, path.extname(file));
   const configFile = path.join(THEMES_DIR, `${id}.json`);
-  const { label, style, problems } = fs.existsSync(configFile)
+  const { label, look, style, problems } = fs.existsSync(configFile)
     ? parseThemeConfig(fs.readFileSync(configFile, 'utf-8'))
-    : { label: undefined, style: {}, problems: [] };
+    : { label: undefined, look: undefined, style: {}, problems: [] };
 
   for (const problem of problems) console.warn(`[ProfileCard] assets/cards/${id}.json : ${problem} — valeur ignorée`);
 
-  return { id, label: label ?? prettify(id), background: path.join(THEMES_DIR, file), style: { ...DEFAULT_STYLE, ...style } };
+  return {
+    id,
+    label: label ?? prettify(id),
+    background: path.join(THEMES_DIR, file),
+    look: look ?? DEFAULT_CARD_LOOK,
+    style: { ...DEFAULT_STYLE, ...style },
+  };
 }
 
 let cache: ProfileTheme[] | null = null;

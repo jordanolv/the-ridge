@@ -18,9 +18,11 @@ import { rect } from '../engine/geometry';
 import type { ThemeStyle } from '../engine/themes';
 import { defineTab } from './tab';
 
+export { EXPEDITION_TIER_CONFIG, FRAGMENTS_PER_EXPEDITION, PACK_CARDS, findItem, formatHex };
+
 const PACK_WIDTH = 466;
 
-const PANELS = {
+export const PANELS = {
   packs: [0, 1, 2].map(i => rect(28 + i * (PACK_WIDTH + 23), 28, PACK_WIDTH, 420)),
   expeditions: rect(28, 470, 710, 402),
   rentals: rect(760, 470, 712, 402),
@@ -29,7 +31,7 @@ const PANELS = {
 const LAYOUT = { id: 'inventaire', panels: [...PANELS.packs, PANELS.expeditions, PANELS.rentals] };
 
 const TIERS: ExpeditionTier[] = ['sentier', 'falaise', 'sommet'];
-const MAX_RENTALS = 4;
+export const MAX_RENTALS = 4;
 const DAY_MS = 86_400_000;
 
 export interface InventoryData {
@@ -66,7 +68,7 @@ async function loadRentals(userId: string): Promise<InventoryData['rentals']> {
   });
 }
 
-const tierIcon = (icon: Buffer | null, size: number) => (icon ? image(icon, { width: size, height: size }) : box({ width: size }));
+export const tierIcon = (icon: Buffer | null, size: number) => (icon ? image(icon, { width: size, height: size }) : box({ width: size }));
 
 function packPanel(row: InventoryData['tiers'][number], index: number, style: ThemeStyle): CardNode {
   const { label, color } = EXPEDITION_TIER_CONFIG[row.tier];

@@ -1,3 +1,5 @@
+import type { CardLook } from '../../shared/visual-identity/card-look';
+
 export type RankedPlaylist = 'duel' | 'doubles' | 'standard';
 
 export interface PrimeSkillRow {
@@ -166,10 +168,11 @@ export interface MemberProfile {
   avatar: Buffer | null;
 }
 
+/** Sans `look`, la DA par défaut : c'est le cas de tout ce qui part sans demandeur (podium du lundi). */
 export interface RlRankImages {
-  rankCard(view: RankCardView): Promise<Buffer>;
-  leaderboard(view: LeaderboardView): Promise<Buffer>;
-  podium(view: PodiumView): Promise<Buffer>;
+  rankCard(view: RankCardView, look?: CardLook): Promise<Buffer>;
+  leaderboard(view: LeaderboardView, look?: CardLook): Promise<Buffer>;
+  podium(view: PodiumView, look?: CardLook): Promise<Buffer>;
 }
 
 export interface RankCardView {

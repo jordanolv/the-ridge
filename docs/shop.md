@@ -88,7 +88,8 @@ Référence de revenu : **paie médiane 237 RC / semaine**, soit ~1 030 / mois.
 | Pack Sentier — 3 cartes | 15 | consommable | ✅ validé |
 | Pack Falaise — 5 cartes | 25 | consommable | ✅ validé |
 | Pack Sommet — 5 cartes | 45 | consommable | ✅ validé |
-| Design de carte `/me` | 50 | 30 j | ✅ validé |
+| Design de carte `/me` (location) | 50 | 30 j | ✅ validé |
+| Design 2026 | 750 | permanent | ✅ validé (Jordan, 29/12/2026) |
 | Emoji perso | 300 | permanent | 🟡 proposé |
 | Le Sommet | 10 000+ | permanent, unique | 🟡 proposé (§7) |
 
@@ -233,7 +234,8 @@ sombre reste lisible sans réglage de plus.
 { "label": "Crépuscule", "panelColor": "#2b1d3a", "panelOpacity": 0.5, "blur": 14, "accent": "#f5a623" }
 ```
 
-`classique` est le thème gratuit par défaut et doit exister. Pour juger un thème sans
+`classique` est le thème gratuit par défaut et doit exister ; il s'affiche sous le nom **2027**
+(`label` de `classique.json`), l'id reste `classique` pour ne rien migrer. Pour juger un thème sans
 lancer le bot :
 
 ```bash
@@ -243,6 +245,37 @@ npm run preview:images -- --only me --theme <id>
 Le design acheté est stocké dans `profil.cardTheme` — pas lu depuis les locations de
 la boutique. `/me` n'a donc rien à savoir de la boutique, et un thème dont le fichier
 a disparu retombe silencieusement sur le classique au lieu de casser la commande.
+
+**Le design suit celui qui demande l'image, pas le profil affiché.** `/me @membre`, les
+boutons d'onglet (réservés à l'auteur), `/rl rank [membre]`, `/rl classement` et les boutons du
+Refuge qui les ouvrent prennent le design équipé par celui qui lance la commande ou clique. Ce qui
+part sans demandeur reste dans la DA par défaut : boutique du jour publiée par le cron, podium du
+lundi, aperçu de test du podium. Une vitrine de la boutique RL est un message partagé, édité en
+place : elle garde le design de l'auteur du message (`interactionMetadata`), jamais celui de qui
+pagine. La boutique publiée par le cron n'a pas d'auteur, elle reste donc en DA par défaut.
+
+**Le design 2026** (`assets/cards/2026.*`, `"look": "2026"`) est l'ancienne DA, celle
+d'avant les refontes #283 et #285 : fond ciel, panneaux gris translucides arrondis,
+icônes PNG et Roboto seul. Elle ne se règle pas par couleurs : `look` choisit un autre
+moteur de mise en page (`profile-card/looks/2026/`, `rocket-league/services/look-2026/`),
+copie conforme du code de l'époque — rendu identique à l'octet près sur les données
+d'exemple. Un onglet de `/me` ajouté plus tard sans mise en page 2026 s'affiche dans le thème par
+défaut plutôt que d'échouer.
+
+**Le 2026 se vend à vie : 750 RC, une seule fois.** Les designs à vie et leur prix sont dans
+`PERMANENT_CARD_THEME_PRICES` (`shop/catalog.ts`), seul endroit à toucher pour changer un prix ; chacun
+devient un article `card-theme-<id>` et sort des variantes de la location `profile-theme`, dont le prix et
+la durée ne bougent pas. Le droit est `profil.ownedCardThemes`, distinct des locations : ni l'expiration
+d'une location, ni l'achat d'un autre design, ni un déséquipement ne le retire. Le débit, le droit et le
+reçu `shop:<requestId>` (`debitReceipts`) s'écrivent dans **une seule** mise à jour, refusée si le droit
+existe déjà (`UserService.buyCardThemeForever`) : deux achats simultanés, même avec des clés différentes,
+ne débitent qu'une fois, le second répond `owned`. Le burn est journalisé comme tout achat.
+
+**Acheter un design ne l'équipe pas.** Il s'équipe, se retire et se rééquipe gratuitement depuis
+l'inventaire de l'Activity (le design gratuit s'appelle 2027, effet immédiat sur `/me` et `/rl`). La
+location ne couvre qu'un design : en louer un autre que celui équipé remet la carte en 2027, sauf si le
+design équipé est acheté à vie (`cardThemeAfterPurchase`). À l'expiration d'une location
+(`ShopExpiryCron`, toutes les heures), `profil.cardTheme` n'est retiré que s'il porte le design loué.
 
 Une idée de bannière libre uploadée par le joueur a été écartée : une image arbitraire
 sur une carte publique demande une file de modération, c'est-à-dire une feature, pas

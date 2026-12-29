@@ -9,6 +9,7 @@ import { longShop, SAMPLE_SHOP_NOW_S, sparseShop, standardShop, type ShopScenari
 import { MountainService } from '../src/features/peak-hunters/services/mountain.service';
 import { fetchImage } from '../src/features/user/services/profile-card/engine/remote-image';
 import { DEFAULT_STYLE, listThemes, type ProfileTheme } from '../src/features/user/services/profile-card/engine/themes';
+import { DEFAULT_CARD_LOOK } from '../src/shared/visual-identity/card-look';
 import { ProfileCardService } from '../src/features/user/services/profile-card/profile-card.service';
 import { TABS } from '../src/features/user/services/profile-card/tabs';
 import type { PeakHuntersData } from '../src/features/user/services/profile-card/tabs/peak-hunters.tab';
@@ -20,7 +21,8 @@ const USAGE = `Rend les images des commandes Discord avec des données fictives,
 
   --only me,rang,classement,podium,boutique   familles à rendre (défaut : toutes)
   --scenario standard,long,vide                jeux de données (défaut : les trois)
-  --theme classique,sombre                     thèmes de /me (id de assets/cards/) ; « sombre » simule un design acheté
+  --theme classique,2026,sombre                thèmes (id de assets/cards/) ; « sombre » simule un design acheté,
+                                               « 2026 » rend aussi les images Rocket League dans l'ancienne DA
   --photos                                     vraies photos Cloudinary pour l'onglet Peak Hunters (réseau)
   --repeat <n>                                 rend chaque image n fois et affiche le temps médian
   --out <dossier>                              défaut : tmp/previews`;
@@ -51,7 +53,7 @@ function darkTheme(out: string): ProfileTheme {
     <path d="M0 900 L260 420 L420 620 L700 240 L980 640 L1160 460 L1500 900 Z" fill="#151c2c"/>
     <path d="M700 240 L780 360 L730 340 L690 390 L640 330 Z" fill="#e8edf5" opacity="0.8"/>
   </svg>`);
-  return { id: 'sombre', label: 'Sombre (aperçu)', background, style: { ...DEFAULT_STYLE, panelColor: '#1e2837', panelOpacity: 0.62, blur: 14, accent: '#e8a33d' } };
+  return { id: 'sombre', label: 'Sombre (aperçu)', background, look: '2027', style: { ...DEFAULT_STYLE, panelColor: '#1e2837', panelOpacity: 0.62, blur: 14, accent: '#e8a33d' } };
 }
 
 async function withRealPhotos(sample: PeakHuntersData): Promise<PeakHuntersData> {
@@ -98,7 +100,7 @@ async function main() {
 
   for (const scenario of scenarios) {
     if (families.includes('me')) {
-      for (const theme of option('theme') ? themes : [themes[0], themes[themes.length - 1]]) {
+      for (const theme of themes) {
         for (const tab of TABS) {
           const sample = SAMPLE_SCENARIOS[scenario][tab.id];
           const data = tab.id === 'peak-hunters' && process.argv.includes('--photos') ? await withRealPhotos(sample as PeakHuntersData) : sample;
@@ -106,13 +108,16 @@ async function main() {
         }
       }
     }
-    if (families.includes('rang')) await timed(`rl-rang-${scenario}`, () => TakumiRankImages.rankCard(RANK_SCENARIOS.rang[scenario]()));
-    if (families.includes('classement')) await timed(`rl-classement-${scenario}`, () => TakumiRankImages.leaderboard(RANK_SCENARIOS.classement[scenario]()));
-    if (families.includes('podium')) await timed(`rl-podium-${scenario}`, () => TakumiRankImages.podium(RANK_SCENARIOS.podium[scenario]()));
-    if (families.includes('boutique')) {
-      const { snapshot, pictures } = SHOP_SCENARIOS[scenario]();
-      const renderer = new TakumiShopRenderer({ imagesFor: async lines => lines.map((_, i) => pictures[i] ?? null) });
-      await timed(`rl-boutique-${scenario}`, () => renderer.render(snapshot, 0, SAMPLE_SHOP_NOW_S));
+    for (const look of new Set(themes.map(theme => theme.look))) {
+      const suffix = look === DEFAULT_CARD_LOOK ? '' : `-${look}`;
+      if (families.includes('rang')) await timed(`rl-rang-${scenario}${suffix}`, () => TakumiRankImages.rankCard(RANK_SCENARIOS.rang[scenario](), look));
+      if (families.includes('classement')) await timed(`rl-classement-${scenario}${suffix}`, () => TakumiRankImages.leaderboard(RANK_SCENARIOS.classement[scenario](), look));
+      if (families.includes('podium')) await timed(`rl-podium-${scenario}${suffix}`, () => TakumiRankImages.podium(RANK_SCENARIOS.podium[scenario](), look));
+      if (families.includes('boutique')) {
+        const { snapshot, pictures } = SHOP_SCENARIOS[scenario]();
+        const renderer = new TakumiShopRenderer({ imagesFor: async lines => lines.map((_, i) => pictures[i] ?? null) });
+        await timed(`rl-boutique-${scenario}${suffix}`, () => renderer.render(snapshot, 0, SAMPLE_SHOP_NOW_S, look));
+      }
     }
   }
   console.log(`\nAperçus écrits dans ${out}`);

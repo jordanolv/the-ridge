@@ -11,6 +11,11 @@ export class UserService {
     return UserModel.findOne({ discordId });
   }
 
+  static async cardThemeOf(discordId: string): Promise<string | null> {
+    const user = await UserModel.findOne({ discordId }, { 'profil.cardTheme': 1 }).lean();
+    return user?.profil?.cardTheme ?? null;
+  }
+
   static async getUsers() {
     return UserModel.find({});
   }
@@ -109,6 +114,24 @@ export class UserService {
       { $inc: { 'profil.money': -amount } },
     );
     return res.modifiedCount === 1;
+  }
+
+  static async buyCardThemeForever(discordId: string, themeId: string, amount: number, receipt: string): Promise<'bought' | 'owned' | 'funds'> {
+    const res = await UserModel.updateOne(
+      { discordId, 'profil.money': { $gte: amount }, 'profil.ownedCardThemes': { $ne: themeId } },
+      { $inc: { 'profil.money': -amount }, $addToSet: { 'profil.ownedCardThemes': themeId, debitReceipts: receipt } },
+    );
+    if (res.modifiedCount === 1) return 'bought';
+    return (await this.ownedCardThemes(discordId)).includes(themeId) ? 'owned' : 'funds';
+  }
+
+  static async ownedCardThemes(discordId: string): Promise<string[]> {
+    const user = await UserModel.findOne({ discordId }, { 'profil.ownedCardThemes': 1 }).lean();
+    return user?.profil?.ownedCardThemes ?? [];
+  }
+
+  static async hasDebitReceipt(discordId: string, receipt: string): Promise<boolean> {
+    return (await UserModel.exists({ discordId, debitReceipts: receipt })) !== null;
   }
 
   static async getUserMoney(discordId: string): Promise<number> {

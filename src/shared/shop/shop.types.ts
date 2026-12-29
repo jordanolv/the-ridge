@@ -70,6 +70,7 @@ export interface ShopGateway {
   wallet(userId: string, now?: Date): Promise<ShopWalletSnapshot>;
   activeRentals(userId: string, now?: Date): Promise<ShopRentalSnapshot[]>;
   activeCardTheme(userId: string): Promise<string | null>;
+  ownedCardThemes(userId: string): Promise<string[]>;
   supportsGradient(guild: Guild | null): boolean;
   purchase(request: ShopPurchaseRequest): Promise<ShopPurchaseOutcome>;
 }

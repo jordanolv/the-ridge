@@ -12,10 +12,14 @@ export default {
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const wallet = await ShopService.getWallet(interaction.user.id);
+    const [wallet, owned, packsRetired] = await Promise.all([
+      ShopService.getWallet(interaction.user.id),
+      ShopService.ownedCardThemes(interaction.user.id),
+      tcgGateway.peakHuntersRetired(),
+    ]);
 
     await interaction.editReply({
-      components: [buildCatalogContainer(interaction.user, wallet, SHOP_CATEGORIES[0].id, 1, await tcgGateway.peakHuntersRetired())],
+      components: [buildCatalogContainer(interaction.user, wallet, SHOP_CATEGORIES[0].id, 1, packsRetired, owned)],
       flags: MessageFlags.IsComponentsV2,
     });
   },

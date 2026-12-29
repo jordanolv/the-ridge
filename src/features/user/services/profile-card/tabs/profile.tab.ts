@@ -56,7 +56,7 @@ export interface ProfileData {
   xp: { current: number; required: number; percent: number };
 }
 
-function currencyCardLabel(): string {
+export function currencyCardLabel(): string {
   const { currencyName } = getBranding();
   return currencyName === 'RidgeCoins' ? 'RidgeCoin' : currencyName;
 }

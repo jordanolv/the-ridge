@@ -65,12 +65,13 @@ export class ActivityShopService {
   }
 
   static async summaryWith(deps: ActivityShopDeps, userId: string): Promise<ShopSummary> {
-    const [open, wallet, rentals, packStock, activeCardTheme, guild, packsRetired] = await Promise.all([
+    const [open, wallet, rentals, packStock, activeCardTheme, ownedCardThemes, guild, packsRetired] = await Promise.all([
       deps.shop.isOpen(),
       deps.shop.wallet(userId),
       deps.shop.activeRentals(userId),
       deps.peakHunters.packStock(userId),
       deps.shop.activeCardTheme(userId),
+      deps.shop.ownedCardThemes(userId),
       deps.resolveGuild(),
       deps.packsRetired?.() ?? false,
     ]);
@@ -117,6 +118,7 @@ export class ActivityShopService {
                 expiresAt: rental.expiresAt.getTime(),
               }
             : null,
+          forever: item.cardTheme ? { themeId: item.cardTheme, owned: ownedCardThemes.includes(item.cardTheme) } : null,
         };
       }),
       colorPresets: deps.shop.colorPresets().map(preset => ({
@@ -182,6 +184,7 @@ export class ActivityShopService {
       quantity: result.quantity,
       total: result.total,
       expiresAt: result.expiresAt ? result.expiresAt.getTime() : null,
+      forever: Boolean(result.item.cardTheme),
       packTier,
       wallet: serializeWallet(result.wallet),
       packStock,

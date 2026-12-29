@@ -16,7 +16,7 @@ test('un thème inconnu retombe sur le classique', () => {
 
 test('le .json d’un thème surcharge le libellé et les couleurs, le reste garde les défauts', () => {
   const theme = defaultTheme();
-  assert.equal(theme.label, 'Classique');
+  assert.equal(theme.label, '2027');
   assert.notEqual(theme.style.panelColor, DEFAULT_STYLE.panelColor);
   assert.equal(theme.style.accent, DEFAULT_STYLE.accent);
 });

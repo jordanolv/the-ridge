@@ -18,7 +18,7 @@ import { defineTab } from './tab';
 const DAYS = 30;
 const KPI_WIDTH = 344;
 
-const PANELS = {
+export const PANELS = {
   kpis: [0, 1, 2, 3].map(i => rect(28 + i * (KPI_WIDTH + 22), 28, KPI_WIDTH, 150)),
   voice: rect(28, 200, 900, 325),
   messages: rect(28, 547, 900, 325),
@@ -52,17 +52,17 @@ export interface ActivityData {
 }
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
-const lastWeek = (values: number[]) => sum(values.slice(-7));
-const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatNumber(Math.abs(value))}`;
+export const lastWeek = (values: number[]) => sum(values.slice(-7));
+export const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatNumber(Math.abs(value))}`;
 
 /** La série compte aujourd'hui : elle a commencé il y a `streak - 1` jours. */
-function streakSince(days: Date[], streak: number): string {
+export function streakSince(days: Date[], streak: number): string {
   if (streak <= 0) return 'Aucune série en cours';
   const start = new Date(days[days.length - 1].getTime() - (streak - 1) * 86_400_000);
   return `depuis le ${start.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: streak > 300 ? 'numeric' : undefined, timeZone: 'Europe/Paris' })}`;
 }
 
-function axisLabels(days: Date[]): AxisLabel[] {
+export function axisLabels(days: Date[]): AxisLabel[] {
   const short = (d: Date) => d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Paris' });
   return [
     { index: 0, text: short(days[0]) },

@@ -1,3 +1,4 @@
+import type { CardLook } from '../../../shared/visual-identity/card-look';
 import {
   PrimeApi,
   RlConfigStore,
@@ -28,6 +29,7 @@ export interface RlServiceDeps {
   discord: RlDiscordGateway;
   log: RlLogger;
   now: () => Date;
+  cardLook?: (userId: string) => Promise<CardLook>;
 }
 
 export interface RlServices {
@@ -71,6 +73,7 @@ export function createRlServices(deps: RlServiceDeps): RlServices {
       renderer: deps.renderer ?? new TakumiShopRenderer(images),
       images,
       discord: deps.discord,
+      cardLook: deps.cardLook,
     }),
     tests: new RlTournamentTestService({
       config: deps.config,

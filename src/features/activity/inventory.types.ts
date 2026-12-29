@@ -50,6 +50,8 @@ export interface InventoryTheme {
   owned: boolean;
   equipped: boolean;
   expiresAt: number | null;
+  /** Acheté à vie : ni location, ni expiration. */
+  forever: boolean;
   style: ThemeStyleSummary;
 }
 

@@ -1,3 +1,4 @@
+import { DEFAULT_CARD_LOOK, type CardLook } from '../../../shared/visual-identity/card-look';
 import { PrimePlayersApi, RankRolesGateway, RlLinkStore, RlPodiumStore, RlRankConfigStore, RlRankDiscord, RlRankImages, RlRewardStore } from '../rl-ranks.types';
 import { RlLogger } from '../rocket-league.types';
 import { PrimeHttpClient, describePrimeError } from './prime.client';
@@ -21,6 +22,7 @@ export interface RlRankServiceDeps {
   now: () => Date;
   sleep?: (ms: number) => Promise<void>;
   observeRanks?: (members: RankedMember[]) => void;
+  cardLook?: (userId: string) => Promise<CardLook>;
 }
 
 export interface RlRankServices {
@@ -29,6 +31,8 @@ export interface RlRankServices {
   podium: RlPodiumService;
   images: RlRankImages;
   discord: RlRankDiscord;
+  /** DA des cartes demandées par ce membre ; une lecture ratée ne doit jamais faire échouer la commande. */
+  cardLook(userId: string): Promise<CardLook>;
 }
 
 export function createRlRankServices(deps: RlRankServiceDeps): RlRankServices {
@@ -51,5 +55,6 @@ export function createRlRankServices(deps: RlRankServiceDeps): RlRankServices {
     }),
     images: deps.images,
     discord: deps.discord,
+    cardLook: (userId) => (deps.cardLook ? deps.cardLook(userId).catch(() => DEFAULT_CARD_LOOK) : Promise.resolve(DEFAULT_CARD_LOOK)),
   };
 }
