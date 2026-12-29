@@ -1,3 +1,4 @@
+import { DEFAULT_CARD_LOOK, type CardLook } from '../../../shared/visual-identity/card-look';
 import {
   FrozenPodium,
   LinkOutcome,
@@ -243,9 +244,9 @@ export class FakeRankDiscord implements RlRankDiscord {
 }
 
 export const fakeImages: RlRankImages = {
-  rankCard: async () => Buffer.from('rank'),
-  leaderboard: async () => Buffer.from('leaderboard'),
-  podium: async () => Buffer.from('podium'),
+  rankCard: async (_view, look = DEFAULT_CARD_LOOK) => Buffer.from(`rank:${look}`),
+  leaderboard: async (_view, look = DEFAULT_CARD_LOOK) => Buffer.from(`leaderboard:${look}`),
+  podium: async (_view, look = DEFAULT_CARD_LOOK) => Buffer.from(`podium:${look}`),
 };
 
 export interface RankHarness {
@@ -262,6 +263,7 @@ export interface RankHarness {
   clock: { now: Date };
   failMintFor: Set<string>;
   observed: RankedMember[][];
+  looks: Map<string, CardLook>;
 }
 
 export function rankHarness(options: { token?: string | null; now?: Date; shared?: RankHarness } = {}): RankHarness {
@@ -277,6 +279,7 @@ export function rankHarness(options: { token?: string | null; now?: Date; shared
   const clock = { now: options.now ?? MONDAY_10H_PARIS };
   const failMintFor = new Set<string>();
   const observed: RankedMember[][] = [];
+  const looks = new Map<string, CardLook>();
   const log: RlLogger = (level, title, message) => logs.push({ level, title, message });
   const services = createRlRankServices({
     token: options.token === undefined ? 'secret-token' : options.token,
@@ -296,8 +299,12 @@ export function rankHarness(options: { token?: string | null; now?: Date; shared
     now: () => clock.now,
     sleep: async () => {},
     observeRanks: (members) => observed.push(members),
+    cardLook: async (userId) => {
+      if (userId === 'lecture-impossible') throw new Error('base injoignable');
+      return looks.get(userId) ?? DEFAULT_CARD_LOOK;
+    },
   });
-  return { services, prime, links, config, podiums, rewards, roles, discord, minted, logs, clock, failMintFor, observed };
+  return { services, prime, links, config, podiums, rewards, roles, discord, minted, logs, clock, failMintFor, observed, looks };
 }
 
 export function baseline(takenAt: number, doublesMmr: number, wins: number, mvps: number): PlayerSnapshot {

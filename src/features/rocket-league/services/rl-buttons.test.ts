@@ -122,7 +122,23 @@ test('changer de boutique depuis un post archivé le rouvre avant de remplacer l
   const post = archivedPost();
   await click(post, shopButtonId(snapshot.id, 1), h);
   assert.deepEqual(post.events, ['deferUpdate', 'setArchived:false', 'editReply']);
-  assert.deepEqual(h.renderer.renders, [{ snapshotId: snapshot.id, sectionIndex: 1 }]);
+  assert.deepEqual(h.renderer.renders, [{ snapshotId: snapshot.id, sectionIndex: 1, look: 'nuit' }]);
+});
+
+test('une vitrine cliquée prend le design de carte de celui qui clique, chaque DA dans son propre cache', async () => {
+  const h = rlHarness({ nowS: NOW });
+  const snapshot = await h.snapshots.save({
+    day: '2026-12-16', takenAt: NOW, endsAt: null,
+    sections: [{ title: 'Boutique du jour', lines: [] }, { title: 'Vitrine', lines: [] }],
+  });
+  h.looks.set('alice', '2026');
+  const channel = fakeChannel({ id: 'annonces', type: ChannelType.GuildText });
+  await click(channel, shopButtonId(snapshot.id, 1), h);
+  await click(channel, shopButtonId(snapshot.id, 1), h);
+  h.looks.delete('alice');
+  await click(channel, shopButtonId(snapshot.id, 1), h);
+
+  assert.deepEqual(h.renderer.renders.map(render => render.look), ['2026', 'nuit']);
 });
 
 test('un ancien message de boutique (texte et image en pièce jointe) devient l embed au premier clic', async () => {

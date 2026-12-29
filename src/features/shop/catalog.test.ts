@@ -101,3 +101,12 @@ test('la limite hebdomadaire laisse acheter au moins un pack de chaque type', ()
   assert.ok(packs.length > 0);
   for (const pack of packs) assert.ok(pack.price <= PACK_WEEKLY_BUDGET, pack.id);
 });
+
+test('le design de carte 2026 est en vente au prix et à la durée des designs de carte', () => {
+  const item = findItem('profile-theme')!;
+  assert.equal(item.soon, false);
+  assert.equal(item.price, 50);
+  assert.equal(item.durationDays, 30);
+  assert.ok(findVariant(item, '2026'), 'variante 2026 absente');
+  assert.equal(findVariant(item, 'classique'), undefined, 'le classique reste gratuit');
+});

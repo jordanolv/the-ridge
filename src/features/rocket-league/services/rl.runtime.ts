@@ -18,6 +18,7 @@ import { RlRankServices, createRlRankServices } from './rl-ranks.services';
 import { BotEventBus } from '../../../shared/events/bot-event-bus';
 import { observedRanks } from './rank.rules';
 import { isRocketLeagueEnabled } from '../../../shared/config/features';
+import { memberCardLook } from '../../../shared/card-theme/member-card-look';
 
 const log: RlLogger = (level, title, message) =>
   LogService[level](message, { feature: LOG_FEATURE, title }).catch(() => {});
@@ -35,6 +36,7 @@ export function rlServices(): RlServices {
     discord: RlDiscord,
     log,
     now: () => new Date(),
+    cardLook: memberCardLook,
   });
   return services;
 }
@@ -57,6 +59,7 @@ export function rlRankServices(): RlRankServices {
       observeRanks: (members) => BotEventBus.emit('rocket-league:ranks:observed', {
         members: members.map((member) => ({ discordId: member.discordId, ranks: observedRanks(member.ranks) })),
       }),
+      cardLook: memberCardLook,
     });
   }
   return rankServices;

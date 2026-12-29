@@ -16,7 +16,7 @@ import { rect } from '../engine/geometry';
 import { fetchImage } from '../engine/remote-image';
 import { defineTab } from './tab';
 
-const PANELS = {
+export const PANELS = {
   collection: rect(28, 28, 560, 420),
   ranking: rect(28, 470, 560, 402),
   showcase: rect(610, 28, 862, 420),
@@ -32,7 +32,7 @@ const SHOWCASE_SIZE = 6;
 const NEIGHBOURS = 2;
 
 const repository = new UserRepository();
-const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+export const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 const rarityRank = (rarity: MountainRarity) => RARITIES.indexOf(rarity);
 const byPrestige = (a: MountainInfo, b: MountainInfo) =>
   rarityRank(MountainService.getRarity(a)) - rarityRank(MountainService.getRarity(b)) || parseFloat(b.elevation) - parseFloat(a.elevation);
@@ -94,7 +94,7 @@ function rarityRow(row: PeakHuntersData['byRarity'][number]): CardNode {
   );
 }
 
-function grid(items: CardNode[], columns: number, gap: number): CardNode {
+export function grid(items: CardNode[], columns: number, gap: number): CardNode {
   const rows: CardNode[] = [];
   for (let i = 0; i < items.length; i += columns) rows.push(box({ gap }, ...items.slice(i, i + columns)));
   return box({ flexDirection: 'column', gap }, ...rows);

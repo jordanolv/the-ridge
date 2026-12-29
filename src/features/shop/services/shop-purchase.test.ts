@@ -357,3 +357,31 @@ test('erreur transitoire avant livraison (reservePackBudget / tryDebit / canGran
   assert.equal(canGrantFail.records.get('alice:pre-delivery-cangrant-01')?.state, 'failed');
   assert.equal(canGrantFail.balance(), 100);
 });
+
+test('design de carte 2026 : 50 RC débités et brûlés une fois, livré pour 30 jours, rejeu sans second débit', async () => {
+  const h = harness({ balance: 120 });
+  const item = findItem('profile-theme')!;
+  const input = { userId: 'alice', item, variantId: '2026', requestId: 'theme-2026' };
+
+  const result = await executeShopPurchase(h.deps, input);
+  const replay = await executeShopPurchase(h.deps, input);
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.total, 50);
+  assert.equal(result.expiresAt?.toISOString(), '2027-01-17T12:00:00.000Z');
+  assert.equal(replay.ok && replay.replayed, true);
+  assert.equal(h.balance(), 70);
+  assert.deepEqual(h.grants, [{ userId: 'alice', itemId: 'profile-theme', variantId: '2026', qty: 1 }]);
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-50]);
+});
+
+test('design de carte 2026 : solde insuffisant, rien n’est livré ni brûlé', async () => {
+  const h = harness({ balance: 49 });
+  const result = await executeShopPurchase(h.deps, { userId: 'alice', item: findItem('profile-theme')!, variantId: '2026', requestId: 'theme-pauvre' });
+
+  assert.deepEqual(result.ok ? null : result.reason, 'funds');
+  assert.equal(h.balance(), 49);
+  assert.deepEqual(h.grants, []);
+  assert.deepEqual(h.burns, []);
+});

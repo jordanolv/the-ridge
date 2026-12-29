@@ -1,3 +1,5 @@
+import { CARD_LOOKS, isCardLook, type CardLook } from '../../../../../shared/visual-identity/card-look';
+
 export interface ThemeStyle {
   panelColor: string;
   panelOpacity: number;
@@ -7,6 +9,7 @@ export interface ThemeStyle {
 
 export interface ThemeConfig {
   label?: string;
+  look?: CardLook;
   style: Partial<ThemeStyle>;
   problems: string[];
 }
@@ -38,6 +41,11 @@ export function parseThemeConfig(raw: string): ThemeConfig {
     if (key === 'label') {
       if (typeof value === 'string' && value.trim()) config.label = value.trim();
       else config.problems.push('« label » doit être un texte non vide');
+      continue;
+    }
+    if (key === 'look') {
+      if (isCardLook(value)) config.look = value;
+      else config.problems.push(`« look » doit valoir ${CARD_LOOKS.map(look => `« ${look} »`).join(' ou ')}`);
       continue;
     }
     const rule = RULES[key as keyof ThemeStyle];

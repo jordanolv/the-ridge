@@ -20,3 +20,10 @@ test('un JSON illisible ne lève pas d’exception', () => {
   assert.deepEqual(config.style, {});
   assert.equal(config.problems.length, 1);
 });
+
+test('« look » choisit la DA du rendu ; une valeur inconnue est signalée et ignorée', () => {
+  assert.equal(parseThemeConfig('{ "look": "2026" }').look, '2026');
+  const unknown = parseThemeConfig('{ "look": "2030" }');
+  assert.equal(unknown.look, undefined);
+  assert.equal(unknown.problems.length, 1);
+});

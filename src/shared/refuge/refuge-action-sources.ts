@@ -68,11 +68,11 @@ export const refugeActionSources: Omit<RefugeActionSources, 'roles'> = {
   },
 
   async rlRank({ guild, user, inThread }) {
-    return toRlCards(await rlCards().rank({ guild, client: guild.client }, user.id), inThread);
+    return toRlCards(await rlCards().rank({ guild, client: guild.client }, user.id, user.id), inThread);
   },
 
-  async rlLeaderboard({ inThread }) {
-    return toRlCards(await rlCards().leaderboard(), inThread);
+  async rlLeaderboard({ user, inThread }) {
+    return toRlCards(await rlCards().leaderboard(user.id), inThread);
   },
 
   async rlTournaments({ guild }) {

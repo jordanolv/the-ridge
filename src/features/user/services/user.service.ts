@@ -11,6 +11,11 @@ export class UserService {
     return UserModel.findOne({ discordId });
   }
 
+  static async cardThemeOf(discordId: string): Promise<string | null> {
+    const user = await UserModel.findOne({ discordId }, { 'profil.cardTheme': 1 }).lean();
+    return user?.profil?.cardTheme ?? null;
+  }
+
   static async getUsers() {
     return UserModel.find({});
   }

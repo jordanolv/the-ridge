@@ -1,3 +1,5 @@
+import type { CardLook } from '../../shared/visual-identity/card-look';
+
 export interface PrimeTournament {
   ID: number;
   Title: string | null;
@@ -196,7 +198,7 @@ export interface RlShopSnapshotStore {
 }
 
 export interface ShopRenderer {
-  render(snapshot: ShopSnapshot, sectionIndex: number, nowS: number): Promise<Buffer[]>;
+  render(snapshot: ShopSnapshot, sectionIndex: number, nowS: number, look?: CardLook): Promise<Buffer[]>;
 }
 
 export interface ShopView {
