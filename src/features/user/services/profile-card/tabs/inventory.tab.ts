@@ -18,6 +18,8 @@ import { rect } from '../engine/geometry';
 import type { ThemeStyle } from '../engine/themes';
 import { defineTab } from './tab';
 
+export { EXPEDITION_TIER_CONFIG, FRAGMENTS_PER_EXPEDITION, PACK_CARDS, findItem, formatHex };
+
 const PACK_WIDTH = 466;
 
 export const PANELS = {

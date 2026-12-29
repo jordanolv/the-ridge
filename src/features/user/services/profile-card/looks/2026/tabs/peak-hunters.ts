@@ -1,4 +1,3 @@
-import { EXPEDITION_TIER_CONFIG, FRAGMENTS_PER_EXPEDITION, RARITY_CONFIG } from '../../../../../../peak-hunters/constants/peak-hunters.constants';
 import { card } from '../components/card';
 import { MUTED, SHRINK_TO_FIT, SOFT, titledPanel } from '../components/panel';
 import { meter } from '../components/progress-bar';
@@ -8,7 +7,15 @@ import { RADIUS_2026 } from '../geometry';
 import { defineTabLook } from '../look';
 import { box, image, text, type CardNode } from '../../../engine/elements';
 import { formatNumber, plural } from '../../../engine/format';
-import { grid, hex, PANELS, type PeakHuntersData } from '../../../tabs/peak-hunters.tab';
+import {
+  EXPEDITION_TIER_CONFIG,
+  FRAGMENTS_PER_EXPEDITION,
+  RARITY_CONFIG,
+  grid,
+  hex,
+  PANELS,
+  type PeakHuntersData,
+} from '../../../tabs/peak-hunters.tab';
 
 const LAYOUT = { id: 'peak-hunters', panels: Object.values(PANELS), radius: RADIUS_2026 };
 

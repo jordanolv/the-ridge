@@ -1,4 +1,3 @@
-import type { ResultGame } from '../../../../../../arcade/results/models/game-result.model';
 import { card } from '../components/card';
 import { MUTED, SHRINK_TO_FIT, SOFT, titledPanel, type Child } from '../components/panel';
 import { meter } from '../components/progress-bar';
@@ -8,7 +7,7 @@ import { box, text, type CardNode } from '../../../engine/elements';
 import { formatDate, formatNumber } from '../../../engine/format';
 import type { Rect } from '../../../engine/geometry';
 import type { ThemeStyle } from '../../../engine/themes';
-import { DUELS, PANELS, percent, SERVER_GAMES, type GamesData, type Score } from '../../../tabs/games.tab';
+import { DUELS, PANELS, percent, SERVER_GAMES, type GamesData, type ResultGame, type Score } from '../../../tabs/games.tab';
 
 const LAYOUT = { id: 'jeux', panels: [...PANELS.duels, ...PANELS.servers, PANELS.quiz, PANELS.record], radius: RADIUS_2026 };
 

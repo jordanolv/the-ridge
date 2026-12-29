@@ -16,6 +16,8 @@ import { rect } from '../engine/geometry';
 import { fetchImage } from '../engine/remote-image';
 import { defineTab } from './tab';
 
+export { EXPEDITION_TIER_CONFIG, FRAGMENTS_PER_EXPEDITION, RARITY_CONFIG };
+
 export const PANELS = {
   collection: rect(28, 28, 560, 420),
   ranking: rect(28, 470, 560, 402),

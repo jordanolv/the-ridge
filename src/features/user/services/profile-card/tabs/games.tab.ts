@@ -10,6 +10,8 @@ import { rect, type Rect } from '../engine/geometry';
 import type { ThemeStyle } from '../engine/themes';
 import { defineTab } from './tab';
 
+export type { ResultGame };
+
 const COLUMN_WIDTH = 344;
 const column = (i: number) => 28 + i * (COLUMN_WIDTH + 22);
 

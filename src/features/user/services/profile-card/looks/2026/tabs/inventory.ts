@@ -1,6 +1,4 @@
 import { getBranding } from '../../../../../../../shared/config/branding';
-import { EXPEDITION_TIER_CONFIG, FRAGMENTS_PER_EXPEDITION, PACK_CARDS } from '../../../../../../peak-hunters/constants/peak-hunters.constants';
-import { findItem, formatHex } from '../../../../../../shop/catalog';
 import { card } from '../components/card';
 import { MUTED, panel, SHRINK_TO_FIT, SOFT, titledPanel } from '../components/panel';
 import { meter } from '../components/progress-bar';
@@ -9,7 +7,17 @@ import { defineTabLook } from '../look';
 import { box, text, type CardNode } from '../../../engine/elements';
 import { formatNumber, plural } from '../../../engine/format';
 import type { ThemeStyle } from '../../../engine/themes';
-import { MAX_RENTALS, PANELS, tierIcon, type InventoryData } from '../../../tabs/inventory.tab';
+import {
+  EXPEDITION_TIER_CONFIG,
+  FRAGMENTS_PER_EXPEDITION,
+  MAX_RENTALS,
+  PACK_CARDS,
+  PANELS,
+  findItem,
+  formatHex,
+  tierIcon,
+  type InventoryData,
+} from '../../../tabs/inventory.tab';
 
 const LAYOUT = { id: 'inventaire', panels: [...PANELS.packs, PANELS.expeditions, PANELS.rentals], radius: RADIUS_2026 };
 
