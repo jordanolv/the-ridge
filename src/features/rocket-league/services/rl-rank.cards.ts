@@ -20,9 +20,11 @@ export const RANK_CARD_WIDTH = 1000;
 const MARGIN = 28;
 const GAP = 20;
 const FOOTER_HEIGHT = 76;
-const PLAYLIST_ROW_HEIGHT = 186;
-const LEADER_TITLE_HEIGHT = 66;
-const LEADER_ROW_HEIGHT = 74;
+const PLAYLIST_ROW_HEIGHT = 216;
+const PLAYLIST_TEXT_WIDTH = 440;
+const LEADER_TITLE_HEIGHT = 70;
+const LEADER_ROW_HEIGHT = 108;
+const LEADER_RANK_WIDTH = 330;
 const PODIUM_TITLE_HEIGHT = 70;
 const PODIUM_BODY_HEIGHT = 372;
 const PODIUM_EMPTY_HEIGHT = 96;
@@ -57,8 +59,8 @@ function portrait(member: MemberProfile, size: number): CardNode {
 function sectionTitle(title: string, unit: string, height: number): CardNode {
   return box(
     { height, alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', borderBottom: `1px solid ${FRAME}` },
-    text({ ...display(30), color: TEXT, letterSpacing: 0.5, transform: SLANT }, title.toLocaleUpperCase('fr-FR')),
-    unit ? chip(unit, SKY, INK, 18) : null,
+    text({ ...display(34), color: TEXT, letterSpacing: 0.5, transform: SLANT }, title.toLocaleUpperCase('fr-FR')),
+    unit ? chip(unit, SKY, INK, 22) : null,
   );
 }
 
@@ -81,19 +83,19 @@ function playlistRow(playlist: typeof RANKED_PLAYLISTS[number], rank: PlaylistRa
       ...panel, height: PLAYLIST_ROW_HEIGHT, alignItems: 'center', padding: '0 30px 0 0', overflow: 'hidden', flexShrink: 0,
       backgroundImage: `linear-gradient(90deg, ${rgba(color, 0.22)} 0%, ${rgba(color, 0)} 50%)`,
     },
-    box({ width: 8, height: PLAYLIST_ROW_HEIGHT, backgroundColor: color, flexShrink: 0 }),
-    image(rankBadge(rank?.tier ?? 0), { width: 136, height: 151, marginLeft: 22, marginRight: 22, flexShrink: 0 }),
+    box({ width: 10, height: PLAYLIST_ROW_HEIGHT, backgroundColor: color, flexShrink: 0 }),
+    image(rankBadge(rank?.tier ?? 0), { width: 176, height: 196, marginLeft: 16, marginRight: 20, flexShrink: 0 }),
     box(
-      { flexDirection: 'column', flexGrow: 1, minWidth: 0 },
-      text({ ...display(21), color: MUTED, letterSpacing: 2 }, `${playlist.label} · ${playlist.format}`.toLocaleUpperCase('fr-FR')),
-      text({ ...display(50), color: TEXT, ...ONE_LINE, maxWidth: 470 }, label.toLocaleUpperCase('fr-FR')),
-      text({ fontSize: 24, fontWeight: 700, color: SOFT }, subtitle),
-      extras ? text({ fontSize: 19, color: MUTED, marginTop: 4, ...ONE_LINE, maxWidth: 470 }, extras) : null,
+      { flexDirection: 'column', flexGrow: 1, flexShrink: 1, minWidth: 0 },
+      text({ ...display(27), color: MUTED, letterSpacing: 2 }, `${playlist.label} · ${playlist.format}`.toLocaleUpperCase('fr-FR')),
+      text({ ...display(68, { lineHeight: 1.04 }), color: TEXT, ...ONE_LINE, maxWidth: PLAYLIST_TEXT_WIDTH }, label.toLocaleUpperCase('fr-FR')),
+      text({ fontSize: 34, fontWeight: 700, color: SOFT, ...ONE_LINE, maxWidth: PLAYLIST_TEXT_WIDTH }, subtitle),
+      extras ? text({ fontSize: 24, color: MUTED, marginTop: 2, ...ONE_LINE, maxWidth: PLAYLIST_TEXT_WIDTH }, extras) : null,
     ),
     rank ? box(
-      { flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0 },
-      text({ ...display(64, { lineHeight: 1 }), color: TEXT, transform: SLANT }, formatNumber(rank.mmr)),
-      text({ ...display(20), color: MUTED, letterSpacing: 2 }, 'MMR'),
+      { flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0, marginLeft: 24 },
+      text({ ...display(86, { lineHeight: 1 }), color: TEXT, transform: SLANT }, formatNumber(rank.mmr)),
+      text({ ...display(28), color: MUTED, letterSpacing: 2 }, 'MMR'),
     ) : null,
   );
 }
@@ -114,9 +116,9 @@ export function rankCardNode(view: RankCardView): CardNode {
     ...RANKED_PLAYLISTS.map((p) => playlistRow(p, view.ranks.find((r) => r.playlist === p.id))),
     footer(box(
       { alignItems: 'center', gap: 14, minWidth: 0 },
-      image(rankBadge(best?.tier ?? 0), { width: 40, height: 44, flexShrink: 0 }),
-      text({ fontSize: 21, fontWeight: 700, ...ONE_LINE, maxWidth: 330 }, best ? `Meilleur rank : ${tierInfo(best.tier).label}` : 'Pas encore classé'),
-      totals ? text({ fontSize: 19, opacity: 0.7, ...ONE_LINE, maxWidth: 300 }, totals) : null,
+      image(rankBadge(best?.tier ?? 0), { width: 48, height: 53, flexShrink: 0 }),
+      text({ fontSize: 26, fontWeight: 700, ...ONE_LINE, maxWidth: 380 }, best ? `Meilleur : ${tierInfo(best.tier).label}` : 'Pas encore classé'),
+      totals ? text({ fontSize: 22, opacity: 0.75, ...ONE_LINE, maxWidth: 280 }, totals) : null,
     )),
   );
 }
@@ -136,18 +138,18 @@ function leaderRow(row: LeaderboardRow, place: number): CardNode {
   const division = divisionLabel(row.rank);
   return box(
     { height: LEADER_ROW_HEIGHT, alignItems: 'center', gap: 16, padding: '0 22px', borderTop: place > 0 ? `1px solid ${rgba(INK, 0.12)}` : 'none', flexShrink: 0 },
-    placeBadge(place, 42),
-    avatar(row.member, 54, color),
+    placeBadge(place, 50),
+    avatar(row.member, 62, color),
     box(
-      { flexDirection: 'column', flexGrow: 1, minWidth: 0 },
-      text({ fontSize: 26, fontWeight: 700, color: TEXT, ...ONE_LINE, maxWidth: 360 }, row.member.name),
-      text({ fontSize: 17, color: MUTED, ...ONE_LINE, maxWidth: 360 }, `Epic : ${row.epicName}`),
+      { flexDirection: 'column', flexGrow: 1, flexShrink: 1, minWidth: 0 },
+      text({ fontSize: 34, fontWeight: 700, color: TEXT, ...ONE_LINE, maxWidth: 300 }, row.member.name),
+      text({ fontSize: 22, color: MUTED, ...ONE_LINE, maxWidth: 300 }, `Epic : ${row.epicName}`),
     ),
-    image(rankBadge(row.rank.tier), { width: 54, height: 60, flexShrink: 0 }),
+    image(rankBadge(row.rank.tier), { width: 86, height: 96, flexShrink: 0 }),
     box(
-      { flexDirection: 'column', alignItems: 'flex-end', width: 250, flexShrink: 0 },
-      text({ ...display(27), color: TEXT, ...ONE_LINE, maxWidth: 250 }, tierInfo(row.rank.tier).label.toLocaleUpperCase('fr-FR')),
-      text({ fontSize: 18, color: SOFT }, `${division ? `${division.replace('Division', 'Div.')} · ` : ''}${formatNumber(row.rank.mmr)} MMR`),
+      { flexDirection: 'column', width: LEADER_RANK_WIDTH, flexShrink: 0 },
+      text({ ...display(42, { lineHeight: 1.04 }), color: TEXT, ...ONE_LINE, maxWidth: LEADER_RANK_WIDTH }, tierInfo(row.rank.tier).label.toLocaleUpperCase('fr-FR')),
+      text({ fontSize: 28, fontWeight: 700, color: SOFT, ...ONE_LINE, maxWidth: LEADER_RANK_WIDTH }, `${division ? `${division.replace('Division', 'Div.')} · ` : ''}${formatNumber(row.rank.mmr)} MMR`),
     ),
   );
 }
@@ -168,7 +170,7 @@ export function leaderboardNode(view: LeaderboardView): CardNode {
         ? rows.map((row, place) => leaderRow(row, place))
         : [box(
           { height: LEADER_ROW_HEIGHT, alignItems: 'center', padding: '0 24px' },
-          text({ fontSize: 21, color: MUTED }, 'Aucun membre classé dans ce mode pour l\'instant.'),
+          text({ fontSize: 28, color: MUTED }, 'Aucun membre classé dans ce mode pour l\'instant.'),
         )]),
     );
   });

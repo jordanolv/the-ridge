@@ -56,7 +56,10 @@ test('carte du classement RL : rendue sans passer par une commande slash', async
   h.links.add('alice', 'acc-alice', null);
   const result = await new RlRankCards(h.services).leaderboard('alice');
   assert.equal(result.status, 'ok');
-  if (result.status === 'ok') assert.equal(result.render(false).embeds[0].data.title, 'Classement Rocket League du serveur');
+  if (result.status !== 'ok') return;
+  const embed = result.render(false).embeds[0].data;
+  assert.equal(embed.title, 'Classement Rocket League du serveur');
+  assert.match(embed.fields?.find(field => field.value !== 'Personne')?.value ?? '', /^<@alice>\n\*\*[^*]+\*\*\n(Division [IV]+\n)?[\d  ]+ MMR$/, 'rank en gras, division et MMR sur leurs lignes');
 });
 
 test('cartes RL : la DA vient du design de carte de celui qui demande, pas du profil affiché', async () => {
