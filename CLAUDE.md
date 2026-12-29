@@ -424,8 +424,19 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   (`src/styles/thieves.css`) : elle redéfinit les variables Tailwind (blanc → crème, violet/cyan/rose → bleu ciel,
   rayons à 0), rend `.glass` opaque et vise les attributs `data-ui` (`ui.tsx`, `Avatar`, `Logo`), `data-button`
   (`primary` | `ghost`) et `data-pill`. Jetons Tailwind `thieves-*` dans `index.css`, en-tête commun `ThievesHero`.
-  Les autres pages gardent leurs cartes en verre : pas de grain dans le fond flouté, il trahirait le redessin partiel
-  du flou (`e2e/home-glass.mjs`). Les visuels produits (thèmes achetés, paliers, raretés) gardent leurs couleurs.
+  Les autres pages gardent leurs cartes en verre, sans flou : sur le fond uni il n'apporte rien, et au survol d'un
+  bouton Chromium ne redessine qu'une bande de la carte floutée (bande rose sous « Acheter », `e2e/home-glass.mjs`).
+  `glass-blur` est réservé aux panneaux posés sur une scène (Ascension, théâtre des packs) ou une surcouche
+  (`lib/glass-cards.test.ts`). Les visuels produits (thèmes achetés, paliers, raretés) gardent leurs couleurs.
+- **Curseurs** : règle de base dans `index.css` (main sur boutons, onglets, options, cases et sélecteurs actifs,
+  interdiction sur les désactivés, saisie intacte) ; une classe `cursor-*` posée à la main garde la main
+  (`cursor-wait` d'un bouton occupé). Vérifié par `e2e/cursors.mjs`.
+- **Inventaire** : le sac se range au glisser-déposer (souris ; appui long au doigt, un glissé rapide fait défiler ;
+  Alt + flèches au clavier), un clic ouvre toujours la fiche. Disposition par membre dans `activity_inventory_layouts`
+  (`POST /api/activity/inventory/layout`, clés `pack:` / `ticket:` / `theme:` validées par `inventory-bag.ts`) :
+  elle ne range que des clés, les objets viennent toujours des stocks, donc rien ne se perd ni ne se duplique. Le design
+  équipé quitte le sac ; déposé sur sa case un design s'équipe (l'ancien reprend la place), retiré vers une case libre
+  il remet le thème standard. Règles pures dans `components/inventory/bag-moves.ts`, E2E `e2e/inventory-drag.mjs`.
 
 ```bash
 npm run dev   # bot + serveur web (3001) + Vite (5173, proxy /api → 3001) + tunnel

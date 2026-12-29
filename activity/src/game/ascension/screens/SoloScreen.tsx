@@ -32,7 +32,7 @@ export function SoloScreen({ courses, failed, onRetry, onPick, onBack }: SoloScr
             key={course.id}
             data-testid={`course-${course.id}`}
             onClick={() => onPick(course.id)}
-            className="glass animate-rise group flex gap-3 p-4 text-left transition hover:-translate-y-0.5 hover:border-white/30"
+            className="glass-blur animate-rise group flex gap-3 p-4 text-left transition hover:-translate-y-0.5 hover:border-white/30"
             style={{ animationDelay: `${i * 70}ms` }}
           >
             <span className="w-2.5 shrink-0 rounded-full" style={{ background: ZONE_STRIP }} />

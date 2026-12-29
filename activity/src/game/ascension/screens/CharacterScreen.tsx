@@ -17,7 +17,7 @@ export function CharacterScreen({ selected, avatar, playerName, saving, onPick, 
   return (
     <ScreenFrame title="Personnage" onBack={onBack} testId="ascension-character">
       <div className="flex flex-col gap-4 md:flex-row">
-        <div className="glass flex shrink-0 flex-col items-center p-4 md:w-64">
+        <div className="glass-blur flex shrink-0 flex-col items-center p-4 md:w-64">
           <div className="relative">
             <ClimberPreview look={current.look} size={190} />
             <span className="absolute right-2 top-4 grid size-12 place-items-center overflow-hidden rounded-full border-[3px] bg-night-900" style={{ borderColor: current.look.jacket }}>
@@ -37,7 +37,7 @@ export function CharacterScreen({ selected, avatar, playerName, saving, onPick, 
                 data-testid={`character-${character.id}`}
                 aria-pressed={active}
                 onClick={() => onPick(character.id)}
-                className={`glass relative flex flex-col items-center p-2 transition hover:-translate-y-0.5 ${active ? 'border-glow-cyan/70 bg-glow-cyan/10' : 'hover:border-white/30'}`}
+                className={`glass-blur relative flex flex-col items-center p-2 transition hover:-translate-y-0.5 ${active ? 'border-glow-cyan/70 bg-glow-cyan/10' : 'hover:border-white/30'}`}
               >
                 {active && (
                   <span className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-glow-cyan text-night-950">

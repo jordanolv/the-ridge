@@ -1,7 +1,7 @@
 import { ArrowRight, Loader2, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ActivityUser } from '../../../../src/features/activity/activity.types';
-import type { ColorRoleState, EquipThemeFailure, InventoryTheme } from '../../../../src/features/activity/inventory.types';
+import type { ColorRoleState, InventoryTheme } from '../../../../src/features/activity/inventory.types';
 import { PEAK_HUNTERS_VIEW_ID } from '../../../../src/features/activity/views/peak-hunters.view';
 import { useBranding } from '../../lib/branding';
 import { formatDate, formatNumber, plural } from '../../lib/format';
@@ -11,17 +11,11 @@ import { hasView } from '../../views/registry';
 import type { Navigate } from '../../views/view';
 import { ProgressBar } from '../ui';
 import { ColorRoleEditor } from './ColorRoleEditor';
+import { EQUIP_FAILURES } from './equip-messages';
 import { itemVisual, roleGradient } from './item-visuals';
 import { TIERS, remainingLabel, type LockerItem } from './locker';
 import { tintedBackground } from './Slot';
 import { ThemePreview } from './ThemePreview';
-
-const EQUIP_FAILURES: Record<EquipThemeFailure, string> = {
-  'unknown-theme': 'Ce thème n’est plus disponible.',
-  'not-owned': 'Tu ne possèdes plus ce thème. Il est disponible dans la Boutique.',
-  'no-account': 'Ton compte doit exister sur le serveur avant de choisir un thème.',
-  'not-member': 'Tu dois être membre du serveur pour modifier ton thème /me.',
-};
 
 type Feedback = { kind: 'ok' | 'error'; text: string };
 
