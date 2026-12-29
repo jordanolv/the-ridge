@@ -1,7 +1,8 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
+import { exifSegment, withSegments } from '../../../shared/images/testing/jpeg-samples';
 
 export function samplePhoto(width = 800, height = 1000, format: 'jpeg' | 'png' | 'webp' = 'jpeg'): Buffer {
   const canvas = createCanvas(width, height);
@@ -16,13 +17,22 @@ export function samplePhoto(width = 800, height = 1000, format: 'jpeg' | 'png' |
 }
 
 /** Un JPEG dont le segment EXIF déclare une rotation de 90° et porte une fausse position GPS. */
-export function sampleJpegWithGps(width: number, height: number): Buffer {
-  const jpeg = samplePhoto(width, height, 'jpeg');
-  const tiff = Buffer.from([0x4d, 0x4d, 0x00, 0x2a, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]);
-  const payload = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff, Buffer.from('GPS-FICTIF-45.83N-6.86E')]);
-  const segment = Buffer.concat([Buffer.from([0xff, 0xe1, (payload.length + 2) >> 8, (payload.length + 2) & 255]), payload]);
-  return Buffer.concat([jpeg.subarray(0, 2), segment, jpeg.subarray(2)]);
+export const sampleJpegWithGps = (width: number, height: number) => withSegments(samplePhoto(width, height, 'jpeg'), exifSegment(6));
+
+const QUADRANT_COLORS = ['#e02020', '#20c040', '#2040e0', '#f0d020'] as const;
+
+/** Quatre quarts de couleurs différentes (haut-gauche, haut-droit, bas-gauche, bas-droit) : l'orientation se lit aux coins. */
+export function quadrantJpeg(width: number, height: number): Buffer {
+  const canvas = createCanvas(width, height);
+  const context = canvas.getContext('2d');
+  QUADRANT_COLORS.forEach((color, index) => {
+    context.fillStyle = color;
+    context.fillRect((index % 2) * (width / 2), Math.floor(index / 2) * (height / 2), width / 2, height / 2);
+  });
+  return canvas.toBuffer('image/jpeg');
 }
+
+export const photoFixture = (name: string) => readFileSync(path.join(__dirname, 'fixtures', name));
 
 /** En-tête PNG qui annonce des dimensions démesurées, sans les pixels : rien ne doit tenter de la décoder. */
 export function pngHeaderClaiming(width: number, height: number): Buffer {

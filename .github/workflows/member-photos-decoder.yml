@@ -1,0 +1,32 @@
+name: 📸 Décodeur Mes photos (node:22-slim)
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'src/features/member-photos/**'
+      - 'src/shared/images/**'
+      - 'scripts/check-member-photo-decoder.ts'
+      - 'package-lock.json'
+      - 'Dockerfile'
+      - '.github/workflows/member-photos-decoder.yml'
+  workflow_dispatch:
+
+jobs:
+  decoder:
+    name: Build dist + décodeur dans l'image de prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: node:22-slim
+
+    steps:
+      - run: apt-get update && apt-get install -y python3 make g++
+
+      - uses: actions/checkout@v4
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Dépôts rejoués sur dist/
+        run: node -r @swc-node/register scripts/check-member-photo-decoder.ts
