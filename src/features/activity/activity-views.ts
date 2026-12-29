@@ -7,6 +7,8 @@ export interface ActivityViewDefinition {
   /** Identifiants courts qui ouvrent cette vue avec des paramètres imposés : boutons déjà publiés (`activity:open:packs`) et Refuge s'en servent. */
   aliases?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   audience?: 'admins';
+  /** `false` : ouverte depuis le menu de l'Activity, sans bouton dans le panneau `/panneau-activite` déjà publié. */
+  panel?: false;
 }
 
 export interface ActivityLaunchTarget {
