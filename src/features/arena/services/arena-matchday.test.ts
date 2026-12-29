@@ -655,3 +655,31 @@ test('cartes d’avant la mise à jour : chaque ancienne carte est révélée su
   }
   assert.ok((await harness.channels.byEdition(edition.id))!.replays.every(post => post.revealedAt));
 });
+
+test('arrêt avant l’enregistrement d’un message de replays : tous ses matchs sont repris ensemble, jamais tronqués', async () => {
+  const harness = harnessWith();
+  const edition = await launchWithPlayers(harness);
+  await harness.lifecycle.forceNext();
+  const store = harness.channels;
+  const addReplays = store.addReplays.bind(store);
+  let failures = 1;
+  store.addReplays = async (editionId, posts) => {
+    if (failures-- > 0) throw new Error('Mongo indisponible');
+    return addReplays(editionId, posts);
+  };
+  await playDays(harness, 1);
+  assert.equal((await store.byEdition(edition.id))!.replays.length, 0);
+  const [page] = cards(harness);
+  const shown = revealIdsOf(page).map(id => id.matchId);
+  assert.ok(shown.length > 1);
+
+  harness.setNow(new Date(START.getTime() + REVEAL_DELAY_MS + MINUTE));
+  const restarted = restartedService(harness);
+  await restarted.sync();
+  await restarted.sync();
+  const record = (await store.byEdition(edition.id))!;
+  assert.deepEqual(record.replays.filter(post => post.messageId === page.id).map(post => post.matchId).sort(), [...shown].sort(), 'tout le message est repris');
+  assert.equal(cards(harness).length, 1, 'rien n’est republié');
+  assert.equal(page.edits, 1);
+  assert.equal((page.json.match(/\*\*\d+ – \d+\*\*/g) ?? []).length, shown.length, 'la révélation garde chaque match du message');
+});

@@ -114,7 +114,8 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   « Résultat », privé (`arena:reveal:<édition>:<match>`) ; un seul rappel de l'heure des scores publics en bas. Ce bouton
   répond tout de suite, en éphémère, avec le score de ce seul match (`arena-reveal.service.ts`, rien si le message
   n'est pas publié) ; il ne modifie jamais le message public. Chaque match garde sa clé `replay:<match>` et son
-  enregistrement (`replays`), tous ceux d'un même message partagent son `messageId`.
+  enregistrement (`replays`) ; ceux d'un même message partagent son `messageId` et s'écrivent ensemble (`addReplays`,
+  une seule écriture) : la révélation ne peut pas éditer un message dont une partie des matchs manque en base.
 - **24 h après sa publication** (`revealAt`), le message est édité en place, une fois : score, vainqueur, manches,
   « Replay » gardé, bouton de résultat privé retiré. Le cron (5 min) s'en charge, redémarrage compris. Une ancienne carte
   d'un seul match (avant les messages par journée) est éditée de la même façon, son bouton répond toujours.

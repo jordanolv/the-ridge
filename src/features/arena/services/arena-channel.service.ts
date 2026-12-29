@@ -292,6 +292,7 @@ export class ArenaChannelService implements ArenaAnnouncer {
   private async postReplays(session: ChannelSession, edition: ArenaEditionRecord, matches: readonly ArenaMatch[]): Promise<void> {
     if (session.record.deletedAt) return;
     const fresh: ArenaMatch[] = [];
+    const adopted = new Map<string, { channelId: string; messageId: string; postedAt: Date; matches: ArenaMatch[] }>();
     for (const match of matches.filter(candidate => !session.record.replays.some(post => post.matchId === candidate.id))) {
       const target = session.target;
       if (!target) return;
@@ -303,9 +304,15 @@ export class ArenaChannelService implements ArenaAnnouncer {
         continue;
       }
       const found = await this.onChannel(session, () => this.deps.gateway.findMessageWithButton(target, revealButtonId(edition.id, match.id)));
-      if (found && found !== 'gone') await this.recordReplays(session, [match], { channelId: target, messageId: found.messageId }, found.postedAt);
-      else fresh.push(match);
+      if (!found || found === 'gone') {
+        fresh.push(match);
+        continue;
+      }
+      const message = adopted.get(found.messageId) ?? { channelId: target, messageId: found.messageId, postedAt: found.postedAt, matches: [] };
+      message.matches.push(match);
+      adopted.set(found.messageId, message);
     }
+    for (const { matches: page, postedAt, ...message } of adopted.values()) await this.recordReplays(session, page, message, postedAt);
     for (let start = 0; start < fresh.length; start += REPLAYS_PER_MESSAGE) {
       const page = fresh.slice(start, start + REPLAYS_PER_MESSAGE);
       const postedAt = this.deps.now();
@@ -318,11 +325,9 @@ export class ArenaChannelService implements ArenaAnnouncer {
 
   private async recordReplays(session: ChannelSession, matches: readonly ArenaMatch[], message: { channelId: string; messageId: string }, postedAt: Date): Promise<void> {
     const revealAt = new Date(postedAt.getTime() + REVEAL_DELAY_MS);
-    for (const match of matches) {
-      const post: ArenaReplayPost = { matchId: match.id, ...message, postedAt, revealAt, revealedAt: null };
-      await this.deps.store.addReplay(session.record.editionId, post);
-      session.record = { ...session.record, replays: [...session.record.replays, post] };
-    }
+    const posts = matches.map((match): ArenaReplayPost => ({ matchId: match.id, ...message, postedAt, revealAt, revealedAt: null }));
+    await this.deps.store.addReplays(session.record.editionId, posts);
+    session.record = { ...session.record, replays: [...session.record.replays, ...posts] };
   }
 
   private async revealDue(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
