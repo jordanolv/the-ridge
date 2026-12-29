@@ -29,7 +29,6 @@ export function sharedBestOf(matches: readonly ArenaMatch[]): number | null {
   return first && matches.every(match => match.bestOf === first.bestOf) ? first.bestOf : null;
 }
 
-/** Numéro d'un match à élimination, seulement quand son tour en compte plusieurs : les « Vainqueur (…) » y renvoient. */
 export function matchNumber(edition: Pick<ArenaEditionRecord, 'matches'>, match: ArenaMatch): number | null {
   if (!NUMBERED_STAGES.has(match.stage)) return null;
   const siblings = edition.matches.filter(candidate => candidate.phase === match.phase && candidate.stage === match.stage && candidate.round === match.round && !candidate.bye);
