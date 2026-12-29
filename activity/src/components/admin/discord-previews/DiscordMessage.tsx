@@ -1,4 +1,4 @@
-import { ExternalLink, ImageOff } from 'lucide-react';
+import { ChevronDown, ExternalLink, ImageOff } from 'lucide-react';
 import { useState } from 'react';
 import type { DiscordPreviewMessage } from '../../../../../src/web/admin/discord-previews/discord-previews.types';
 import type { MarkdownContext } from './discord-markdown';
@@ -23,6 +23,7 @@ interface ComponentJson {
   spacing?: number;
   style?: number;
   label?: string;
+  placeholder?: string;
   emoji?: { name?: string | null; id?: string | null } | null;
   disabled?: boolean;
 }
@@ -78,14 +79,21 @@ function Button({ button }: { button: ComponentJson }) {
   );
 }
 
+function SelectMenu({ menu }: { menu: ComponentJson }) {
+  return (
+    <span data-select className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-[#1e1f22] bg-[#1e1f22] px-3 text-[14px] text-[#b5bac1]">
+      <span className="truncate">{menu.placeholder ?? ''}</span>
+      <ChevronDown size={18} className="shrink-0" />
+    </span>
+  );
+}
+
 function Component({ component, context }: { component: ComponentJson; context: RenderContext }) {
   switch (component.type) {
     case 1:
       return (
         <div className="flex flex-wrap gap-2">
-          {(component.components ?? []).map((button, index) => (
-            <Button key={index} button={button} />
-          ))}
+          {(component.components ?? []).map((child, index) => (child.type === 3 ? <SelectMenu key={index} menu={child} /> : <Button key={index} button={child} />))}
         </div>
       );
     case 9:

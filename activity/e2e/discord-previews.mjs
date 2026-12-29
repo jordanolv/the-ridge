@@ -47,6 +47,8 @@ async function checkPreview(page, id, device, run) {
   });
   assert.ok(imageTop - blockTop <= 20, `${id} : la bannière ouvre le message (${imageTop - blockTop}px)`);
 
+  if (id === 'refuge') assert.equal(await frame.locator('[data-select]').innerText(), 'Accéder à un univers…', 'refuge : menu des univers sous les boutons');
+
   const overflow = await frame.evaluate(root => root.scrollWidth - root.clientWidth);
   assert.ok(overflow <= 1, `${id} (${device.id}) : rien ne déborde (${overflow}px)`);
   await frame.screenshot({ path: `${OUT}/${run.name}/${id}-${device.id}.png` });

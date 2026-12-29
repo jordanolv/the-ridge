@@ -67,8 +67,6 @@ export function RefugeSection({ session }: { session: Session }) {
       throw new Error('Paliers Daily : uniquement des nombres entiers positifs.');
     }
     const patch: RefugePatch = {
-      title: draft.title,
-      description: draft.description,
       sections: draft.sections,
       activityButtons: draft.activityButtons,
       actions: draft.actions,

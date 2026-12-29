@@ -7,10 +7,10 @@ export const ECHOLESS_REFUGE_ACTION_KEYS: readonly RefugeActionKey[] = ['roles']
 export const PUBLIC_ECHO_MODES = ['off', 'always', 'milestone_only'] as const;
 export type PublicEchoMode = (typeof PUBLIC_ECHO_MODES)[number];
 
-export const REFUGE_ACTIVITY_BUTTON_KEYS = ['inventory', 'shop', 'cards', 'boosters', 'home'] as const;
+export const REFUGE_ACTIVITY_BUTTON_KEYS = ['inventory', 'shop', 'cards', 'boosters', 'home', 'tcg', 'arena', 'ascension'] as const;
 export type RefugeActivityButtonKey = (typeof REFUGE_ACTIVITY_BUTTON_KEYS)[number];
 
-export const REFUGE_SECTION_IDS = ['my-space', 'progression', 'rocket-league', 'collection'] as const;
+export const REFUGE_SECTION_IDS = ['essentials', 'my-space', 'progression', 'rocket-league', 'collection', 'arena', 'ascension'] as const;
 export type RefugeSectionId = (typeof REFUGE_SECTION_IDS)[number];
 
 export const REFUGE_TARGET_CHANNELS = ['activityChannelId', 'rocketLeagueChannelId', 'collectionChannelId', 'challengesChannelId'] as const;
@@ -38,8 +38,6 @@ export interface RefugeHighlights {
 
 export interface RefugeSettings extends Record<RefugeTargetChannel, string | null> {
   panelChannelId: string | null;
-  title: string;
-  description: string;
   sections: RefugeSectionSetting[];
   activityButtons: Record<RefugeActivityButtonKey, boolean>;
   actions: Record<RefugeActionKey, RefugeActionRule>;

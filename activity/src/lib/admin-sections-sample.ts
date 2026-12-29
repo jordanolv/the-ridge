@@ -1,5 +1,5 @@
 import type { ChallengeConfig, ChallengeRecord, ProofRecord } from '../../../src/features/challenges/challenge.types';
-import { REFUGE_SECTIONS } from '../../../src/features/refuge/refuge-panel.catalog';
+import { REFUGE_PLACEMENTS, REFUGE_SECTIONS } from '../../../src/features/refuge/refuge-panel.catalog';
 import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeSettings } from '../../../src/features/refuge/refuge.types';
 import { DEFAULT_GAMES_HUB_SETTINGS, type GamesHubSettings } from '../../../src/features/games-hub/games-hub.types';
 import type {
@@ -70,10 +70,8 @@ let refugeConfig: RefugeSettings = {
   rocketLeagueChannelId: CH_RL_THREAD,
   collectionChannelId: null,
   challengesChannelId: null,
-  title: '🧭 Le Refuge — Camp de base',
-  description: 'Accède à ton profil, ton daily, tes stats Rocket League et au camp de base en un clic.',
   sections: REFUGE_SECTIONS.map(section => ({ id: section.id, enabled: true })),
-  activityButtons: { inventory: true, shop: true, cards: true, boosters: true, home: true },
+  activityButtons: { inventory: true, shop: true, cards: true, boosters: true, home: true, tcg: true, arena: true, ascension: true },
   actions: Object.fromEntries(
     REFUGE_ACTION_KEYS.map(key => [
       key,
@@ -121,9 +119,10 @@ function refugeSnapshot(): RefugeAdminSnapshot {
     },
     channels: refugeChannels,
     catalog: {
+      placements: REFUGE_PLACEMENTS,
       sections: REFUGE_SECTIONS,
       actions: REFUGE_ACTION_KEYS,
-      limits: { maxRows: 5, maxButtonsPerRow: 5, titleMaxLength: 80, descriptionMaxLength: 1000, maxCooldownSeconds: 86400, maxMilestones: 20 },
+      limits: { maxRows: 5, maxButtonsPerRow: 5, maxCooldownSeconds: 86400, maxMilestones: 20 },
     },
   };
 }

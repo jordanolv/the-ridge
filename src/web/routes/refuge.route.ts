@@ -2,9 +2,9 @@ import { ChannelType, type Guild } from 'discord.js';
 import { Router, Request, RequestHandler, Response } from 'express';
 import { requireAdmin } from '../auth';
 import { BotClient } from '../../bot/client';
-import { activeRefugeActionKeys, activeRefugeSections } from '../../features/refuge/refuge-panel.catalog';
+import { activeRefugeActionKeys, activeRefugeSections, REFUGE_PLACEMENTS } from '../../features/refuge/refuge-panel.catalog';
 import { REFUGE_TARGET_CHANNELS, type RefugeConfig } from '../../features/refuge/refuge.types';
-import { DESCRIPTION_MAX_LENGTH, MAX_COOLDOWN_SECONDS, MAX_MILESTONES, SNOWFLAKE, TITLE_MAX_LENGTH } from '../../features/refuge/services/refuge-config.rules';
+import { MAX_COOLDOWN_SECONDS, MAX_MILESTONES, SNOWFLAKE } from '../../features/refuge/services/refuge-config.rules';
 import { RefugeConfigValidationError, type RefugeConfigService } from '../../features/refuge/services/refuge-config.service';
 import type { RefugePanelService } from '../../features/refuge/services/refuge-panel.service';
 import { MAX_BUTTONS_PER_ROW, MAX_PANEL_ROWS } from '../../features/refuge/services/refuge-panel.view';
@@ -59,13 +59,12 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
 
 function refugeCatalog(): RefugeCatalogView {
   return {
+    placements: REFUGE_PLACEMENTS,
     sections: activeRefugeSections(),
     actions: activeRefugeActionKeys(),
     limits: {
       maxRows: MAX_PANEL_ROWS,
       maxButtonsPerRow: MAX_BUTTONS_PER_ROW,
-      titleMaxLength: TITLE_MAX_LENGTH,
-      descriptionMaxLength: DESCRIPTION_MAX_LENGTH,
       maxCooldownSeconds: MAX_COOLDOWN_SECONDS,
       maxMilestones: MAX_MILESTONES,
     },

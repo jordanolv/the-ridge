@@ -8,19 +8,15 @@ import {
   type RefugeActionKey,
   type RefugeActionRule,
   type RefugeHighlights,
+  type RefugeSectionSetting,
   type RefugeSettings,
 } from '../refuge.types';
-import { getBranding } from '../../../shared/config/branding';
 import { isRocketLeagueEnabled } from '../../../shared/config/features';
 
-export const DEFAULT_TITLE = '🏔️ Le Refuge';
-export const DEFAULT_DESCRIPTION = 'Tout The Ridge à portée de clic. Tes réponses ici sont privées et les moments marquants vivent dans les salons.';
 export const DEFAULT_COOLDOWN_SECONDS = 300;
 export const DEFAULT_DAILY_STREAK_MILESTONES = [7, 14, 30, 60, 100];
 export const DEFAULT_HIGHLIGHT_COOLDOWN_SECONDS = 3600;
 
-export const TITLE_MAX_LENGTH = 80;
-export const DESCRIPTION_MAX_LENGTH = 1000;
 export const MAX_COOLDOWN_SECONDS = 7 * 24 * 3600;
 export const MAX_MILESTONES = 20;
 export const MAX_MILESTONE = 10_000;
@@ -41,20 +37,10 @@ const DEFAULT_ECHO: Record<RefugeActionKey, PublicEchoMode> = {
 
 export const SNOWFLAKE = /^\d{17,20}$/;
 
-export function defaultRefugeTitle(env: NodeJS.ProcessEnv = process.env): string {
-  return `🏔️ ${getBranding(env).refugeDefaultName}`;
-}
-
-export function defaultRefugeDescription(env: NodeJS.ProcessEnv = process.env): string {
-  return `Tout ${getBranding(env).brandName} à portée de clic. Tes réponses ici sont privées et les moments marquants vivent dans les salons.`;
-}
-
 export function defaultRefugeSettings(env: NodeJS.ProcessEnv = process.env): RefugeSettings {
   const rlEnabled = isRocketLeagueEnabled(env);
   return {
     panelChannelId: null,
-    title: defaultRefugeTitle(env),
-    description: defaultRefugeDescription(env),
     sections: REFUGE_SECTION_IDS.map(id => ({ id, enabled: id === 'rocket-league' ? rlEnabled : true })),
     activityButtons: Object.fromEntries(REFUGE_ACTIVITY_BUTTON_KEYS.map(key => [key, true])) as RefugeSettings['activityButtons'],
     activityChannelId: null,
@@ -111,13 +97,6 @@ class Checker {
     return typeof value === 'string' && SNOWFLAKE.test(value) ? value : this.fail(path, 'identifiant de salon Discord invalide');
   }
 
-  text(path: string, value: unknown, { min, max }: { min: number; max: number }): string | undefined {
-    if (typeof value !== 'string') return this.fail(path, 'texte attendu');
-    const trimmed = value.trim();
-    if (trimmed.length < min) return this.fail(path, 'ne peut pas être vide');
-    if (trimmed.length > max) return this.fail(path, `${max} caractères au plus`);
-    return trimmed;
-  }
 
   integer(path: string, value: unknown, { min, max }: { min: number; max: number }): number | undefined {
     if (typeof value !== 'number' || !Number.isInteger(value)) return this.fail(path, 'nombre entier attendu');
@@ -132,8 +111,6 @@ class Checker {
 
 const SETTINGS_KEYS = [
   'panelChannelId',
-  'title',
-  'description',
   'sections',
   'activityButtons',
   ...REFUGE_TARGET_CHANNELS,
@@ -158,11 +135,23 @@ function applySections(check: Checker, value: unknown, next: RefugeSettings): vo
   });
   const ids = new Set(sections.map(section => section.id));
   if (sections.length !== value.length) return;
-  if (ids.size !== sections.length || ids.size !== REFUGE_SECTION_IDS.length) {
-    check.fail('sections', `chaque section (${REFUGE_SECTION_IDS.join(', ')}) doit apparaître une fois`);
+  if (ids.size !== sections.length) {
+    check.fail('sections', `chaque section (${REFUGE_SECTION_IDS.join(', ')}) doit apparaître une fois au plus`);
     return;
   }
-  next.sections = sections;
+  next.sections = withMissingSections(sections, next.sections);
+}
+
+/** Une liste enregistrée avant l'ajout d'une section la reçoit à sa place par défaut, sans perdre l'ordre ni les interrupteurs choisis. */
+function withMissingSections(sections: RefugeSectionSetting[], reference: readonly RefugeSectionSetting[]): RefugeSectionSetting[] {
+  const merged = [...sections];
+  const has = (id: RefugeSectionSetting['id']) => merged.some(entry => entry.id === id);
+  reference.forEach((section, index) => {
+    if (has(section.id)) return;
+    const previous = reference.slice(0, index).reverse().find(entry => has(entry.id));
+    merged.splice(previous ? merged.findIndex(entry => entry.id === previous.id) + 1 : 0, 0, { ...section });
+  });
+  return merged;
 }
 
 function applyActionRule(check: Checker, key: RefugeActionKey, value: unknown, rule: RefugeActionRule): RefugeActionRule {
@@ -205,8 +194,6 @@ export function applySettingsPatch(current: RefugeSettings, patch: unknown): Val
   const next: RefugeSettings = structuredClone(current);
   if ('panelChannelId' in raw) next.panelChannelId = check.channel('panelChannelId', raw.panelChannelId) ?? null;
   for (const key of REFUGE_TARGET_CHANNELS) if (key in raw) next[key] = check.channel(key, raw[key]) ?? null;
-  if ('title' in raw) next.title = check.text('title', raw.title, { min: 1, max: TITLE_MAX_LENGTH }) ?? current.title;
-  if ('description' in raw) next.description = check.text('description', raw.description, { min: 0, max: DESCRIPTION_MAX_LENGTH }) ?? current.description;
   if ('sections' in raw) applySections(check, raw.sections, next);
   if ('activityButtons' in raw) {
     const buttons = check.record('activityButtons', raw.activityButtons, REFUGE_ACTIVITY_BUTTON_KEYS);

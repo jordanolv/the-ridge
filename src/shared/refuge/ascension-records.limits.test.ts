@@ -4,7 +4,7 @@ import { COURSES } from '../../features/ascension/game/courses';
 import { REFUGE_SECTIONS } from '../../features/refuge/refuge-panel.catalog';
 import { ASCENSION_RECORDS_TOP_SIZE, type AscensionCourseRecords } from '../../features/refuge/refuge-records.types';
 import { REFUGE_ACTION_KEYS, REFUGE_ACTIVITY_BUTTON_KEYS } from '../../features/refuge/refuge.types';
-import { defaultRefugeSettings, DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH } from '../../features/refuge/services/refuge-config.rules';
+import { defaultRefugeSettings } from '../../features/refuge/services/refuge-config.rules';
 import { refugePanel } from '../../features/refuge/services/refuge-panel.view';
 import { ascensionRecordsPanel } from '../../features/refuge/services/refuge-records.view';
 
@@ -19,12 +19,12 @@ const textLength = (node: Node): number => (node.content?.length ?? 0) + (node.c
 
 function fullestPanel() {
   const settings = defaultRefugeSettings();
-  settings.title = 'T'.repeat(TITLE_MAX_LENGTH);
-  settings.description = 'D'.repeat(DESCRIPTION_MAX_LENGTH);
   settings.sections = settings.sections.map(section => ({ ...section, enabled: true }));
   for (const key of REFUGE_ACTION_KEYS) settings.actions[key].enabled = true;
   for (const key of REFUGE_ACTIVITY_BUTTON_KEYS) settings.activityButtons[key] = true;
-  return refugePanel(settings, REFUGE_SECTIONS).toJSON();
+  const now = new Date('2026-12-28T08:00:00Z');
+  const program = Array.from({ length: 9 }, (_, i) => ({ emoji: '🎉', title: 'S'.repeat(100), detail: null, startsAt: new Date(now.getTime() + (i + 1) * 3_600_000), live: false }));
+  return refugePanel(settings, REFUGE_SECTIONS, { now, bannerName: 'refuge-0123456789.jpg', program }).toJSON();
 }
 
 const fullBoard = (courses: { name: string; difficulty: string }[]): AscensionCourseRecords[] =>
