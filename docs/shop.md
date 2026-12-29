@@ -247,11 +247,12 @@ la boutique. `/me` n'a donc rien à savoir de la boutique, et un thème dont le 
 a disparu retombe silencieusement sur le classique au lieu de casser la commande.
 
 **Le design suit celui qui demande l'image, pas le profil affiché.** `/me @membre`, les
-boutons d'onglet (réservés à l'auteur), `/rl rank [membre]`, `/rl classement`, les vitrines
-de la boutique RL et les boutons du Refuge qui les ouvrent prennent le design équipé par
-celui qui lance la commande ou clique. Ce qui part sans demandeur reste dans la DA par
-défaut : boutique du jour publiée par le cron, podium du lundi, aperçu de test du podium.
-Une vitrine est un message partagé, éditée en place : le dernier qui clique l'habille.
+boutons d'onglet (réservés à l'auteur), `/rl rank [membre]`, `/rl classement` et les boutons du
+Refuge qui les ouvrent prennent le design équipé par celui qui lance la commande ou clique. Ce qui
+part sans demandeur reste dans la DA par défaut : boutique du jour publiée par le cron, podium du
+lundi, aperçu de test du podium. Une vitrine de la boutique RL est un message partagé, édité en
+place : elle garde le design de l'auteur du message (`interactionMetadata`), jamais celui de qui
+pagine. La boutique publiée par le cron n'a pas d'auteur, elle reste donc en DA par défaut.
 
 **Le design 2026** (`assets/cards/2026.*`, `"look": "2026"`) est l'ancienne DA, celle
 d'avant les refontes #283 et #285 : fond ciel, panneaux gris translucides arrondis,

@@ -44,7 +44,7 @@ export async function handleShopButton(interaction: ButtonInteraction, services:
   const target = parseShopButtonId(interaction.customId);
   if (!target) return;
   await interaction.deferUpdate();
-  const view = await services.shop.view(target.snapshotId, target.sectionIndex, interaction.user.id);
+  const view = await services.shop.view(target.snapshotId, target.sectionIndex, interaction.message?.interactionMetadata?.user.id);
   if (!view) {
     await interaction.followUp({ content: 'Cette boutique n\'est plus disponible.', flags: MessageFlags.Ephemeral });
     return;

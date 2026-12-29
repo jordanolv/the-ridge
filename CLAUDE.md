@@ -279,9 +279,10 @@ licence dans `assets/fonts/`). Le module partagé fournit les briques : `palette
   et bleues de la DA (`assets/cards/classique.jpg`), panneaux transparents (`panelOpacity` 0) : seules les zones
   ouvertes (`openPanel`) d'un design acheté prennent un fond pour rester lisibles. Le grain porte le PNG à ~0,9 Mo.
 - Les visuels produits gardent leurs couleurs : badges de rank, raretés RL et Peak Hunters, art des objets.
-- Les images RL demandées par un membre (`/rl rank`, `/rl classement`, vitrines de la boutique, boutons du Refuge)
-  prennent la DA de son design équipé (`memberCardLook`, `src/shared/card-theme/`) ; sans demandeur (podium, boutique
-  du cron), DA par défaut. Le cache de la boutique est rangé par DA.
+- Les images RL demandées par un membre (`/rl rank`, `/rl classement`, boutons du Refuge) prennent la DA de son design
+  équipé (`memberCardLook`, `src/shared/card-theme/`) ; sans demandeur (podium, boutique du cron), DA par défaut. Une
+  vitrine de la boutique, message partagé, garde la DA de l'auteur du message (`interactionMetadata`, aucun pour le
+  cron), jamais celle de qui pagine. Le cache de la boutique est rangé par DA.
 - Hors périmètre : Peak Hunters (canvas : carte, bandeau de pack, révélation), cartes TCG, panneaux du Refuge.
 - Aperçu sans bot ni base, données fictives réutilisables (`tabs/samples.ts`, `rocket-league/testing/`) :
 
