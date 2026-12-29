@@ -80,7 +80,7 @@ test('équiper un thème possédé met à jour profil.cardTheme immédiatement ;
   assert.deepEqual(unknown, { ok: false, reason: 'unknown-theme' });
 });
 
-test('équiper un thème : si la location expire ou change pendant l’écriture, profil.cardTheme est rétabli', async () => {
+test('équiper un thème : si la location expire ou change pendant l’écriture, la carte repasse au design gratuit', async () => {
   const expiresAt = new Date('2026-06-09T10:00:00Z');
   const expired = fakeInventoryFixture({
     accounts: {
@@ -104,7 +104,7 @@ test('équiper un thème : si la location expire ou change pendant l’écriture
 
   const replacedResult = await equipInventoryTheme('alice', 'crepuscule', replaced.deps);
   assert.deepEqual(replacedResult, { ok: false, reason: 'not-owned' });
-  assert.equal(replaced.accounts.get('alice')?.cardTheme, 'aurore');
+  assert.equal(replaced.accounts.get('alice')?.cardTheme, null);
 });
 
 test('l’aperçu /me n’est rendu que pour un thème possédé ou le thème classique', async () => {

@@ -11,6 +11,7 @@ import { parisWeekKey } from '../../../shared/time/week-key';
 import { ColorRoleService } from './color-role.service';
 import {
   PACK_WEEKLY_BUDGET,
+  cardThemeAfterPurchase,
   findItem,
   packTierOf,
   type ShopItem,
@@ -64,9 +65,14 @@ async function grantForUser(
       if (!member) throw new Error(`Membre Discord introuvable pour appliquer le rôle coloré de ${userId}`);
       await ColorRoleService.apply(member, variant!);
       return;
-    case 'profile-theme':
-      await UserModel.updateOne({ discordId: userId }, { $set: { 'profil.cardTheme': variant!.id } });
+    case 'profile-theme': {
+      const user = await UserModel.findOne({ discordId: userId }, { 'profil.cardTheme': 1 }).lean();
+      const equipped = user?.profil?.cardTheme ?? null;
+      if (cardThemeAfterPurchase(equipped, variant!.id) !== equipped) {
+        await UserModel.updateOne({ discordId: userId, 'profil.cardTheme': equipped }, { $unset: { 'profil.cardTheme': '' } });
+      }
       return;
+    }
     default:
       throw new Error(`Aucune livraison définie pour l'article ${item.id}`);
   }

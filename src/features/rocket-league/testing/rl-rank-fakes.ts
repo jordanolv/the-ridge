@@ -266,7 +266,9 @@ export interface RankHarness {
   looks: Map<string, CardLook>;
 }
 
-export function rankHarness(options: { token?: string | null; now?: Date; shared?: RankHarness } = {}): RankHarness {
+export function rankHarness(
+  options: { token?: string | null; now?: Date; shared?: RankHarness; cardLook?: (userId: string) => Promise<CardLook> } = {},
+): RankHarness {
   const prime = options.shared?.prime ?? new FakePrimePlayers();
   const links = options.shared?.links ?? new FakeLinks();
   const config = options.shared?.config ?? new FakeRankConfig();
@@ -299,10 +301,10 @@ export function rankHarness(options: { token?: string | null; now?: Date; shared
     now: () => clock.now,
     sleep: async () => {},
     observeRanks: (members) => observed.push(members),
-    cardLook: async (userId) => {
+    cardLook: options.cardLook ?? (async (userId) => {
       if (userId === 'lecture-impossible') throw new Error('base injoignable');
       return looks.get(userId) ?? DEFAULT_CARD_LOOK;
-    },
+    }),
   });
   return { services, prime, links, config, podiums, rewards, roles, discord, minted, logs, clock, failMintFor, observed, looks };
 }

@@ -16,7 +16,7 @@ export interface ResolvedLook<Data> {
   images(): ImageSource[];
 }
 
-const nuit = <Data>(tab: ProfileTab<Data>, theme: ProfileTheme): ResolvedLook<Data> => ({
+const look2027 = <Data>(tab: ProfileTab<Data>, theme: ProfileTheme): ResolvedLook<Data> => ({
   theme,
   layout: tab.layout,
   build: tab.build,
@@ -26,8 +26,8 @@ const nuit = <Data>(tab: ProfileTab<Data>, theme: ProfileTheme): ResolvedLook<Da
 
 /** Un onglet sans mise en page dans la DA du thème s'affiche dans le thème par défaut plutôt que d'échouer. */
 export function resolveLook<Data>(tab: ProfileTab<Data>, theme: ProfileTheme): ResolvedLook<Data> {
-  if (theme.look === 'nuit') return nuit(tab, theme);
+  if (theme.look === '2027') return look2027(tab, theme);
   const look = LOOK_2026_TABS[tab.id];
-  if (!look) return nuit(tab, defaultTheme());
+  if (!look) return look2027(tab, defaultTheme());
   return { theme, layout: look.layout, build: look.build, renderer: renderer2026, images: look2026Images };
 }

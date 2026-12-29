@@ -362,6 +362,9 @@ export function buildResultContainer(
   if (packTier) {
     lines.push('', '-# Tes packs t\'attendent dans `/me onglet:Inventaire`, tu peux les ouvrir quand tu veux.', packBudgetLine(wallet.packBudgetLeft));
   }
+  if (item.id === 'profile-theme') {
+    lines.push('', '-# Pas encore équipé : choisis-le dans l\'inventaire de l\'Activity (🎒) pour habiller `/me` et `/rl`.');
+  }
 
   const buttons = new ActionRowBuilder<ButtonBuilder>();
   if (packTier) {

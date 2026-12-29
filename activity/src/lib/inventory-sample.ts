@@ -61,7 +61,7 @@ let previewState: InventorySummary = {
     items: [
       {
         id: 'classique',
-        label: 'Classique',
+        label: '2027',
         isDefault: true,
         owned: true,
         equipped: false,

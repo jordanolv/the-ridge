@@ -72,9 +72,9 @@ test('cartes RL : la DA vient du design de carte de celui qui demande, pas du pr
     result.status === 'ok' ? result.render(false).files[0]?.attachment?.toString() : null;
 
   assert.equal(imageOf(await cards.rank(lookup, 'alice', 'bob')), 'rank:2026');
-  assert.equal(imageOf(await cards.rank(lookup, 'alice', 'alice')), 'rank:nuit');
+  assert.equal(imageOf(await cards.rank(lookup, 'alice', 'alice')), 'rank:2027');
   assert.equal(imageOf(await cards.leaderboard('bob')), 'leaderboard:2026');
-  assert.equal(imageOf(await cards.leaderboard('lecture-impossible')), 'leaderboard:nuit');
+  assert.equal(imageOf(await cards.leaderboard('lecture-impossible')), 'leaderboard:2027');
 });
 
 test('tournois suivis : ceux des filtres, plus ceux où des membres sont inscrits', () => {

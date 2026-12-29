@@ -206,11 +206,7 @@ export async function equipInventoryTheme(userId: string, themeId: string, deps:
   if (!isDefault) {
     const stillActive = await deps.findActiveRental(userId, PROFILE_THEME_ITEM_ID, deps.now());
     if (!stillActive || stillActive.variantId !== theme.id) {
-      const replacement =
-        stillActive?.variantId && deps.listThemes().some(candidate => candidate.id === stillActive.variantId)
-          ? stillActive.variantId
-          : null;
-      await deps.replaceCardThemeIf(userId, theme.id, replacement);
+      await deps.replaceCardThemeIf(userId, theme.id, null);
       return { ok: false, reason: 'not-owned' };
     }
   }

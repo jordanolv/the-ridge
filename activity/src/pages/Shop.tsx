@@ -695,6 +695,7 @@ function PurchaseReceiptBanner({
   const { currencySymbol } = useBranding();
   const hasInventoryView = useMemo(() => VIEWS.some(view => view.id === 'inventory'), []);
   const isPack = receipt.packTier !== null;
+  const isCardTheme = receipt.itemId === 'profile-theme';
 
   return (
     <Card className="border-emerald-400/30 bg-emerald-400/[0.08]">
@@ -711,7 +712,13 @@ function PurchaseReceiptBanner({
               {formatNumber(receipt.total)} {currencySymbol} débités · Solde actuel : {formatNumber(receipt.wallet.balance)} {currencySymbol}
               {receipt.expiresAt ? ` · Actif jusqu’au ${formatDate(receipt.expiresAt)}` : ''}
             </p>
-            {!isPack && !hasInventoryView && (
+            {isCardTheme && (
+              <p className="mt-1 text-xs text-white/60">
+                Pas encore équipé : choisis-le dans ton inventaire pour habiller <span className="font-mono">/me</span> et{' '}
+                <span className="font-mono">/rl</span>.
+              </p>
+            )}
+            {!isPack && !isCardTheme && !hasInventoryView && (
               <p className="mt-1 text-xs text-white/60">
                 Retrouve tes cosmétiques actifs dans <span className="font-mono">/me</span> (onglet Inventaire).
               </p>
@@ -736,7 +743,7 @@ function PurchaseReceiptBanner({
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-4 py-2 text-sm font-bold text-night-950 transition hover:brightness-110"
             >
               <Backpack size={16} />
-              Voir mon inventaire
+              {isCardTheme ? 'Équiper dans l’inventaire' : 'Voir mon inventaire'}
             </button>
           ) : (
             <button
@@ -872,8 +879,6 @@ export function Shop({
           ...current,
           wallet: result.wallet,
           packStock: result.packStock,
-          activeCardTheme:
-            result.itemId === 'profile-theme' && result.variantId ? result.variantId : current.activeCardTheme,
           items: current.items.map(item => {
             if (item.packTier) {
               return { ...item, ownedPacks: result.packStock[item.packTier] };

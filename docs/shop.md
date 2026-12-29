@@ -233,7 +233,8 @@ sombre reste lisible sans réglage de plus.
 { "label": "Crépuscule", "panelColor": "#2b1d3a", "panelOpacity": 0.5, "blur": 14, "accent": "#f5a623" }
 ```
 
-`classique` est le thème gratuit par défaut et doit exister. Pour juger un thème sans
+`classique` est le thème gratuit par défaut et doit exister ; il s'affiche sous le nom **2027**
+(`label` de `classique.json`), l'id reste `classique` pour ne rien migrer. Pour juger un thème sans
 lancer le bot :
 
 ```bash
@@ -257,8 +258,13 @@ icônes PNG et Roboto seul. Elle ne se règle pas par couleurs : `look` choisit 
 moteur de mise en page (`profile-card/looks/2026/`, `rocket-league/services/look-2026/`),
 copie conforme du code de l'époque — rendu identique à l'octet près sur les données
 d'exemple. Il est vendu comme les autres designs : **50 RC pour 30 jours**, une location
-`profile-theme` dont la variante est l'id du thème. À l'expiration (`ShopExpiryCron`),
-`profil.cardTheme` est retiré et tout repasse en DA par défaut. Un onglet de `/me` ajouté
+`profile-theme` dont la variante est l'id du thème. À l'expiration (`ShopExpiryCron`, toutes les
+heures), `profil.cardTheme` est retiré et tout repasse en 2027.
+
+**Acheter un design ne l'équipe pas.** Il s'équipe et se retire depuis l'inventaire de l'Activity
+(« Thème standard » = 2027, effet immédiat sur `/me` et `/rl`). La location ne couvre qu'un design :
+en acheter un autre que celui équipé remet la carte en 2027 (`cardThemeAfterPurchase`), racheter
+celui qui est équipé le garde. Un onglet de `/me` ajouté
 plus tard sans mise en page 2026 s'affiche dans le thème par défaut plutôt que d'échouer.
 
 Une idée de bannière libre uploadée par le joueur a été écartée : une image arbitraire

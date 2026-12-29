@@ -36,7 +36,7 @@ export function rlServices(): RlServices {
     discord: RlDiscord,
     log,
     now: () => new Date(),
-    cardLook: memberCardLook,
+    cardLook: userId => memberCardLook(userId),
   });
   return services;
 }
@@ -59,7 +59,7 @@ export function rlRankServices(): RlRankServices {
       observeRanks: (members) => BotEventBus.emit('rocket-league:ranks:observed', {
         members: members.map((member) => ({ discordId: member.discordId, ranks: observedRanks(member.ranks) })),
       }),
-      cardLook: memberCardLook,
+      cardLook: userId => memberCardLook(userId),
     });
   }
   return rankServices;

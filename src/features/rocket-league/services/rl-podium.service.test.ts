@@ -29,7 +29,7 @@ test('le lundi, le podium est calculé, payé une fois par membre, publié, et l
   h.looks.set('a', '2026');
   assert.equal(await h.services.podium.tick(), 'posted');
   assert.equal(h.discord.posts.length, 1);
-  assert.equal(h.discord.posts[0].image?.toString(), 'podium:nuit', 'publication sans demandeur : DA par défaut');
+  assert.equal(h.discord.posts[0].image?.toString(), 'podium:2027', 'publication sans demandeur : DA par défaut');
   const [wins, mmr, mvp] = h.discord.posts[0].view.podium.categories;
   assert.deepEqual(wins.entries.map((e) => [e.discordId, e.value]), [['a', 40], ['b', 10], ['c', 10]]);
   assert.deepEqual(mmr.entries.map((e) => [e.discordId, e.value]), [['b', 80], ['a', 40]]);

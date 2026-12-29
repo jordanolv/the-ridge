@@ -53,7 +53,7 @@ function darkTheme(out: string): ProfileTheme {
     <path d="M0 900 L260 420 L420 620 L700 240 L980 640 L1160 460 L1500 900 Z" fill="#151c2c"/>
     <path d="M700 240 L780 360 L730 340 L690 390 L640 330 Z" fill="#e8edf5" opacity="0.8"/>
   </svg>`);
-  return { id: 'sombre', label: 'Sombre (aperçu)', background, look: 'nuit', style: { ...DEFAULT_STYLE, panelColor: '#1e2837', panelOpacity: 0.62, blur: 14, accent: '#e8a33d' } };
+  return { id: 'sombre', label: 'Sombre (aperçu)', background, look: '2027', style: { ...DEFAULT_STYLE, panelColor: '#1e2837', panelOpacity: 0.62, blur: 14, accent: '#e8a33d' } };
 }
 
 async function withRealPhotos(sample: PeakHuntersData): Promise<PeakHuntersData> {

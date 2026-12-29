@@ -23,7 +23,7 @@ for (const tab of TABS) {
 function darkPurchasedTheme(): ProfileTheme {
   const background = path.join(tmpdir(), 'profile-card-test-sombre.svg');
   writeFileSync(background, '<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900"><rect width="1500" height="900" fill="#0b1630"/></svg>');
-  return { id: 'test-sombre', label: 'Sombre', background, look: 'nuit', style: { ...DEFAULT_STYLE, panelColor: '#1e2837', panelOpacity: 0.6, accent: '#e8a33d' } };
+  return { id: 'test-sombre', label: 'Sombre', background, look: '2027', style: { ...DEFAULT_STYLE, panelColor: '#1e2837', panelOpacity: 0.6, accent: '#e8a33d' } };
 }
 
 test('pseudos de 32 caractères, gros chiffres et compte vide se rendent sur chaque onglet, thème acheté foncé compris', async () => {
@@ -48,7 +48,8 @@ test('le design 2026 est un thème payant qui reprend la DA d’avant la refonte
   assert.equal(theme.id, '2026');
   assert.equal(theme.look, '2026');
   assert.ok(listPaidThemes().some(t => t.id === '2026'));
-  assert.equal(defaultTheme().look, 'nuit');
+  assert.equal(defaultTheme().look, '2027');
+  assert.equal(defaultTheme().label, '2027');
   for (const tab of TABS) {
     assert.ok(LOOK_2026_TABS[tab.id], `onglet ${tab.id} sans mise en page 2026`);
     assert.equal(resolveLook(tab, theme).layout.radius, 12, `${tab.id} : panneaux arrondis comme en 2026`);
@@ -58,11 +59,11 @@ test('le design 2026 est un thème payant qui reprend la DA d’avant la refonte
 
 test('le design 2026 change le rendu de la carte, le classique reste celui de la DA actuelle', async () => {
   for (const tab of TABS) {
-    const [nuit, legacy] = await Promise.all([
+    const [current, legacy] = await Promise.all([
       ProfileCardService.draw(tab, SAMPLES[tab.id], defaultTheme()),
       ProfileCardService.draw(tab, SAMPLES[tab.id], getTheme('2026')),
     ]);
-    assert.ok(!nuit.equals(legacy), `${tab.id} : même image avec les deux designs`);
+    assert.ok(!current.equals(legacy), `${tab.id} : même image avec les deux designs`);
   }
 });
 

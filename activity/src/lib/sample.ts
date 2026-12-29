@@ -645,9 +645,6 @@ export function sampleBuyShopItem(input: { itemId: string; variantId?: string; q
     const base = item.activeRental && item.activeRental.expiresAt > Date.now() ? item.activeRental.expiresAt : Date.now();
     expiresAt = base + item.durationDays * qty * DAY;
     item.activeRental = { variantId: input.variantId ?? null, variantLabel, expiresAt };
-    if (item.id === 'profile-theme' && input.variantId) {
-      sampleShopState.activeCardTheme = input.variantId;
-    }
   }
 
   return {

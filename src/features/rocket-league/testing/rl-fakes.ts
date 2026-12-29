@@ -324,6 +324,7 @@ interface HarnessOptions {
   settings?: Partial<RlSettings>;
   nowS?: number;
   snapshots?: FakeSnapshots;
+  cardLook?: (userId: string) => Promise<CardLook>;
 }
 
 export function rlHarness(options: HarnessOptions = {}): RlHarness {
@@ -349,7 +350,7 @@ export function rlHarness(options: HarnessOptions = {}): RlHarness {
     discord,
     log,
     now: () => new Date(clock.nowS * 1000),
-    cardLook: async (userId) => looks.get(userId) ?? DEFAULT_CARD_LOOK,
+    cardLook: options.cardLook ?? (async (userId) => looks.get(userId) ?? DEFAULT_CARD_LOOK),
   });
   return { services, config, tournaments, testTournaments, discord, prime, snapshots, renderer, logs, clock, looks };
 }

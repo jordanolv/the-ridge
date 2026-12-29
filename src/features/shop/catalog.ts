@@ -87,6 +87,14 @@ export const SHOP_ITEMS: ShopItem[] = [
   },
 ];
 
+/**
+ * Acheter un design ne l'équipe pas. La location ne couvre qu'un design à la fois : celui qui était
+ * équipé n'est gardé que s'il s'agit du design acheté, sinon la carte repasse au design gratuit.
+ */
+export function cardThemeAfterPurchase(equipped: string | null, purchased: string): string | null {
+  return equipped === purchased ? equipped : null;
+}
+
 /** Les designs disponibles sont les images d'`assets/cards/` — voir `profile-card/engine/themes.ts`. */
 function themeVariants(): ShopVariant[] {
   return listPaidThemes().map((theme, i) => ({
