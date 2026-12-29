@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ContainerBuilder } from 'discord.js';
 import { CHANNEL_A, CHANNEL_B, FakePanelMessages, MemoryRefugeStore } from '../testing/refuge-fakes';
+import type { RefugeProgramItem } from '../refuge-scene.types';
 import { RefugeConfigService } from './refuge-config.service';
 import { RefugePanelNotConfiguredError, RefugePanelService } from './refuge-panel.service';
 import { refugePanelRenderer } from './refuge-panel.render';
@@ -159,14 +160,13 @@ test('le panneau publié ne mentionne personne', async () => {
   assert.deepEqual(h.messages.postOptions, [{ allowedMentions: { parse: [] } }]);
 });
 
-test('Veillée : un vocal qui bouge réédite le même message avec sa bannière, un compte inchangé ne fait aucun appel', async () => {
+test('Topo : un programme qui change réédite le même message avec sa bannière, un rendu identique ne fait aucun appel', async () => {
   const h = await harness();
-  let humans = 2;
+  let program: RefugeProgramItem[] = [];
   const guilds: string[] = [];
   const render = refugePanelRenderer({
     records: async () => [],
-    program: async () => [],
-    campfire: guildId => (guilds.push(guildId), { channels: [{ id: '42', humans }] }),
+    program: async guildId => (guilds.push(guildId), program),
     banner: async () => ({ name: 'refuge-abc.jpg', data: Buffer.from('png') }),
     canAttachFiles: () => true,
     onError: assert.fail,
@@ -175,13 +175,13 @@ test('Veillée : un vocal qui bouge réédite le même message avec sa bannière
   const service = new RefugePanelService({ config: h.config, messages: h.messages, render });
   await service.publishOrUpdatePanel('g1');
   assert.deepEqual(await service.syncPublishedPanels(), []);
-  humans = 5;
+  program = [{ emoji: '🎯', title: 'Bingo', detail: null, startsAt: new Date('2026-12-28T11:00:00Z'), live: false }];
   assert.deepEqual(await service.syncPublishedPanels(), []);
 
   assert.deepEqual(h.messages.log, ['post:' + CHANNEL_A, 'edit:' + CHANNEL_A]);
   const [message] = h.messages.messages.values();
   assert.equal(h.messages.messages.size, 1);
-  assert.match(message.body, /5 membres/);
+  assert.match(message.body, /Bingo/);
   assert.deepEqual(message.files, ['refuge-abc.jpg']);
   assert.ok(guilds.every(guildId => guildId === 'g1'));
 });

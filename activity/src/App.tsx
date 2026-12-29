@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ActivityFeatures, HomeSummary } from '../../src/features/activity/activity.types';
 import type { ActivityLaunchTarget } from '../../src/features/activity/activity-views';
-import { Backdrop } from './components/Backdrop';
+import { Backdrop, ScreenGrain } from './components/Backdrop';
 import { DailyNoticeToast } from './components/daily/DailyNoticeToast';
 import { BottomNav, Sidebar, TopBar } from './components/Navigation';
 import { PackTheater } from './components/theater/PackTheater';
@@ -127,6 +127,7 @@ export function App() {
                   </div>
                 </main>
                 <BottomNav views={views} active={view.id} onSelect={navigate} unreadViews={unreadViews} />
+                <ScreenGrain />
               </div>
             )}
             <PackTheater session={state.session} me={state.home.user} mapboxToken={state.session.config.mapboxToken} onOwnShowEnd={refreshHome} />

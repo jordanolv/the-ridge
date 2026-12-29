@@ -7,7 +7,6 @@ import { refugeDayProgramSource } from '../../../shared/refuge/refuge-day-progra
 import { RefugeConfigRepository } from '../repositories/refuge-config.repository';
 import { RefugeActionRegistry, type RefugeActionRegistryDeps } from './refuge-action.registry';
 import { cachedBanner, loadRefugeBanner } from './refuge-banner';
-import { discordCampfire } from './refuge-campfire.discord';
 import { discordCanAttachFiles } from '../../../shared/discord/attach-files';
 import { RefugeConfigService } from './refuge-config.service';
 import { RefugePanelNotConfiguredError, RefugePanelService } from './refuge-panel.service';
@@ -26,7 +25,6 @@ export const refugeActionDeps: RefugeActionRegistryDeps = {
 const UNAVAILABLE_BLOCKS: Record<RefugePanelBlock, string> = {
   records: 'Records Ascension illisibles',
   program: 'Programme du jour illisible',
-  campfire: 'Veillée illisible',
   banner: 'Illustration du Refuge indisponible',
 };
 
@@ -44,7 +42,6 @@ export function refugePanels(client: Client): RefugePanelService {
     render: refugePanelRenderer({
       records: ascensionRecordsSource,
       program: refugeDayProgramSource(client),
-      campfire: discordCampfire(client),
       banner: refugeBanner,
       canAttachFiles: discordCanAttachFiles(client),
       onError: warnBlockUnavailable,

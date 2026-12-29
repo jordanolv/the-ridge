@@ -12,7 +12,6 @@ const MAPBOX_PROXY = '/api/activity/mapbox/';
 
 const BRAND_ASSETS: Record<string, () => string> = {
   logo: () => path.join(process.cwd(), 'assets/profile-card/logo.png'),
-  background: () => path.join(process.cwd(), 'assets/visual-identity/activity-backdrop.svg'),
 };
 
 /**

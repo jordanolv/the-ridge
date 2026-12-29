@@ -1,9 +1,9 @@
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import summitSticker from '../../../assets/visual-identity/summit-sticker.webp';
 import '../components/admin/admin-thieves.css';
 import { adminSectionOf, adminSectionsFor } from '../components/admin/registry';
 import type { AdminSectionContext } from '../components/admin/section';
+import { ThievesHero } from '../components/thieves/ThievesHero';
 import { useBranding, useInstanceFeatures } from '../lib/branding';
 
 export function Admin({ section, ...context }: AdminSectionContext & { section?: string }) {
@@ -20,19 +20,20 @@ export function Admin({ section, ...context }: AdminSectionContext & { section?:
   }, [active.id]);
 
   return (
-    <div className="admin-thieves flex flex-col gap-5">
-      <header className="admin-hero animate-rise">
-        <div className="admin-hero__meta">
-          <span className="admin-kicker">Admin</span>
-          <span className="admin-badge">
-            <ShieldCheck size={12} />
-            Réservé aux admins
-          </span>
-        </div>
-        <h1 className="admin-hero__title">{labelOf(active.id, active.label)}</h1>
-        <p className="admin-hero__subtitle">{active.description}</p>
-        <img src={summitSticker} alt="" aria-hidden className="admin-hero__summit" />
-      </header>
+    <div className="thieves admin-thieves flex flex-col gap-5">
+      <ThievesHero
+        meta={
+          <>
+            <span className="thieves-kicker">Admin</span>
+            <span className="thieves-badge">
+              <ShieldCheck size={12} />
+              Réservé aux admins
+            </span>
+          </>
+        }
+        title={labelOf(active.id, active.label)}
+        subtitle={active.description}
+      />
       <nav className="-mx-4 overflow-x-auto px-4 md:mx-0 md:overflow-visible md:px-0" aria-label="Sections admin">
         <div className="admin-tabs">
           {sections.map(({ id, label, icon: Icon }) => (

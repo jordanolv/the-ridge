@@ -8,9 +8,7 @@
       "410000000000000004": "Cordée"
     },
     "channels": {
-      "420000000000000001": "🕹️・jeux",
-      "420000000000000002": "Feu de camp",
-      "420000000000000003": "La Cordée"
+      "420000000000000001": "🕹️・jeux"
     },
     "roles": {}
   },
@@ -52,15 +50,6 @@
                 {
                   "type": 10,
                   "content": "### 🗺️ Topo du jour · lundi 28 décembre\n`11:30` 🎯 **Bingo** · 🟢 **en cours**\n`13:00` ❓ **Quiz du jour** · réponses à 22h\n`20:00` 🎉 **Soirée Among Us** · Among Us\n> ⏭️ Prochain rendez-vous : **Quiz du jour** à 13:00, <t:1798459200:R>"
-                },
-                {
-                  "type": 14,
-                  "divider": true,
-                  "spacing": 1
-                },
-                {
-                  "type": 10,
-                  "content": "### 🔥 Veillée\n**4 membres** autour du feu, dans 2 salons vocaux\n🔊 <#420000000000000002> · 3 membres\n🔊 <#420000000000000003> · 1 membre"
                 },
                 {
                   "type": 14,
