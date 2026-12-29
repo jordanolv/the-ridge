@@ -5,7 +5,6 @@ import { CARD_HEIGHT, CARD_WIDTH } from '../../../engine/geometry';
 import type { ProfileTheme } from '../../../engine/themes';
 import type { Child } from './panel';
 
-/** La carte : fond du thème déjà flouté sous les cadres de l'onglet, puis ses panneaux. */
 export function card(theme: ProfileTheme, layout: Layout, ...panels: Child[]): CardNode {
   return box(
     { position: 'relative', width: CARD_WIDTH, height: CARD_HEIGHT, fontFamily: FONT_FAMILY, color: 'white' },

@@ -21,7 +21,6 @@ function axis(labels: AxisLabel[], count: number, width: number, top: number): C
   );
 }
 
-/** Histogramme d'une série quotidienne : la dernière barre (aujourd'hui) est mise en avant. */
 export function barChart(values: number[], width: number, height: number, color: string, labels: AxisLabel[] = []): CardNode {
   const plotHeight = height - AXIS_HEIGHT;
   const max = Math.max(...values, 1);
@@ -45,7 +44,6 @@ export function barChart(values: number[], width: number, height: number, color:
   return box({ position: 'relative', width, height }, svgImage(svg, width, plotHeight), ...axis(labels, values.length, width, plotHeight + 6));
 }
 
-/** Courbe d'une série (ex. solde quotidien), aire dégradée sous la ligne. */
 export function lineChart(values: number[], width: number, height: number, color: string, labels: AxisLabel[] = []): CardNode {
   const plotHeight = height - AXIS_HEIGHT;
   const min = Math.min(...values);

@@ -27,7 +27,6 @@ export function panel(rect: Rect, theme: ThemeStyle, style: Style, ...children: 
   );
 }
 
-/** Panneau à titre : le contenu remplit ce qu'il reste sous le titre. */
 export function titledPanel(rect: Rect, theme: ThemeStyle, title: string, ...children: Child[]): CardNode {
   return panel(
     rect,

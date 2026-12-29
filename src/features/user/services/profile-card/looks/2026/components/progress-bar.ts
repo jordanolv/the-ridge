@@ -27,7 +27,6 @@ export function progressBar(label: string, value: string, ratio: number, caption
   );
 }
 
-/** Jauge fine sans texte, pour les listes (raretés, taux de victoire…). */
 export function meter(ratio: number, color: string, height = 10): CardNode {
   const percent = clamp(ratio);
   return box(

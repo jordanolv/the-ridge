@@ -18,7 +18,6 @@ export function statCard(rect: Rect, theme: ThemeStyle, icon: IconName, label: s
   );
 }
 
-/** Chiffre clé : libellé discret, grande valeur, précision en dessous. */
 export function kpi(rect: Rect, theme: ThemeStyle, label: string, value: string, detail?: string): CardNode {
   return panel(
     rect,

@@ -34,7 +34,6 @@ export function ranking(rows: RankingRow[], width: number, accent: string): Card
   );
 }
 
-/** « #12 sur 340 » : la position d'un joueur dans un classement. */
 export function rankLine(label: string, rank: number | null, total: number, detail?: string): CardNode {
   return box(
     { alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },

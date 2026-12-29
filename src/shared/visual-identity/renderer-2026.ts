@@ -1,6 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { Renderer } from '@takumi-rs/core';
 import { BODY_FONT, BODY_FONT_FILES, fontPath } from './fonts';
-import { readFileSync } from 'node:fs';
 
 let renderer: Promise<Renderer> | null = null;
 
