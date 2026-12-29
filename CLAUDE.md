@@ -245,6 +245,10 @@ boutons, le fond flouté et le test de rendu suivent tout seuls.
   Pseudo et montants rétrécissent (`textFit`), jamais tronqués.
 - Le flou sous les panneaux est cuit une fois par thème × onglet (`engine/backdrop.ts`),
   préparé au démarrage (`ready`) : un `backdrop-filter` direct doublerait le temps de rendu.
+- Le design (`theme`) est celui de **qui demande** la carte (`viewerTheme`), pas du profil affiché. Un thème peut
+  changer de moteur de rendu (`"look"` dans `<id>.json`) : le design `2026` rend l'ancienne DA par
+  `looks/2026/` (une mise en page par onglet, même `load`). Nouvel onglet = sa mise en page 2026 aussi, sinon
+  repli sur le thème par défaut. Règles de vente et d'expiration dans `docs/shop.md`.
 - Aperçu sans bot : `npm run preview:images -- --only me [--theme <id>]` (voir § Images générées).
 
 ## Images générées (`src/shared/visual-identity/`)
@@ -273,6 +277,9 @@ licence dans `assets/fonts/`). Le module partagé fournit les briques : `palette
   et bleues de la DA (`assets/cards/classique.jpg`), panneaux transparents (`panelOpacity` 0) : seules les zones
   ouvertes (`openPanel`) d'un design acheté prennent un fond pour rester lisibles. Le grain porte le PNG à ~0,9 Mo.
 - Les visuels produits gardent leurs couleurs : badges de rank, raretés RL et Peak Hunters, art des objets.
+- Les images RL demandées par un membre (`/rl rank`, `/rl classement`, vitrines de la boutique, boutons du Refuge)
+  prennent la DA de son design équipé (`memberCardLook`, `src/shared/card-theme/`) ; sans demandeur (podium, boutique
+  du cron), DA par défaut. Le cache de la boutique est rangé par DA.
 - Hors périmètre : Peak Hunters (canvas : carte, bandeau de pack, révélation), cartes TCG, panneaux du Refuge.
 - Aperçu sans bot ni base, données fictives réutilisables (`tabs/samples.ts`, `rocket-league/testing/`) :
 

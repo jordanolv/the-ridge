@@ -586,7 +586,7 @@ const sampleShopState: ShopSummary = {
       id: 'profile-theme',
       category: 'cosmetics',
       label: 'Design de carte',
-      description: 'Un autre design pour ta carte /me, visible par tout le salon.',
+      description: 'Un autre design pour les images de tes commandes (/me, /rl), visible par tout le salon.',
       price: 50,
       durationDays: 30,
       soon: false,
@@ -595,7 +595,7 @@ const sampleShopState: ShopSummary = {
       ownedPacks: null,
       colorPicker: false,
       variants: [
-        { id: 'crepuscule', label: 'Crépuscule', color: '#e67e22' },
+        { id: '2026', label: '2026', color: '#e67e22' },
         { id: 'aurore', label: 'Aurore boréale', color: '#1abc9c' },
       ],
       activeRental: null,

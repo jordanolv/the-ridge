@@ -130,11 +130,11 @@ function ThemeDetails({
             </ActionButton>
           )
         ) : theme.equipped ? (
-          <ActionButton secondary busy={saving} onClick={() => void equip(defaultThemeId, 'Thème standard remis sur /me.')}>
+          <ActionButton secondary busy={saving} onClick={() => void equip(defaultThemeId, 'Thème standard remis sur /me et /rl.')}>
             Retirer
           </ActionButton>
         ) : (
-          <ActionButton busy={saving} onClick={() => void equip(theme.id, `« ${theme.label} » équipé sur /me.`)}>
+          <ActionButton busy={saving} onClick={() => void equip(theme.id, `« ${theme.label} » équipé sur /me et /rl.`)}>
             Équiper
           </ActionButton>
         )}

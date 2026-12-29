@@ -79,7 +79,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     category: 'cosmetics',
     label: 'Design de carte',
     emoji: '🪪',
-    description: 'Un autre design pour ta carte /me, visible par tout le salon.',
+    description: 'Un autre design pour les images de tes commandes (/me, /rl), visible par tout le salon.',
     price: 50,
     durationDays: 30,
     variants: themeVariants(),

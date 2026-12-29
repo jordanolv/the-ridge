@@ -56,7 +56,7 @@ let previewState: InventorySummary = {
     fragmentsPerExpedition: SAMPLE_HOME.peakHunters.fragmentsPerExpedition,
   },
   themes: {
-    activeId: 'crepuscule',
+    activeId: '2026',
     hasOwnedPaidThemes: true,
     items: [
       {
@@ -69,13 +69,13 @@ let previewState: InventorySummary = {
         style: { panelColor: '#1e2837', panelOpacity: 0.55, accent: '#6EA9C3' },
       },
       {
-        id: 'crepuscule',
-        label: 'Crépuscule',
+        id: '2026',
+        label: '2026',
         isDefault: false,
         owned: true,
         equipped: true,
         expiresAt: Date.now() + 19 * DAY,
-        style: { panelColor: '#2b1d3a', panelOpacity: 0.5, accent: '#f5a623' },
+        style: { panelColor: '#343b47', panelOpacity: 0.6, accent: '#6EA9C3' },
       },
       {
         id: 'aurore',

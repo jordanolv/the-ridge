@@ -244,6 +244,23 @@ Le design acheté est stocké dans `profil.cardTheme` — pas lu depuis les loca
 la boutique. `/me` n'a donc rien à savoir de la boutique, et un thème dont le fichier
 a disparu retombe silencieusement sur le classique au lieu de casser la commande.
 
+**Le design suit celui qui demande l'image, pas le profil affiché.** `/me @membre`, les
+boutons d'onglet (réservés à l'auteur), `/rl rank [membre]`, `/rl classement`, les vitrines
+de la boutique RL et les boutons du Refuge qui les ouvrent prennent le design équipé par
+celui qui lance la commande ou clique. Ce qui part sans demandeur reste dans la DA par
+défaut : boutique du jour publiée par le cron, podium du lundi, aperçu de test du podium.
+Une vitrine est un message partagé, éditée en place : le dernier qui clique l'habille.
+
+**Le design 2026** (`assets/cards/2026.*`, `"look": "2026"`) est l'ancienne DA, celle
+d'avant les refontes #283 et #285 : fond ciel, panneaux gris translucides arrondis,
+icônes PNG et Roboto seul. Elle ne se règle pas par couleurs : `look` choisit un autre
+moteur de mise en page (`profile-card/looks/2026/`, `rocket-league/services/look-2026/`),
+copie conforme du code de l'époque — rendu identique à l'octet près sur les données
+d'exemple. Il est vendu comme les autres designs : **50 RC pour 30 jours**, une location
+`profile-theme` dont la variante est l'id du thème. À l'expiration (`ShopExpiryCron`),
+`profil.cardTheme` est retiré et tout repasse en DA par défaut. Un onglet de `/me` ajouté
+plus tard sans mise en page 2026 s'affiche dans le thème par défaut plutôt que d'échouer.
+
 Une idée de bannière libre uploadée par le joueur a été écartée : une image arbitraire
 sur une carte publique demande une file de modération, c'est-à-dire une feature, pas
 un article.
