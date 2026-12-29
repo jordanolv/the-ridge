@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cardThemeAfterPurchase,
   clampQuantity,
   colorVariantId,
   COLOR_PRESETS,
@@ -13,6 +14,8 @@ import {
   packTierOf,
   parseColorVariant,
   parseHex,
+  PERMANENT_CARD_THEME_PRICES,
+  permanentThemeItemId,
   quantityLabel,
   SHOP_CATEGORIES,
   SHOP_ITEMS,
@@ -102,11 +105,26 @@ test('la limite hebdomadaire laisse acheter au moins un pack de chaque type', ()
   for (const pack of packs) assert.ok(pack.price <= PACK_WEEKLY_BUDGET, pack.id);
 });
 
-test('le design de carte 2026 est en vente au prix et à la durée des designs de carte', () => {
-  const item = findItem('profile-theme')!;
-  assert.equal(item.soon, false);
-  assert.equal(item.price, 50);
-  assert.equal(item.durationDays, 30);
-  assert.ok(findVariant(item, '2026'), 'variante 2026 absente');
-  assert.equal(findVariant(item, 'classique'), undefined, 'le classique reste gratuit');
+test('le design 2026 se vend à vie, une seule fois, au prix réglé dans le catalogue', () => {
+  const item = findItem(permanentThemeItemId('2026'))!;
+  assert.equal(item.cardTheme, '2026');
+  assert.equal(item.price, PERMANENT_CARD_THEME_PRICES['2026']);
+  assert.equal(item.price, 750);
+  assert.equal(item.durationDays, undefined, 'ni location ni expiration');
+  assert.equal(item.variants, undefined);
+});
+
+test('la location de design garde 50 RC pour 30 jours et ne propose ni le 2026 ni le 2027', () => {
+  const rental = findItem('profile-theme')!;
+  assert.equal(rental.price, 50);
+  assert.equal(rental.durationDays, 30);
+  assert.equal(findVariant(rental, '2026'), undefined);
+  assert.equal(findVariant(rental, 'classique'), undefined);
+});
+
+test('le design équipé survit à une location tant qu’il est loué ou acheté à vie', () => {
+  assert.equal(cardThemeAfterPurchase(null, 'aurore'), null);
+  assert.equal(cardThemeAfterPurchase('aurore', 'aurore'), 'aurore');
+  assert.equal(cardThemeAfterPurchase('crepuscule', 'aurore'), null);
+  assert.equal(cardThemeAfterPurchase('2026', 'aurore', ['2026']), '2026');
 });

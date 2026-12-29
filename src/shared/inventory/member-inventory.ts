@@ -15,6 +15,7 @@ import {
 import { ShopRentalRepository } from '../../features/shop/repositories/shop-rental.repository';
 import { ColorRoleService, supportsGradient } from '../../features/shop/services/color-role.service';
 import UserModel from '../../features/user/models/user.model';
+import { UserService } from '../../features/user/services/user.service';
 import {
   DailyService,
   claimDailyWith,
@@ -121,6 +122,10 @@ export async function readMemberCardTheme(userId: string): Promise<{ hasAccount:
   const user = await UserModel.findOne({ discordId: userId }, { 'profil.cardTheme': 1 });
   if (!user) return { hasAccount: false, cardTheme: null };
   return { hasAccount: true, cardTheme: user.profil?.cardTheme ?? null };
+}
+
+export function readMemberOwnedCardThemes(userId: string): Promise<string[]> {
+  return UserService.ownedCardThemes(userId);
 }
 
 export async function writeMemberCardTheme(userId: string, themeId: string | null): Promise<boolean> {

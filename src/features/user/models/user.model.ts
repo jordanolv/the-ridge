@@ -23,6 +23,10 @@ class UserProfil {
   @prop()
   cardTheme?: string;
 
+  /** Designs de carte achetés à vie : un droit qui ne dépend d'aucune location ni de l'équipement. */
+  @prop({ type: () => [String], default: undefined })
+  ownedCardThemes?: string[];
+
   @prop({ default: 0 })
   exp!: number;
 

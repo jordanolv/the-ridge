@@ -249,7 +249,8 @@ boutons, le fond flouté et le test de rendu suivent tout seuls.
   changer de moteur de rendu (`"look"` dans `<id>.json`) : le design `2026` rend l'ancienne DA par
   `looks/2026/` (une mise en page par onglet, même `load`). Nouvel onglet = sa mise en page 2026 aussi, sinon
   repli sur le thème par défaut (`classique`, affiché « 2027 »). Un achat n'équipe rien : on équipe depuis
-  l'inventaire de l'Activity. Règles de vente et d'expiration dans `docs/shop.md`.
+  l'inventaire de l'Activity. Le 2026 se vend à vie (`profil.ownedCardThemes`, prix dans
+  `PERMANENT_CARD_THEME_PRICES`), les autres designs se louent. Règles dans `docs/shop.md`.
 - Aperçu sans bot : `npm run preview:images -- --only me [--theme <id>]` (voir § Images générées).
 
 ## Images générées (`src/shared/visual-identity/`)

@@ -20,9 +20,8 @@ function cycleFixture() {
     now: new Date('2026-12-29T10:00:00Z'),
     accounts: {
       alice: { money: 100, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: null },
-      bob: { money: 100, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: '2026' },
+      bob: { money: 100, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: '2026', ownedCardThemes: ['2026'] },
     },
-    rentals: [{ userId: 'bob', itemId: PROFILE_THEME_ITEM_ID, variantId: '2026', expiresAt: EXPIRES_AT }],
   });
   inventory.deps.listThemes = () => listThemes();
   inventory.deps.defaultThemeId = () => defaultTheme().id;
@@ -34,12 +33,15 @@ function cycleFixture() {
   ranks.prime.player('acc-alice', 'AliceRL', 45, 210, 88, 14);
   ranks.links.add('alice', 'acc-alice', null);
 
-  const buy = (userId: string, variantId: string) => {
+  const buyForever = (userId: string, themeId: string) => {
     const account = inventory.accounts.get(userId)!;
-    const rental = inventory.rentals.find(candidate => candidate.userId === userId && candidate.itemId === PROFILE_THEME_ITEM_ID);
-    if (rental) rental.variantId = variantId;
-    else inventory.rentals.push({ userId, itemId: PROFILE_THEME_ITEM_ID, variantId, expiresAt: EXPIRES_AT });
-    account.cardTheme = cardThemeAfterPurchase(account.cardTheme, variantId);
+    account.ownedCardThemes = [...new Set([...(account.ownedCardThemes ?? []), themeId])];
+  };
+
+  const rent = (userId: string, variantId: string) => {
+    const account = inventory.accounts.get(userId)!;
+    inventory.rentals.push({ userId, itemId: PROFILE_THEME_ITEM_ID, variantId, expiresAt: EXPIRES_AT });
+    account.cardTheme = cardThemeAfterPurchase(account.cardTheme, variantId, account.ownedCardThemes);
   };
 
   const target = (userId: string) =>
@@ -65,7 +67,7 @@ function cycleFixture() {
     };
   };
 
-  return { inventory, buy, imagesSeenBy };
+  return { inventory, buyForever, rent, imagesSeenBy };
 }
 
 test('sans design équipé, toutes les images de commandes sont en 2027 et le design gratuit s’appelle 2027', async () => {
@@ -76,10 +78,10 @@ test('sans design équipé, toutes les images de commandes sont en 2027 et le de
   });
 });
 
-test('cycle du design 2026 : acheter n’équipe pas, équiper bascule tout, déséquiper revient aussitôt à 2027', async () => {
-  const { inventory, buy, imagesSeenBy } = cycleFixture();
+test('cycle du design 2026 acheté à vie : acheter n’équipe pas, équiper bascule tout, déséquiper revient aussitôt à 2027, rééquiper reste gratuit', async () => {
+  const { inventory, buyForever, rent, imagesSeenBy } = cycleFixture();
 
-  buy('alice', '2026');
+  buyForever('alice', '2026');
   assert.equal(inventory.accounts.get('alice')?.cardTheme, null);
   assert.deepEqual(await imagesSeenBy('alice'), {
     meOwn: '2027', meOther: '2027', rank: 'rank:2027', leaderboard: 'leaderboard:2027', shop: ['2027'],
@@ -100,22 +102,18 @@ test('cycle du design 2026 : acheter n’équipe pas, équiper bascule tout, dé
   assert.equal((await imagesSeenBy('alice')).shop.length, 0, 'la vitrine 2026 déjà rendue est reprise de son cache');
 });
 
-test('le cycle d’un membre ne touche ni le design équipé ni les droits des autres, et racheter le même design le garde équipé', async () => {
-  const { inventory, buy, imagesSeenBy } = cycleFixture();
+test('le cycle d’un membre ne touche ni le design équipé ni les droits des autres, et une location ne fait jamais perdre le 2026', async () => {
+  const { inventory, buyForever, rent, imagesSeenBy } = cycleFixture();
 
-  buy('alice', '2026');
+  buyForever('alice', '2026');
   await equipInventoryTheme('alice', '2026', inventory.deps);
   await equipInventoryTheme('alice', 'classique', inventory.deps);
   assert.equal(inventory.accounts.get('bob')?.cardTheme, '2026');
   assert.equal((await imagesSeenBy('bob')).rank, 'rank:2026');
 
-  buy('bob', '2026');
-  assert.equal(inventory.accounts.get('bob')?.cardTheme, '2026');
+  rent('bob', 'aurore');
+  assert.equal(inventory.accounts.get('bob')?.cardTheme, '2026', 'louer un autre design ne retire pas le 2026 acheté à vie');
+  inventory.rentals.length = 0;
   assert.deepEqual(await equipInventoryTheme('bob', '2026', inventory.deps), { ok: true, activeThemeId: '2026' });
-});
-
-test('acheter un autre design que celui équipé : la location ne couvre plus l’ancien, la carte repasse en 2027 sans équiper le nouveau', () => {
-  assert.equal(cardThemeAfterPurchase(null, '2026'), null);
-  assert.equal(cardThemeAfterPurchase('2026', '2026'), '2026');
-  assert.equal(cardThemeAfterPurchase('crepuscule', '2026'), null);
+  assert.equal((await imagesSeenBy('bob')).rank, 'rank:2026', 'la fin d’une location ne touche pas au droit à vie');
 });

@@ -20,6 +20,7 @@ export interface FakeInventoryAccount {
   dailyStreak: number;
   lastDailyClaimDate: Date | null;
   cardTheme: string | null;
+  ownedCardThemes?: string[];
   packs?: { sentier: number; falaise: number; sommet: number };
   expeditions?: { sentier: number; falaise: number; sommet: number };
   fragments?: number;
@@ -225,6 +226,9 @@ export function fakeInventoryFixture(options: {
     async readCardTheme(userId) {
       const account = accounts.get(userId);
       return account ? { hasAccount: true, cardTheme: account.cardTheme } : { hasAccount: false, cardTheme: null };
+    },
+    async readOwnedCardThemes(userId) {
+      return accounts.get(userId)?.ownedCardThemes ?? [];
     },
     async writeCardTheme(userId, themeId) {
       const account = accounts.get(userId);

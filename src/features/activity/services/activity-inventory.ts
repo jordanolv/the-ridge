@@ -39,6 +39,7 @@ export interface ActivityInventoryDeps {
   updateRentalVariant: (userId: string, itemId: string, variantId: string, now: Date) => Promise<boolean>;
   readBalance: (userId: string) => Promise<number>;
   readCardTheme: (userId: string) => Promise<{ hasAccount: boolean; cardTheme: string | null }>;
+  readOwnedCardThemes: (userId: string) => Promise<string[]>;
   writeCardTheme: (userId: string, themeId: string | null) => Promise<boolean>;
   replaceCardThemeIf: (userId: string, expectedThemeId: string, nextThemeId: string | null) => Promise<void>;
   listThemes: () => ProfileTheme[];
@@ -91,11 +92,12 @@ function buildColorRoleState(
 
 export async function buildInventorySummary(userId: string, deps: ActivityInventoryDeps): Promise<InventorySummary> {
   const now = deps.now();
-  const [balance, peakHunters, rentals, cardThemeState, isMember] = await Promise.all([
+  const [balance, peakHunters, rentals, cardThemeState, ownedForever, isMember] = await Promise.all([
     deps.readBalance(userId),
     deps.readStock(userId),
     deps.readRentals(userId, now),
     deps.readCardTheme(userId),
+    deps.readOwnedCardThemes(userId),
     deps.isMember(userId),
   ]);
 
@@ -106,7 +108,7 @@ export async function buildInventorySummary(userId: string, deps: ActivityInvent
   const defaultId = deps.defaultThemeId();
   const catalogThemes = deps.listThemes();
   const ownedPaidId = themeRental?.variantId ?? null;
-  const ownedIds = new Set<string>([defaultId]);
+  const ownedIds = new Set<string>([defaultId, ...ownedForever.filter(id => catalogThemes.some(theme => theme.id === id))]);
   if (ownedPaidId && catalogThemes.some(theme => theme.id === ownedPaidId)) ownedIds.add(ownedPaidId);
 
   const storedTheme = cardThemeState.cardTheme;
@@ -114,14 +116,15 @@ export async function buildInventorySummary(userId: string, deps: ActivityInvent
 
   const items = catalogThemes.map(theme => {
     const isDefault = theme.id === defaultId;
-    const owned = ownedIds.has(theme.id);
+    const forever = !isDefault && ownedForever.includes(theme.id);
     return {
       id: theme.id,
       label: theme.label,
       isDefault,
-      owned,
+      owned: ownedIds.has(theme.id),
       equipped: theme.id === activeId,
-      expiresAt: !isDefault && owned && themeRental ? themeRental.expiresAt.getTime() : null,
+      expiresAt: !forever && themeRental && theme.id === ownedPaidId ? themeRental.expiresAt.getTime() : null,
+      forever,
       style: {
         panelColor: theme.style.panelColor,
         panelOpacity: theme.style.panelOpacity,
@@ -195,15 +198,13 @@ export async function equipInventoryTheme(userId: string, themeId: string, deps:
   if (!theme) return { ok: false, reason: 'unknown-theme' };
 
   const isDefault = theme.id === deps.defaultThemeId();
-  if (!isDefault) {
-    const rental = await deps.findActiveRental(userId, PROFILE_THEME_ITEM_ID, deps.now());
-    if (!rental || rental.variantId !== theme.id) return { ok: false, reason: 'not-owned' };
-  }
+  const forever = !isDefault && (await deps.readOwnedCardThemes(userId)).includes(theme.id);
+  if (!isDefault && !forever && !(await rentsTheme(userId, theme.id, deps))) return { ok: false, reason: 'not-owned' };
 
   const written = await deps.writeCardTheme(userId, isDefault ? null : theme.id);
   if (!written) return { ok: false, reason: 'no-account' };
 
-  if (!isDefault) {
+  if (!isDefault && !forever) {
     const stillActive = await deps.findActiveRental(userId, PROFILE_THEME_ITEM_ID, deps.now());
     if (!stillActive || stillActive.variantId !== theme.id) {
       await deps.replaceCardThemeIf(userId, theme.id, null);
@@ -222,12 +223,18 @@ export async function renderInventoryThemePreview(
   const theme = deps.listThemes().find(candidate => candidate.id === themeId);
   if (!theme) return { ok: false, reason: 'unknown-theme' };
 
-  if (theme.id !== deps.defaultThemeId()) {
-    const rental = await deps.findActiveRental(user.id, PROFILE_THEME_ITEM_ID, deps.now());
-    if (!rental || rental.variantId !== theme.id) return { ok: false, reason: 'not-owned' };
-  }
+  if (theme.id !== deps.defaultThemeId() && !(await ownsTheme(user.id, theme.id, deps))) return { ok: false, reason: 'not-owned' };
 
   return { ok: true, png: await deps.renderThemePreview(user, theme) };
+}
+
+async function rentsTheme(userId: string, themeId: string, deps: ActivityInventoryDeps): Promise<boolean> {
+  const rental = await deps.findActiveRental(userId, PROFILE_THEME_ITEM_ID, deps.now());
+  return rental?.variantId === themeId;
+}
+
+async function ownsTheme(userId: string, themeId: string, deps: ActivityInventoryDeps): Promise<boolean> {
+  return (await deps.readOwnedCardThemes(userId)).includes(themeId) || rentsTheme(userId, themeId, deps);
 }
 
 export async function updateInventoryColorRole(

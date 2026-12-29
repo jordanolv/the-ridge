@@ -37,7 +37,14 @@ export interface ShopItem {
   /** La variante est une couleur libre choisie par le joueur, encodée `RRGGBB` ou `RRGGBB-RRGGBB`. */
   colorPicker?: boolean;
   soon?: boolean;
+  /** Design de carte débloqué à vie : un seul achat, ni location, ni expiration. */
+  cardTheme?: string;
 }
+
+/** Designs vendus à vie et leur prix, réglés ici seulement : la location `profile-theme` n'en dépend pas. */
+export const PERMANENT_CARD_THEME_PRICES: Readonly<Record<string, number>> = {
+  '2026': 750,
+};
 
 export const SHOP_ITEMS: ShopItem[] = [
   {
@@ -85,19 +92,38 @@ export const SHOP_ITEMS: ShopItem[] = [
     variants: themeVariants(),
     soon: themeVariants().length === 0,
   },
+  ...permanentThemeItems(),
 ];
 
-/**
- * Acheter un design ne l'équipe pas. La location ne couvre qu'un design à la fois : celui qui était
- * équipé n'est gardé que s'il s'agit du design acheté, sinon la carte repasse au design gratuit.
- */
-export function cardThemeAfterPurchase(equipped: string | null, purchased: string): string | null {
-  return equipped === purchased ? equipped : null;
+export function permanentThemeItemId(themeId: string): string {
+  return `card-theme-${themeId}`;
 }
 
-/** Les designs disponibles sont les images d'`assets/cards/` — voir `profile-card/engine/themes.ts`. */
+function permanentThemeItems(): ShopItem[] {
+  return listPaidThemes()
+    .filter(theme => PERMANENT_CARD_THEME_PRICES[theme.id] !== undefined)
+    .map(theme => ({
+      id: permanentThemeItemId(theme.id),
+      category: 'cosmetics',
+      label: `Design ${theme.label}`,
+      emoji: '🪪',
+      description: 'Un autre design pour les images de tes commandes (/me, /rl), à toi pour toujours : équipe-le ou retire-le à volonté.',
+      price: PERMANENT_CARD_THEME_PRICES[theme.id],
+      cardTheme: theme.id,
+    }));
+}
+
+/**
+ * Acheter un design ne l'équipe pas. La location ne couvre qu'un design à la fois : le design équipé reste
+ * s'il s'agit de celui qui vient d'être loué ou d'un design acheté à vie, sinon la carte repasse au design gratuit.
+ */
+export function cardThemeAfterPurchase(equipped: string | null, purchased: string, ownedForever: readonly string[] = []): string | null {
+  return equipped === purchased || (equipped !== null && ownedForever.includes(equipped)) ? equipped : null;
+}
+
+/** Les designs loués sont les images d'`assets/cards/` qui ne sont pas vendues à vie — voir `profile-card/engine/themes.ts`. */
 function themeVariants(): ShopVariant[] {
-  return listPaidThemes().map((theme, i) => ({
+  return listPaidThemes().filter(theme => PERMANENT_CARD_THEME_PRICES[theme.id] === undefined).map((theme, i) => ({
     id: theme.id,
     label: theme.label,
     color: THEME_SWATCHES[i % THEME_SWATCHES.length],

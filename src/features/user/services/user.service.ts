@@ -116,6 +116,24 @@ export class UserService {
     return res.modifiedCount === 1;
   }
 
+  static async buyCardThemeForever(discordId: string, themeId: string, amount: number, receipt: string): Promise<'bought' | 'owned' | 'funds'> {
+    const res = await UserModel.updateOne(
+      { discordId, 'profil.money': { $gte: amount }, 'profil.ownedCardThemes': { $ne: themeId } },
+      { $inc: { 'profil.money': -amount }, $addToSet: { 'profil.ownedCardThemes': themeId, debitReceipts: receipt } },
+    );
+    if (res.modifiedCount === 1) return 'bought';
+    return (await this.ownedCardThemes(discordId)).includes(themeId) ? 'owned' : 'funds';
+  }
+
+  static async ownedCardThemes(discordId: string): Promise<string[]> {
+    const user = await UserModel.findOne({ discordId }, { 'profil.ownedCardThemes': 1 }).lean();
+    return user?.profil?.ownedCardThemes ?? [];
+  }
+
+  static async hasDebitReceipt(discordId: string, receipt: string): Promise<boolean> {
+    return (await UserModel.exists({ discordId, debitReceipts: receipt })) !== null;
+  }
+
   static async getUserMoney(discordId: string): Promise<number> {
     const user = await UserModel.findOne({ discordId });
     return user?.profil?.money || 0;

@@ -15,7 +15,7 @@ const WAIT_MAX_MS = 5_000;
 const COMPLETE_ATTEMPTS = 3;
 const COMPLETE_RETRY_MS = 100;
 
-export type ShopPurchaseFailure = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy';
+export type ShopPurchaseFailure = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy' | 'owned';
 
 export type ShopPurchaseResult =
   | {
@@ -40,6 +40,11 @@ export interface ShopPurchaseDeps {
   reservePackBudget(userId: string, weekKey: string, amount: number, cap: number): Promise<boolean>;
   releasePackBudget(userId: string, weekKey: string, amount: number): Promise<void>;
   tryDebit(userId: string, amount: number): Promise<boolean>;
+  /**
+   * Débit et droit à vie dans une seule écriture, refusée si le droit existe déjà : deux achats simultanés
+   * ne débitent qu'une fois. `receipt` est écrit avec eux et prouve l'achat au rejeu.
+   */
+  buyCardThemeForever?(userId: string, themeId: string, amount: number, receipt: string): Promise<'bought' | 'owned' | 'funds'>;
   refund(userId: string, amount: number): Promise<void>;
   canGrant?(userId: string, item: ShopItem, variant: ShopVariant | undefined): Promise<boolean>;
   grant(userId: string, item: ShopItem, variant: ShopVariant | undefined, qty: number): Promise<void>;
@@ -70,7 +75,8 @@ const isFailureReason = (value: string | null): value is ShopPurchaseFailure =>
   value === 'limit' ||
   value === 'funds' ||
   value === 'grant' ||
-  value === 'busy';
+  value === 'busy' ||
+  value === 'owned';
 
 async function retryStoreWrite(
   action: () => Promise<void>,
@@ -209,7 +215,7 @@ export async function executeShopPurchase(
   const variant = variantId ? findVariant(item, variantId) : undefined;
   if ((item.variants || item.colorPicker) && !variant) return { ok: false, reason: 'variant' };
 
-  const qty = clampQuantity(input.quantity ?? 1);
+  const qty = item.cardTheme ? 1 : clampQuantity(input.quantity ?? 1);
   const total = Math.round(item.price * qty);
   const currentNow = now();
 
@@ -244,6 +250,19 @@ export async function executeShopPurchase(
       return settleFail('grant');
     }
     if (!allowed) return settleFail('grant');
+  }
+
+  if (item.cardTheme) {
+    if (!deps.buyCardThemeForever) return settleFail('grant');
+    let outcome: 'bought' | 'owned' | 'funds';
+    try {
+      outcome = await deps.buyCardThemeForever(userId, item.cardTheme, total, shopReceipt(requestId ?? `${userId}:${currentNow.getTime()}`));
+    } catch (err) {
+      console.error(`[Shop] Achat à vie échoué pour ${item.id}:`, err);
+      return settleFail('grant');
+    }
+    if (outcome !== 'bought') return settleFail(outcome);
+    return settleSuccess(deps, { userId, item, variant, qty, total, requestId, expiresAt: undefined, sleep });
   }
 
   const weekKey = deps.weekKey(currentNow);
@@ -298,6 +317,25 @@ export async function executeShopPurchase(
     return settleFail('grant');
   }
 
+  return settleSuccess(deps, { userId, item, variant, qty, total, requestId, expiresAt, sleep });
+}
+
+export const shopReceipt = (requestId: string) => `shop:${requestId}`;
+
+async function settleSuccess(
+  deps: ShopPurchaseDeps,
+  purchase: {
+    userId: string;
+    item: ShopItem;
+    variant: ShopVariant | undefined;
+    qty: number;
+    total: number;
+    requestId?: string;
+    expiresAt: Date | undefined;
+    sleep: (ms: number) => Promise<void>;
+  },
+): Promise<ShopPurchaseResult> {
+  const { userId, item, variant, qty, total, requestId, expiresAt, sleep } = purchase;
   const label = variant ? `${item.label} — ${variant.label}` : item.label;
   const suffix = qty > 1 ? ` (${quantityLabel(item, qty)})` : '';
   await deps.logBurn(userId, -total, `Boutique — ${label}${suffix}`, requestId).catch(err => {

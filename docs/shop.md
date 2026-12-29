@@ -88,7 +88,8 @@ Référence de revenu : **paie médiane 237 RC / semaine**, soit ~1 030 / mois.
 | Pack Sentier — 3 cartes | 15 | consommable | ✅ validé |
 | Pack Falaise — 5 cartes | 25 | consommable | ✅ validé |
 | Pack Sommet — 5 cartes | 45 | consommable | ✅ validé |
-| Design de carte `/me` | 50 | 30 j | ✅ validé |
+| Design de carte `/me` (location) | 50 | 30 j | ✅ validé |
+| Design 2026 | 750 | permanent | ✅ validé (Jordan, 29/12/2026) |
 | Emoji perso | 300 | permanent | 🟡 proposé |
 | Le Sommet | 10 000+ | permanent, unique | 🟡 proposé (§7) |
 
@@ -257,15 +258,23 @@ d'avant les refontes #283 et #285 : fond ciel, panneaux gris translucides arrond
 icônes PNG et Roboto seul. Elle ne se règle pas par couleurs : `look` choisit un autre
 moteur de mise en page (`profile-card/looks/2026/`, `rocket-league/services/look-2026/`),
 copie conforme du code de l'époque — rendu identique à l'octet près sur les données
-d'exemple. Il est vendu comme les autres designs : **50 RC pour 30 jours**, une location
-`profile-theme` dont la variante est l'id du thème. À l'expiration (`ShopExpiryCron`, toutes les
-heures), `profil.cardTheme` est retiré et tout repasse en 2027.
+d'exemple. Un onglet de `/me` ajouté plus tard sans mise en page 2026 s'affiche dans le thème par
+défaut plutôt que d'échouer.
 
-**Acheter un design ne l'équipe pas.** Il s'équipe et se retire depuis l'inventaire de l'Activity
-(« Thème standard » = 2027, effet immédiat sur `/me` et `/rl`). La location ne couvre qu'un design :
-en acheter un autre que celui équipé remet la carte en 2027 (`cardThemeAfterPurchase`), racheter
-celui qui est équipé le garde. Un onglet de `/me` ajouté
-plus tard sans mise en page 2026 s'affiche dans le thème par défaut plutôt que d'échouer.
+**Le 2026 se vend à vie : 750 RC, une seule fois.** Les designs à vie et leur prix sont dans
+`PERMANENT_CARD_THEME_PRICES` (`shop/catalog.ts`), seul endroit à toucher pour changer un prix ; chacun
+devient un article `card-theme-<id>` et sort des variantes de la location `profile-theme`, dont le prix et
+la durée ne bougent pas. Le droit est `profil.ownedCardThemes`, distinct des locations : ni l'expiration
+d'une location, ni l'achat d'un autre design, ni un déséquipement ne le retire. Le débit, le droit et le
+reçu `shop:<requestId>` (`debitReceipts`) s'écrivent dans **une seule** mise à jour, refusée si le droit
+existe déjà (`UserService.buyCardThemeForever`) : deux achats simultanés, même avec des clés différentes,
+ne débitent qu'une fois, le second répond `owned`. Le burn est journalisé comme tout achat.
+
+**Acheter un design ne l'équipe pas.** Il s'équipe, se retire et se rééquipe gratuitement depuis
+l'inventaire de l'Activity (le design gratuit s'appelle 2027, effet immédiat sur `/me` et `/rl`). La
+location ne couvre qu'un design : en louer un autre que celui équipé remet la carte en 2027, sauf si le
+design équipé est acheté à vie (`cardThemeAfterPurchase`). À l'expiration d'une location
+(`ShopExpiryCron`, toutes les heures), `profil.cardTheme` n'est retiré que s'il porte le design loué.
 
 Une idée de bannière libre uploadée par le joueur a été écartée : une image arbitraire
 sur une carte publique demande une file de modération, c'est-à-dire une feature, pas

@@ -66,6 +66,7 @@ let previewState: InventorySummary = {
         owned: true,
         equipped: false,
         expiresAt: null,
+        forever: false,
         style: { panelColor: '#1e2837', panelOpacity: 0.55, accent: '#6EA9C3' },
       },
       {
@@ -74,7 +75,8 @@ let previewState: InventorySummary = {
         isDefault: false,
         owned: true,
         equipped: true,
-        expiresAt: Date.now() + 19 * DAY,
+        expiresAt: null,
+        forever: true,
         style: { panelColor: '#343b47', panelOpacity: 0.6, accent: '#6EA9C3' },
       },
       {
@@ -84,6 +86,7 @@ let previewState: InventorySummary = {
         owned: false,
         equipped: false,
         expiresAt: null,
+        forever: false,
         style: { panelColor: '#162c32', panelOpacity: 0.52, accent: '#36e0be' },
       },
     ],

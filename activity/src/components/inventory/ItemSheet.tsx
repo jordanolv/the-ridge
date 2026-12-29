@@ -121,6 +121,7 @@ function ThemeDetails({
     <>
       <ThemePreview session={session} theme={theme} user={user} />
       {theme.expiresAt && <Stat label="Actif jusqu’au" value={formatDate(theme.expiresAt)} />}
+      {theme.forever && <Stat label="Durée" value="À vie" />}
       <FeedbackLine feedback={feedback} />
       <div className="flex gap-2">
         {theme.isDefault ? (
@@ -130,7 +131,7 @@ function ThemeDetails({
             </ActionButton>
           )
         ) : theme.equipped ? (
-          <ActionButton secondary busy={saving} onClick={() => void equip(defaultThemeId, 'Thème standard remis sur /me et /rl.')}>
+          <ActionButton secondary busy={saving} onClick={() => void equip(defaultThemeId, 'Design 2027 remis sur /me et /rl.')}>
             Retirer
           </ActionButton>
         ) : (

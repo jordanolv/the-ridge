@@ -229,3 +229,42 @@ test('claimActivityDaily refuse un ancien membre et évite tout double gain sur 
   assert.equal(member.accounts.get('alice')?.money, 106);
   assert.deepEqual(member.economyLogs, [{ userId: 'alice', money: 6 }]);
 });
+
+test('un design acheté à vie s’équipe, se retire et se rééquipe sans location, et l’inventaire le montre sans échéance', async () => {
+  const { accounts, deps } = fakeInventoryFixture({
+    accounts: {
+      alice: { money: 0, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: null, ownedCardThemes: ['crepuscule'] },
+    },
+  });
+
+  const summary = await buildInventorySummary('alice', deps);
+  const crepuscule = summary.themes.items.find(theme => theme.id === 'crepuscule');
+  assert.deepEqual({ owned: crepuscule?.owned, forever: crepuscule?.forever, expiresAt: crepuscule?.expiresAt }, { owned: true, forever: true, expiresAt: null });
+  assert.equal(summary.themes.activeId, 'classique');
+  assert.equal(summary.themes.items.find(theme => theme.id === 'aurore')?.owned, false);
+
+  assert.deepEqual(await equipInventoryTheme('alice', 'crepuscule', deps), { ok: true, activeThemeId: 'crepuscule' });
+  assert.equal(accounts.get('alice')?.cardTheme, 'crepuscule');
+  assert.deepEqual(await equipInventoryTheme('alice', 'classique', deps), { ok: true, activeThemeId: 'classique' });
+  assert.equal(accounts.get('alice')?.cardTheme, null);
+  assert.deepEqual(await equipInventoryTheme('alice', 'crepuscule', deps), { ok: true, activeThemeId: 'crepuscule' });
+  assert.equal((await renderInventoryThemePreview(ALICE, 'crepuscule', deps)).ok, true);
+  assert.deepEqual(await equipInventoryTheme('alice', 'aurore', deps), { ok: false, reason: 'not-owned' });
+  assert.equal(accounts.get('alice')?.money, 0, 'rééquiper ne coûte rien');
+});
+
+test('un design acheté à vie reste équipé quand une location change ou expire pendant l’écriture', async () => {
+  const expiresAt = new Date('2026-06-09T10:00:00Z');
+  for (const option of [{ expireThemeDuringWrite: true }, { replaceThemeDuringWrite: 'aurore' }]) {
+    const { accounts, deps } = fakeInventoryFixture({
+      accounts: {
+        alice: { money: 0, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: null, ownedCardThemes: ['crepuscule'] },
+      },
+      rentals: [{ userId: 'alice', itemId: PROFILE_THEME_ITEM_ID, variantId: 'crepuscule', expiresAt }],
+      ...option,
+    });
+
+    assert.deepEqual(await equipInventoryTheme('alice', 'crepuscule', deps), { ok: true, activeThemeId: 'crepuscule' });
+    assert.equal(accounts.get('alice')?.cardTheme, 'crepuscule');
+  }
+});
