@@ -70,7 +70,7 @@ export function itemVisual(item: LockerItem, currency: { currencyName: string; c
       const tier = TIERS[item.tier];
       return {
         name: `Pack ${tier.label}`,
-        kindLabel: 'Pack Peak Hunters',
+        kindLabel: 'Ancien pack de montagnes',
         tint: tier.tint,
         art: <PackArt tint={tier.tint} />,
         caption: tier.label,

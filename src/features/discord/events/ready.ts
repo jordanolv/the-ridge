@@ -26,7 +26,7 @@ export default {
     const statuses = [
       { name: `Bienvenue sur ${brandName} ⛰️`, type: ActivityType.Playing },
       { name: '/profil pour remplir votre profil 📝', type: ActivityType.Watching },
-      { name: '/peak-hunters — lance tes expéditions 🗺️', type: ActivityType.Playing },
+      { name: '🏔️ Expédition — pars depuis le Refuge', type: ActivityType.Playing },
     ];
 
     let currentStatusIndex = 0;

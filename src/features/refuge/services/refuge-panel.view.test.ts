@@ -40,12 +40,12 @@ const menuValues = (container: APIContainerComponent) => universeMenu(container)
 const texts = (container: APIContainerComponent) => container.components.flatMap(component => (component.type === ComponentType.TextDisplay ? [component.content] : []));
 const cardIds = (universeId: string, settings = defaultRefugeSettings()) => buttonIds(universeCard(settings, universeId)!.toJSON()).flat();
 
-test('panneau par défaut, comme la maquette : Ouvrir et Daily en tête, deux lignes de trois, puis le menu des univers', () => {
+test('panneau par défaut, comme la maquette : Ouvrir et Daily en tête, Mon espace, Progression avec Expédition, puis le menu des univers', () => {
   const json = refugePanel(defaultRefugeSettings()).toJSON();
   assert.deepEqual(buttonIds(json), [
     ['activity:open:home', 'refuge:action:daily'],
     ['refuge:action:profile', 'refuge:action:balance', 'refuge:action:roles'],
-    ['activity:open:inventory', 'activity:open:shop', 'refuge:action:leaderboard'],
+    ['refuge:action:expedition', 'activity:open:inventory', 'activity:open:shop', 'refuge:action:leaderboard'],
   ]);
   const menu = universeMenu(json);
   assert.equal(menu?.custom_id, REFUGE_UNIVERSE_MENU_ID);
@@ -145,6 +145,7 @@ test('sections et boutons désactivés disparaissent, l’ordre choisi est respe
   const json = refugePanel(settings).toJSON();
   assert.deepEqual(buttonIds(json), [
     ['activity:open:home', 'refuge:action:daily'],
+    ['refuge:action:expedition'],
     ['refuge:action:profile', 'refuge:action:roles'],
   ]);
   assert.deepEqual(menuValues(json), ['collection']);

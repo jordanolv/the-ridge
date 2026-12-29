@@ -85,6 +85,7 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
     rlLeaderboard: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Classement RL')] }, share: { embeds: [new EmbedBuilder().setTitle('Classement RL')] } }),
     rlTournaments: async () => ({ embeds: [new EmbedBuilder().setTitle('🏅 Prochains tournois Rocket League')] }),
     roles: async () => ({ status: 'ok', card: container('🎭 Mes rôles'), failures: [] }),
+    expedition: async () => ({ card: { components: [container('🏔️ Expédition')], componentsV2: true }, expiresAfterMs: null }),
     ...overrides,
   };
 }
@@ -95,12 +96,14 @@ interface Harness extends EchoHarness {
   errors: unknown[];
 }
 
-function harness(options: { sources?: Partial<RefugeActionSources>; config?: RefugeConfig; contextual?: boolean } = {}): Harness {
+function harness(
+  options: { sources?: Partial<RefugeActionSources>; config?: RefugeConfig; contextual?: boolean; schedule?: (task: () => void, ms: number) => void } = {},
+): Harness {
   const echo = echoHarness(options.contextual ? { components: contextualEchoRows } : {});
   const config = options.config ?? refugeConfigWith();
   const registry = new RefugeActionRegistry<FakeButton>();
   const errors: unknown[] = [];
-  registerRefugeActions(registry, fakeSources(options.sources), { config: async () => config, echo: echo.echo });
+  registerRefugeActions(registry, fakeSources(options.sources), { config: async () => config, echo: echo.echo, schedule: options.schedule });
   const deps = {
     rule: async (_guildId: string, key: RefugeActionKey) => config.settings.actions[key],
     onError: async (error: unknown) => {
@@ -120,7 +123,7 @@ function harness(options: { sources?: Partial<RefugeActionSources>; config?: Ref
   };
 }
 
-test('les 8 actions du Refuge sont branchées et répondent en éphémère', async () => {
+test('toutes les actions du Refuge sont branchées et répondent en éphémère', async () => {
   const h = harness({ config: refugeConfigWith(enableAllActions) });
   for (const key of REFUGE_ACTION_KEYS) {
     const interaction = await h.click(key);
@@ -158,6 +161,32 @@ test('mes rôles : menu privé en Components V2, jamais d écho même réglé su
 
   const refused = harness({ config, sources: { roles: async () => ({ status: 'refused', message: '🚫 non' }) } });
   assert.equal((await refused.click('roles')).edits()[0].content, '🚫 non');
+});
+
+test('expédition : réponse privée sans écho, le suivi s’efface après son délai et le choix reste', async () => {
+  const config = refugeConfigWith(enableAllActions);
+  config.settings.actions.expedition.publicEcho = 'always';
+  const timers: { task: () => void; ms: number }[] = [];
+  const schedule = (task: () => void, ms: number) => {
+    timers.push({ task, ms });
+  };
+  const tracking = harness({
+    config,
+    schedule,
+    sources: { expedition: async () => ({ card: { components: [container('⏳ Expédition Sentier en cours')], componentsV2: true }, expiresAfterMs: 10_000 }) },
+  });
+  const interaction = await tracking.click('expedition');
+  assert.equal(interaction.edits()[0].flags, MessageFlags.IsComponentsV2);
+  assert.equal(tracking.publisher.sent.length, 0);
+  assert.deepEqual(timers.map(timer => timer.ms), [10_000]);
+  assert.equal(interaction.calls.some(call => call.via === 'delete'), false);
+  timers[0].task();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(interaction.calls.at(-1)?.via, 'delete');
+
+  timers.length = 0;
+  await harness({ config, schedule }).click('expedition');
+  assert.deepEqual(timers, [], 'le choix des catégories ne s’efface pas');
 });
 
 test('profil absent : message clair, pas d écho', async () => {

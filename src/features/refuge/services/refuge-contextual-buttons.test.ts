@@ -83,7 +83,7 @@ test('limites Discord : customId <= 100, <= 5 boutons par ligne, jamais plus de 
     { kind: 'action', key, emoji: '•', label: key },
     { kind: 'activity', view: `vue-${key}`, emoji: '•', label: key },
   ]);
-  assert.deepEqual(contextualRows([], many).map(r => r.components.length), [5, 5, 5, 1]);
+  assert.deepEqual(contextualRows([], many).map(r => r.components.length), [5, 5, 5, 3]);
   assert.deepEqual(contextualRows([row('a'), row('b'), row('c'), row('d')], many).map(r => r.components.length), [5]);
   assert.deepEqual(contextualRows([row('a'), row('b'), row('c'), row('d'), row('e')], many), []);
 });
@@ -114,4 +114,5 @@ test('écho public : boutons selon l action, rien pour celles sans carte à refa
   assert.deepEqual(echoIds('balance'), []);
   assert.deepEqual(echoIds('daily'), []);
   assert.deepEqual(echoIds('roles'), []);
+  assert.deepEqual(echoIds('expedition'), []);
 });

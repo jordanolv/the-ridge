@@ -277,7 +277,7 @@ test('nouveau membre sans donnée : état vide accueillant et utile', () => {
   assert.equal(home.emptyState?.variant, 'new-member');
   assert.ok((home.emptyState?.tips.length ?? 0) >= 2);
   assert.ok(home.emptyState?.tips.some(tip => tip.id === 'earn-rc'));
-  assert.ok(home.emptyState?.tips.some(tip => tip.id === 'first-pack'));
+  assert.ok(home.emptyState?.tips.some(tip => tip.id === 'first-expedition'));
 });
 
 test('membre à jour sans action urgente : état vide caught-up même avec carte discrète /rl lier', () => {

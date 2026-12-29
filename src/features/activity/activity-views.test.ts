@@ -109,11 +109,11 @@ test('le panneau /panneau-activite n’affiche jamais de bouton Admin, même si 
 
 const PEAK_HUNTERS = (params: Record<string, string>) => ({ view: 'peak-hunters', params });
 
-test('Packs, Expéditions et Collection ne forment plus qu’un onglet Peak Hunters', () => {
+test('Packs, Expéditions et Collection ne forment plus qu’un onglet Expédition', () => {
   const views = activityViews();
   for (const legacy of ['packs', 'expeditions', 'collection']) assert.ok(!views.some(view => view.id === legacy), `vue ${legacy} encore déclarée`);
   const peakHunters = views.find(view => view.id === 'peak-hunters');
-  assert.equal(peakHunters?.label, 'Peak Hunters');
+  assert.equal(peakHunters?.label, 'Expédition');
   assert.equal(peakHunters?.emoji, '🏔️');
   assert.deepEqual(
     JSON.stringify(activityPanel(views).toJSON()).match(/activity:open:[\w-]+/g)?.filter(id => /packs|expeditions|collection|peak-hunters/.test(id)),

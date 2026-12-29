@@ -396,7 +396,7 @@ async function navigation(browser, problems) {
 
   const { context, page } = await open(browser, problems, `${BASE}/?view=peak-hunters&section=collection`);
   await page.getByRole('heading', { name: 'Ridge TCG', exact: true }).waitFor();
-  await page.getByRole('tab', { name: /Peak Hunters/, selected: true }).waitFor();
+  await page.getByRole('tab', { name: /Expédition/, selected: true }).waitFor();
   await page.screenshot({ path: `${OUT}/32-ridge-tcg-peak-hunters.png`, fullPage: true });
   await page.goto(`${BASE}/?view=leaderboards&board=voice`);
   await page.getByRole('heading', { name: 'Stats & classements', exact: true }).waitFor();
@@ -407,7 +407,7 @@ async function navigation(browser, problems) {
   await page.getByRole('tab', { name: /Stats/, selected: true }).first().waitFor();
   await page.goto(`${BASE}/?view=packs`);
   await page.getByRole('heading', { name: 'Ridge TCG', exact: true }).waitFor();
-  step('14. accueil, menu bureau et mobile ; Peak Hunters dans Ridge TCG, Classements dans Stats, anciens liens redirigés');
+  step('14. accueil, menu bureau et mobile ; Expédition dans Ridge TCG, Classements dans Stats, anciens liens redirigés');
   await context.close();
 }
 

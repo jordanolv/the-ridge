@@ -31,6 +31,8 @@ export interface RefugeEcho {
 export interface RefugeActionResult {
   reply: RefugeCard;
   echo?: RefugeEcho;
+  /** La réponse privée s'efface après ce délai. */
+  expiresAfterMs?: number;
 }
 
 export type RefugeAction = (request: RefugeActionRequest) => Promise<RefugeActionResult>;
@@ -38,6 +40,11 @@ export type RefugeAction = (request: RefugeActionRequest) => Promise<RefugeActio
 export interface RefugeActionRunnerDeps {
   config: (guildId: string) => Promise<RefugeConfig>;
   echo: Pick<RefugeEchoService, 'publish' | 'isEchoChannel'>;
+  schedule?: (task: () => void, ms: number) => void;
+}
+
+function scheduleLater(task: () => void, ms: number): void {
+  setTimeout(task, ms).unref?.();
 }
 
 export const PUBLISHED_HERE = '-# 📣 Publié dans ce salon.';
@@ -68,6 +75,7 @@ export function refugeActionHandler(action: RefugeAction, deps: RefugeActionRunn
     }
 
     await interaction.editReply(privateReply(result.reply));
+    if (result.expiresAfterMs !== undefined) (deps.schedule ?? scheduleLater)(() => void interaction.deleteReply().catch(() => undefined), result.expiresAfterMs);
     if (!echo) return;
 
     const outcome = await deps.echo.publish(echo);

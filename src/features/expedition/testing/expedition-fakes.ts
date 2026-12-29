@@ -1,0 +1,199 @@
+import { DEFAULT_EXPEDITION_RULES, type ExpeditionRules, type ExpeditionRun } from '../expedition.types';
+import type { DrawableMountain } from '../services/expedition-draw';
+import { ExpeditionService, type ExpeditionCollection, type ExpeditionRewards } from '../services/expedition.service';
+import { activeKey, newRunRecord, type ExpeditionRunStore } from '../services/expedition.store';
+
+const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+
+/** Mêmes garanties que la base : une seule clé active par membre, écritures conditionnelles. */
+export class MemoryExpeditionStore implements ExpeditionRunStore {
+  readonly runs = new Map<string, ExpeditionRun & { activeKey: string | null }>();
+
+  async active(guildId: string, userId: string) {
+    await tick();
+    const key = activeKey(guildId, userId);
+    const run = [...this.runs.values()].find(candidate => candidate.activeKey === key);
+    return run ? this.copy(run) : null;
+  }
+
+  async start(run: Parameters<ExpeditionRunStore['start']>[0]) {
+    await tick();
+    const key = activeKey(run.guildId, run.userId);
+    if ([...this.runs.values()].some(candidate => candidate.activeKey === key)) return false;
+    this.runs.set(run.runId, { ...newRunRecord(run), activeKey: key });
+    return true;
+  }
+
+  async find(runId: string) {
+    const run = this.runs.get(runId);
+    return run ? this.copy(run) : null;
+  }
+
+  async due(now: Date, limit: number) {
+    return [...this.runs.values()]
+      .filter(run => run.status === 'active' && run.endsAt <= now)
+      .sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime())
+      .slice(0, limit)
+      .map(run => this.copy(run));
+  }
+
+  async fixArrival(runId: string, arrivedNew: boolean) {
+    await tick();
+    const run = this.runs.get(runId);
+    if (run && run.arrivedNew === null) run.arrivedNew = arrivedNew;
+    return this.find(runId);
+  }
+
+  async settle(runId: string, at: Date) {
+    await tick();
+    const run = this.runs.get(runId);
+    if (!run || run.status !== 'active') return false;
+    Object.assign(run, { status: 'settled', activeKey: null, settledAt: at, publishStatus: 'pending' });
+    return true;
+  }
+
+  async claimPublication(runId: string, now: Date, leaseUntil: Date, nonceSince: Date) {
+    const run = this.runs.get(runId);
+    if (!run || run.status !== 'settled') return null;
+    const pending = run.publishStatus === 'pending' && (!run.nextAttemptAt || run.nextAttemptAt <= now) && (!run.firstPublishAttemptAt || run.firstPublishAttemptAt >= nonceSince);
+    const expired = run.publishStatus === 'publishing' && run.publishLeaseUntil !== null && run.publishLeaseUntil < now && run.firstPublishAttemptAt !== null && run.firstPublishAttemptAt >= nonceSince;
+    if (!pending && !expired) return null;
+    Object.assign(run, { publishStatus: 'publishing', publishLeaseUntil: leaseUntil, publishAttempts: run.publishAttempts + 1, firstPublishAttemptAt: run.firstPublishAttemptAt ?? now });
+    return this.copy(run);
+  }
+
+  async completePublication(runId: string, leaseUntil: Date, outcome: Parameters<ExpeditionRunStore['completePublication']>[2]) {
+    const run = this.runs.get(runId);
+    if (!run || run.publishStatus !== 'publishing' || run.publishLeaseUntil?.getTime() !== leaseUntil.getTime()) return false;
+    Object.assign(run, {
+      publishStatus: outcome.status,
+      publishChannelId: outcome.channelId,
+      publishLeaseUntil: null,
+      publishedMessageId: outcome.status === 'published' ? outcome.messageId : null,
+      publishError: outcome.status === 'published' ? null : outcome.error,
+      nextAttemptAt: outcome.status === 'pending' ? outcome.nextAttemptAt : null,
+      ...(outcome.status === 'pending' && !outcome.reachedDiscord ? { firstPublishAttemptAt: null } : {}),
+    });
+    return true;
+  }
+
+  async duePublications(now: Date, nonceSince: Date) {
+    return [...this.runs.values()]
+      .filter(run => run.status === 'settled' && run.publishStatus === 'pending' && (!run.nextAttemptAt || run.nextAttemptAt <= now) && (!run.firstPublishAttemptAt || run.firstPublishAttemptAt >= nonceSince))
+      .map(run => run.runId);
+  }
+
+  async abandonUncertain(now: Date, nonceSince: Date) {
+    const abandoned: ExpeditionRun[] = [];
+    for (const run of this.runs.values()) {
+      const stale = run.firstPublishAttemptAt !== null && run.firstPublishAttemptAt < nonceSince;
+      const inFlight = run.publishStatus === 'pending' || (run.publishStatus === 'publishing' && run.publishLeaseUntil !== null && run.publishLeaseUntil < now);
+      if (stale && inFlight) {
+        Object.assign(run, { publishStatus: 'failed', publishLeaseUntil: null, publishError: 'issue de l’envoi inconnue, pas de renvoi' });
+        abandoned.push(this.copy(run));
+      }
+    }
+    return abandoned;
+  }
+
+  private copy({ activeKey: _key, ...run }: ExpeditionRun & { activeKey: string | null }): ExpeditionRun {
+    return structuredClone(run);
+  }
+}
+
+/** Collection de montagnes en mémoire, avec la même règle que `unlockOnce` : une montagne n'est poussée qu'une fois. */
+export class MemoryCollection implements ExpeditionCollection {
+  readonly owned = new Map<string, { mountainId: string; at: Date }[]>();
+  unlockCalls = 0;
+
+  constructor(readonly catalog: readonly Omit<DrawableMountain, 'owned'>[]) {}
+
+  seed(userId: string, ...mountainIds: string[]) {
+    this.owned.set(userId, [...(this.owned.get(userId) ?? []), ...mountainIds.map(mountainId => ({ mountainId, at: new Date(0) }))]);
+  }
+
+  ids(userId: string) {
+    return (this.owned.get(userId) ?? []).map(entry => entry.mountainId);
+  }
+
+  async mountains(userId: string) {
+    const owned = new Set(this.ids(userId));
+    return this.catalog.map(mountain => ({ ...mountain, owned: owned.has(mountain.id) }));
+  }
+
+  async owns(userId: string, mountainId: string) {
+    return this.ids(userId).includes(mountainId);
+  }
+
+  async unlock(userId: string, mountainId: string, at: Date) {
+    this.unlockCalls++;
+    if (this.ids(userId).includes(mountainId)) return false;
+    this.owned.set(userId, [...(this.owned.get(userId) ?? []), { mountainId, at }]);
+    return true;
+  }
+}
+
+/** Inventaire TCG en mémoire : fragments et boosters versés une seule fois par reçu. */
+export class MemoryRewards implements ExpeditionRewards {
+  readonly receipts = new Set<string>();
+  readonly balances = new Map<string, { fragments: number; boosters: number }>();
+
+  async credit(userId: string, reward: { fragments: number; boosters: number }, receipt: string) {
+    if (this.receipts.has(`${userId}:${receipt}`)) return false;
+    this.receipts.add(`${userId}:${receipt}`);
+    const current = this.balances.get(userId) ?? { fragments: 0, boosters: 0 };
+    this.balances.set(userId, { fragments: current.fragments + reward.fragments, boosters: current.boosters + reward.boosters });
+    return true;
+  }
+}
+
+export const TEST_MOUNTAINS: readonly Omit<DrawableMountain, 'owned'>[] = [
+  { id: 'Mont_Ventoux', rarity: 'common' },
+  { id: 'Puy_de_Dome', rarity: 'common' },
+  { id: 'Pic_du_Midi', rarity: 'rare' },
+  { id: 'Mont_Blanc', rarity: 'epic' },
+  { id: 'Everest', rarity: 'legendary' },
+];
+
+export interface ExpeditionWorld {
+  service: ExpeditionService;
+  store: MemoryExpeditionStore;
+  collection: MemoryCollection;
+  rewards: MemoryRewards;
+  clock: { now: number };
+  failures: unknown[];
+  setRules(rules: ExpeditionRules): void;
+}
+
+export function expeditionWorld({ random = () => 0, now = Date.UTC(2026, 11, 29, 12) } = {}): ExpeditionWorld {
+  const store = new MemoryExpeditionStore();
+  const collection = new MemoryCollection(TEST_MOUNTAINS);
+  const rewards = new MemoryRewards();
+  const clock = { now };
+  const failures: unknown[] = [];
+  let rules = DEFAULT_EXPEDITION_RULES;
+  let ids = 0;
+  const service = new ExpeditionService({
+    store,
+    rules: async () => rules,
+    collection,
+    rewards,
+    random,
+    now: () => clock.now,
+    newRunId: () => `run-${++ids}`,
+    reportFailure: async (_run, error) => {
+      failures.push(error);
+    },
+  });
+  return {
+    service,
+    store,
+    collection,
+    rewards,
+    clock,
+    failures,
+    setRules: next => {
+      rules = next;
+    },
+  };
+}

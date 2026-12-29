@@ -61,7 +61,12 @@ export const REFUGE_SECTIONS: readonly RefugePanelSection[] = [
     id: 'progression',
     label: 'Progression',
     placement: 'row',
-    buttons: [activity('inventory', 'inventory', '🎒', 'Inventaire'), activity('shop', 'shop', '🛒', 'Boutique'), action('leaderboard', '🏆', 'Classement')],
+    buttons: [
+      action('expedition', '🏔️', 'Expédition'),
+      activity('inventory', 'inventory', '🎒', 'Inventaire'),
+      activity('shop', 'shop', '🛒', 'Boutique'),
+      action('leaderboard', '🏆', 'Classement'),
+    ],
   },
   {
     id: 'rocket-league',

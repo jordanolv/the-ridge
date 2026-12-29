@@ -29,6 +29,7 @@ const DEFAULT_ECHO: Record<RefugeActionKey, PublicEchoMode> = {
   balance: 'off',
   daily: 'milestone_only',
   roles: 'off',
+  expedition: 'off',
   leaderboard: 'always',
   'rl-rank': 'always',
   'rl-leaderboard': 'always',

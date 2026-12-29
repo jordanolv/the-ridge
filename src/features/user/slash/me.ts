@@ -9,7 +9,7 @@ const ERROR_MESSAGE = "❌ Une erreur est survenue lors de l'exécution de la co
 export default {
   data: new SlashCommandBuilder()
     .setName('me')
-    .setDescription('Ton profil : carte, activité, jeux, collection Peak Hunters et inventaire')
+    .setDescription('Ton profil : carte, activité, jeux, collection Expédition et inventaire')
     .addStringOption(option =>
       option
         .setName('onglet')

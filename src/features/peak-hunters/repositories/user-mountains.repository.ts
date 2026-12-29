@@ -4,6 +4,7 @@ import { FRAGMENTS_PER_EXPEDITION } from '../constants/peak-hunters.constants';
 import { commitPackOpeningWith, type CommitPackResult, type RolledPackCard } from '../services/pack-commit';
 import { commitExpeditionWith, type CommitExpeditionResult, type RolledExpeditionCard } from '../services/expedition-commit';
 import { convertStocksOnceWith, STOCK_FIELDS, type StockConversion, type StockCounts } from '../services/stock-conversion';
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 export interface MemberStockRow extends StockCounts {
   userId: string;
@@ -126,6 +127,18 @@ export class UserMountainsRepository {
     await doc.save();
 
     return { totalUnlocked: doc.unlockedMountains.length };
+  }
+
+  /** `true` si la montagne vient d'entrer dans la collection ; un rejeu ou un doublon ne pousse rien. */
+  static async unlockOnce(userId: string, mountainId: string, rarity: MountainRarity, at: Date): Promise<boolean> {
+    await UserMountainsModel.updateOne({ userId }, { $setOnInsert: { userId } }, { upsert: true }).catch(error => {
+      if (!isDuplicateKeyError(error)) throw error;
+    });
+    const res = await UserMountainsModel.updateOne(
+      { userId, 'unlockedMountains.mountainId': { $ne: mountainId } },
+      { $push: { unlockedMountains: { mountainId, unlockedAt: at, rarity } } },
+    );
+    return res.modifiedCount === 1;
   }
 
   /**

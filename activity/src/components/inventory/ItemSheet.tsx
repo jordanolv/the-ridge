@@ -261,7 +261,7 @@ function ItemDetails(props: ItemSheetProps & { canShop: boolean }) {
           </p>
           <div className="flex">
             <ActionButton onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID)}>
-              Peak Hunters <ArrowRight size={15} />
+              Ma collection <ArrowRight size={15} />
             </ActionButton>
           </div>
         </>

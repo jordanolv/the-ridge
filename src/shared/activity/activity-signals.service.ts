@@ -23,6 +23,7 @@ import { UserService } from '../../features/user/services/user.service';
 import { xpProgress } from '../../features/user/services/xp-progress';
 import { parisMidnightUTC, toParisDayYMD } from '../time/day-split';
 import { parisWeekKey } from '../time/week-key';
+import { tcgGateway } from '../tcg';
 import { isRocketLeagueEnabled } from '../config/features';
 
 export type SignalTierName = 'sentier' | 'falaise' | 'sommet';
@@ -340,7 +341,8 @@ export async function loadActivitySignals(userId: string, client?: BotClient, no
   const partyEnabled = Boolean(appConfig?.features?.party?.enabled ?? true);
   const partyVisible = partyEnabled && access.inGuild && access.canViewChannel(partyChannelId);
 
-  const peakEnabled = Boolean(peakConfig?.enabled ?? true) && access.inGuild && access.canViewChannel(peakConfig?.spawnChannelId);
+  const peakEnabled =
+    !(await tcgGateway.peakHuntersRetired()) && Boolean(peakConfig?.enabled ?? true) && access.inGuild && access.canViewChannel(peakConfig?.spawnChannelId);
   const shopEnabled = access.inGuild && canUseCommand('shop');
   const challengesEnabled = access.inGuild && (Boolean(challengesChannelId) || publishedChallenges.length > 0) && access.canViewChannel(challengesChannelId);
   const miniGamesEnabled = access.inGuild && (quizEnabled || enigmeEnabled || anyArcadeEnabled);

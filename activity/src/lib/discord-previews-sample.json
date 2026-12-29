@@ -113,6 +113,16 @@
                     {
                       "type": 2,
                       "emoji": {
+                        "name": "🏔️",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:expedition",
+                      "label": "Expédition",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
                         "name": "🎒",
                         "animated": false
                       },

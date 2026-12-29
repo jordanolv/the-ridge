@@ -7,7 +7,6 @@ import {
   Joystick,
   LayoutGrid,
   Lightbulb,
-  Mountain,
   PartyPopper,
   Rocket,
   TrendingUp,
@@ -65,7 +64,6 @@ export function FeatureModulesCard({
   const modules: ModuleItem[] = [
     { key: 'quiz', label: 'Quiz', icon: HelpCircle, enabled: config.quiz.enabled, section: 'daily-games', toggle: toggleConfig('quiz') },
     { key: 'arcade', label: 'Arcade', icon: Joystick, enabled: arcade.enabled, section: 'daily-games', toggle: (next) => api.toggleAllArcade(next) },
-    { key: 'peak-hunters', label: 'Peak Hunters', icon: Mountain, enabled: config['peak-hunters'].enabled, section: 'peak-hunters', toggle: toggleConfig('peak-hunters') },
     { key: 'chat-gaming', label: 'Chat Gaming', icon: Gamepad, enabled: config['chat-gaming'].enabled, section: 'community', toggle: toggleConfig('chat-gaming') },
     { key: 'party', label: 'Soirées', icon: PartyPopper, enabled: config.party.enabled, section: 'community', toggle: toggleConfig('party') },
     { key: 'birthday', label: 'Anniversaires', icon: Cake, enabled: config.birthday.enabled, toggle: toggleConfig('birthday') },

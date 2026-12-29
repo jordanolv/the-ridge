@@ -1,0 +1,60 @@
+# Expédition
+
+Remplace Peak Hunters côté membres : on part depuis le Refuge, on rentre avec une montagne pour sa collection,
+des fragments TCG et parfois un booster. « Expédition » est le seul nom affiché ; le code et les collections
+gardent leurs noms historiques (`user_mountains`, préfixe `mountain:`, vue `peak-hunters`).
+
+## Parcours
+
+1. Refuge → bouton 🏔️ **Expédition** (rangée Progression, action `expedition`, jamais d'écho public).
+   Sans expédition en cours : carte privée avec les trois catégories, un bouton chacune
+   (`expedition:launch:<catégorie>`). Deuxième clic = départ.
+2. Départ : la carte devient le suivi (destination floutée, rareté, barre de progression, temps restant) et
+   s'efface après 10 s. Un reclic sur Expédition pendant l'expédition rend le même suivi, effacé après 10 s.
+   Un bouton de catégorie resté affiché ne relance rien : il montre l'expédition en cours.
+3. Retour automatique (`ExpeditionCron`, toutes les 15 s) : montagne ajoutée à la collection, gains versés,
+   puis annonce dans le salon d'activité du Refuge (`activityPublicationChannel`, jamais le salon du
+   panneau) avec la montagne en clair et les gains. **Seul le joueur est mentionné, et la mention notifie**
+   (`allowedMentions.users`). Rien à réclamer.
+
+## Règles et invariants
+
+- **Une seule expédition active par membre** : `activeKey` (`<guildId>:<userId>`) sous index unique partiel
+  dans `expedition_runs`. Deux clics simultanés : un départ, l'autre voit l'expédition en cours.
+- **Tirage au départ, figé dans le document** (`draw`) : rareté pondérée parmi celles de la catégorie où il reste
+  une montagne à découvrir (poids renormalisés), montagne au hasard dans cette rareté, fragments uniformes dans
+  la fourchette, booster selon la chance. Tout découvert dans la catégorie : un doublon (pas de compensation).
+  Changer les réglages ne touche pas une expédition partie.
+- **Retour rejouable sans double attribution** : la nouveauté est figée (`arrivedNew`) avant d'écrire la
+  collection, la montagne n'est poussée que si elle manque (`unlockOnce`), les gains passent par le reçu
+  `expedition:<runId>` dans `tcg_user_inventory` (`creditRewardOnce`, même écriture que les fragments et
+  boosters), et l'emplacement n'est libéré qu'à la fin. Un crash à n'importe quelle étape est repris au passage
+  suivant du cron.
+- **Publication** : bail, `nonce` + `enforceNonce`, renvoi seulement dans la fenêtre du nonce (2 min), refus
+  définitif ou issue inconnue journalisés en `warning`. Sans salon : `skipped`, le retour reste acquis.
+- **Fragments et boosters TCG** : crédités même avant l'ouverture du TCG ; ils attendent dans l'inventaire
+  (palier de fragments converti en booster au choix, `fragmentsPerBooster` de l'atelier). L'annonce le dit.
+- **Aucun débit** : les tarifs en RC sont des propositions affichées dans l'admin, jamais prélevés.
+
+## Valeurs proposées (provisoires, ⚙️ Admin → Expédition)
+
+| Catégorie | Durée | Raretés (poids) | Fragments TCG | Booster | Tarif envisagé |
+|---|---|---|---|---|---|
+| 🥾 Sentier | 4 h | Commune 80 · Rare 20 | 2 à 4 | 3 % | 10 RC |
+| 🧗 Falaise | 8 h | Commune 30 · Rare 50 · Épique 20 | 4 à 8 | 8 % | 20 RC |
+| 🏔️ Sommet | 24 h | Rare 25 · Épique 55 · Légendaire 20 | 10 à 16 | 20 % | 50 RC |
+
+`GET|PUT /api/activity/admin/expedition` (patch strict validé par `expedition.rules.ts`, collection
+`expedition_configs`) ; un réglage stocké devenu invalide reprend la valeur proposée.
+
+## Retrait de Peak Hunters
+
+`tcgGateway.peakHuntersRetired()` rend toujours `true` : tous les chemins de retrait existants s'appliquent
+(spawns, raids, montagne du jour et fragments Peak Hunters arrêtés, récompenses en packs/expéditions versées
+en monnaie, packs retirés de la boutique, onglet réduit à la collection). Les slash commands `/peak-hunters`,
+`/expedition`, `/raid-admin` et `/give-expedition` sont retirées ; les boutons des anciens messages
+(`mountain:*`, `give_expe*`) répondent en privé que la fonctionnalité est remplacée.
+
+**Rien n'est converti ni effacé** : montagnes, packs, tickets, fragments et reçus restent dans `user_mountains`
+jusqu'à la bascule TCG (`docs/tcg.md`), qui les convertit comme prévu. `tcgGateway.tcgOpen()` dit si le TCG est
+ouvert (`enabled`), indépendamment du retrait de Peak Hunters.

@@ -117,6 +117,12 @@ export const peakHuntersGateway: PeakHuntersGateway = {
     }));
   },
 
+  async unlockMountain(userId, mountainId, at) {
+    const mountain = MountainService.getById(mountainId);
+    if (!mountain) throw new Error(`Montagne inconnue : ${mountainId}`);
+    return UserMountainsRepository.unlockOnce(userId, mountainId, MountainService.getRarity(mountain), at);
+  },
+
   async packStock(userId) {
     const doc = await UserMountainsRepository.getByUserId(userId);
     return {

@@ -37,7 +37,7 @@ test('sans cible, chacun reçoit sa propre collection', async () => {
     const { body } = await collection('jeton-alice');
     assert.deepEqual(body?.owner, { id: 'alice', displayName: 'alice', self: true });
     assert.equal(body?.notice, null);
-    assert.deepEqual(body?.collection, { id: 'peak-hunters', label: 'Peak Hunters' });
+    assert.deepEqual(body?.collection, { id: 'peak-hunters', label: 'Expédition' });
     assert.equal(body?.mountains[0].id, 'sommet-de-alice');
   } finally {
     close();

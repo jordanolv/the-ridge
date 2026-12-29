@@ -739,7 +739,19 @@ Batch API côté serveur (`GEMINI_API_KEY`, `TCG_ILLUSTRATION_PROVIDER=simulated
 consentement dans des collections privées (`tcg_illustration_*`, jamais `tcg_assets`), coût confirmé avant chaque
 lot, association à une carte sans changer le statut de la série. Règles dans `docs/tcg.md` § Générateur d'illustrations.
 
+## Expédition (`src/features/expedition/`)
+
+Remplace Peak Hunters côté membres, seul nom affiché. **Règles, valeurs proposées et invariants dans
+[`docs/expedition.md`](docs/expedition.md).** Refuge → 🏔️ Expédition → catégorie (deux clics), une seule
+expédition active par membre (index unique sur `activeKey` dans `expedition_runs`), tirage figé au départ, retour
+automatique par `ExpeditionCron` (collection via `peakHuntersGateway.unlockMountain`, fragments et boosters TCG via
+`tcgGateway.creditExpeditionReward`, reçu `expedition:<runId>`), annonce dans le salon d'activité avec la seule
+mention du joueur. Réglages dans ⚙️ Admin → Expédition (`/api/activity/admin/expedition`), tarifs jamais débités.
+
 ## Peak Hunters (montagnes)
+
+Retiré : `tcgGateway.peakHuntersRetired()` rend toujours `true`, slash commands supprimées, boutons des anciens
+messages renvoyés vers Expédition (`services/retired-reply.ts`). Les stocks restent intacts jusqu'à la bascule TCG.
 
 Dossier `src/features/peak-hunters/` — la feature s'appelait `mountain`, les customId
 ont gardé le préfixe `mountain:` (ex: `mountain:home`). Ne pas les renommer sans migration.
