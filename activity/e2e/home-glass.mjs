@@ -56,6 +56,18 @@ async function diff(page, a, b, frame) {
   );
 }
 
+/**
+ * Une carte qui entre (chargement asynchrone, comme la mise en avant de l'Arène) est composée dans son propre calque
+ * le temps de l'animation : son texte change d'anticrénelage à la fin, ce qui n'est pas une bande.
+ */
+async function entranceAnimationsDone(page) {
+  await page.waitForFunction(
+    () => document.getAnimations().every(animation => animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity),
+    null,
+    { timeout: 20_000 },
+  );
+}
+
 const center = box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
 /** Les cartes en verre du contenu, sous la barre du haut (sa pastille animée bougerait d'une capture à l'autre). */
@@ -77,6 +89,7 @@ async function scenario(browser, mode, { name, query }) {
   await page.getByTestId('top-bar').waitFor({ state: 'attached', timeout: 20_000 });
   await page.locator('main .glass').first().waitFor({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
+  await entranceAnimationsDone(page);
   await page.waitForTimeout(1500);
 
   const toolbar = HEIGHT - (await page.evaluate(() => window.innerHeight));
@@ -95,6 +108,7 @@ async function scenario(browser, mode, { name, query }) {
   for (const [index, { spot, point }] of path.entries()) {
     await page.mouse.move(point.x, point.y, { steps: 6 });
     await page.waitForTimeout(450);
+    await entranceAnimationsDone(page);
     const shot = `${dir}/${index}-${spot}`;
     grabScreen(`${shot}-ecran.png`);
     await page.screenshot({ path: `${shot}-page.png` });
