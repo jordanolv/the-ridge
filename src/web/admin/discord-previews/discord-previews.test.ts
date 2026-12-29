@@ -12,9 +12,11 @@ const attachmentRefs = (value: unknown): string[] => (JSON.stringify(value).matc
 
 test('un aperçu par bannière, construit par les vrais modèles, la bannière en tête et nulle part ailleurs', async () => {
   const view = await buildDiscordPreviews((id, file) => `/apercu/${id}/${file.name}`, new Date('2026-12-28T11:00:00Z'));
-  assert.deepEqual(view.previews.map(preview => preview.id), BANNER_IDS);
+  const withBanner = view.previews.filter(preview => preview.banner);
+  assert.deepEqual(withBanner.map(preview => preview.id), BANNER_IDS);
+  for (const preview of view.previews.filter(candidate => !candidate.banner)) assert.deepEqual(attachmentRefs(preview.messages), [], preview.id);
 
-  for (const preview of view.previews) {
+  for (const preview of withBanner) {
     const banner = bannerFile(preview.banner as (typeof BANNER_IDS)[number]);
     const [first] = preview.messages;
     assert.deepEqual(preview.messages.flatMap(message => message.attachments), [{ name: banner.name, url: `/apercu/${preview.id}/${banner.name}` }], preview.id);

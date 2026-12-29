@@ -23,14 +23,16 @@ import {
   arenaCategoryName,
   calendarMessages,
   discussionWelcome,
-  hiddenReplayCard,
+  hiddenReplayPage,
   isPubliclyPostable,
   matchDays,
   publicViewer,
+  REPLAYS_PER_MESSAGE,
   REVEAL_DELAY_MS,
   revealButtonId,
-  revealedReplayCard,
+  revealedReplayPage,
 } from './arena-matchday.views';
+import { byDayOrder } from './arena-match-labels';
 import { awardsMessage, boardButtonId, drawMessage, arenaChannelName, stepMessages, trackerMessage, type ArenaMessage } from './arena-channel.views';
 import { arenaAnnouncement } from './arena.views';
 
@@ -61,7 +63,7 @@ export interface ChannelAnnouncement {
   message: ArenaMessage;
 }
 
-type ChannelItem = ChannelAnnouncement | { key: string; replay: ArenaMatch };
+type ChannelItem = ChannelAnnouncement | { key: string; replays: ArenaMatch[] };
 
 const chunked = (key: string, messages: readonly ArenaMessage[]): ChannelAnnouncement[] =>
   messages.map((message, index) => ({ key: index === 0 ? key : `${key}:${index + 1}`, message }));
@@ -80,14 +82,19 @@ export function channelAnnouncements(edition: ArenaEditionRecord, discipline: An
 
 const replayKey = (match: Pick<ArenaMatch, 'id'>) => `replay:${match.id}`;
 
-function byStepThenSlot(left: ArenaMatch, right: ArenaMatch): number {
-  return left.step - right.step || left.phase - right.phase || left.round - right.round || (left.group ?? 0) - (right.group ?? 0) || left.slot - right.slot;
+function messagesOf(posts: readonly ArenaReplayPost[]): ArenaReplayPost[][] {
+  const byMessage = new Map<string, ArenaReplayPost[]>();
+  for (const post of posts) {
+    const key = `${post.channelId}:${post.messageId}`;
+    byMessage.set(key, [...(byMessage.get(key) ?? []), post]);
+  }
+  return [...byMessage.values()];
 }
 
 function replayableMatches(edition: ArenaEditionRecord, record: ArenaChannelRecord, now: Date): ArenaMatch[] {
   const viewer = publicViewer(edition, record.replays, now);
   const completedSteps = new Set(matchDays(edition).filter(day => day.complete).flatMap(day => day.steps));
-  return edition.matches.filter(match => completedSteps.has(match.step) && isPubliclyPostable(edition, match, viewer)).sort(byStepThenSlot);
+  return edition.matches.filter(match => completedSteps.has(match.step) && isPubliclyPostable(edition, match, viewer)).sort(byDayOrder);
 }
 
 export function resultsSettled(edition: ArenaEditionRecord, record: ArenaChannelRecord): boolean {
@@ -105,7 +112,8 @@ export function categoryAnnouncements(edition: ArenaEditionRecord, discipline: A
   for (const day of matchDays(edition)) {
     if (earlierDaysComplete && !day.complete && edition.status !== 'cancelled') items.push(...chunked(`calendar:${day.key}`, calendarMessages(edition, discipline, day, viewer)));
     const daySteps = new Set(day.steps);
-    for (const match of edition.matches.filter(candidate => daySteps.has(candidate.step) && replayable.has(candidate.id)).sort(byStepThenSlot)) items.push({ key: replayKey(match), replay: match });
+    const replays = edition.matches.filter(candidate => daySteps.has(candidate.step) && replayable.has(candidate.id)).sort(byDayOrder);
+    if (replays.length > 0) items.push({ key: `replays:${day.key}`, replays });
     earlierDaysComplete &&= day.complete;
   }
   if (edition.status === 'finished' && resultsSettled(edition, record)) items.push({ key: 'awards', message: awardsMessage(edition, discipline) });
@@ -253,8 +261,8 @@ export class ArenaChannelService implements ArenaAnnouncer {
     const { editionId } = session.record;
     await this.pointToChannelOnce(session, edition);
     for (const item of this.items(session, edition)) {
-      if ('replay' in item) {
-        await this.postReplay(session, edition, item.replay);
+      if ('replays' in item) {
+        await this.postReplays(session, edition, item.replays);
         continue;
       }
       const { key, message } = item;
@@ -281,35 +289,56 @@ export class ArenaChannelService implements ArenaAnnouncer {
     return claimed;
   }
 
-  private async postReplay(session: ChannelSession, edition: ArenaEditionRecord, match: ArenaMatch): Promise<void> {
-    const key = replayKey(match);
-    const target = session.target;
-    if (!target || session.record.deletedAt || session.record.replays.some(post => post.matchId === match.id)) return;
-    const resumed = session.record.posted.includes(key);
-    if (!resumed && !(await this.deps.store.claim(session.record.editionId, key))) return;
-    session.record = resumed ? session.record : { ...session.record, posted: [...session.record.posted, key] };
-    const adopted = resumed ? await this.onChannel(session, () => this.deps.gateway.findMessageWithButton(target, revealButtonId(edition.id, match.id))) : null;
-    const found = adopted && adopted !== 'gone' ? adopted : null;
-    const postedAt = found?.postedAt ?? this.deps.now();
+  private async postReplays(session: ChannelSession, edition: ArenaEditionRecord, matches: readonly ArenaMatch[]): Promise<void> {
+    if (session.record.deletedAt) return;
+    const fresh: ArenaMatch[] = [];
+    for (const match of matches.filter(candidate => !session.record.replays.some(post => post.matchId === candidate.id))) {
+      const target = session.target;
+      if (!target) return;
+      const key = replayKey(match);
+      if (!session.record.posted.includes(key)) {
+        if (!(await this.deps.store.claim(session.record.editionId, key))) continue;
+        session.record = { ...session.record, posted: [...session.record.posted, key] };
+        fresh.push(match);
+        continue;
+      }
+      const found = await this.onChannel(session, () => this.deps.gateway.findMessageWithButton(target, revealButtonId(edition.id, match.id)));
+      if (found && found !== 'gone') await this.recordReplays(session, [match], { channelId: target, messageId: found.messageId }, found.postedAt);
+      else fresh.push(match);
+    }
+    for (let start = 0; start < fresh.length; start += REPLAYS_PER_MESSAGE) {
+      const page = fresh.slice(start, start + REPLAYS_PER_MESSAGE);
+      const postedAt = this.deps.now();
+      const viewer = publicViewer(edition, session.record.replays, postedAt);
+      const posted = await this.post(session, hiddenReplayPage(edition, session.discipline, page, viewer, new Date(postedAt.getTime() + REVEAL_DELAY_MS)));
+      if (!posted || posted === 'gone') return;
+      await this.recordReplays(session, page, posted, postedAt);
+    }
+  }
+
+  private async recordReplays(session: ChannelSession, matches: readonly ArenaMatch[], message: { channelId: string; messageId: string }, postedAt: Date): Promise<void> {
     const revealAt = new Date(postedAt.getTime() + REVEAL_DELAY_MS);
-    const posted = found
-      ? { channelId: target, messageId: found.messageId }
-      : await this.post(session, hiddenReplayCard(edition, session.discipline, match, publicViewer(edition, session.record.replays, postedAt), revealAt));
-    if (!posted || posted === 'gone') return;
-    const post: ArenaReplayPost = { matchId: match.id, channelId: posted.channelId, messageId: posted.messageId, postedAt, revealAt, revealedAt: null };
-    await this.deps.store.addReplay(session.record.editionId, post);
-    session.record = { ...session.record, replays: [...session.record.replays, post] };
+    for (const match of matches) {
+      const post: ArenaReplayPost = { matchId: match.id, ...message, postedAt, revealAt, revealedAt: null };
+      await this.deps.store.addReplay(session.record.editionId, post);
+      session.record = { ...session.record, replays: [...session.record.replays, post] };
+    }
   }
 
   private async revealDue(session: ChannelSession, edition: ArenaEditionRecord): Promise<void> {
     const now = this.deps.now();
-    for (const post of session.record.replays.filter(candidate => !candidate.revealedAt && candidate.revealAt <= now)) {
-      const match = edition.matches.find(candidate => candidate.id === post.matchId);
-      const outcome = match ? await this.editReplay(post, revealedReplayCard(edition, session.discipline, match)) : 'missing';
+    const due = session.record.replays.filter(candidate => !candidate.revealedAt && candidate.revealAt <= now);
+    for (const posts of messagesOf(due)) {
+      const [first] = posts;
+      const shown = session.record.replays.filter(post => post.channelId === first.channelId && post.messageId === first.messageId);
+      const matches = shown.map(post => edition.matches.find(candidate => candidate.id === post.matchId)).filter((match): match is ArenaMatch => Boolean(match));
+      const outcome = matches.length > 0 ? await this.editReplay(first, revealedReplayPage(edition, session.discipline, matches)) : 'missing';
       if (outcome === 'retry') continue;
-      if (outcome !== 'edited') await this.warnOnce(`reveal:${edition.id}:${post.matchId}`, `Résultat ${match ? `du match ${post.matchId}` : `inconnu (${post.matchId})`} de l’édition #${edition.number} non révélé dans <#${post.channelId}> : message ou salon supprimé.`);
-      await this.deps.store.markRevealed(session.record.editionId, post.matchId, now);
-      session.record = { ...session.record, replays: session.record.replays.map(candidate => (candidate.matchId === post.matchId ? { ...candidate, revealedAt: now } : candidate)) };
+      const ids = posts.map(post => post.matchId).join(', ');
+      if (outcome !== 'edited') await this.warnOnce(`reveal:${edition.id}:${first.messageId}`, `Résultats (${ids}) de l’édition #${edition.number} non révélés dans <#${first.channelId}> : message ou salon supprimé.`);
+      for (const post of posts) await this.deps.store.markRevealed(session.record.editionId, post.matchId, now);
+      const revealed = new Set(posts.map(post => post.matchId));
+      session.record = { ...session.record, replays: session.record.replays.map(candidate => (revealed.has(candidate.matchId) ? { ...candidate, revealedAt: now } : candidate)) };
     }
   }
 
@@ -318,7 +347,7 @@ export class ArenaChannelService implements ArenaAnnouncer {
       return (await this.deps.gateway.edit(post.channelId, post.messageId, message)) ? 'edited' : 'missing';
     } catch (error) {
       if (error instanceof ArenaChannelGoneError) return 'missing';
-      await this.warnOnce(`reveal-retry:${post.matchId}:${(error as Error).message}`, `Résultat du match ${post.matchId} non révélé, nouvel essai dans 5 minutes : ${(error as Error).message}`);
+      await this.warnOnce(`reveal-retry:${post.messageId}:${(error as Error).message}`, `Résultats du message ${post.messageId} non révélés, nouvel essai dans 5 minutes : ${(error as Error).message}`);
       return 'retry';
     }
   }

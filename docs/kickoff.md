@@ -229,7 +229,7 @@ déjà vus et finales des éditions passées compris (`conceal('all')` sur `kick
 (`POST /conceal`) fait de même pour l'édition affichée sans couper le filtre. Les classements ne comptent que
 les matchs révélés, le Hall of Fame cache le champion d'une finale non vue. Regarder un replay jusqu'au bout (ou
 « Révéler le résultat ») révèle le match ; « Tout révéler » demande une confirmation. Ce réglage ne concerne que
-l'Activity : les cartes Discord et leur bouton « Révéler les résultats » suivent leur propre calendrier.
+l'Activity : les replays Discord et leur bouton « Résultat » suivent leur propre calendrier.
 
 Dans Discord, aucun score, même sous spoiler : un message de passage ne donne que le code et le tour de
 chaque match (`S2.3 · Swiss · tour 2`) et son bouton *Replay*, le résultat se découvre dans l'Activity.

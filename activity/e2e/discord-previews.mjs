@@ -5,7 +5,8 @@ import { chromium } from 'playwright';
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
-const PREVIEWS = ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'bienvenue', 'reglement', 'roles', 'gaming'];
+const PREVIEWS = ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming'];
+const WITHOUT_BANNER = new Set(['arene-journee']);
 const RUNS = [
   { name: 'admin-bureau', viewport: { width: 1440, height: 2600 }, devices: [{ id: 'desktop', label: 'Bureau' }, { id: 'mobile', label: 'Mobile' }] },
   { name: 'admin-telephone', viewport: { width: 430, height: 2600 }, devices: [{ id: 'mobile', label: 'Mobile' }] },
@@ -25,9 +26,7 @@ function watch(page, problems) {
   });
 }
 
-async function checkPreview(page, id, device, run) {
-  const frame = page.locator(`[data-preview="${id}"][data-device="${device.id}"]`);
-  await frame.waitFor();
+async function checkBanner(page, frame, id) {
   const banner = frame.locator('img[data-attachment]');
   await banner.first().waitFor();
   await page.waitForFunction(selector => {
@@ -46,6 +45,13 @@ async function checkPreview(page, id, device, run) {
     return [image.top, block.top];
   });
   assert.ok(imageTop - blockTop <= 20, `${id} : la bannière ouvre le message (${imageTop - blockTop}px)`);
+}
+
+async function checkPreview(page, id, device, run) {
+  const frame = page.locator(`[data-preview="${id}"][data-device="${device.id}"]`);
+  await frame.waitFor();
+  if (WITHOUT_BANNER.has(id)) assert.equal(await frame.locator('img[data-attachment]').count(), 0, `${id} : aucune bannière`);
+  else await checkBanner(page, frame, id);
 
   if (id === 'refuge') assert.equal(await frame.locator('[data-select]').innerText(), 'Accéder à un univers…', 'refuge : menu des univers sous les boutons');
 
@@ -73,7 +79,7 @@ async function run() {
         for (const [index, id] of PREVIEWS.entries()) {
           await tabs.nth(index).click();
           await checkPreview(page, id, device, run);
-          step(run.name, device.id, id, 'bannière en tête, unique, capture prise');
+          step(run.name, device.id, id, WITHOUT_BANNER.has(id) ? 'sans bannière, capture prise' : 'bannière en tête, unique, capture prise');
         }
       }
       await context.close();

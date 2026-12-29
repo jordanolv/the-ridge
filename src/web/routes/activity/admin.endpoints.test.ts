@@ -191,14 +191,14 @@ test('cadeau de Noël : routes admin protégées, statut puis publication et ret
   }
 });
 
-test('aperçus Discord : les neuf messages à bannière et leurs pièces jointes, servies à l’admin seulement', async () => {
+test('aperçus Discord : les messages à bannière, la journée de l’Arène et leurs pièces jointes, servies à l’admin seulement', async () => {
   const { call, raw, close } = await server();
   try {
     const response = await call('GET', '/api/activity/admin/discord-previews', 'jeton-ada');
     assert.equal(response.status, 200);
     assert.equal(response.cache, 'no-store');
     const previews = response.body.previews as { id: string; messages: { attachments: { name: string; url: string }[] }[] }[];
-    assert.deepEqual(previews.map(preview => preview.id), ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'bienvenue', 'reglement', 'roles', 'gaming']);
+    assert.deepEqual(previews.map(preview => preview.id), ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming']);
 
     const [attachment] = previews[0].messages[0].attachments;
     const image = await raw(attachment.url, 'jeton-ada');

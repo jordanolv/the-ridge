@@ -9,6 +9,7 @@ import type { AnyDiscipline } from '../discipline';
 import type { ArenaMatch } from '../formats/format.types';
 import { matchCode, matchRoundName, placements } from '../formats/tournament';
 import { finalMatches, nextEventAt, scheduleView, tournamentOf } from './arena-view';
+import { byBracketOrder, matchNumber } from './arena-match-labels';
 import { editionTitle, entrantLabel, formatLine, rewardsLine, text, unix } from './arena.views';
 
 export type ArenaMessage = ContainerBuilder[];
@@ -16,7 +17,6 @@ export type ArenaBoardTab = 'tableau' | 'classements';
 
 export const MATCHES_PER_MESSAGE = 10;
 const REGISTRATIONS_LISTED = 30;
-const STAGE_ORDER = { swiss: 0, group: 0, league: 0, upper: 1, lower: 2, final: 3 } as const;
 
 export const ARENA_CHANNEL_NAME_PREFIX = '🏆・';
 export const arenaChannelName = (edition: Pick<ArenaEditionRecord, 'number'>, discipline: AnyDiscipline) => `${ARENA_CHANNEL_NAME_PREFIX}${discipline.channelSlug}-${edition.number}`;
@@ -97,7 +97,11 @@ export function drawMessage(edition: ArenaEditionRecord, discipline: AnyDiscipli
   const humans = edition.registrations.length;
   const bots = edition.entrants.filter(entrant => entrant.isBot).length;
   const opening = edition.matches.filter(match => match.step === 0).sort(byBracketOrder);
-  const pairings = opening.map(match => `**${matchCode(match)}** · ${match.b ? `${entrantLabel(edition, match.a)} contre ${entrantLabel(edition, match.b)}` : `${entrantLabel(edition, match.a)} exempté`}`);
+  const pairings = opening.map(match => {
+    const number = matchNumber(edition, match);
+    const pairing = match.b ? `${entrantLabel(edition, match.a)} contre ${entrantLabel(edition, match.b)}` : `${entrantLabel(edition, match.a)} exempté`;
+    return number && match.b ? `${pairing} · Match ${number}` : pairing;
+  });
   const next = nextEventAt(edition);
   return [
     container(
@@ -111,10 +115,6 @@ export function drawMessage(edition: ArenaEditionRecord, discipline: AnyDiscipli
       [boardButton(discipline, 'tableau')],
     ),
   ];
-}
-
-function byBracketOrder(left: ArenaMatch, right: ArenaMatch): number {
-  return left.phase - right.phase || STAGE_ORDER[left.stage] - STAGE_ORDER[right.stage] || left.round - right.round || (left.group ?? 0) - (right.group ?? 0) || left.slot - right.slot;
 }
 
 function matchSection(edition: ArenaEditionRecord, match: ArenaMatch, discipline: AnyDiscipline): SectionBuilder {

@@ -843,8 +843,8 @@ discipline par `discipline=`) ; les anciens boutons `rocket-league?section=kicko
 front. Anti-spoiler actif par défaut ; le réactiver remasque toute l'édition, matchs vus compris (`docs/kickoff.md`) ;
 admin : section *Arène* (discipline + constructeur de formats). Une catégorie Discord par édition
 (`arena-channel.service.ts`, `📢・infos` en lecture seule + `💬・discussion`) : programme avant chaque journée,
-une carte par rencontre en fin de journée avec « Révéler les résultats » (éphémère, jamais d'édition publique au
-clic), score édité en place 24 h après, palmarès une fois tout public, repli sur le salon des annonces.
+un message de replays par journée (une affiche, « Replay » et « Résultat » par match, ce dernier éphémère, jamais d'édition
+publique au clic ; ni code de match ni BO), scores édités en place 24 h après, palmarès une fois tout public, repli sur le salon des annonces.
 Les éditions déjà sur un salon unique le gardent. Une édition terminée ou annulée se supprime depuis l'admin :
 suppression logique en base, salons dédiés et catégorie vide effacés, repris par le cron en cas d'échec. Détails dans
 `docs/arena.md` § Discord.
@@ -868,7 +868,7 @@ sans elle. Chacun n'apparaît qu'à un endroit, en tête du message :
 - Une édition renvoie le fichier, Discord remplace la pièce jointe au lieu d'en cumuler.
 - Sans *Joindre des fichiers* (`src/shared/discord/attach-files.ts`), ou image illisible (journalisé une fois), le
   message part sans bannière, jamais en échec.
-- **Aperçus** : ⚙️ Admin → *Aperçus Discord* rend chaque message à bannière, bureau et mobile, sans rien publier.
+- **Aperçus** : ⚙️ Admin → *Aperçus Discord* rend chaque message à bannière (et la journée de l'Arène), bureau et mobile, sans rien publier.
   `src/web/admin/discord-previews/` les construit avec les vrais modèles et des données d'exemple
   (`GET /api/activity/admin/discord-previews`, pièces jointes sous `…/:id/attachments/:nom`, admin seulement).
   Nouvel aperçu, image générée comprise = un fichier `previews/<id>.preview.ts` (`defineDiscordPreview`, fichiers
