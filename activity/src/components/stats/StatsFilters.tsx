@@ -22,7 +22,7 @@ interface StatsFiltersProps {
  */
 export function StatsFilters({ members, selected, myId, period, onMember, onPeriod }: StatsFiltersProps) {
   return (
-    <div className="sticky -top-3 z-20 flex flex-col gap-2 rounded-2xl border border-white/10 bg-night-900/95 p-2 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:flex-row sm:items-center">
+    <div className="sticky -top-3 z-20 flex flex-col gap-2 rounded-2xl border border-white/10 bg-night-900/95 p-2 shadow-[0_8px_32px_rgba(0,0,0,0.35)] sm:flex-row sm:items-center">
       <MemberPicker members={members} selected={selected} myId={myId} onSelect={onMember} />
       <div role="group" aria-label="Période" className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1">
         {PERIODS.map(option => (

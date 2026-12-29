@@ -340,8 +340,8 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   que la collection d'un autre membre), `discover` la sous-page `home?section=discover` avec « Retour à l'accueil ».
 - **Sous-onglets** : la page n'est remontée que quand la vue change, jamais pour un paramètre (`section`,
   `user`…). Une barre de sous-onglets reste donc fixe ; seul le conteneur du contenu porte une `key` et
-  `animate-fade-in`, sauf s'il contient un élément `backdrop-filter` collant (barre de filtres de Stats) : le fondu y
-  laisse une bande claire au survol (`e2e/home-glass.mjs`). Une page qui lit un paramètre doit suivre ses changements
+  `animate-fade-in`, sauf sur Stats. Un panneau collant reste opaque, jamais de `backdrop-filter` : au survol, son flou
+  laisse une bande claire sur les cartes en verre (`e2e/home-glass.mjs`, garde `lib/sticky-glass.test.ts`). Une page qui lit un paramètre doit suivre ses changements
   sans compter sur un remontage.
 - **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
   message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*
