@@ -32,7 +32,7 @@ test('aperçu en lecture seule : détail par palier, total, boosters de transiti
   assert.deepEqual(preview.fragments, { count: 50, money: 11 });
   assert.equal(preview.totalMoney, 181 + 15);
   assert.equal(preview.transitionBoosters, 2);
-  assert.deepEqual(preview.prerequisites, { activeSets: 0, playableCards: 0, ready: false });
+  assert.deepEqual(preview.prerequisites, { activeSets: 0, playableCards: 0, freeChoiceBoosters: 0, ready: false });
   assert.equal(w.members.get('alice')!.packs.sentier, 2);
   assert.equal(w.balances.size, 0);
 });
@@ -46,6 +46,20 @@ test('refusée sans série active avec au moins une carte : rien n’est convert
   assert.equal(w.members.get('alice')!.packs.sentier, 2);
   assert.equal(w.balances.size, 0);
   assert.equal((await w.catalog.config(TCG_GUILD)).enabled, false);
+  assert.equal(w.catalog.started.has(TCG_GUILD), false);
+});
+
+test('refusée sans booster standard en vente : les boosters au choix ne pourraient pas s’ouvrir, rien n’est converti', async () => {
+  const w = world();
+  await w.seedPlayableSet();
+  w.freeChoiceBoosters = 0;
+  const preview = await w.service().preview(TCG_GUILD);
+  assert.deepEqual(preview.prerequisites, { activeSets: 1, playableCards: 1, freeChoiceBoosters: 0, ready: false });
+  const result = await w.service().activate(TCG_GUILD);
+  assert.equal(result.ok === false && result.status, 409);
+  assert.match(result.ok === false ? result.error : '', /booster standard en vente/);
+  assert.equal(w.members.get('alice')!.packs.sentier, 2);
+  assert.equal(w.boosters.size, 0);
   assert.equal(w.catalog.started.has(TCG_GUILD), false);
 });
 

@@ -19,7 +19,11 @@ export default {
     ]);
 
     await interaction.editReply({
-      components: [buildCatalogContainer(interaction.user, wallet, SHOP_CATEGORIES[0].id, 1, packsRetired, owned)],
+      components: [buildCatalogContainer(interaction.user, wallet, SHOP_CATEGORIES[0].id, 1, {
+          packsRetired,
+          ownedCardThemes: owned,
+          canLaunchActivity: !interaction.channel?.isThread(),
+        })],
       flags: MessageFlags.IsComponentsV2,
     });
   },

@@ -128,6 +128,7 @@ export class ActivityShopService {
       })),
       packStock,
       activeCardTheme,
+      packsReplacedByTcg: packsRetired,
     };
   }
 

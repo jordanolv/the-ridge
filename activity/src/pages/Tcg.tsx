@@ -268,6 +268,12 @@ function OwnedBoosters({
           </div>
         </div>
       )}
+      {summary.transitionBoosters > 0 && openable.length === 0 && (
+        <p className="flex items-center gap-2 text-sm text-white/55">
+          <Gift size={16} className="shrink-0 text-amber-300" />
+          {plural(summary.transitionBoosters, 'booster')} au choix en réserve, à ouvrir dès qu’un booster sera en vente.
+        </p>
+      )}
     </div>
   );
 }

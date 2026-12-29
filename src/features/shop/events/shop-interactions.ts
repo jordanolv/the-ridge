@@ -38,7 +38,11 @@ async function showCatalog(interaction: ShopInteraction, category?: ShopCategory
   ]);
 
   await interaction.update({
-    components: [buildCatalogContainer(interaction.user, wallet, category ?? findCategory(undefined).id, clampQuantity(qty), packsRetired, owned)],
+    components: [buildCatalogContainer(interaction.user, wallet, category ?? findCategory(undefined).id, clampQuantity(qty), {
+        packsRetired,
+        ownedCardThemes: owned,
+        canLaunchActivity: !interaction.channel?.isThread(),
+      })],
     flags: MessageFlags.IsComponentsV2,
   });
 }

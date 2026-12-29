@@ -443,6 +443,7 @@ export interface ShopSummary {
   colorPresets: ShopVariantInfo[];
   packStock: Record<ExpeditionTierName, number>;
   activeCardTheme: string | null;
+  packsReplacedByTcg: boolean;
 }
 
 export type ShopBuyFailureReason = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy' | 'owned';

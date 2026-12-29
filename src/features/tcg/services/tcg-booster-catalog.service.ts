@@ -1,4 +1,4 @@
-import type { TcgBoosterView, TcgConfigInput, TcgConfigView, TcgRarity } from '../tcg.types';
+import { isFreeChoiceBooster, type TcgBoosterView, type TcgConfigInput, type TcgConfigView, type TcgRarity } from '../tcg.types';
 import { tcgBoosterFields, tcgConfigFields, type TcgBoosterFields } from './tcg-booster.rules';
 import type { TcgResult } from './tcg-catalog.service';
 import type { TcgOpenableBooster } from './tcg-opening.service';
@@ -85,7 +85,7 @@ export class TcgBoosterCatalogService {
     if (!booster || booster.status === 'draft') return null;
     const pool = await this.store.pool(guildId, booster.setIds);
     if (pool.length === 0) return null;
-    return { id: booster.id, freeChoice: booster.kind === 'standard' && booster.status === 'active', slots: booster.slots, pool };
+    return { id: booster.id, freeChoice: isFreeChoiceBooster(booster), slots: booster.slots, pool };
   }
 
   async purchasable(guildId: string, boosterId: string): Promise<TcgPurchasableBooster | null> {
