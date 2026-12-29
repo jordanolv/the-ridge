@@ -102,7 +102,7 @@ function buildActions(
       priority: 20,
       title: `${plural(totalPacks, 'pack')} prêt${totalPacks > 1 ? 's' : ''} à ouvrir`,
       subtitle: tierBreakdown(signals.peakHunters.packs),
-      badge: 'Peak Hunters',
+      badge: 'Expédition',
       targetView,
       actionLabel: targetView ? 'Ouvrir mes packs' : undefined,
       discordCommand: targetView ? undefined : '/peak-hunters',
@@ -286,24 +286,14 @@ function buildEmptyState(
       discordCommand: signals.commands.daily ? '/daily' : undefined,
     });
 
-    if (signals.features.peakHunters || signals.features.shop) {
-      const packView = resolveAvailableView(['shop', 'packs', 'collection'], registeredViews);
-      tips.push({
-        id: 'first-pack',
-        title: 'Obtenir ton premier pack',
-        detail: 'Passe en vocal, réclame ton /daily ou passe en boutique pour ouvrir tes premières montagnes.',
-        targetView: packView,
-        actionLabel:
-          packView === 'shop'
-            ? 'Ouvrir la boutique'
-            : packView === 'packs'
-              ? 'Voir les packs'
-              : packView === 'collection'
-                ? 'Explorer la collection'
-                : undefined,
-        discordCommand: signals.features.shop ? '/shop' : '/peak-hunters',
-      });
-    }
+    const collectionView = resolveAvailableView(['collection'], registeredViews);
+    tips.push({
+      id: 'first-expedition',
+      title: 'Partir en expédition',
+      detail: 'Clique sur 🏔️ Expédition dans le Refuge : ta première montagne rentre dans ta collection au retour.',
+      targetView: collectionView,
+      actionLabel: collectionView ? 'Explorer la collection' : undefined,
+    });
 
     if (signals.features.parties) {
       const partiesView = resolveAvailableView(['parties'], registeredViews);
@@ -341,7 +331,7 @@ function buildEmptyState(
 
   const tips: HomeEmptyTip[] = [];
 
-  if (signals.features.shop && signals.user.packBudget.remaining > 0) {
+  if (signals.features.shop && signals.features.peakHunters && signals.user.packBudget.remaining > 0) {
     const shopView = resolveAvailableView(['shop'], registeredViews);
     tips.push({
       id: 'pack-budget',
@@ -353,16 +343,14 @@ function buildEmptyState(
     });
   }
 
-  if (signals.features.peakHunters) {
-    const collectionView = resolveAvailableView(['collection'], registeredViews);
-    tips.push({
-      id: 'collection-progress',
-      title: 'Avancer ta collection',
-      detail: `${signals.peakHunters.owned} / ${signals.peakHunters.total} sommets débloqués · ${signals.peakHunters.fragments} / ${signals.peakHunters.fragmentsPerExpedition} fragments.`,
-      targetView: collectionView,
-      actionLabel: collectionView ? 'Voir la collection' : undefined,
-    });
-  }
+  const collectionView = resolveAvailableView(['collection'], registeredViews);
+  tips.push({
+    id: 'collection-progress',
+    title: 'Avancer ta collection',
+    detail: `${signals.peakHunters.owned} / ${signals.peakHunters.total} sommets découverts : chaque 🏔️ Expédition du Refuge en ajoute un.`,
+    targetView: collectionView,
+    actionLabel: collectionView ? 'Voir la collection' : undefined,
+  });
 
   const discoverView = resolveAvailableView(['discover'], registeredViews);
   if (discoverView) {
@@ -449,7 +437,7 @@ export class ActivityHomeService {
       ActivityPartiesService.next(user.id),
       loadPatchnotes().catch(() => []),
       client ? isActivityAdmin(client, user.id).catch(() => false) : false,
-      tcgGateway.peakHuntersRetired().catch(() => false),
+      tcgGateway.tcgOpen().catch(() => false),
     ]);
     const latestVersion = patchnotes.length > 0 ? patchnotes[patchnotes.length - 1].version : null;
 

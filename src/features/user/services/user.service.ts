@@ -107,6 +107,24 @@ export class UserService {
     return 'funds';
   }
 
+  /** Comme `debitOnce`, mais refusé si `voidReceipt` est déjà posé : débit et annulation s'excluent dans le même document. */
+  static async debitUnlessVoided(discordId: string, amount: number, receipt: string, voidReceipt: string): Promise<'debited' | 'voided' | 'funds'> {
+    const res = await UserModel.updateOne(
+      { discordId, 'profil.money': { $gte: amount }, debitReceipts: { $nin: [receipt, voidReceipt] } },
+      { $inc: { 'profil.money': -amount }, $push: { debitReceipts: receipt } },
+    );
+    if (res.matchedCount === 1) return 'debited';
+    const receipts = (await UserModel.findOne({ discordId }, { debitReceipts: 1 }).lean())?.debitReceipts ?? [];
+    if (receipts.includes(receipt)) return 'debited';
+    return receipts.includes(voidReceipt) ? 'voided' : 'funds';
+  }
+
+  /** Pose `voidReceipt` si `receipt` n'est pas déjà là : un débit arrivé après ne passe plus. `paid` si le débit l'a précédé. */
+  static async voidDebit(discordId: string, receipt: string, voidReceipt: string): Promise<'paid' | 'voided'> {
+    await UserModel.updateOne({ discordId, debitReceipts: { $nin: [receipt, voidReceipt] } }, { $push: { debitReceipts: voidReceipt } });
+    return (await UserModel.exists({ discordId, debitReceipts: receipt })) ? 'paid' : 'voided';
+  }
+
   /** Débite seulement si le solde suffit, en une écriture : deux débits simultanés ne passent pas tous les deux. */
   static async tryDebit(discordId: string, amount: number): Promise<boolean> {
     const res = await UserModel.updateOne(

@@ -104,7 +104,7 @@ export function grid(items: CardNode[], columns: number, gap: number): CardNode 
 
 export const peakHuntersTab = defineTab<PeakHuntersData>({
   id: 'peak-hunters',
-  label: 'Peak Hunters',
+  label: 'Expédition',
   emoji: '⛰️',
   layout: LAYOUT,
 

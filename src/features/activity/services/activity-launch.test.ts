@@ -89,11 +89,11 @@ test('les boutons publiés avant Peak Hunters ouvrent son sous-onglet, album du 
   }
 });
 
-test('Peak Hunters déjà ouvert : le message privé nomme l’onglet regroupé', async () => {
+test('Expédition déjà ouverte : le message privé nomme l’onglet regroupé', async () => {
   const h = harness(['alice'], activityViews);
   const c = click({ customId: 'activity:open:collection', launchError: discordError(50234) });
   await handleActivityLaunchButton(c.interaction, h.deps);
-  assert.equal(c.replies[0]?.content, LAUNCH_MESSAGES.alreadyOpen('Peak Hunters'));
+  assert.equal(c.replies[0]?.content, LAUNCH_MESSAGES.alreadyOpen('Expédition'));
 });
 
 test('deux membres, deux boutons, même salon : chacun retrouve sa vue', async () => {

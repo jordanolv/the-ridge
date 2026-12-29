@@ -68,6 +68,7 @@ export const TcgInventoryRepository: TcgInventoryCommitter & {
   addFragments(guildId: string, userId: string, amount: number, perBooster: number): Promise<TcgFragmentGain>;
   recycleDuplicates(guildId: string, userId: string, plan: (owned: readonly { cardId: string; count: number }[]) => TcgRecyclePlan, perBooster: number): Promise<TcgRecycleOutcome>;
   grantBoostersOnce(guildId: string, userId: string, boosterId: string, quantity: number, receipt: string): Promise<void>;
+  creditRewardOnce(guildId: string, userId: string, reward: { fragments: number; boosters: number }, receipt: string, perBooster: number): Promise<boolean>;
   hasReceipt(guildId: string, userId: string, receipt: string): Promise<boolean>;
   snapshot(guildId: string, userId: string): Promise<TcgInventorySnapshot>;
 } & TcgTradeInventory = {
@@ -115,6 +116,20 @@ export const TcgInventoryRepository: TcgInventoryCommitter & {
       { $inc: { 'boosters.$[stock].count': quantity }, $push: { receipts: receipt } },
       { arrayFilters: [{ 'stock.boosterId': boosterId }] },
     );
+  },
+
+  async creditRewardOnce(guildId, userId, { fragments, boosters }, receipt, perBooster) {
+    await ensureInventory(guildId, userId);
+    const result = await TcgUserInventoryModel.updateOne({ guildId, userId, receipts: { $ne: receipt } }, [
+      {
+        $set: {
+          receipts: { $concatArrays: [{ $ifNull: ['$receipts', []] }, [receipt]] },
+          transitionBoosters: { $add: [{ $ifNull: ['$transitionBoosters', 0] }, boosters] },
+        },
+      },
+      ...fragmentStages(fragments, perBooster),
+    ]);
+    return result.modifiedCount === 1;
   },
 
   async hasReceipt(guildId, userId, receipt) {

@@ -19,16 +19,7 @@ import {
   VOC_CONFIG_MODAL_ID
 } from '../../voice/interactions/vocConfigHandler';
 import { MONEY_MODAL_PREFIX } from '../../admin/slash/money';
-import giveExpeditionCommand, { GIVE_EXPEDITION_BUTTON_PREFIX, GIVE_EXPEDITION_MODAL_PREFIX } from '../../peak-hunters/slash/give-expedition';
 import { EMBED_EDIT_MODAL_PREFIX } from '../../admin/slash/embed';
-import { handleExpeditionButton } from '../../peak-hunters/slash/subcommands/expedition';
-import { SpawnService, SPAWN_BUTTON_PREFIX } from '../../peak-hunters/services/spawn.service';
-import { PeakHuntersPlugin, VOICE_CHECK_BUTTON_PREFIX } from '../../peak-hunters/services/peak-hunters.plugin';
-import {
-  INV_BUTTON_PREFIX,
-  handleInventaireButton,
-} from '../../peak-hunters/slash/subcommands/inv';
-import { HOME_BUTTON_PREFIX, handleHomeButton, MAP_BUTTON_PREFIX, handleMapButton } from '../../peak-hunters/slash/subcommands/home';
 import {
   handleImpostorButtonInteraction,
   handleImpostorSelectMenu,
@@ -54,7 +45,6 @@ import { QuizService, QUIZ_BUTTON_PREFIX, QUIZ_THEME_PREFIX } from '../../quiz/s
 import { PersonalityTestService, PTEST_BUTTON_PREFIX } from '../../personality-test/services/personality-test.service';
 import { COLOR_MODAL_ID, handleShopButton, handleShopColorModal, handleShopSelect, SHOP_PREFIX } from '../../shop/events/shop-interactions';
 import { handleMeButton, ME_BUTTON_PREFIX } from '../../user/events/me-interactions';
-import { handlePackButton, PACK_BUTTON_PREFIX } from '../../peak-hunters/services/pack.service';
 import { handlePayslipButton, PAYSLIP_BUTTON_ID } from '../../payroll/events/payslip-button';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 const PROFILE_MODAL_ID = 'profile-config-modal';
@@ -115,20 +105,6 @@ export default {
           }
         } else if (interaction.customId.startsWith(VOC_CONFIG_BUTTON_ID)) {
           await handleVocConfigButton(interaction, client);
-        } else if (interaction.customId.startsWith(MAP_BUTTON_PREFIX + ':')) {
-          await handleMapButton(interaction);
-        } else if (interaction.customId.startsWith(HOME_BUTTON_PREFIX + ':')) {
-          await handleHomeButton(interaction, client);
-        } else if (interaction.customId.startsWith('mountain:expe:')) {
-          await handleExpeditionButton(interaction, client);
-        } else if (interaction.customId.startsWith(PACK_BUTTON_PREFIX + ':')) {
-          await handlePackButton(interaction);
-        } else if (interaction.customId.startsWith(SPAWN_BUTTON_PREFIX + ':')) {
-          await SpawnService.handleClaim(interaction, client);
-        } else if (interaction.customId.startsWith(VOICE_CHECK_BUTTON_PREFIX + ':')) {
-          await PeakHuntersPlugin.handleVoiceCheck(interaction);
-        } else if (interaction.customId.startsWith(INV_BUTTON_PREFIX + ':')) {
-          await handleInventaireButton(interaction, client);
         } else if (interaction.customId.startsWith(SHOP_PREFIX + ':')) {
           await handleShopButton(interaction);
         } else if (interaction.customId.startsWith(ME_BUTTON_PREFIX + ':')) {
@@ -155,8 +131,6 @@ export default {
           await EnigmeService.handleChronos(interaction);
         } else if (interaction.customId.startsWith(PTEST_BUTTON_PREFIX + ':')) {
           await PersonalityTestService.handleButton(client, interaction);
-        } else if (interaction.customId.startsWith(GIVE_EXPEDITION_BUTTON_PREFIX)) {
-          await giveExpeditionCommand.handleButton(interaction, client);
         } else if (interaction.customId === PAYSLIP_BUTTON_ID) {
           await handlePayslipButton(interaction);
         }
@@ -208,8 +182,6 @@ export default {
           if (moneyCommand?.handleModalSubmit) {
             await moneyCommand.handleModalSubmit(interaction, client);
           }
-        } else if (interaction.customId.startsWith(GIVE_EXPEDITION_MODAL_PREFIX)) {
-          await giveExpeditionCommand.handleModalSubmit(interaction, client);
         } else if (interaction.customId.startsWith('impostor_createmodal_')) {
           await handleImpostorModalSubmit(interaction, client);
         } else if (interaction.customId.startsWith('bet:setup_modal:')) {

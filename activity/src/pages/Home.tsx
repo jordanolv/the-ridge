@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, type ReactNode } from 'react';
 import type {
-  ExpeditionTierName,
   HomeActionCard,
   HomeActionKind,
   HomeEmptyState,
@@ -49,12 +48,6 @@ import { STATS_LEADERBOARDS_SECTION, STATS_VIEW_ID, TCG_PEAK_HUNTERS_SECTION, TC
 import { hasView, VIEWS } from '../views/registry';
 import type { Navigate } from '../views/view';
 
-const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
-  { id: 'sentier', label: 'Sentier', color: 'bg-tier-sentier' },
-  { id: 'falaise', label: 'Falaise', color: 'bg-tier-falaise' },
-  { id: 'sommet', label: 'Sommet', color: 'bg-tier-sommet' },
-];
-
 interface Shortcut {
   view: string;
   params?: Record<string, string>;
@@ -64,7 +57,7 @@ interface Shortcut {
 
 const SHORTCUTS: readonly Shortcut[] = [
   { view: TCG_VIEW_ID },
-  { view: TCG_VIEW_ID, params: { section: TCG_PEAK_HUNTERS_SECTION }, label: 'Peak Hunters', icon: Mountain },
+  { view: TCG_VIEW_ID, params: { section: TCG_PEAK_HUNTERS_SECTION }, label: 'Expédition', icon: Mountain },
   { view: 'shop' },
   { view: 'parties' },
   { view: STATS_VIEW_ID, params: { section: STATS_LEADERBOARDS_SECTION }, label: 'Classements', icon: Trophy },
@@ -244,7 +237,6 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
   const fresh = myProfile.status === 'ready' ? myProfile.data : home;
   const { user } = home;
   const { profile, peakHunters } = fresh;
-  const packCount = TIERS.reduce((total, tier) => total + peakHunters.packs[tier.id], 0);
   const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
   const canOpenPeakHunters = hasView(PEAK_HUNTERS_VIEW_ID, features);
   const canOpenParties = hasView('parties', features);
@@ -371,33 +363,7 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
 
       {profile && <MyProgress profile={myProfile} onRetry={reloadProfile} onNavigate={onNavigate} />}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card delay={300} className="flex flex-col">
-          <CardTitle icon={<Package size={16} />} aside={packCount > 0 && <Badge className="text-glow-cyan">{packCount} à ouvrir</Badge>}>
-            Packs
-          </CardTitle>
-          <div className="flex flex-1 flex-col gap-3">
-            {TIERS.map(tier => (
-              <div key={tier.id} className="flex items-center gap-3 border border-thieves-line bg-thieves-rail px-3 py-2.5">
-                <span className={`h-2.5 w-2.5 shrink-0 ${tier.color}`} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{tier.label}</p>
-                  <p className="truncate text-xs text-white/45">{plural(peakHunters.expeditions[tier.id], 'expédition')} en attente</p>
-                </div>
-                <p className="text-right">
-                  <span className="thieves-display inline-block text-3xl">{peakHunters.packs[tier.id]}</span>
-                  <span className="ml-1 text-xs text-white/45">{peakHunters.packs[tier.id] > 1 ? 'packs' : 'pack'}</span>
-                </p>
-              </div>
-            ))}
-          </div>
-          {canOpenPeakHunters && (
-            <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })} data-button="primary" className={`${PRIMARY_BUTTON} mt-4 py-2.5`}>
-              Ouvrir mes packs
-            </button>
-          )}
-        </Card>
-
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card delay={360} className="flex flex-col">
           <CardTitle icon={<Mountain size={16} />}>Collection</CardTitle>
           <div className="flex items-baseline gap-2">
@@ -411,13 +377,6 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
             <RarityProgressList rarities={peakHunters.byRarity} />
           </div>
           <div className="mt-auto pt-5">
-            <div className="mb-1.5 flex justify-between text-sm text-white/55">
-              <span>Fragments</span>
-              <span className="font-semibold text-white/80">
-                {peakHunters.fragments} / {peakHunters.fragmentsPerExpedition}
-              </span>
-            </div>
-            <ProgressBar value={peakHunters.fragments} max={peakHunters.fragmentsPerExpedition} className="from-thieves-sky to-thieves-sky" />
             {canOpenPeakHunters && (
               <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })} data-button="ghost" className={`${PRIMARY_BUTTON} mt-4 w-full py-2.5`}>
                 Explorer la collection

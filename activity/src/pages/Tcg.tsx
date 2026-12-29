@@ -387,7 +387,7 @@ function TcgBoosters({ session }: { session: Session }) {
       {!summary.enabled && (
         <Card>
           <p className="font-semibold">Les cartes arrivent bientôt.</p>
-          <p className="text-sm text-white/55">Les boosters s’achètent et s’ouvrent dès l’ouverture du TCG : Peak Hunters tourne jusque-là.</p>
+          <p className="text-sm text-white/55">Les boosters s’achètent et s’ouvrent dès l’ouverture du TCG. D’ici là, tes fragments et boosters gagnés en Expédition t’attendent.</p>
         </Card>
       )}
 
@@ -452,7 +452,7 @@ const SECTIONS: readonly SectionTab<TcgSection>[] = [
   { id: 'boosters', emoji: '🎁', label: 'Boosters' },
   { id: 'album', emoji: '📖', label: 'Album' },
   { id: 'trades', emoji: '🔁', label: 'Échanges' },
-  { id: TCG_PEAK_HUNTERS_SECTION, emoji: '🏔️', label: 'Peak Hunters' },
+  { id: TCG_PEAK_HUNTERS_SECTION, emoji: '🏔️', label: 'Expédition' },
 ];
 
 function usePendingTrades(session: Session, refreshKey: string): number {
@@ -463,7 +463,7 @@ function usePendingTrades(session: Session, refreshKey: string): number {
 
 const tcgSection = (value: string | undefined): TcgSection => SECTIONS.find(section => section.id === value)?.id ?? 'boosters';
 
-export function Tcg({ session, myId, params, navigate, peakHuntersRetired }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate; peakHuntersRetired: boolean }) {
+export function Tcg({ session, myId, params, navigate, tcgOpen }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate; tcgOpen: boolean }) {
   const section = tcgSection(params.section);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const pendingTrades = usePendingTrades(session, notice?.text ?? '');
@@ -476,7 +476,7 @@ export function Tcg({ session, myId, params, navigate, peakHuntersRetired }: { s
   };
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Ridge TCG" subtitle="Ouvre des boosters, complète tes séries, échange tes doubles et retrouve ta collection Peak Hunters." />
+      <PageHeader title="Ridge TCG" subtitle="Ouvre des boosters, complète tes séries, échange tes doubles et retrouve ta collection Expédition." />
       <SectionTabs label="Ridge TCG" tabs={tabs} active={section} onSelect={next => go(next)} />
       {notice && (
         <p role="status" className={`rounded-xl px-4 py-2 text-sm ${notice.tone === 'error' ? 'bg-rose-500/15 text-rose-200' : 'bg-emerald-500/15 text-emerald-200'}`}>
@@ -496,7 +496,7 @@ export function Tcg({ session, myId, params, navigate, peakHuntersRetired }: { s
         )}
         {section === 'trades' && <TcgTrades session={session} myId={myId} onNotice={(tone, text) => setNotice({ tone, text })} />}
         {section === TCG_PEAK_HUNTERS_SECTION && (
-          <PeakHunters session={session} params={{ section: params.tab, user: params.user }} navigate={navigate} retired={peakHuntersRetired} onOpenBoosters={() => go('boosters')} />
+          <PeakHunters session={session} params={{ section: params.tab, user: params.user }} navigate={navigate} retired onOpenBoosters={tcgOpen ? () => go('boosters') : undefined} />
         )}
       </div>
     </div>

@@ -24,6 +24,7 @@ export interface ActivityShopDeps {
   resolveGuild(): Promise<Guild | null>;
   resolveMember(userId: string): Promise<GuildMember | null>;
   packsRetired?(): Promise<boolean>;
+  tcgOpen?(): Promise<boolean>;
 }
 
 function serializeWallet(wallet: ShopWalletSnapshot): ShopWalletInfo {
@@ -51,6 +52,7 @@ export function activityShopDeps(client: BotClient): ActivityShopDeps {
     shop: shopGateway,
     peakHunters: peakHuntersGateway,
     packsRetired: () => tcgGateway.peakHuntersRetired(),
+    tcgOpen: () => tcgGateway.tcgOpen().catch(() => false),
     resolveGuild: () => guildFromClient(client),
     resolveMember: async userId => {
       const guild = await guildFromClient(client);
@@ -65,7 +67,7 @@ export class ActivityShopService {
   }
 
   static async summaryWith(deps: ActivityShopDeps, userId: string): Promise<ShopSummary> {
-    const [open, wallet, rentals, packStock, activeCardTheme, ownedCardThemes, guild, packsRetired] = await Promise.all([
+    const [open, wallet, rentals, packStock, activeCardTheme, ownedCardThemes, guild, packsRetired, tcgOpen] = await Promise.all([
       deps.shop.isOpen(),
       deps.shop.wallet(userId),
       deps.shop.activeRentals(userId),
@@ -74,6 +76,7 @@ export class ActivityShopService {
       deps.shop.ownedCardThemes(userId),
       deps.resolveGuild(),
       deps.packsRetired?.() ?? false,
+      deps.tcgOpen?.() ?? false,
     ]);
     const items = deps.shop.items().filter(item => !(packsRetired && packTierOf(item)));
 
@@ -128,7 +131,7 @@ export class ActivityShopService {
       })),
       packStock,
       activeCardTheme,
-      packsReplacedByTcg: packsRetired,
+      packsReplacedByTcg: packsRetired && tcgOpen,
     };
   }
 

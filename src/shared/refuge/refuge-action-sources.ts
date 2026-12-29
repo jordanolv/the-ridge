@@ -1,5 +1,7 @@
 import { BotClient } from '../../bot/client';
 import type { RefugeActionSources, RlCards } from '../../features/refuge/actions/refuge-action.sources';
+import { expeditionEntryCard } from '../../features/expedition/services/expedition-cards';
+import { expeditionCardDeps } from '../../features/expedition/services/expedition.runtime';
 import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
 import { RlTournamentRepository } from '../../features/rocket-league/repositories/rl-tournament.repository';
 import { RlRankCards, type RlCardResult } from '../../features/rocket-league/services/rl-rank.replies';
@@ -25,6 +27,11 @@ function toRlCards(result: RlCardResult, inThread: boolean): RlCards {
 const rlCards = () => new RlRankCards(rlRankServices());
 
 export const refugeActionSources: Omit<RefugeActionSources, 'roles' | 'balanceBanner'> = {
+  async expedition({ guild, user }) {
+    const { components, expiresAfterMs } = await expeditionEntryCard(expeditionCardDeps(), guild.id, user.id);
+    return { card: { components, componentsV2: true }, expiresAfterMs };
+  },
+
   async profile({ guild, user }) {
     const target = await resolveTarget(guild, user.id);
     if (!target) return null;

@@ -1022,6 +1022,7 @@ export function Shop({
   }
 
   const itemsOf = (category: ActivityShopCategoryId) => shop.items.filter(item => item.category === category);
+  const packs = itemsOf('packs');
 
   return (
     <div className="flex flex-col gap-5">
@@ -1030,7 +1031,9 @@ export function Shop({
         subtitle={
           shop.packsReplacedByTcg
             ? `Échange tes ${currencyName} contre des cosmétiques et des boosters du Ridge TCG.`
-            : `Échange tes ${currencyName} contre des packs Peak Hunters et des cosmétiques.`
+            : packs.length > 0
+              ? `Échange tes ${currencyName} contre des packs Peak Hunters et des cosmétiques.`
+              : `Échange tes ${currencyName} contre des cosmétiques.`
         }
         aside={
           <Badge className="border-amber-300/30 bg-amber-300/10 px-3.5 py-1.5 text-sm text-amber-200">
@@ -1062,11 +1065,11 @@ export function Shop({
 
       {shop.packsReplacedByTcg ? (
         <TcgBoostersCard navigate={navigate} />
-      ) : (
+      ) : packs.length > 0 && (
         <ShopSection category="packs">
           <PackBudgetCard shop={shop} />
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {itemsOf('packs').map((item, index) => (
+            {packs.map((item, index) => (
               <PackItemCard key={item.id} item={item} shop={shop} delay={100 + index * 50} onRequestBuy={setPending} />
             ))}
           </div>

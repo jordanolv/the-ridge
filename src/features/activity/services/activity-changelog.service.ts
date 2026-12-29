@@ -38,31 +38,25 @@ function buildDiscoverGuide(
   if (!signals.access.inGuild) return [];
 
   const guide: DiscoverGuideItem[] = [];
-  const totalPacks =
-    signals.peakHunters.packs.sentier + signals.peakHunters.packs.falaise + signals.peakHunters.packs.sommet;
   const totalExpeditions =
     signals.peakHunters.expeditions.sentier +
     signals.peakHunters.expeditions.falaise +
     signals.peakHunters.expeditions.sommet;
 
-  if (signals.features.peakHunters) {
-    const active =
-      signals.peakHunters.owned > 0 || totalPacks > 0 || totalExpeditions > 0 || signals.peakHunters.fragments > 0;
-    const targetView = resolveAvailableView(['collection', 'packs'], registeredViews);
-    guide.push({
-      id: 'peak-hunters',
-      title: 'Peak Hunters',
-      summary: 'Collectionne 289 sommets du monde entier en passant en vocal et en ouvrant des packs.',
-      status: active ? 'active' : 'discover',
-      statusDetail: active
-        ? `${signals.peakHunters.owned} / ${signals.peakHunters.total} sommets débloqués`
-        : 'Aucun sommet débloqué pour le moment',
-      discordCommand: signals.commands.peakHunters ? '/peak-hunters' : null,
-      targetView,
-      actionLabel:
-        targetView === 'collection' ? 'Ouvrir la collection' : targetView === 'packs' ? 'Ouvrir les packs' : null,
-    });
-  }
+  const discovered = signals.peakHunters.owned > 0;
+  const collectionView = resolveAvailableView(['collection'], registeredViews);
+  guide.push({
+    id: 'peak-hunters',
+    title: 'Expédition',
+    summary: 'Pars depuis le bouton 🏔️ Expédition du Refuge : chaque retour ajoute une montagne à ta collection, avec des fragments et parfois un booster.',
+    status: discovered ? 'active' : 'discover',
+    statusDetail: discovered
+      ? `${signals.peakHunters.owned} / ${signals.peakHunters.total} sommets découverts`
+      : 'Aucun sommet découvert pour le moment',
+    discordCommand: null,
+    targetView: collectionView,
+    actionLabel: collectionView ? 'Ouvrir la collection' : null,
+  });
 
   if (signals.features.shop || (signals.features.peakHunters && signals.commands.expedition)) {
     const active =
@@ -78,8 +72,8 @@ function buildDiscoverGuide(
         : `Budget packs : ${signals.user.packBudget.remaining} / ${signals.user.packBudget.cap} ${currencySymbol} cette semaine`;
     guide.push({
       id: 'shop-expeditions',
-      title: 'Boutique & Expéditions',
-      summary: `Dépense tes ${currencyName} en packs ou cosmétiques et lance tes tickets d'expédition.`,
+      title: 'Boutique',
+      summary: `Dépense tes ${currencyName} en cosmétiques et designs de profil.`,
       status: active ? 'active' : 'discover',
       statusDetail,
       discordCommand: signals.commands.shop ? '/shop' : signals.commands.expedition ? '/expedition' : null,

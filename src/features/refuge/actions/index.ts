@@ -2,6 +2,7 @@ import type { RefugeActionKey } from '../refuge.types';
 import type { RefugeActionRegistry } from '../services/refuge-action.registry';
 import { balanceAction } from './balance.action';
 import { dailyAction } from './daily.action';
+import { expeditionAction } from './expedition.action';
 import { leaderboardAction } from './leaderboard.action';
 import { profileAction } from './profile.action';
 import { rolesAction } from './roles.action';
@@ -15,6 +16,7 @@ export function refugeActionCatalog(sources: RefugeActionSources): Record<Refuge
     balance: balanceAction(sources),
     daily: dailyAction(sources),
     roles: rolesAction(sources),
+    expedition: expeditionAction(sources),
     leaderboard: leaderboardAction(sources),
     'rl-rank': rlRankAction(sources),
     'rl-leaderboard': rlLeaderboardAction(sources),

@@ -1,8 +1,8 @@
-export const REFUGE_ACTION_KEYS = ['profile', 'balance', 'daily', 'roles', 'leaderboard', 'rl-rank', 'rl-leaderboard', 'rl-tournaments'] as const;
+export const REFUGE_ACTION_KEYS = ['profile', 'balance', 'daily', 'roles', 'expedition', 'leaderboard', 'rl-rank', 'rl-leaderboard', 'rl-tournaments'] as const;
 export type RefugeActionKey = (typeof REFUGE_ACTION_KEYS)[number];
 
 /** Actions qui ne publient jamais rien : leur réglage d'écho n'a pas de sens. */
-export const ECHOLESS_REFUGE_ACTION_KEYS: readonly RefugeActionKey[] = ['roles'];
+export const ECHOLESS_REFUGE_ACTION_KEYS: readonly RefugeActionKey[] = ['roles', 'expedition'];
 
 export const PUBLIC_ECHO_MODES = ['off', 'always', 'milestone_only'] as const;
 export type PublicEchoMode = (typeof PUBLIC_ECHO_MODES)[number];

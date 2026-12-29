@@ -127,7 +127,7 @@ class Standings {
 
     return {
       id: 'mountains',
-      label: 'Peak Hunters',
+      label: 'Expédition',
       unit: 'mountains',
       scope: 'lifetime',
       entries: ranked(sizes.slice(0, TOP).map(s => ({ userId: s.userId, name: names.get(s.userId) ?? 'Joueur', value: s.total }))),

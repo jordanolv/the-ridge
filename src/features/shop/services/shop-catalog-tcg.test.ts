@@ -20,15 +20,23 @@ test('/shop avant la bascule : les packs Peak Hunters sont en vente, aucun renvo
   assert.equal(json.includes('Ridge TCG'), false);
 });
 
-test('/shop après la bascule : plus de packs, un bouton ouvre les boosters du Ridge TCG dans l’Activity', () => {
-  const { json, customIds } = catalog({ packsRetired: true, canLaunchActivity: true });
+test('/shop Peak Hunters retiré, TCG encore fermé : ni pack ni renvoi vers des boosters introuvables', () => {
+  const { json, customIds } = catalog({ packsRetired: true, tcgOpen: false, canLaunchActivity: true });
+  assert.equal(customIds.some(id => id.includes('pack-')), false);
+  assert.equal(customIds.includes(TCG_BOOSTERS_BUTTON), false);
+  assert.equal(json.includes('Ridge TCG'), false);
+  assert.ok(customIds.length > 0, 'les cosmétiques restent en vente');
+});
+
+test('/shop TCG ouvert : plus de packs, un bouton ouvre les boosters du Ridge TCG dans l’Activity', () => {
+  const { json, customIds } = catalog({ packsRetired: true, tcgOpen: true, canLaunchActivity: true });
   assert.equal(customIds.some(id => id.includes('pack-')), false);
   assert.ok(customIds.includes(TCG_BOOSTERS_BUTTON));
   assert.ok(json.includes('Ridge TCG'));
 });
 
-test('/shop après la bascule dans un fil : le renvoi reste en texte, sans bouton Activity', () => {
-  const { json, customIds } = catalog({ packsRetired: true, canLaunchActivity: false });
+test('/shop TCG ouvert, dans un fil : le renvoi reste en texte, sans bouton Activity', () => {
+  const { json, customIds } = catalog({ packsRetired: true, tcgOpen: true, canLaunchActivity: false });
   assert.equal(customIds.includes(TCG_BOOSTERS_BUTTON), false);
   assert.ok(json.includes('Ridge TCG'));
 });

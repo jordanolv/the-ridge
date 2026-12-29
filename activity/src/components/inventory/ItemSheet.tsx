@@ -4,12 +4,11 @@ import type { ActivityUser } from '../../../../src/features/activity/activity.ty
 import type { ColorRoleState, InventoryTheme } from '../../../../src/features/activity/inventory.types';
 import { PEAK_HUNTERS_VIEW_ID } from '../../../../src/features/activity/views/peak-hunters.view';
 import { useBranding } from '../../lib/branding';
-import { formatDate, formatNumber, plural } from '../../lib/format';
+import { formatDate, formatNumber } from '../../lib/format';
 import { equipTheme } from '../../lib/inventory-api';
 import type { Session } from '../../lib/session';
 import { hasView } from '../../views/registry';
 import type { Navigate } from '../../views/view';
-import { ProgressBar } from '../ui';
 import { ColorRoleEditor } from './ColorRoleEditor';
 import { EQUIP_FAILURES } from './equip-messages';
 import { itemVisual, roleGradient } from './item-visuals';
@@ -187,21 +186,15 @@ function ItemDetails(props: ItemSheetProps & { canShop: boolean }) {
     case 'pack':
       return (
         <>
-          <p className="text-sm text-white/65">Des sommets {TIERS[item.tier].label} à ajouter à ta collection.</p>
+          <p className="text-sm text-white/65">Ancien pack {TIERS[item.tier].label} conservé : sa valeur te sera versée à l’ouverture de Ridge TCG.</p>
           <Stat label="En stock" value={`×${formatNumber(item.count)}`} />
-          <div className="flex">
-            <ActionButton onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })}>Ouvrir</ActionButton>
-          </div>
         </>
       );
     case 'ticket':
       return (
         <>
-          <p className="text-sm text-white/65">Un départ en expédition {TIERS[item.tier].label} vers un sommet de ce palier.</p>
+          <p className="text-sm text-white/65">Ancien ticket {TIERS[item.tier].label} conservé : sa valeur te sera versée à l’ouverture de Ridge TCG.</p>
           <Stat label="En stock" value={`×${formatNumber(item.count)}`} />
-          <div className="flex">
-            <ActionButton onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'expeditions' })}>Lancer une expédition</ActionButton>
-          </div>
         </>
       );
     case 'theme':
@@ -243,30 +236,18 @@ function ItemDetails(props: ItemSheetProps & { canShop: boolean }) {
           )}
         </>
       );
-    case 'fragments': {
-      const missing = Math.max(0, item.perTicket - item.fragments);
+    case 'fragments':
       return (
         <>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-white/55">Prochain ticket</span>
-              <span className="font-bold tabular-nums">
-                {formatNumber(item.fragments)} / {formatNumber(item.perTicket)}
-              </span>
-            </div>
-            <ProgressBar value={item.fragments} max={item.perTicket} className="from-emerald-300 to-glow-cyan" />
-          </div>
-          <p className="text-sm text-white/55">
-            {missing > 0 ? `Encore ${plural(missing, 'fragment')} : les doublons de packs en donnent.` : 'Assez de fragments pour un ticket.'}
-          </p>
+          <p className="text-sm text-white/65">Fragments Peak Hunters conservés : leur valeur te sera versée à l’ouverture de Ridge TCG.</p>
+          <Stat label="En stock" value={`×${formatNumber(item.fragments)}`} />
           <div className="flex">
             <ActionButton onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID)}>
-              Peak Hunters <ArrowRight size={15} />
+              Ma collection <ArrowRight size={15} />
             </ActionButton>
           </div>
         </>
       );
-    }
   }
 }
 

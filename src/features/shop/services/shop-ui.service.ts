@@ -129,6 +129,7 @@ function catalogButtonLabel(item: ShopItem, qty: number, owned: readonly string[
 
 export interface CatalogOptions {
   packsRetired?: boolean;
+  tcgOpen?: boolean;
   ownedCardThemes?: readonly string[];
   canLaunchActivity?: boolean;
 }
@@ -156,7 +157,7 @@ export function buildCatalogContainer(
   wallet: ShopWallet,
   wanted: ShopCategoryId,
   qty: number,
-  { packsRetired = false, ownedCardThemes = [], canLaunchActivity = false }: CatalogOptions = {},
+  { packsRetired = false, tcgOpen = false, ownedCardThemes = [], canLaunchActivity = false }: CatalogOptions = {},
 ): ContainerBuilder {
   const category =
     shownItems(wanted, packsRetired).length > 0 ? wanted : (SHOP_CATEGORIES.find(candidate => shownItems(candidate.id, packsRetired).length > 0)?.id ?? wanted);
@@ -173,7 +174,7 @@ export function buildCatalogContainer(
         .setThumbnailAccessory(new ThumbnailBuilder().setURL(user.displayAvatarURL({ size: 64 }))),
     );
 
-  if (packsRetired) addTcgBoosters(container, canLaunchActivity);
+  if (packsRetired && tcgOpen) addTcgBoosters(container, canLaunchActivity);
 
   const items = shownItems(category, packsRetired);
   for (const item of items) {

@@ -182,7 +182,7 @@ export function sampleCollection(userId?: string): CollectionSummary {
   const other = userId !== undefined && SAMPLE_MEMBER.test(userId);
   const me = SAMPLE_HOME.user;
   return {
-    collection: { id: 'peak-hunters', label: 'Peak Hunters' },
+    collection: { id: 'peak-hunters', label: 'Expédition' },
     owner: other ? { id: userId, displayName: 'Emma', self: false } : { id: me.id, displayName: me.displayName, self: true },
     notice: userId !== undefined && !other && userId !== me.id ? 'member-unavailable' : null,
     rarities: Object.entries(RARITY).reverse().map(([id, r]) => ({ id, label: r.rarityLabel, color: r.color })),
@@ -233,7 +233,7 @@ export const SAMPLE_STATS: StatsSummary = {
     board('voice', 'Vocal', 'seconds', 1_480_000),
     board('messages', 'Messages', 'messages', 26100),
     board('streak', 'Série', 'days', 48),
-    board('mountains', 'Peak Hunters', 'mountains', 203),
+    board('mountains', 'Expédition', 'mountains', 203),
   ],
   games: [
     { id: 'shifumi', label: 'Shifumi', emoji: '✊', wins: 34, played: 61 },
@@ -293,7 +293,7 @@ export const SAMPLE_PARTIES: PartiesSummary = {
 export const SAMPLE_HOME: HomeSummary = {
   user: { id: '0', username: 'apercu', displayName: 'Grimpeur' },
   isAdmin: false,
-  tcgEnabled: false,
+  tcgEnabled: true,
   profile: {
     level: 42,
     xp: { current: 640, required: 1000 },
@@ -329,17 +329,6 @@ export const SAMPLE_HOME: HomeSummary = {
       badge: 'Récompense',
       targetView: null,
       discordCommand: '/daily',
-    },
-    {
-      id: 'packs',
-      kind: 'packs',
-      category: 'reward',
-      priority: 20,
-      title: '4 packs prêts à ouvrir',
-      subtitle: '2 Sentier · 1 Falaise · 1 Sommet',
-      badge: 'Peak Hunters',
-      targetView: 'packs',
-      actionLabel: 'Ouvrir mes packs',
     },
     {
       id: 'enigme',

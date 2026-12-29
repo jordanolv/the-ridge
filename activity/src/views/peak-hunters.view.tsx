@@ -8,7 +8,7 @@ export default defineView(
   meta,
   Mountain,
   ({ session, home, params, navigate }) => (
-    <Tcg session={session} myId={home.user.id} params={redirectTarget({ view: meta.id, params }).params} navigate={navigate} peakHuntersRetired={home.tcgEnabled} />
+    <Tcg session={session} myId={home.user.id} params={redirectTarget({ view: meta.id, params }).params} navigate={navigate} tcgOpen={home.tcgEnabled} />
   ),
   { menu: false },
 );

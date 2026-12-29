@@ -12,7 +12,7 @@
         },
         {
           "name": "me",
-          "description": "Ton profil en onglets : carte, activité, jeux, collection Peak Hunters et inventaire",
+          "description": "Ton profil en onglets : carte, activité, jeux, collection Expédition et inventaire",
           "usage": "onglet:Jeux membre:@user"
         },
         {

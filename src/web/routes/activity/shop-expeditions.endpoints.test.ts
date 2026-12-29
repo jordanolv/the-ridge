@@ -173,8 +173,8 @@ test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200
   assert.equal(bought.packStock.sentier, 3);
 });
 
-test('boutique de l’Activity avant et après la bascule TCG : les packs laissent place au renvoi vers les boosters', async () => {
-  const deps = (packsRetired: boolean): ActivityShopDeps => ({
+test('boutique de l’Activity : packs, puis Peak Hunters retiré sans renvoi tant que le TCG est fermé, puis boosters', async () => {
+  const deps = (packsRetired: boolean, tcgOpen = packsRetired): ActivityShopDeps => ({
     shop: {
       ...shopGateway,
       isOpen: async () => true,
@@ -186,6 +186,7 @@ test('boutique de l’Activity avant et après la bascule TCG : les packs laisse
     },
     peakHunters: { ...peakHuntersGateway, packStock: async () => ({ sentier: 0, falaise: 0, sommet: 0 }) },
     packsRetired: async () => packsRetired,
+    tcgOpen: async () => tcgOpen,
     resolveGuild: async () => null,
     resolveMember: async () => null,
   });
@@ -194,6 +195,12 @@ test('boutique de l’Activity avant et après la bascule TCG : les packs laisse
   assert.equal(before.packsReplacedByTcg, false);
   assert.ok(before.categories.some(category => category.id === 'packs'));
   assert.ok(before.items.some(item => item.packTier));
+
+  const waiting = await ActivityShopService.summaryWith(deps(true, false), 'alice');
+  assert.equal(waiting.packsReplacedByTcg, false, 'aucun renvoi vers des boosters encore fermés');
+  assert.equal(waiting.categories.some(category => category.id === 'packs'), false);
+  assert.equal(waiting.items.some(item => item.packTier), false);
+  assert.ok(waiting.items.length > 0);
 
   const after = await ActivityShopService.summaryWith(deps(true), 'alice');
   assert.equal(after.packsReplacedByTcg, true);
