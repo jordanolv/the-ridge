@@ -286,24 +286,60 @@ test('réservation jamais suivie d’une confirmation (handler en échec) : rend
   assert.equal(registry.ownerOf('question'), null);
 });
 
-test('gagnant qui réserve pendant le rendu lent du perdant : sa confirmation reste et lui seul efface', async () => {
+test('gagnant qui réserve pendant le rendu lent du perdant : sa confirmation s’affiche en dernier et lui seul efface', async () => {
   const { clock, advance } = fakeClock();
   const registry = new OutcomeRegistry(clock);
   const loser = fakePort('question');
   const winner = fakePort('question');
+  const applied: string[] = [];
   let finishRender!: () => void;
   loser.port.update = async () => {
     await new Promise<void>((resolve) => (finishRender = resolve));
+    applied.push('déjà trouvé');
+  };
+  winner.port.update = async () => {
+    applied.push('✅ Trouvé');
   };
 
   const lost = new InteractionOutcome(loser.port, GAME_OUTCOME_TTL_MS, registry).finish({ text: 'déjà trouvé' });
+  await new Promise((resolve) => setImmediate(resolve));
   const won = new InteractionOutcome(winner.port, GAME_OUTCOME_TTL_MS, registry);
   won.claim();
-  await won.finish({ text: '✅ Trouvé' });
+  const winning = won.finish({ text: '✅ Trouvé' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(applied, [], 'la confirmation attend la requête déjà partie');
   finishRender();
-  await lost;
+  await Promise.all([lost, winning]);
 
+  assert.deepEqual(applied, ['déjà trouvé', '✅ Trouvé']);
   await advance(GAME_OUTCOME_TTL_MS);
-  assert.deepEqual(winner.kinds(), ['update', 'deleteReply']);
-  assert.equal(loser.kinds().includes('deleteReply'), false);
+  assert.deepEqual(winner.kinds(), ['deleteReply']);
+  assert.deepEqual(loser.kinds(), []);
+});
+
+test('perdant mis en file derrière la confirmation : il n’écrit rien', async () => {
+  const { clock } = fakeClock();
+  const registry = new OutcomeRegistry(clock);
+  const winner = fakePort('question');
+  const loser = fakePort('question');
+  let finishRender!: () => void;
+  const applied: string[] = [];
+  winner.port.update = async () => {
+    await new Promise<void>((resolve) => (finishRender = resolve));
+    applied.push('✅ Trouvé');
+  };
+  loser.port.update = async () => {
+    applied.push('déjà trouvé');
+  };
+
+  const won = new InteractionOutcome(winner.port, GAME_OUTCOME_TTL_MS, registry);
+  won.claim();
+  const winning = won.finish({ text: '✅ Trouvé' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const lost = new InteractionOutcome(loser.port, GAME_OUTCOME_TTL_MS, registry).keep([new ContainerBuilder()]);
+  finishRender();
+  await Promise.all([winning, lost]);
+
+  assert.deepEqual(applied, ['✅ Trouvé']);
+  assert.deepEqual(loser.kinds(), ['deferUpdate']);
 });

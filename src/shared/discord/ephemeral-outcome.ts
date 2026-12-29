@@ -85,10 +85,12 @@ interface Reservation {
 /**
  * Deux clics sur la même question éphémère (double clic, réseau lent) se croisent : celui qui a gagné l'écriture en
  * base réserve le message et garde la main jusqu'à son effacement, les autres sont acquittés sans rien changer à
- * l'écran. Une réservation jamais suivie d'un rendu (handler qui plante, Discord qui refuse) est rendue.
+ * l'écran. Les rendus d'un même message passent l'un après l'autre : une requête partie avant la réservation ne peut
+ * pas arriver chez Discord après la confirmation. Une réservation jamais suivie d'un rendu est rendue.
  */
 export class OutcomeRegistry {
   private readonly reservations = new Map<string, Reservation>();
+  private readonly renders = new Map<string, Promise<unknown>>();
 
   constructor(
     readonly clock: OutcomeClock = realClock,
@@ -97,6 +99,18 @@ export class OutcomeRegistry {
 
   ownerOf(messageId: string): InteractionOutcome | null {
     return this.reservations.get(messageId)?.owner ?? null;
+  }
+
+  async inOrder<T>(messageId: string | null, task: () => Promise<T>): Promise<T> {
+    if (!messageId) return task();
+    const run = (this.renders.get(messageId) ?? Promise.resolve()).then(task);
+    const tail = run.catch(() => {});
+    this.renders.set(messageId, tail);
+    try {
+      return await run;
+    } finally {
+      if (this.renders.get(messageId) === tail) this.renders.delete(messageId);
+    }
   }
 
   private hold(messageId: string, owner: InteractionOutcome, ms: number, onExpiry: () => void): void {
@@ -171,22 +185,33 @@ export class InteractionOutcome {
     if (!this.port.acknowledged) await this.port.deferUpdate();
   }
 
+  private renderUnlessTaken(payload: () => OutcomePayload): Promise<boolean> {
+    return this.registry.inOrder(this.sourceId, async () => {
+      if (this.takenByAnother()) {
+        await this.acknowledgeSilently();
+        return false;
+      }
+      await this.render(payload());
+      return true;
+    });
+  }
+
   async keep(components: OutcomeComponent[]): Promise<void> {
-    if (this.takenByAnother()) return this.acknowledgeSilently();
-    await this.render(asPayload(components));
+    await this.renderUnlessTaken(() => asPayload(components));
   }
 
   /** Issue définitive : remplace la question éphémère (ou répond en éphémère), puis l'efface après le délai. */
   async finish(card: OutcomeCard): Promise<void> {
     if (this.takenByAnother()) return this.acknowledgeSilently();
     this.claim();
+    let rendered: boolean;
     try {
-      await this.render(asPayload(cardComponents(card, this.registry.clock.now() + this.ttlMs)));
+      rendered = await this.renderUnlessTaken(() => asPayload(cardComponents(card, this.registry.clock.now() + this.ttlMs)));
     } catch (error) {
       if (this.sourceId) this.registry.release(this.sourceId, this);
       throw error;
     }
-    this.registry.expire(this.sourceId, this, this.ttlMs, () => this.port.deleteReply());
+    if (rendered) this.registry.expire(this.sourceId, this, this.ttlMs, () => this.port.deleteReply());
   }
 }
 
