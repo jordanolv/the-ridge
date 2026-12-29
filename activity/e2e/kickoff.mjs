@@ -363,11 +363,21 @@ async function navigation(browser, problems) {
     const [greeting, links, top] = await Promise.all([page.locator('main h1').first().boundingBox(), shortcuts.boundingBox(), page.getByTestId('home-top').boundingBox()]);
     assert.ok(greeting.y < links.y && links.y < top.y, `${name} : raccourcis juste sous la salutation, avant Nouveautés`);
     assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${name} : accueil sans débordement horizontal`);
-    const tops = await page
-      .getByTestId('home-top')
-      .locator(':scope > div > *')
-      .evaluateAll(cards => cards.map(card => Math.round(card.getBoundingClientRect().top)));
-    if (name === 'grand-ecran') assert.equal(new Set(tops).size, 1, 'grand écran : Nouveautés, Arène et Quoi faire maintenant côte à côte');
+    const layout = await page.getByTestId('home-top').evaluate(top => {
+      const box = element => {
+        const rect = element.getBoundingClientRect();
+        return { top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
+      };
+      const highlights = top.querySelector('[data-testid="home-highlights"]');
+      const actions = top.querySelector('[data-testid="home-actions"]')?.closest('[data-ui="card"]');
+      return { blocks: [highlights, ...(actions ? [actions] : [])].map(box), highlights: [...highlights.children].map(box), actions: actions ? box(actions) : null };
+    });
+    const sameRowEndsTogether = boxes =>
+      boxes.every(box => boxes.filter(other => other.top === box.top).every(other => Math.abs(other.bottom - box.bottom) <= 1));
+    assert.ok(sameRowEndsTogether(layout.blocks), `${name} : Quoi faire maintenant et les annonces finissent ensemble, sans trou`);
+    assert.ok(sameRowEndsTogether(layout.highlights), `${name} : Nouveautés et Arène finissent ensemble`);
+    const tops = [...layout.highlights, ...(layout.actions ? [layout.actions] : [])].map(card => card.top);
+    if (name === 'grand-ecran') assert.equal(tops[0], tops[1], 'grand écran : Nouveautés et Arène côte à côte');
     if (name === 'mobile') assert.equal(new Set(tops).size, tops.length, 'mobile : une carte par ligne');
     await page.screenshot({ path: `${OUT}/30-accueil-${name}.png`, fullPage: true });
 

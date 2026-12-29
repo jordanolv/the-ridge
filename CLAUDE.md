@@ -321,8 +321,11 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   `leaderboards` restent déclarées (boutons, alias, panneau) mais sont `menu: false` côté front, et
   `redirectTarget` (`activity/src/lib/view-redirects.ts`) y renvoie chaque lien. Idem pour l'ancien onglet
   `rocket-league?section=kickoff`, renvoyé vers `arena`.
-- **Accueil** : raccourcis rapides sous la salutation, puis Nouveautés, Arène (si une édition est annoncée ou en
-  cours) et Quoi faire maintenant côte à côte quand le conteneur le permet (requêtes `@container`).
+- **Accueil** : en-tête Thieves (date, « Bonsoir, pseudo. » géant, sommet détouré), raccourcis rapides, puis Nouveautés
+  et Arène (si une édition est annoncée ou en cours) empilés à côté de Quoi faire maintenant tant qu'il y a au plus deux
+  actions, sinon en ligne au-dessus (requêtes `@container`, cartes d'une même ligne à hauteur égale, testé par
+  `e2e/kickoff.mjs`). La pastille Daily de la barre du haut s'efface tant qu'un bouton du daily est à l'écran
+  (`showInlineClaim` de `lib/daily.tsx`).
   Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
   publiés). `profile` ouvre l'Accueil, `profile?user=<id>` la fiche publique du membre (`home?user=<id>`,
   `GET /api/activity/members/:id/profile` : ni solde, ni salaire, ni anniversaire ; mêmes règles de serveur
@@ -402,9 +405,17 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
     dupliquer dans une route.
   - **Ajouter une sous-section** = un fichier `activity/src/components/admin/sections/<id>.section.tsx`
     (`defineAdminSection`), la coque `pages/Admin.tsx` suit seule. Aperçu : `?view=admin&as=admin`.
-  - Habillage de la DA « nuit » (Thieves) isolé sous `.admin-thieves` (`components/admin/admin-thieves.css`) : il
-    redéfinit les variables Tailwind dans l'onglet et vise les attributs `data-ui` (`ui.tsx`) et `data-admin-*`
-    (`AdminControls.tsx`), rien ne déborde sur les autres vues.
+  - Habillage Thieves partagé (voir § DA Thieves de l'Activity), plus la feuille et les onglets propres à l'admin
+    (`components/admin/admin-thieves.css`).
+
+- **DA Thieves de l'Activity** (bleu nuit, maquettes `nuit/dashboard-admin` du directeur artistique) : fond `#101A27`
+  uni et grain léger sur tout l'écran (`Backdrop`, `ScreenGrain`), barre latérale et barre du bas opaques (rail
+  `#0A121C`, entrée active en marqueur bleu), Accueil et Admin. Tout passe par la portée `.thieves`
+  (`src/styles/thieves.css`) : elle redéfinit les variables Tailwind (blanc → crème, violet/cyan/rose → bleu ciel,
+  rayons à 0), rend `.glass` opaque et vise les attributs `data-ui` (`ui.tsx`, `Avatar`, `Logo`), `data-button`
+  (`primary` | `ghost`) et `data-pill`. Jetons Tailwind `thieves-*` dans `index.css`, en-tête commun `ThievesHero`.
+  Les autres pages gardent leurs cartes en verre : pas de grain dans le fond flouté, il trahirait le redessin partiel
+  du flou (`e2e/home-glass.mjs`). Les visuels produits (thèmes achetés, paliers, raretés) gardent leurs couleurs.
 
 ```bash
 npm run dev   # bot + serveur web (3001) + Vite (5173, proxy /api → 3001) + tunnel

@@ -23,14 +23,14 @@ export function CardTitle({ icon, children, aside }: { icon?: ReactNode; childre
 export function ProgressBar({ value, max, className = 'from-glow-cyan to-glow-violet' }: { value: number; max: number; className?: string }) {
   const percent = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
-    <div className="h-2 overflow-hidden rounded-full bg-white/10">
+    <div data-ui="progress" className="h-2 overflow-hidden rounded-full bg-white/10">
       <div className={`h-full rounded-full bg-gradient-to-r transition-[width] duration-700 ${className}`} style={{ width: `${percent}%` }} />
     </div>
   );
 }
 
 export function Badge({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <span className={`inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold ${className}`}>{children}</span>;
+  return <span data-ui="badge" className={`inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold ${className}`}>{children}</span>;
 }
 
 export function PageHeader({ title, subtitle, aside }: { title: string; subtitle: string; aside?: ReactNode }) {

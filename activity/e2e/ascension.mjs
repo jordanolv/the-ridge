@@ -143,7 +143,7 @@ async function menus(browser, problems) {
   await page.getByRole('button', { name: 'Abandonner' }).click();
   await page.getByTestId('ascension-title').waitFor();
   await page.getByTestId('menu-quit').click();
-  await page.getByTestId('top-bar').waitFor();
+  await page.getByTestId('top-bar').waitFor({ state: 'attached' });
   step('8. pause, abandon, puis Quitter ramène à l’Activity');
   await context.close();
 }
