@@ -8,15 +8,10 @@ import {
   PermissionFlagsBits,
   PermissionsBitField,
   RESTJSONErrorCodes,
-  type ButtonInteraction,
   type ChatInputCommandInteraction,
   type MessageCreateOptions,
 } from 'discord.js';
 import annoncePhotos from '../slash/annonce-photos';
-import { activityViews } from '../../activity/activity-view-catalog';
-import { parseLaunchButtonId } from '../../activity/activity-views';
-import { handleActivityLaunchButton } from '../../activity/services/activity-launch';
-import { LaunchIntentStore } from '../../activity/services/launch-intents';
 import { PHOTO_CALL_BUTTON_ID, PHOTO_CALL_BUTTON_LABEL, PHOTO_CALL_REPLIES, photoCallMessage, publishPhotoCall } from './photo-call';
 
 const OWNER = '111111111111111111';
@@ -149,34 +144,6 @@ test('l’annonce ne mentionne personne et porte un seul bouton « Upload photo 
   assert.match(text, new RegExp(`seuls toi et <@${OWNER}>`));
   assert.doesNotMatch(text, /@everyone|@here/);
   assert.ok(JSON.stringify(embed).length < 6000);
-});
-
-test('le bouton ouvre la page Mes photos pour le membre qui clique, pas pour l’auteur de l’annonce', async () => {
-  assert.deepEqual(parseLaunchButtonId(PHOTO_CALL_BUTTON_ID, activityViews()), { view: 'photos', params: {} });
-
-  const intents = new LaunchIntentStore();
-  const events: string[] = [];
-  const click = {
-    customId: PHOTO_CALL_BUTTON_ID,
-    user: { id: MEMBER },
-    guildId: 'guild-1',
-    channelId: 'salon-1',
-    memberPermissions: new PermissionsBitField(PermissionFlagsBits.UseEmbeddedActivities),
-    inGuild: () => true,
-    async launchActivity() {
-      events.push('launchActivity');
-    },
-    async reply() {
-      events.push('reply');
-    },
-  } as unknown as ButtonInteraction;
-
-  await handleActivityLaunchButton(click, { views: activityViews, intents, notifyOpenActivity: () => false, reportFailure: () => undefined });
-
-  const scope = { guildId: 'guild-1', channelId: 'salon-1' };
-  assert.deepEqual(events, ['launchActivity']);
-  assert.equal(intents.consume(OWNER, scope), null);
-  assert.deepEqual(intents.consume(MEMBER, scope), { view: 'photos', params: {} });
 });
 
 test('dans un fil ou un salon introuvable, rien n’est publié et le propriétaire est prévenu', async () => {

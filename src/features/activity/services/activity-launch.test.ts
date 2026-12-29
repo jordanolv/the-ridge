@@ -106,6 +106,13 @@ test('deux membres, deux boutons, même salon : chacun retrouve sa vue', async (
   assert.deepEqual(h.intents.consume('alice', SALON), { view: 'packs', params: {} });
 });
 
+test('le bouton « Upload photo » de /annonce-photos ouvre Mes photos pour le membre qui clique, pas pour l’auteur', async () => {
+  const h = harness([], activityViews);
+  await handleActivityLaunchButton(click({ userId: 'bob', customId: 'activity:open:photos' }).interaction, h.deps);
+  assert.equal(h.intents.consume('owner', SALON), null);
+  assert.deepEqual(h.intents.consume('bob', SALON), { view: 'photos', params: {} });
+});
+
 test('sans la permission de lancer une activité : message privé, rien d’enregistré', async () => {
   const h = harness();
   const c = click({ customId: 'activity:open:packs', permissions: new PermissionsBitField(PermissionFlagsBits.ViewChannel) });
