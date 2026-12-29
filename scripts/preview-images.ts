@@ -7,6 +7,7 @@ import {
 } from '../src/features/rocket-league/testing/rl-rank-samples';
 import { longShop, SAMPLE_SHOP_NOW_S, sparseShop, standardShop, type ShopScenario } from '../src/features/rocket-league/testing/rl-shop-samples';
 import { MountainService } from '../src/features/peak-hunters/services/mountain.service';
+import { balanceBannerBackground, balanceBannerRenderer } from '../src/features/refuge/services/balance-banner.renderer';
 import { fetchImage } from '../src/features/user/services/profile-card/engine/remote-image';
 import { DEFAULT_STYLE, listThemes, type ProfileTheme } from '../src/features/user/services/profile-card/engine/themes';
 import { DEFAULT_CARD_LOOK } from '../src/shared/visual-identity/card-look';
@@ -19,7 +20,7 @@ const USAGE = `Rend les images des commandes Discord avec des données fictives,
 
   npm run preview:images -- [options]
 
-  --only me,rang,classement,podium,boutique   familles à rendre (défaut : toutes)
+  --only me,rang,classement,podium,boutique,solde   familles à rendre (défaut : toutes)
   --scenario standard,long,vide                jeux de données (défaut : les trois)
   --theme classique,2026,sombre                thèmes (id de assets/cards/) ; « sombre » simule un design acheté,
                                                « 2026 » rend aussi les images Rocket League dans l'ancienne DA
@@ -28,7 +29,7 @@ const USAGE = `Rend les images des commandes Discord avec des données fictives,
   --out <dossier>                              défaut : tmp/previews`;
 
 const SCENARIOS = Object.keys(SAMPLE_SCENARIOS) as SampleScenario[];
-const FAMILIES = ['me', 'rang', 'classement', 'podium', 'boutique'] as const;
+const FAMILIES = ['me', 'rang', 'classement', 'podium', 'boutique', 'solde'] as const;
 
 function option(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
@@ -74,6 +75,13 @@ const RANK_SCENARIOS = {
 
 const SHOP_SCENARIOS: Record<SampleScenario, () => ShopScenario> = { standard: standardShop, long: longShop, vide: sparseShop };
 
+const BALANCE_SCENARIOS: Record<SampleScenario, number[]> = { standard: [7, 2_450, 99_999], long: [1_234_567, 999_999_999_999], vide: [0] };
+
+/** Sans cache, pour que --repeat mesure le vrai dessin. */
+const uncachedBalanceBanner = balanceBannerRenderer(balanceBannerBackground, 0);
+
+const extension = (image: Buffer) => (image[0] === 0xff && image[1] === 0xd8 ? 'jpg' : 'png');
+
 async function main() {
   if (process.argv.includes('--help')) return console.log(USAGE);
   const out = path.resolve(option('out') ?? path.join('tmp', 'previews'));
@@ -93,7 +101,7 @@ async function main() {
     }
     const ms = Math.round(durations.sort((a, b) => a - b)[Math.floor(durations.length / 2)]);
     const images = Array.isArray(result) ? result : [result];
-    images.forEach((png, i) => writeFileSync(path.join(out, images.length > 1 ? `${name}-${i + 1}.png` : `${name}.png`), png));
+    images.forEach((image, i) => writeFileSync(path.join(out, `${images.length > 1 ? `${name}-${i + 1}` : name}.${extension(image)}`), image));
     const kb = Math.round(images.reduce((total, png) => total + png.length, 0) / 1024);
     console.log(`${name.padEnd(36)} ${String(ms).padStart(5)} ms ${String(kb).padStart(6)} Ko`);
   };
@@ -107,6 +115,9 @@ async function main() {
           await timed(`me-${tab.id}-${scenario}-${theme.id}`, () => ProfileCardService.draw(tab, data, theme));
         }
       }
+    }
+    if (families.includes('solde')) {
+      for (const money of BALANCE_SCENARIOS[scenario]) await timed(`refuge-solde-${money}`, () => uncachedBalanceBanner(money));
     }
     for (const look of new Set(themes.map(theme => theme.look))) {
       const suffix = look === DEFAULT_CARD_LOOK ? '' : `-${look}`;
