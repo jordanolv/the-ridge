@@ -30,5 +30,8 @@ jobs:
       - name: Tests
         run: npm test
 
+      - name: Décodeur de photos compilé
+        run: node -r @swc-node/register scripts/check-member-photo-decoder.ts
+
       - name: Activity Discord (typecheck & build)
         run: npm --prefix activity ci && npm --prefix activity run build

@@ -21,6 +21,27 @@ export function sniffImageType(data: Buffer): RasterImageType | null {
   return null;
 }
 
+const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1']);
+const AVIF_BRANDS = new Set(['avif', 'avis']);
+
+function isoBrands(data: Buffer): string[] {
+  if (data.length < 16 || ascii(data, 4, 8) !== 'ftyp') return [];
+  const boxEnd = Math.min(data.readUInt32BE(0), data.length, 256);
+  const brands = [ascii(data, 8, 12)];
+  for (let offset = 16; offset + 4 <= boxEnd; offset += 4) brands.push(ascii(data, offset, offset + 4));
+  return brands;
+}
+
+export function identifyUnsupportedImage(data: Buffer): 'HEIC' | 'AVIF' | 'GIF' | 'BMP' | 'TIFF' | null {
+  const brands = isoBrands(data);
+  if (brands.some(brand => AVIF_BRANDS.has(brand))) return 'AVIF';
+  if (brands.some(brand => HEIF_BRANDS.has(brand))) return 'HEIC';
+  if (ascii(data, 0, 4) === 'GIF8') return 'GIF';
+  if (ascii(data, 0, 2) === 'BM') return 'BMP';
+  if (['II*\0', 'MM\0*'].includes(ascii(data, 0, 4))) return 'TIFF';
+  return null;
+}
+
 const STANDALONE_JPEG_MARKERS = new Set([0x01, 0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7]);
 const isStartOfFrame = (marker: number) => marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 

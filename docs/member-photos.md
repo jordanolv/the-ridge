@@ -55,9 +55,21 @@ Droits attendus sur l'hôte : `/srv/the-ridge-photos` en `root:root`, mode `0700
 - MongoDB : collection `member_photos`, un document par membre (références des fichiers, dimensions, révision,
   validation). Aucune image en base, aucune date de naissance lue.
 - Chaque photo est décodée puis redessinée en JPEG dans un processus à part (20 s au plus, deux à la fois) : EXIF, GPS
-  et profils retirés, orientation appliquée, 2048 px au plus. Refus clairs : autre format que JPEG / PNG / WebP (lu dans
-  les octets), plus de 10 Mo, moins de 600 px de côté, plus de 50 mégapixels ou 12 000 px annoncés dans l'en-tête
-  (refusé avant décodage), fichier illisible. Sur iPhone, le sélecteur de la page convertit en général le HEIC en JPEG ; sinon le refus de format s'affiche.
+  et profils retirés, 2048 px au plus. Pour un JPEG, l'orientation EXIF est lue et les segments APP1 retirés avant le
+  décodage, puis l'orientation est appliquée sur l'image réduite : laissée à Skia, elle est posée à pleine résolution,
+  4 à 5 fois plus lentement et avec 2 fois plus de mémoire (48 Mpx en portrait : 5,5 s et 760 Mo contre 1,3 s et 390 Mo),
+  de quoi dépasser le délai sur un processeur chargé. Refus clairs : autre format que JPEG / PNG / WebP (lu dans
+  les octets ; HEIC, AVIF, GIF, BMP et TIFF sont nommés dans le message), plus de 10 Mo, moins de 600 px de côté, plus
+  de 50 mégapixels ou 12 000 px annoncés dans l'en-tête (refusé avant décodage), fichier que le décodeur rejette ou qui
+  le fait planter (415 « Photo illisible »). Sur iPhone, le sélecteur de la page convertit en général le HEIC en JPEG ;
+  sinon le refus de format s'affiche. Skia plante sur un HEIC : il n'est jamais décodé.
+- Un décodeur trop lent, tué par le système (mémoire) ou impossible à lancer est une erreur interne : 503 « La photo n'a
+  pas pu être traitée de notre côté », jamais « illisible ». Chaque refus, échec ou décodage de plus de 5 s est journalisé
+  (`[Mes photos]` dans la sortie du conteneur, `bot_logs` feature `member-photos`) avec la cause, le format, le poids,
+  les dimensions annoncées, l'attente, la durée et la mémoire du décodeur : ni membre, ni nom de fichier, ni métadonnée.
+- Tests sur des photos synthétiques (`src/features/member-photos/testing/fixtures/`, générées par
+  `scripts/generate-photo-fixtures.py`) ; `scripts/check-member-photo-decoder.ts` rejoue les dépôts sur `dist/` après
+  `npm run build`, en CI et dans `node:22-slim` (`member-photos-decoder.yml`).
 - Remplacer une photo annule la validation (révision suivante, statut « en attente »). Une décision n'est enregistrée que
   pour la génération et la révision affichées à Jordan : une fiche recréée après suppression reçoit une nouvelle génération,
   une décision prise sur l'ancienne est refusée (409). « Supprimer mes photos » efface la fiche puis les fichiers et le

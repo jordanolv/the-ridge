@@ -1,7 +1,8 @@
 import { fork } from 'node:child_process';
 import path from 'node:path';
-import { readImageSize, sniffImageType } from '../../../shared/images/image-probe';
+import { identifyUnsupportedImage, readImageSize, sniffImageType } from '../../../shared/images/image-probe';
 import type { DecodeReply, DecodeRequest } from './photo-decoder.process';
+import type { PhotoDiagnostic, PhotoDecodeFailure } from './photo-diagnostics';
 import {
   MEMBER_PHOTO_MAX_BYTES,
   MEMBER_PHOTO_MAX_PIXELS,
@@ -19,6 +20,18 @@ export interface SanitizedPhoto {
 
 export type PhotoSanitizer = (data: Buffer | null) => Promise<MemberPhotosResult<SanitizedPhoto>>;
 
+export interface PhotoDecoder {
+  modulePath: string;
+  execArgv: string[];
+  args?: string[];
+  timeoutMs: number;
+}
+
+export interface PhotoSanitizerOptions {
+  report?: (diagnostic: PhotoDiagnostic) => void;
+  decoder?: Partial<PhotoDecoder>;
+}
+
 const MAX_PARALLEL_DECODES = 2;
 let decoding = 0;
 const waiting: (() => void)[] = [];
@@ -35,52 +48,129 @@ async function withDecodeSlot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-const DECODE_TIMEOUT_MS = 20_000;
-const DECODER = path.join(__dirname, `photo-decoder.process${path.extname(__filename)}`);
-const DECODER_EXEC_ARGV = path.extname(__filename) === '.ts' ? ['--require', '@swc-node/register'] : [];
+const DEFAULT_DECODER: PhotoDecoder = {
+  modulePath: path.join(__dirname, `photo-decoder.process${path.extname(__filename)}`),
+  execArgv: path.extname(__filename) === '.ts' ? ['--require', '@swc-node/register'] : [],
+  timeoutMs: 20_000,
+};
+
+const SLOW_DECODE_MS = 5_000;
+
+/** Un plantage natif vient du fichier (Skia tombe sur certains fichiers tronqués) ; un SIGKILL qu'on n'a pas envoyé, du système. */
+const FILE_CRASH_SIGNALS = new Set<NodeJS.Signals>(['SIGSEGV', 'SIGBUS', 'SIGFPE', 'SIGILL', 'SIGABRT']);
+
+type DecodeOutcome =
+  | { ok: true; photo: SanitizedPhoto; orientation: number; rssMb: number }
+  | { ok: false; failure: PhotoDecodeFailure; detail?: string };
+
+function exitFailure(code: number | null, signal: NodeJS.Signals | null): DecodeOutcome {
+  if (signal && FILE_CRASH_SIGNALS.has(signal)) return { ok: false, failure: 'crashed', detail: signal };
+  if (signal === 'SIGKILL') return { ok: false, failure: 'killed', detail: signal };
+  return { ok: false, failure: 'no-reply', detail: signal ?? `code ${code}` };
+}
 
 /**
  * Skia plante tout le processus (segfault) sur certains fichiers tronqués : le décodage se fait donc dans un processus
- * à part, tué au bout de 20 s. Une photo qui le fait tomber est simplement refusée, le bot continue.
+ * à part, tué au bout du délai. La fin est lue sur `close` et non `exit` : `close` n'arrive qu'une fois le canal vidé,
+ * la réponse ne peut pas être perdue derrière la sortie du processus.
  */
-function redrawInIsolation(data: Buffer): Promise<SanitizedPhoto | null> {
+function redrawInIsolation(data: Buffer, decoder: PhotoDecoder): Promise<DecodeOutcome> {
   return new Promise(resolve => {
-    const child = fork(DECODER, [], { serialization: 'advanced', execArgv: DECODER_EXEC_ARGV, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
     let settled = false;
-    const finish = (photo: SanitizedPhoto | null) => {
+    let exit: { code: number | null; signal: NodeJS.Signals | null } = { code: null, signal: null };
+    const child = fork(decoder.modulePath, decoder.args ?? [], {
+      serialization: 'advanced',
+      execArgv: decoder.execArgv,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    });
+    const finish = (outcome: DecodeOutcome) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (child.exitCode === null) child.kill('SIGKILL');
-      resolve(photo);
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      resolve(outcome);
     };
-    const timer = setTimeout(() => finish(null), DECODE_TIMEOUT_MS);
+    const timer = setTimeout(() => finish({ ok: false, failure: 'timeout' }), decoder.timeoutMs);
     child.once('message', (reply: DecodeReply) =>
-      finish(reply.ok === true ? { data: Buffer.from(reply.data.buffer, reply.data.byteOffset, reply.data.byteLength), width: reply.width, height: reply.height } : null),
+      finish(
+        reply.ok === true
+          ? {
+              ok: true,
+              photo: { data: Buffer.from(reply.data.buffer, reply.data.byteOffset, reply.data.byteLength), width: reply.width, height: reply.height },
+              orientation: reply.orientation,
+              rssMb: reply.rssMb,
+            }
+          : { ok: false, failure: 'undecodable', detail: reply.error },
+      ),
     );
-    child.once('exit', () => finish(null));
-    child.once('error', () => finish(null));
-    child.send({ data, maxSide: MEMBER_PHOTO_STORED_SIDE } satisfies DecodeRequest);
+    child.once('exit', (code, signal) => (exit = { code, signal }));
+    child.once('close', () => finish(exitFailure(exit.code, exit.signal)));
+    child.once('error', error => finish({ ok: false, failure: 'unavailable', detail: (error as NodeJS.ErrnoException).code ?? 'error' }));
+    child.send({ data, maxSide: MEMBER_PHOTO_STORED_SIDE } satisfies DecodeRequest, error => {
+      if (error) finish({ ok: false, failure: 'unavailable', detail: (error as NodeJS.ErrnoException).code ?? 'send' });
+    });
   });
 }
 
-const refuse = (status: 400 | 413 | 415 | 422, error: string) => ({ ok: false as const, status, error });
+const refuse = (status: 400 | 413 | 415 | 422 | 503, error: string) => ({ ok: false as const, status, error });
+
+export const UNREADABLE_PHOTO = 'Photo illisible : essaie une autre image';
+export const DECODER_UNAVAILABLE = 'La photo n’a pas pu être traitée de notre côté : réessaie dans quelques minutes';
+
+const INTERNAL_FAILURES = new Set<PhotoDecodeFailure>(['timeout', 'killed', 'no-reply', 'unavailable']);
 
 /** Décodée puis redessinée en JPEG : EXIF, GPS et profils retirés, orientation appliquée, côté réduit à 2048 px. */
-export const sanitizeMemberPhoto: PhotoSanitizer = async data => {
-  if (!data || data.length === 0) return refuse(400, 'Fichier vide');
-  if (data.length > MEMBER_PHOTO_MAX_BYTES) return refuse(413, 'Photo trop lourde : 10 Mo au maximum');
-  if (!sniffImageType(data)) return refuse(415, 'Format refusé : JPEG, PNG ou WebP uniquement');
+export function memberPhotoSanitizer(options: PhotoSanitizerOptions = {}): PhotoSanitizer {
+  const decoder: PhotoDecoder = { ...DEFAULT_DECODER, ...options.decoder };
+  const report = options.report ?? (() => undefined);
 
-  const declared = readImageSize(data);
-  if (!declared || declared.width === 0 || declared.height === 0) return refuse(415, 'Photo illisible : essaie une autre image');
-  if (Math.max(declared.width, declared.height) > MEMBER_PHOTO_MAX_SIDE || declared.width * declared.height > MEMBER_PHOTO_MAX_PIXELS) {
-    return refuse(413, 'Photo trop grande : 50 mégapixels au maximum');
-  }
-  if (Math.min(declared.width, declared.height) < MEMBER_PHOTO_MIN_SIDE) {
-    return refuse(422, `Photo trop petite (${declared.width} × ${declared.height} px) : au moins ${MEMBER_PHOTO_MIN_SIDE} px de large et de haut`);
-  }
+  return async data => {
+    if (!data || data.length === 0) return refuse(400, 'Fichier vide');
+    const bytes = data.length;
+    if (bytes > MEMBER_PHOTO_MAX_BYTES) {
+      report({ outcome: 'refused', cause: 'too-heavy', format: sniffImageType(data) ?? identifyUnsupportedImage(data) ?? 'inconnu', bytes });
+      return refuse(413, 'Photo trop lourde : 10 Mo au maximum');
+    }
+    const type = sniffImageType(data);
+    if (!type) {
+      const unsupported = identifyUnsupportedImage(data);
+      report({ outcome: 'refused', cause: 'format', format: unsupported ?? 'inconnu', bytes });
+      return refuse(415, `Format${unsupported ? ` ${unsupported}` : ''} refusé : JPEG, PNG ou WebP uniquement`);
+    }
 
-  const photo = await withDecodeSlot(() => redrawInIsolation(data));
-  return photo ? { ok: true as const, data: photo } : refuse(415, 'Photo illisible : essaie une autre image');
-};
+    const declared = readImageSize(data);
+    if (!declared || declared.width === 0 || declared.height === 0) {
+      report({ outcome: 'refused', cause: 'header', format: type, bytes });
+      return refuse(415, UNREADABLE_PHOTO);
+    }
+    const size = { width: declared.width, height: declared.height };
+    if (Math.max(declared.width, declared.height) > MEMBER_PHOTO_MAX_SIDE || declared.width * declared.height > MEMBER_PHOTO_MAX_PIXELS) {
+      report({ outcome: 'refused', cause: 'too-large', format: type, bytes, ...size });
+      return refuse(413, 'Photo trop grande : 50 mégapixels au maximum');
+    }
+    if (Math.min(declared.width, declared.height) < MEMBER_PHOTO_MIN_SIDE) {
+      report({ outcome: 'refused', cause: 'too-small', format: type, bytes, ...size });
+      return refuse(422, `Photo trop petite (${declared.width} × ${declared.height} px) : au moins ${MEMBER_PHOTO_MIN_SIDE} px de large et de haut`);
+    }
+
+    const queuedAt = Date.now();
+    let startedAt = queuedAt;
+    const outcome = await withDecodeSlot(() => {
+      startedAt = Date.now();
+      return redrawInIsolation(data, decoder);
+    });
+    const timing = { waitedMs: startedAt - queuedAt, durationMs: Date.now() - startedAt };
+
+    if (outcome.ok === true) {
+      if (timing.durationMs >= SLOW_DECODE_MS) {
+        report({ outcome: 'slow', cause: 'slow', format: type, bytes, ...size, ...timing, orientation: outcome.orientation, rssMb: outcome.rssMb });
+      }
+      return { ok: true as const, data: outcome.photo };
+    }
+    const internal = INTERNAL_FAILURES.has(outcome.failure);
+    report({ outcome: internal ? 'failed' : 'refused', cause: outcome.failure, format: type, bytes, ...size, ...timing, detail: outcome.detail });
+    return internal ? refuse(503, DECODER_UNAVAILABLE) : refuse(415, UNREADABLE_PHOTO);
+  };
+}
+
+export const sanitizeMemberPhoto: PhotoSanitizer = memberPhotoSanitizer();
