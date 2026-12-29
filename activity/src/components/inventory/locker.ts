@@ -50,10 +50,6 @@ export function bagTheme(theme: InventoryTheme): LockerItem {
 
 export type BagCell = LockerItem | null;
 
-/**
- * Chaque objet reprend la case enregistrée ; un objet sans case (nouveau, ou retiré de l'équipement par la fiche)
- * prend la première libre. Une clé d'objet disparu libère sa case.
- */
 export function arrangeBag(items: readonly LockerItem[], layout: readonly BagSlot[]): BagCell[] {
   const byKey = new Map(items.map(item => [item.key, item]));
   const cells: BagCell[] = [];

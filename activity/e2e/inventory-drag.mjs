@@ -157,6 +157,23 @@ const errors = [];
   await page.getByRole('dialog').waitFor();
   await page.keyboard.press('Escape');
   step('clavier : Alt + flèche déplace et garde le focus, Entrée ouvre la fiche');
+
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  const beforeSheet = await locker(page);
+  const auroreCell = beforeSheet.bag.indexOf('Thème /me : Aurore');
+  await page.locator(bag(auroreCell)).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Équiper' }).click();
+  await page.keyboard.press('Escape');
+  await mouseDrag(page, bag(beforeSheet.bag.indexOf('Pack Peak Hunters : Pack Falaise')), bag(beforeSheet.bag.lastIndexOf('·')));
+  await page.waitForFunction(() => document.querySelector('[aria-busy]')?.getAttribute('aria-busy') === 'false');
+  await page.waitForTimeout(300);
+  const settled = await locker(page);
+  assert.equal(settled.theme, 'Thème /me : Aurore');
+  assert.equal(settled.bag[auroreCell], '·', 'le design équipé depuis la fiche quitte sa case');
+  assert.equal(filled(settled).length, filled(beforeSheet).length - 1);
+  await openInventory(page);
+  assert.deepEqual(await locker(page), settled, 'l’enregistrement lancé par la fiche n’écrase pas un rangement plus récent');
+  step('équiper depuis la fiche puis ranger aussitôt : les enregistrements se suivent, le dernier gagne');
   await context.close();
 }
 

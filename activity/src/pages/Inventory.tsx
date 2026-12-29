@@ -129,15 +129,23 @@ function Locker({
   const focusSpot = (spot: DragSpot) =>
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`button[data-bag-spot="${spotAttribute(spot)}"]`)?.focus());
 
-  async function saveLayout(layout: BagSlot[]): Promise<string | null> {
-    try {
-      const result = await saveBagLayout(session, layout);
-      if (!result.ok) return LAYOUT_FAILURES[result.reason];
-      onBagLayoutChanged(result.bagLayout);
-      return null;
-    } catch {
-      return 'Impossible d’enregistrer le rangement pour le moment.';
-    }
+  const pendingSaves = useRef<Promise<unknown>>(Promise.resolve());
+  const lastSave = useRef(0);
+
+  function saveLayout(layout: BagSlot[]): Promise<string | null> {
+    const ticket = ++lastSave.current;
+    const saved = pendingSaves.current.then(async () => {
+      try {
+        const result = await saveBagLayout(session, layout);
+        if (!result.ok) return LAYOUT_FAILURES[result.reason];
+        if (ticket === lastSave.current) onBagLayoutChanged(result.bagLayout);
+        return null;
+      } catch {
+        return 'Impossible d’enregistrer le rangement pour le moment.';
+      }
+    });
+    pendingSaves.current = saved;
+    return saved;
   }
 
   async function apply(plan: DropPlan, focusAfter?: DragSpot) {
@@ -188,7 +196,10 @@ function Locker({
     if (plan?.kind !== 'equip') return;
     const next = layoutOf(plan.cells);
     onBagLayoutChanged(next);
-    void saveLayout(next).then(failure => failure && setNotice({ kind: 'error', text: `${failure} L’ancien design a repris une case libre.` }));
+    setBusy(true);
+    void saveLayout(next)
+      .then(failure => failure && setNotice({ kind: 'error', text: `${failure} L’ancien design a repris une case libre.` }))
+      .finally(() => setBusy(false));
   };
 
   const { drag, sourceProps, targetProps } = useBagDrag({

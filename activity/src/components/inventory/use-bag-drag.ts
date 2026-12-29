@@ -4,7 +4,6 @@ import type { DragSpot } from './bag-moves.ts';
 const MOUSE_SLOP_PX = 5;
 const TOUCH_SLOP_PX = 10;
 const LONG_PRESS_MS = 320;
-const CLICK_AFTER_DROP_MS = 400;
 
 export interface BagDrag {
   source: DragSpot;
@@ -56,7 +55,7 @@ export function useBagDrag({
   const [tracking, setTracking] = useState(false);
   const press = useRef<Press | null>(null);
   const active = useRef<BagDrag | null>(null);
-  const swallowClicksUntil = useRef(0);
+  const swallowClick = useRef(false);
   const handlers = useRef({ canDrag, onDrop });
   handlers.current = { canDrag, onDrop };
 
@@ -106,7 +105,7 @@ export function useBagDrag({
       const dragged = active.current;
       stop();
       if (!dragged) return;
-      swallowClicksUntil.current = performance.now() + CLICK_AFTER_DROP_MS;
+      swallowClick.current = true;
       const target = spotAt(event.clientX, event.clientY);
       if (target) handlers.current.onDrop(dragged.source, target);
     };
@@ -118,7 +117,7 @@ export function useBagDrag({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !active.current) return;
       event.preventDefault();
-      swallowClicksUntil.current = performance.now() + CLICK_AFTER_DROP_MS;
+      swallowClick.current = true;
       stop();
     };
 
@@ -142,6 +141,17 @@ export function useBagDrag({
 
   useEffect(() => stop, [stop]);
 
+  useEffect(() => {
+    const nextGesture = () => (swallowClick.current = false);
+    const nextKey = (event: KeyboardEvent) => event.key !== 'Escape' && nextGesture();
+    window.addEventListener('pointerdown', nextGesture, true);
+    window.addEventListener('keydown', nextKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', nextGesture, true);
+      window.removeEventListener('keydown', nextKey, true);
+    };
+  }, []);
+
   const sourceProps = (source: DragSpot) => ({
     'data-bag-spot': spotAttribute(source),
     onPointerDown(event: PointerEvent<HTMLElement>) {
@@ -161,7 +171,8 @@ export function useBagDrag({
       setTracking(true);
     },
     onClickCapture(event: MouseEvent<HTMLElement>) {
-      if (performance.now() > swallowClicksUntil.current) return;
+      if (!swallowClick.current) return;
+      swallowClick.current = false;
       event.preventDefault();
       event.stopPropagation();
     },
