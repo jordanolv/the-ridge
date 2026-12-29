@@ -51,7 +51,6 @@ async function draw(background: Image, groups: readonly string[]): Promise<Buffe
   return canvas.encode('jpeg', JPEG_QUALITY);
 }
 
-/** L'image ne dépend que du montant : la garder par montant ne peut jamais afficher un solde périmé. */
 export function balanceBannerRenderer(background: () => Promise<Image>, capacity = CACHED_AMOUNTS): BalanceBannerRender {
   const cache = new Map<string, Promise<Buffer>>();
   return money => {
@@ -83,7 +82,6 @@ export function balanceBannerBackground(): Promise<Image> {
 
 export const renderBalanceBanner = balanceBannerRenderer(balanceBannerBackground);
 
-/** Police enregistrée, fond décodé et premier encodage faits avant le premier clic. */
 export async function warmUpBalanceBanner(): Promise<void> {
   await renderBalanceBanner(0);
 }

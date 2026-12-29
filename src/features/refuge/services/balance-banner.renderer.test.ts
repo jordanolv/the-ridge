@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
-import { AMOUNT_RIGHT, BALANCE_BANNER_HEIGHT, BALANCE_BANNER_WIDTH } from './balance-banner.layout';
+import { BALANCE_BANNER_HEIGHT, BALANCE_BANNER_WIDTH, MOUNTAIN_FOOT_X } from './balance-banner.layout';
 import { BALANCE_BACKGROUND_PATH, balanceBannerBackground, balanceBannerRenderer, renderBalanceBanner } from './balance-banner.renderer';
 
 const AMOUNTS = [0, 7, 2450, 99_999, 1_234_567, 999_999_999_999];
@@ -34,8 +34,8 @@ test('bannière du solde : JPEG 3:1, montant écrit à gauche, jamais sur la mon
     const image = await loadImage(jpeg);
     assert.deepEqual([image.width, image.height], [BALANCE_BANNER_WIDTH, BALANCE_BANNER_HEIGHT]);
     const drawn = pixels(image);
-    assert.ok(inkPixels(drawn, background, 0, AMOUNT_RIGHT) > 5_000, `${money} : montant absent`);
-    assert.equal(inkPixels(drawn, background, AMOUNT_RIGHT + 4, BALANCE_BANNER_WIDTH), 0, `${money} : déborde sur la montagne`);
+    assert.ok(inkPixels(drawn, background, 0, MOUNTAIN_FOOT_X) > 5_000, `${money} : montant absent`);
+    assert.equal(inkPixels(drawn, background, MOUNTAIN_FOOT_X + 4, BALANCE_BANNER_WIDTH), 0, `${money} : déborde sur la montagne`);
   }
 });
 

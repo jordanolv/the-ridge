@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AMOUNT_RIGHT, balanceGroups, balanceLabel, balanceLayout, fittedFontSize, MAX_FONT_SIZE, SLANT, type BalanceFonts } from './balance-banner.layout';
+import { balanceGroups, balanceLabel, balanceLayout, fittedFontSize, MAX_FONT_SIZE, MOUNTAIN_FOOT_X, SLANT, type BalanceFonts } from './balance-banner.layout';
 
 const monospaced: BalanceFonts = { capHeight: 0.8, width: (text, fontSize) => text.length * fontSize * 0.5 };
 
@@ -36,6 +36,6 @@ test('balanceLayout : chiffres puis RC sur une ligne, sans dépasser la montagne
     assert.ok(unit.baseline < slantOrigin && unit.fontSize < last.fontSize);
     const unitTop = unit.baseline - monospaced.capHeight * unit.fontSize;
     const rightEdge = unit.x + monospaced.width('RC', unit.fontSize, 0) + SLANT * (slantOrigin - unitTop);
-    assert.ok(rightEdge <= AMOUNT_RIGHT + 0.5, `${money} : ${rightEdge}`);
+    assert.ok(rightEdge <= MOUNTAIN_FOOT_X + 0.5, `${money} : ${rightEdge}`);
   }
 });

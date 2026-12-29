@@ -487,6 +487,8 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   effacé) où le vrai solde est dessiné à chaque clic, puis bouton 🛒 Boutique (absent dans un fil ou si le dashboard l'a retiré
   du panneau). Dessin en Canvas Skia (`services/balance-banner.*`), pas en Takumi : son encodeur JPEG coûtait trois fois plus
   au clic. Fond décodé au démarrage, image gardée par montant (jamais périmée), corps réduit pour tenir avant la montagne.
+  Encre `#09152A` et bleu `#0981F3` relevés sur la maquette, plus sombres que la palette ; groupes de milliers dessinés
+  séparément, l'espace d'Anton étant bien plus large que l'écart de la maquette.
   Rendu en échec : solde en texte, avertissement journalisé une fois. Aperçu : `npm run preview:images -- --only solde`.
 - **Mes rôles** (`roles/`, action `roles`, jamais d'écho) : carte éphémère, un menu multisélection par catégorie
   (Notifications = `gamesPingRoles`, Gaming = rôles `chat_gaming_items` si la feature est active, Groupes de jeu =
