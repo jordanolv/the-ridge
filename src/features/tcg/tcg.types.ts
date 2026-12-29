@@ -262,7 +262,6 @@ const slot = (weights: Partial<Record<TcgRarity, number>>): TcgBoosterSlot => ({
   weights: TCG_RARITIES.flatMap(rarity => (weights[rarity] ? [{ rarity, weight: weights[rarity]! }] : [])),
 });
 
-/** Taux proposés, à valider en jeu : aucune Rare garantie, chances des Holo et au-dessus inchangées depuis la Rare garantie. */
 export const defaultTcgBoosterSlots = (): TcgBoosterSlot[] => [
   slot({ common: 70, uncommon: 30 }),
   slot({ common: 70, uncommon: 30 }),
@@ -271,7 +270,6 @@ export const defaultTcgBoosterSlots = (): TcgBoosterSlot[] => [
   slot({ uncommon: 3000, rare: 2408, holo: 3333, epic: 667, illustration: 400, legendary: 125, secret: 67 }),
 ];
 
-/** Index du premier emplacement qui ne tire que des Rares ou mieux, -1 s'il n'y en a pas : seul un exceptionnel peut en avoir. */
 export function guaranteedTcgSlot(slots: readonly TcgBoosterSlot[], kind: TcgBoosterKind): number {
   if (kind === 'exceptional') return -1;
   const floor = tcgRarityRank(TCG_GUARANTEE_CAP);
