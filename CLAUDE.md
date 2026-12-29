@@ -538,6 +538,8 @@ Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacemen
   la fiche) et révision affichées. « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
   membre) ; `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
 - Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
+- `/annonce-photos` (`OWNER_DISCORD_ID` seulement, refus privé sinon) publie dans le salon courant l'appel aux portraits,
+  sans mention, avec le bouton **Upload photo** (`activity:open:photos`) qui ouvre *Mes photos* pour qui clique.
 
 ## TCG (`src/features/tcg/`)
 
