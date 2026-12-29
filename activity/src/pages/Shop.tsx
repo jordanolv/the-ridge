@@ -34,6 +34,7 @@ import { useResource } from '../lib/use-resource';
 import { VIEWS } from '../views/registry';
 import type { Navigate } from '../views/view';
 import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
+import tcgView from '../../../src/features/activity/views/tcg.view';
 
 const PACK_TIER_COLORS: Record<ExpeditionTierName, string> = {
   sentier: '#e67e22',
@@ -862,6 +863,27 @@ function requestedSection(params: Record<string, string>): ActivityShopCategoryI
   return requested && Object.hasOwn(SHOP_SECTIONS, requested) ? (requested as ActivityShopCategoryId) : null;
 }
 
+function TcgBoostersCard({ navigate }: { navigate: Navigate }) {
+  return (
+    <Card delay={60} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-lg font-black tracking-tight sm:text-xl">
+          <Layers size={18} className="shrink-0 text-glow-cyan" />
+          Boosters du Ridge TCG
+        </h2>
+        <p className="mt-1 text-sm text-white/60">Ils remplacent les packs Peak Hunters : achat et ouverture dans l’onglet Ridge TCG.</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => navigate(tcgView.id, { section: 'boosters' })}
+        className="shrink-0 rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-5 py-2.5 text-sm font-semibold text-night-950 transition hover:brightness-110"
+      >
+        Voir les boosters
+      </button>
+    </Card>
+  );
+}
+
 function ShopSection({ category, children }: { category: ActivityShopCategoryId; children: ReactNode }) {
   const { icon: Icon, title, subtitle, accent, tint } = SHOP_SECTIONS[category];
   const headingId = `${shopSectionAnchor(category)}-title`;
@@ -1005,7 +1027,11 @@ export function Shop({
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Boutique"
-        subtitle={`Échange tes ${currencyName} contre des packs Peak Hunters et des cosmétiques.`}
+        subtitle={
+          shop.packsReplacedByTcg
+            ? `Échange tes ${currencyName} contre des cosmétiques et des boosters du Ridge TCG.`
+            : `Échange tes ${currencyName} contre des packs Peak Hunters et des cosmétiques.`
+        }
         aside={
           <Badge className="border-amber-300/30 bg-amber-300/10 px-3.5 py-1.5 text-sm text-amber-200">
             <Coins size={15} />
@@ -1034,14 +1060,18 @@ export function Shop({
 
       {receipt && <PurchaseReceiptBanner receipt={receipt} navigate={navigate} onDismiss={() => setReceipt(null)} />}
 
-      <ShopSection category="packs">
-        <PackBudgetCard shop={shop} />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {itemsOf('packs').map((item, index) => (
-            <PackItemCard key={item.id} item={item} shop={shop} delay={100 + index * 50} onRequestBuy={setPending} />
-          ))}
-        </div>
-      </ShopSection>
+      {shop.packsReplacedByTcg ? (
+        <TcgBoostersCard navigate={navigate} />
+      ) : (
+        <ShopSection category="packs">
+          <PackBudgetCard shop={shop} />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {itemsOf('packs').map((item, index) => (
+              <PackItemCard key={item.id} item={item} shop={shop} delay={100 + index * 50} onRequestBuy={setPending} />
+            ))}
+          </div>
+        </ShopSection>
+      )}
 
       <ShopSection category="cosmetics">
         <div className="grid gap-4 lg:grid-cols-2">

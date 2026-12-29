@@ -173,6 +173,34 @@ test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200
   assert.equal(bought.packStock.sentier, 3);
 });
 
+test('boutique de l’Activity avant et après la bascule TCG : les packs laissent place au renvoi vers les boosters', async () => {
+  const deps = (packsRetired: boolean): ActivityShopDeps => ({
+    shop: {
+      ...shopGateway,
+      isOpen: async () => true,
+      wallet: async () => ({ balance: 100, packBudget: { spent: 0, remaining: PACK_WEEKLY_BUDGET, limit: PACK_WEEKLY_BUDGET, resetAt: new Date('2026-12-20T23:00:00.000Z') } }),
+      activeRentals: async () => [],
+      activeCardTheme: async () => null,
+      ownedCardThemes: async () => [],
+      supportsGradient: () => true,
+    },
+    peakHunters: { ...peakHuntersGateway, packStock: async () => ({ sentier: 0, falaise: 0, sommet: 0 }) },
+    packsRetired: async () => packsRetired,
+    resolveGuild: async () => null,
+    resolveMember: async () => null,
+  });
+
+  const before = await ActivityShopService.summaryWith(deps(false), 'alice');
+  assert.equal(before.packsReplacedByTcg, false);
+  assert.ok(before.categories.some(category => category.id === 'packs'));
+  assert.ok(before.items.some(item => item.packTier));
+
+  const after = await ActivityShopService.summaryWith(deps(true), 'alice');
+  assert.equal(after.packsReplacedByTcg, true);
+  assert.equal(after.categories.some(category => category.id === 'packs'), false);
+  assert.equal(after.items.some(item => item.packTier), false);
+});
+
 test('ActivityExpeditionsService.summary et launch renvoient les tickets, l’état quotidien et le tirage', async () => {
   const everest = peakHuntersGateway.mountainById('Everest')!;
   const tickets = { sentier: 2, falaise: 1, sommet: 0 };

@@ -32,6 +32,7 @@ import {
 } from '../catalog';
 import { packOpenId } from '../../peak-hunters/services/pack.service';
 import type { ExpeditionTier } from '../../peak-hunters/types/peak-hunters.types';
+import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { rc } from '../../../shared/economy/currency';
 
 export const SHOP_PREFIX = 'shop';
@@ -126,13 +127,36 @@ function catalogButtonLabel(item: ShopItem, qty: number, owned: readonly string[
   return `×${qty} — ${item.price * qty}`;
 }
 
+export interface CatalogOptions {
+  packsRetired?: boolean;
+  ownedCardThemes?: readonly string[];
+  canLaunchActivity?: boolean;
+}
+
+const TCG_BOOSTERS_TEXT = '🃏 **Boosters du Ridge TCG** — ils remplacent les packs Peak Hunters\n-# Achat et ouverture dans l’onglet 🃏 Ridge TCG de l’Activity.';
+
+function addTcgBoosters(container: ContainerBuilder, canLaunchActivity: boolean): void {
+  const text = new TextDisplayBuilder().setContent(TCG_BOOSTERS_TEXT);
+  container.addSeparatorComponents(new SeparatorBuilder());
+  if (!canLaunchActivity) {
+    container.addTextDisplayComponents(text);
+    return;
+  }
+  container.addSectionComponents(
+    new SectionBuilder()
+      .addTextDisplayComponents(text)
+      .setButtonAccessory(
+        new ButtonBuilder().setCustomId(activityLaunchButtonId('tcg', { section: 'boosters' })).setLabel('Voir les boosters').setEmoji('🃏').setStyle(ButtonStyle.Primary),
+      ),
+  );
+}
+
 export function buildCatalogContainer(
   user: User,
   wallet: ShopWallet,
   wanted: ShopCategoryId,
   qty: number,
-  packsRetired = false,
-  ownedCardThemes: readonly string[] = [],
+  { packsRetired = false, ownedCardThemes = [], canLaunchActivity = false }: CatalogOptions = {},
 ): ContainerBuilder {
   const category =
     shownItems(wanted, packsRetired).length > 0 ? wanted : (SHOP_CATEGORIES.find(candidate => shownItems(candidate.id, packsRetired).length > 0)?.id ?? wanted);
@@ -148,6 +172,8 @@ export function buildCatalogContainer(
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(header))
         .setThumbnailAccessory(new ThumbnailBuilder().setURL(user.displayAvatarURL({ size: 64 }))),
     );
+
+  if (packsRetired) addTcgBoosters(container, canLaunchActivity);
 
   const items = shownItems(category, packsRetired);
   for (const item of items) {
