@@ -520,6 +520,24 @@ la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Ad
 - Annonce publique dans le salon d'activité du Refuge (jamais le salon du panneau), une seule fois
   (`announcedAt`) ; un échec d'envoi est journalisé sans toucher au cadeau.
 
+## Mes photos (`src/features/member-photos/`)
+
+Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour de futures cartes TCG
+à son image, les voit, et peut tout supprimer. **Exploitation, stockage et sauvegarde dans
+[`docs/member-photos.md`](docs/member-photos.md).**
+
+- Privées : `GET /api/activity/photos/:slot/file` ne sert que ses propres photos (`no-store`, `nosniff`, CSP `sandbox`).
+  Seul `OWNER_DISCORD_ID` (Jordan) voit l'onglet *Validation* et les routes `/api/activity/photos/review/*` ; non
+  configuré, personne. Aucun admin Discord n'y a accès.
+- Fichiers sur disque dans `PHOTOS_DIR/<pseudo>__<ID Discord>/<uuid>.jpg` (0600), jamais dans Mongo ni sous une route
+  publique ; la fiche `member_photos` ne garde que les références. Le pseudo (nom Discord normalisé) n'est qu'une
+  étiquette : le dossier est retrouvé par l'ID et renommé au dépôt suivant un changement de pseudo. Dossier absent : dépôt fermé, jamais de repli.
+- Réencodage en JPEG (EXIF/GPS retirés, 2048 px) dans un **processus à part** (`photo-decoder.process.ts`) : Skia
+  plante le processus sur certains fichiers tronqués. Dimensions lues dans l'en-tête avant tout décodage.
+- Remplacer une photo monte la révision et annule la validation ; « Supprimer mes photos » efface fiche puis fichiers,
+  `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
+- Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
+
 ## TCG (`src/features/tcg/`)
 
 Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans
