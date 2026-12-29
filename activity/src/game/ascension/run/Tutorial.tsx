@@ -20,7 +20,7 @@ export function Tutorial({ labels, touch, onDone }: { labels: KeyLabels; touch: 
   const jete = touch ? 'le bouton Jeté' : 'Espace';
   return (
     <div data-testid="ascension-tutorial" className="absolute inset-0 z-30 grid place-items-center overflow-y-auto bg-night-950/65 p-5 backdrop-blur-sm">
-      <div className="glass animate-rise w-full max-w-md p-5">
+      <div className="glass-blur animate-rise w-full max-w-md p-5">
         <p className="text-xs font-bold uppercase tracking-[0.3em] text-glow-cyan">Avant de partir</p>
         <h2 className="mt-1 text-2xl font-black">Une touche par prise</h2>
         <ul className="mt-4 flex flex-col gap-2">

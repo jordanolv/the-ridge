@@ -22,7 +22,7 @@ export class GameBoundary extends Component<GameBoundaryProps, { failed: boolean
     if (!this.state.failed) return this.props.children;
     return (
       <div className="fixed inset-0 z-50 grid place-items-center bg-night-950 p-6">
-        <div className="glass flex flex-col items-center gap-3 px-8 py-6 text-center">
+        <div className="glass-blur flex flex-col items-center gap-3 px-8 py-6 text-center">
           <p className="font-semibold">Le jeu n'a pas pu se charger.</p>
           <p className="max-w-xs text-sm text-white/60">Une nouvelle version vient peut-être d'être publiée.</p>
           <button

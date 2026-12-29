@@ -11,6 +11,7 @@ const PAGES = [
   { name: 'accueil', query: '' },
   { name: 'stats', query: '?view=stats' },
   { name: 'boutique', query: '?view=shop' },
+  { name: 'boutique-bas', query: '?view=shop', scrollToEnd: true, hover: /^Acheter/ },
   { name: 'classements', query: '?view=leaderboards' },
 ];
 
@@ -74,11 +75,11 @@ const center = box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 async function cardsFrame(page, toolbar) {
   const main = await page.locator('main').boundingBox();
   const top = await page.locator('main .glass').first().boundingBox();
-  const y = Math.round(top.y + toolbar);
+  const y = Math.round(Math.max(top.y, 8) + toolbar);
   return { x: Math.round(main.x), y, width: Math.round(main.width - 24), height: HEIGHT - 10 - y };
 }
 
-async function scenario(browser, mode, { name, query }) {
+async function scenario(browser, mode, { name, query, scrollToEnd = false, hover }) {
   const dir = `${OUT}/${mode}/${name}`;
   mkdirSync(dir, { recursive: true });
   const context = await browser.newContext({ viewport: null, locale: 'fr-FR' });
@@ -91,6 +92,12 @@ async function scenario(browser, mode, { name, query }) {
   await page.evaluate(() => document.fonts.ready);
   await entranceAnimationsDone(page);
   await page.waitForTimeout(1500);
+  if (scrollToEnd) {
+    const main = await page.locator('main').boundingBox();
+    await page.mouse.move(main.x + main.width / 2, main.y + 200);
+    await page.mouse.wheel(0, 20_000);
+    await page.waitForTimeout(800);
+  }
 
   const toolbar = HEIGHT - (await page.evaluate(() => window.innerHeight));
   const frame = await cardsFrame(page, toolbar);
@@ -99,7 +106,15 @@ async function scenario(browser, mode, { name, query }) {
   for (const index of [0, 1, 2, 3]) path.push({ spot: `sidebar-${index}`, point: center(await sidebar.nth(index).boundingBox()) });
   for (const [index, tile] of (await page.locator('main article').all()).slice(0, 2).entries()) {
     const box = await tile.boundingBox();
-    if (box && box.y + box.height < HEIGHT - toolbar) path.push({ spot: `tuile-${index}`, point: center(box) });
+    if (box && box.y > 0 && box.y + box.height < HEIGHT - toolbar) path.push({ spot: `tuile-${index}`, point: center(box) });
+  }
+  if (hover) {
+    const viewport = HEIGHT - toolbar;
+    for (const [index, button] of (await page.getByRole('button', { name: hover }).all()).entries()) {
+      const box = await button.boundingBox();
+      if (box && box.y > 0 && box.y + box.height < viewport) path.push({ spot: `bouton-${index}`, point: center(box) });
+    }
+    path.push({ spot: 'bas-fenetre', point: { x: frame.x + frame.width / 2, y: viewport - 2 } });
   }
   path.push({ spot: 'sidebar-retour', point: center(await sidebar.nth(2).boundingBox()) });
   path.push({ spot: 'contenu', point: { x: frame.x + frame.width / 2, y: HEIGHT / 2 } });
@@ -142,3 +157,4 @@ mkdirSync(OUT, { recursive: true });
 const failures = { gpu: await run('gpu', []), logiciel: await run('logiciel', ['--disable-gpu']) };
 assert.deepEqual(failures, { gpu: {}, logiciel: {} }, 'les cartes en verre restent sans bande quel que soit le survol');
 step('cartes en verre sans bande sur Accueil, Stats, Boutique et Classements, souris sur la sidebar, les tuiles et le contenu');
+step('boutique défilée jusqu’en bas : survol des boutons Acheter et du bas de la fenêtre sans bande');

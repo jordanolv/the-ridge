@@ -24,7 +24,7 @@ function Toggle({ label, value, onChange, testId }: { label: string; value: bool
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="glass p-4">
+    <section className="glass-blur p-4">
       <h3 className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-white/55">{title}</h3>
       {children}
     </section>

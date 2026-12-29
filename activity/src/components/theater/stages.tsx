@@ -98,7 +98,7 @@ export function SummaryStage({ show }: { show: PackShow }) {
   const fresh = show.cards.filter(card => !card.isDuplicate).length;
   const fragments = show.cards.reduce((sum, card) => sum + card.fragmentsGained, 0);
   return (
-    <div className="glass animate-rise w-full max-w-3xl p-5" style={tint(show.tierColor)}>
+    <div className="glass-blur animate-rise w-full max-w-3xl p-5" style={tint(show.tierColor)}>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-xl font-black tracking-tight">
           Pack <span style={{ color: show.tierColor }}>{show.tierLabel}</span> de {show.opener.displayName}

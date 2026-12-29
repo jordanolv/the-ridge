@@ -5,6 +5,7 @@ on:
     branches: [dev, main]
     paths:
       - 'activity/src/index.css'
+      - 'activity/src/styles/**'
       - 'activity/src/App.tsx'
       - 'activity/src/components/Backdrop.tsx'
       - 'activity/src/components/Navigation.tsx'

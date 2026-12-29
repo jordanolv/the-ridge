@@ -666,7 +666,7 @@ function ConfirmPurchaseModal({
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onClick={() => !submitting && onCancel()}
     >
-      <div className="glass w-full max-w-md p-6" onClick={event => event.stopPropagation()}>
+      <div className="glass-blur w-full max-w-md p-6" onClick={event => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-glow-cyan">Confirmer l’achat</p>

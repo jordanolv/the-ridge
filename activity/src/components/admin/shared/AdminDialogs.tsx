@@ -35,7 +35,7 @@ export function ConfirmDialog({ state, onClose }: { state: ConfirmState | null; 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 pt-below-overlay-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-      <div className="glass w-full max-w-md border-white/15 bg-night-900/95 p-5 shadow-2xl">
+      <div className="glass-blur w-full max-w-md border-white/15 bg-night-900/95 p-5 shadow-2xl">
         <h3 id="confirm-title" className="text-base font-bold text-white">
           {state.title}
         </h3>
@@ -97,7 +97,7 @@ export function PromptDialog({ state, onClose }: { state: PromptState | null; on
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 pt-below-overlay-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
-      <form onSubmit={submit} className="glass w-full max-w-md border-white/15 bg-night-900/95 p-5 shadow-2xl">
+      <form onSubmit={submit} className="glass-blur w-full max-w-md border-white/15 bg-night-900/95 p-5 shadow-2xl">
         <h3 id="prompt-title" className="text-base font-bold text-white">
           {state.title}
         </h3>

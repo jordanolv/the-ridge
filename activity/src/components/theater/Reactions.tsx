@@ -10,7 +10,7 @@ function lane(id: string): number {
 
 export function ReactionBar() {
   return (
-    <div className="glass flex gap-1 p-1.5">
+    <div className="glass-blur flex gap-1 p-1.5">
       {REACTIONS.map(emoji => (
         <button key={emoji} onClick={() => react(emoji)} className="grid h-11 w-11 place-items-center rounded-xl text-2xl transition hover:scale-110 hover:bg-white/10 active:scale-95">
           {emoji}

@@ -55,7 +55,7 @@ export function MountainDetail({ mountain, rarity, position, onClose, onStep }: 
         role="dialog"
         aria-label={mountain.label}
         onClick={event => event.stopPropagation()}
-        className="glass animate-rise relative w-full max-w-3xl overflow-hidden"
+        className="glass-blur animate-rise relative w-full max-w-3xl overflow-hidden"
         style={{ boxShadow: owned ? `0 0 80px color-mix(in srgb, ${rarity.color} 30%, transparent)` : undefined }}
       >
         <div className="relative aspect-[16/9] max-h-[52vh] w-full overflow-hidden bg-night-800">

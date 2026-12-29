@@ -64,7 +64,7 @@ export function LeaderboardScreen({ session, initialCourse, onBack }: { session:
           </button>
         ))}
       </div>
-      <div className="glass mt-4 p-4">
+      <div className="glass-blur mt-4 p-4">
         {failed && <p className="text-white/60">Classement indisponible pour le moment.</p>}
         {!board && !failed && <p className="text-white/60">Chargement…</p>}
         {board && (

@@ -90,7 +90,11 @@
 }
 
 @utility glass {
-  @apply glass-frame glass-tint backdrop-blur-xl;
+  @apply glass-frame glass-tint;
+}
+
+@utility glass-blur {
+  @apply glass backdrop-blur-xl;
 }
 
 @utility text-gradient {
