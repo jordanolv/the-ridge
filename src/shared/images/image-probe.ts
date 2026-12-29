@@ -32,7 +32,6 @@ function isoBrands(data: Buffer): string[] {
   return brands;
 }
 
-/** Nomme un format refusé courant, pour un message plus utile que « format refusé ». */
 export function identifyUnsupportedImage(data: Buffer): 'HEIC' | 'AVIF' | 'GIF' | 'BMP' | 'TIFF' | null {
   const brands = isoBrands(data);
   if (brands.some(brand => AVIF_BRANDS.has(brand))) return 'AVIF';

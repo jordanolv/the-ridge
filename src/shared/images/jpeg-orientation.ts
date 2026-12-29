@@ -84,7 +84,6 @@ export function detachJpegOrientation(data: Buffer): DetachedOrientation {
 
 export type Transform = [number, number, number, number, number, number];
 
-/** Matrice `setTransform` qui dessine une image stockée en `width` × `height` dans le sens voulu par son orientation EXIF. */
 export function orientationTransform(orientation: Orientation, width: number, height: number): Transform {
   switch (orientation) {
     case 2:
