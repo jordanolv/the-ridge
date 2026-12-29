@@ -211,6 +211,34 @@ test('deux réponses justes depuis la même fenêtre, le perdant répondu en pre
   assert.deepEqual(loser.calls, ['deferUpdate', 'editReply']);
 });
 
+test('dernier essai raté revenu après la bonne réponse depuis la même fenêtre : le succès reste affiché', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  state.attempts.alice = ENIGME_MAX_ATTEMPTS - 2;
+  const right = screenOf();
+  const wrong = { ...screenOf(), messageId: right.messageId };
+  let releaseWrong!: () => void;
+  const wrongReturns = new Promise<void>((resolve) => (releaseWrong = resolve));
+  let claims = 0;
+  mock.method(EnigmeRepository, 'claimAttempt', async (userId: string) => {
+    state.attempts[userId] = (state.attempts[userId] ?? 0) + 1;
+    const taken = state.attempts[userId];
+    if (++claims === 2) await wrongReturns;
+    return taken;
+  });
+
+  const succeeded = submit(right, 'alice', 'âge');
+  const failed = submit(wrong, 'alice', 'temps');
+  await succeeded;
+  releaseWrong();
+  await failed;
+  await elapse(t, 10_000);
+
+  assert.equal(state.solvers.length, 1);
+  assert.match(right.texts.at(-1)!, /Trouvé sans indice/);
+  assert.deepEqual(right.calls, ['deferUpdate', 'editReply', 'deleteReply']);
+  assert.deepEqual(wrong.calls, ['deferUpdate']);
+});
+
 test('indice ou « Répondre » sur une énigme déjà trouvée : l’ancienne fenêtre se ferme, sans indice pris', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   state.solvers.push({ userId: 'alice', at: new Date(), durationMs: 1_000, usedHint: false });
