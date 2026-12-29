@@ -178,8 +178,8 @@ export interface ArenaChannelStore {
   claim(editionId: string, key: string): Promise<boolean>;
   release(editionId: string, key: string): Promise<void>;
   update(editionId: string, patch: ArenaChannelPatch): Promise<void>;
-  /** Faux si le match a déjà sa carte enregistrée. */
-  addReplay(editionId: string, post: ArenaReplayPost): Promise<boolean>;
+  /** Tous les matchs d'un même message, en une écriture : faux, et rien d'écrit, si l'un d'eux est déjà enregistré. */
+  addReplays(editionId: string, posts: readonly ArenaReplayPost[]): Promise<boolean>;
   markRevealed(editionId: string, matchId: string, at: Date): Promise<void>;
   maintained(): Promise<ArenaChannelRecord[]>;
   /** Éditions dont la suppression des salons est demandée et pas encore faite. */

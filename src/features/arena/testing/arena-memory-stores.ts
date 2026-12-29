@@ -220,10 +220,10 @@ export class MemoryChannelStore implements ArenaChannelStore {
     const record = this.records.get(editionId);
     if (record) this.records.set(editionId, { ...record, ...clone(patch) });
   }
-  async addReplay(editionId: string, post: ArenaReplayPost) {
+  async addReplays(editionId: string, posts: readonly ArenaReplayPost[]) {
     const record = this.records.get(editionId);
-    if (!record || record.replays.some(candidate => candidate.matchId === post.matchId)) return false;
-    record.replays.push(clone(post));
+    if (!record || record.replays.some(candidate => posts.some(post => post.matchId === candidate.matchId))) return false;
+    record.replays.push(...posts.map(clone));
     return true;
   }
   async markRevealed(editionId: string, matchId: string, at: Date) {

@@ -3,13 +3,14 @@ import type { DiscordPreviewDefinition, DiscordPreviewDraftMessage } from './dis
 import { SAMPLE_MENTIONS } from './samples';
 import type { DiscordPreview, DiscordPreviewMessage, DiscordPreviewsView } from './discord-previews.types';
 import arena from './previews/arena.preview';
+import arenaMatchday from './previews/arena-matchday.preview';
 import gamesHub from './previews/games-hub.preview';
 import patchnotes from './previews/patchnotes.preview';
 import refuge from './previews/refuge.preview';
 import { sendEmbedsPreviews } from './previews/send-embeds.preview';
 import weeklyRecap from './previews/weekly-recap.preview';
 
-export const DISCORD_PREVIEWS: readonly DiscordPreviewDefinition[] = [refuge, patchnotes, gamesHub, weeklyRecap, arena, ...sendEmbedsPreviews];
+export const DISCORD_PREVIEWS: readonly DiscordPreviewDefinition[] = [refuge, patchnotes, gamesHub, weeklyRecap, arena, arenaMatchday, ...sendEmbedsPreviews];
 
 export type AttachmentUrl = (previewId: string, file: PanelFile) => string;
 

@@ -51,8 +51,8 @@ export const ArenaChannelRepository: ArenaChannelStore = {
     await ArenaChannelModel.updateOne({ editionId }, { $set: patch });
   },
 
-  async addReplay(editionId, post) {
-    const result = await ArenaChannelModel.updateOne({ editionId, 'replays.matchId': { $ne: post.matchId } }, { $push: { replays: post } });
+  async addReplays(editionId, posts) {
+    const result = await ArenaChannelModel.updateOne({ editionId, 'replays.matchId': { $nin: posts.map(post => post.matchId) } }, { $push: { replays: { $each: [...posts] } } });
     return result.modifiedCount === 1;
   },
 

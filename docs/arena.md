@@ -104,29 +104,38 @@ serveur. Rendu dans `arena-matchday.views.ts`, publication dans `arena-channel.s
   (`calendar:<jour>`) part avec le tirage pour la première, sinon quand la journée précédente est
   terminée : rencontres et heures, jamais de message par passage. Le programme d'une journée déjà
   finie (bot arrêté pendant) n'est pas publié.
-- **Fin de journée** : une carte par rencontre jouée (`replay:<match>`), sans score ni vainqueur,
-  boutons « Regarder le replay » (Activity) et « Révéler les résultats » (`arena:reveal:<édition>:<match>`).
-  Ce bouton répond tout de suite, en éphémère, avec le score de ce seul match (`arena-reveal.service.ts`,
-  rien si la carte n'est pas publiée) ; il ne modifie jamais le message public.
-- **24 h après sa publication** (`revealAt`), la carte est éditée en place : score, vainqueur, manches,
-  « Regarder le replay » gardé, bouton de révélation retiré. Le cron (5 min) s'en charge, redémarrage compris.
+- **Lisibilité** (`arena-match-labels.ts`) : aucun code de match (`J2.1`, `U1.1`) ni `BO3` dans Discord. Le tour s'écrit
+  en clair (« Ligue · Journée 2 »), le format aussi (« En 1 manche », « Au meilleur des 3 manches »), et ce qui est commun
+  (tour, heure, format) n'apparaît qu'une fois, en tête du message ou du passage. Chaque ligne commence par l'affiche.
+  « Match N » ne sert qu'aux tours à élimination de plusieurs matchs, auxquels renvoient les « Vainqueur (Demi-finales,
+  match 1) » ; une affiche suisse encore cachée se lit « Match N ». Le tirage suit les mêmes règles.
+- **Fin de journée** : un message pour les replays de la journée (`replays:<jour>`), sans score ni vainqueur, découpé
+  au-delà de 8 matchs (`REPLAYS_PER_MESSAGE`, 40 composants au plus). Par match : l'affiche, « Replay » (Activity) et
+  « Résultat », privé (`arena:reveal:<édition>:<match>`) ; un seul rappel de l'heure des scores publics en bas. Ce bouton
+  répond tout de suite, en éphémère, avec le score de ce seul match (`arena-reveal.service.ts`, rien si le message
+  n'est pas publié) ; il ne modifie jamais le message public. Chaque match garde sa clé `replay:<match>` et son
+  enregistrement (`replays`) ; ceux d'un même message partagent son `messageId` et s'écrivent ensemble (`addReplays`,
+  une seule écriture) : la révélation ne peut pas éditer un message dont une partie des matchs manque en base.
+- **24 h après sa publication** (`revealAt`), le message est édité en place, une fois : score, vainqueur, manches,
+  « Replay » gardé, bouton de résultat privé retiré. Le cron (5 min) s'en charge, redémarrage compris. Une ancienne carte
+  d'un seul match (avant les messages par journée) est éditée de la même façon, son bouton répond toujours.
 - **Anti-spoiler public** : un match est public quand sa carte a passé `revealAt` (`publicViewer`). Le
-  programme et les cartes nomment un participant seulement si son affiche ne dépend d'aucun résultat
+  programme et les replays nomment un participant seulement si son affiche ne dépend d'aucun résultat
   encore caché (`matchView` avec ce spectateur, plus les tours suisses tirés d'après le tour d'avant) ;
   sinon « Vainqueur U1.1 », « Qualifié du Swiss »… La carte d'un reset de grande finale attend que la
-  grande finale soit publique. Le suivi tait le champion et le palmarès n'est publié qu'une fois toutes les
-  cartes éditées (une édition en échec est retentée et bloque palmarès et archivage). Aucun pronostic.
+  grande finale soit publique. Le suivi tait le champion et le palmarès n'est publié qu'une fois tous les
+  messages de replays édités (une édition en échec est retentée et bloque palmarès et archivage). Aucun pronostic.
 - **Panneau** : `📢・infos` s'ouvre sur un seul message, le suivi (`trackerMessage`), édité en place à
   chaque passage du cron : introduction, compteur d'inscrits, échéance, format, récompenses et les boutons
   « Créer mon pilote », « Tableau » et « Classements ». La clé `open` ne sert plus qu'au renvoi publié une
   fois dans le salon des annonces ; aucune carte d'ouverture n'est postée dans le salon de l'édition.
 - **Doublons et reprise** : chaque clé est réservée en base avant l'envoi. Un suivi réservé (`tracker`)
-  sans message enregistré est retrouvé par son bouton « Classements » dans le salon de l'édition, puis édité. Une carte de
-  match réservée sans enregistrement (crash, accusé perdu) est retrouvée parmi les 100 derniers messages par son bouton
-  avant tout renvoi ; elle garde l'heure de publication du message retrouvé. Une création interrompue reprend la catégorie et les salons du même nom.
+  sans message enregistré est retrouvé par son bouton « Classements » dans le salon de l'édition, puis édité. Un match
+  réservé sans enregistrement (crash, accusé perdu) est retrouvé parmi les 100 derniers messages par son bouton de résultat
+  privé avant tout renvoi ; il garde le message retrouvé et son heure de publication, les autres partent dans un nouveau message. Une création interrompue reprend la catégorie et les salons du même nom.
 - **Repli** : sans permission ou si Discord refuse, tout part dans le salon des annonces (la catégorie
   vide est retirée) ; discussion impossible à créer : avertissement, le reste continue.
-- **Fin** (palmarès ou annulation, et toutes les cartes publiées éditées) : les deux salons sont
+- **Fin** (palmarès ou annulation, et tous les replays publiés édités) : les deux salons sont
   verrouillés (un échec sur la discussion est retenté, 3 essais) et restent dans la catégorie (la catégorie d'archive ne
   sert qu'aux salons uniques), puis salons et catégorie sont supprimés après le délai réglé, même si
   `📢・infos` a été supprimé à la main.

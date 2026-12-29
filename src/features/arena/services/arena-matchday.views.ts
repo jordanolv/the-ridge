@@ -6,15 +6,16 @@ import type { AnyDiscipline } from '../discipline';
 import { isGrandFinalReset } from '../formats/elimination';
 import type { ArenaMatch } from '../formats/format.types';
 import { phaseMatches } from '../formats/phases';
-import { matchCode, matchRoundName } from '../formats/tournament';
 import { matchButtonId, type ArenaMessage } from './arena-channel.views';
-import { matchView, scheduleView, tournamentOf, type Viewer } from './arena-view';
+import { bestOfLabel, byDayOrder, capitalize, groupByRound, headline, matchNumber, matchReference, roundTitle, sharedBestOf, type RoundGroup } from './arena-match-labels';
+import { matchView, scheduleView, type Viewer } from './arena-view';
 import { editionTitle, entrantLabel, text, unix } from './arena.views';
 
 export const REVEAL_DELAY_MS = 24 * 60 * 60 * 1000;
 export const ARENA_INFO_CHANNEL_NAME = '📢・infos';
 export const ARENA_DISCUSSION_CHANNEL_NAME = '💬・discussion';
 const MESSAGE_TEXT_BUDGET = 3500;
+export const REPLAYS_PER_MESSAGE = 8;
 
 export const arenaCategoryName = (edition: Pick<ArenaEditionRecord, 'number'>, discipline: AnyDiscipline) => `🏆 ${discipline.view.name} #${edition.number}`;
 
@@ -62,11 +63,15 @@ function swissPairingHidden(edition: ArenaEditionRecord, match: ArenaMatch, view
 
 function slotLabel(edition: ArenaEditionRecord, match: ArenaMatch, side: 0 | 1, slot: ArenaSlotView): string {
   if (slot.kind === 'entrant') return entrantLabel(edition, slot.entrant.id);
-  return match.from[side]?.take === 'played' ? '*Qualifié de la phase précédente*' : `*${slot.from}*`;
+  const source = match.from[side];
+  if (source?.take === 'played') return '*Qualifié de la phase précédente*';
+  const feeder = source && edition.matches.find(candidate => candidate.id === source.match);
+  if (feeder) return `*${source.take === 'winner' ? 'Vainqueur' : 'Perdant'} (${matchReference(edition, feeder)})*`;
+  return `*${slot.from}*`;
 }
 
-export function publicPairing(edition: ArenaEditionRecord, match: ArenaMatch, viewer: Viewer): string {
-  if (swissPairingHidden(edition, match, viewer)) return '*Appariement tiré d’après les résultats encore cachés*';
+export function publicPairing(edition: ArenaEditionRecord, match: ArenaMatch, viewer: Viewer): string | null {
+  if (swissPairingHidden(edition, match, viewer)) return null;
   const view = matchView(edition, match, viewer);
   return `${slotLabel(edition, match, 0, view.a)} contre ${slotLabel(edition, match, 1, view.b)}`;
 }
@@ -76,13 +81,36 @@ export function isPubliclyPostable(edition: ArenaEditionRecord, match: ArenaMatc
   return matchView(edition, match, viewer).state !== 'scheduled';
 }
 
-const matchHeading = (edition: ArenaEditionRecord, match: ArenaMatch) => `**${matchCode(match)}** · ${matchRoundName(tournamentOf(edition), match)} · BO${match.bestOf}`;
+const resolvesAt = (edition: ArenaEditionRecord, step: number) => edition.rounds.find(round => round.index === step)!.resolvesAt;
 
-function calendarLine(edition: ArenaEditionRecord, match: ArenaMatch, viewer: Viewer): string | null {
-  if (match.bye) return null;
-  const resetPending = isGrandFinalReset(match) && matchView(edition, match, viewer).state === 'scheduled';
-  if (match.skipped && !resetPending) return null;
-  return `${matchHeading(edition, match)} · ${publicPairing(edition, match, viewer)}${resetPending ? ' · *si nécessaire*' : ''}`;
+const sentence = (parts: readonly (string | null | false)[]) => parts.filter(Boolean).join(' · ');
+
+function fixtureLine(edition: ArenaEditionRecord, discipline: AnyDiscipline, match: ArenaMatch, viewer: Viewer, withBestOf: boolean): string {
+  const number = matchNumber(edition, match);
+  const pairing = publicPairing(edition, match, viewer);
+  const head = pairing ?? `**Match ${match.slot + 1}** · *affiche tirée d’après des résultats encore cachés*`;
+  return sentence([head, pairing && number && `Match ${number}`, withBestOf && bestOfLabel(discipline, match.bestOf)]);
+}
+
+function groupLabel(discipline: AnyDiscipline, group: RoundGroup, dayBestOf: number | null): string {
+  const bestOf = dayBestOf ? null : sharedBestOf(group.matches);
+  return sentence([group.title, bestOf && capitalize(bestOfLabel(discipline, bestOf))]);
+}
+
+function calendarListed(edition: ArenaEditionRecord, match: ArenaMatch, viewer: Viewer): boolean {
+  if (match.bye) return false;
+  return !match.skipped || resetPending(edition, match, viewer);
+}
+
+const resetPending = (edition: ArenaEditionRecord, match: ArenaMatch, viewer: Viewer) => isGrandFinalReset(match) && matchView(edition, match, viewer).state === 'scheduled';
+
+function calendarGroupLines(edition: ArenaEditionRecord, discipline: AnyDiscipline, group: RoundGroup, viewer: Viewer, dayBestOf: number | null): string[] {
+  if (swissPairingHidden(edition, group.matches[0], viewer)) {
+    const count = group.matches.length;
+    return [`*${count} rencontre${count > 1 ? 's' : ''}, tirée${count > 1 ? 's' : ''} d’après des résultats encore cachés.*`];
+  }
+  const withBestOf = !dayBestOf && !sharedBestOf(group.matches);
+  return group.matches.map(match => sentence([fixtureLine(edition, discipline, match, viewer, withBestOf), resetPending(edition, match, viewer) && '*si nécessaire*']));
 }
 
 function chunkLines(blocks: readonly string[]): string[] {
@@ -101,20 +129,25 @@ function chunkLines(blocks: readonly string[]): string[] {
 
 export function calendarMessages(edition: ArenaEditionRecord, discipline: AnyDiscipline, day: MatchDay, viewer: Viewer): ArenaMessage[] {
   const names = new Map(scheduleView(edition).map(step => [step.index, step.name]));
-  const blocks = [`## 📅 Programme du <t:${unix(day.startsAt)}:D>\n-# ${editionTitle(edition, discipline)}`];
+  const listed = edition.matches.filter(match => day.steps.includes(match.step) && calendarListed(edition, match, viewer)).sort(byDayOrder);
+  const dayBestOf = sharedBestOf(listed);
+  const blocks = [`## 📅 Programme du <t:${unix(day.startsAt)}:D>\n-# ${sentence([editionTitle(edition, discipline), dayBestOf && capitalize(bestOfLabel(discipline, dayBestOf))])}`];
   for (const step of day.steps) {
-    const round = edition.rounds.find(candidate => candidate.index === step)!;
-    const lines = edition.matches.filter(match => match.step === step).map(match => calendarLine(edition, match, viewer));
-    const listed = lines.filter((line): line is string => Boolean(line));
-    const body = listed.length > 0 ? listed.join('\n') : '*Les rencontres se tirent après les résultats du passage précédent.*';
-    blocks.push(`### ⏰ <t:${unix(round.resolvesAt)}:t> · ${names.get(step) ?? `Passage ${step + 1}`}\n${body}`);
+    const time = `⏰ <t:${unix(resolvesAt(edition, step))}:t>`;
+    const groups = groupByRound(edition, listed.filter(match => match.step === step));
+    if (groups.length === 0) blocks.push(`### ${time} · ${headline(names.get(step) ?? `Passage ${step + 1}`)}\n*Les rencontres se tirent après les résultats du passage précédent.*`);
+    else if (groups.length === 1) blocks.push([`### ${time} · ${groupLabel(discipline, groups[0], dayBestOf)}`, ...calendarGroupLines(edition, discipline, groups[0], viewer, dayBestOf)].join('\n'));
+    else blocks.push([`### ${time}`, ...groups.flatMap(group => [`**${groupLabel(discipline, group, dayBestOf)}**`, ...calendarGroupLines(edition, discipline, group, viewer, dayBestOf)])].join('\n'));
   }
   blocks.push('-# Les replays sortent en fin de journée, les résultats deviennent publics 24 h plus tard.');
   return chunkLines(blocks).map(content => [new ContainerBuilder().setAccentColor(discipline.accentColor).addTextDisplayComponents(text(content))]);
 }
 
 const replayButton = (edition: ArenaEditionRecord, match: ArenaMatch, discipline: AnyDiscipline) =>
-  new ButtonBuilder().setCustomId(matchButtonId(edition, match, discipline)).setLabel('Regarder le replay').setEmoji('▶️').setStyle(ButtonStyle.Primary);
+  new ButtonBuilder().setCustomId(matchButtonId(edition, match, discipline)).setLabel('Replay').setEmoji('▶️').setStyle(ButtonStyle.Primary);
+
+const privateResultButton = (edition: ArenaEditionRecord, match: ArenaMatch) =>
+  new ButtonBuilder().setCustomId(revealButtonId(edition.id, match.id)).setLabel('Résultat').setEmoji('🔒').setStyle(ButtonStyle.Secondary);
 
 function card(discipline: AnyDiscipline, content: string, buttons: readonly ButtonBuilder[]): ContainerBuilder {
   const result = new ContainerBuilder().setAccentColor(discipline.accentColor).addTextDisplayComponents(text(content));
@@ -122,30 +155,71 @@ function card(discipline: AnyDiscipline, content: string, buttons: readonly Butt
   return result.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons));
 }
 
-export function hiddenReplayCard(edition: ArenaEditionRecord, discipline: AnyDiscipline, match: ArenaMatch, viewer: Viewer, revealAt: Date): ArenaMessage {
-  const reveal = new ButtonBuilder().setCustomId(revealButtonId(edition.id, match.id)).setLabel('Révéler les résultats').setEmoji('🔓').setStyle(ButtonStyle.Secondary);
-  const content = [`### ⚔️ ${matchHeading(edition, match)}`, publicPairing(edition, match, viewer), `-# Résultat public <t:${unix(revealAt)}:R>. « Révéler les résultats » te le montre avant, à toi seul.`].join('\n');
-  return [card(discipline, content, [replayButton(edition, match, discipline), reveal])];
+interface ReplayEntry {
+  match: ArenaMatch;
+  heading: string | null;
+  withBestOf: boolean;
 }
 
-function scoreLines(edition: ArenaEditionRecord, match: ArenaMatch): string[] {
-  const [left, right] = match.wins ?? [0, 0];
+function replayLayout(edition: ArenaEditionRecord, discipline: AnyDiscipline, matches: readonly ArenaMatch[]): { header: string; entries: ReplayEntry[] } {
+  const sorted = [...matches].sort(byDayOrder);
+  const groups = groupByRound(edition, sorted);
+  const steps = [...new Set(sorted.map(match => match.step))];
+  const at = resolvesAt(edition, steps[0]);
+  const pageBestOf = sharedBestOf(sorted);
+  const header = [
+    `## ⚔️ ${groups.length === 1 ? groups[0].title : 'Replays de la journée'}`,
+    `-# ${editionTitle(edition, discipline)}`,
+    sentence([`📅 <t:${unix(at)}:${steps.length === 1 ? 'f' : 'D'}>`, pageBestOf && capitalize(bestOfLabel(discipline, pageBestOf))]),
+  ].join('\n');
+  const entries = groups.flatMap(group => {
+    const groupBestOf = pageBestOf ? null : sharedBestOf(group.matches);
+    const heading = groups.length === 1 ? null : `### ${sentence([group.title, steps.length > 1 && `<t:${unix(resolvesAt(edition, group.step))}:t>`, groupBestOf && capitalize(bestOfLabel(discipline, groupBestOf))])}`;
+    return group.matches.map((match, index) => ({ match, heading: index === 0 ? heading : null, withBestOf: !pageBestOf && !groupBestOf }));
+  });
+  return { header, entries };
+}
+
+const withHeading = (entry: ReplayEntry, line: string) => (entry.heading ? `${entry.heading}\n${line}` : line);
+
+export function hiddenReplayPage(edition: ArenaEditionRecord, discipline: AnyDiscipline, matches: readonly ArenaMatch[], viewer: Viewer, revealAt: Date): ArenaMessage {
+  const { header, entries } = replayLayout(edition, discipline, matches);
+  const container = new ContainerBuilder().setAccentColor(discipline.accentColor).addTextDisplayComponents(text(header)).addSeparatorComponents(new SeparatorBuilder());
+  for (const entry of entries) {
+    container
+      .addTextDisplayComponents(text(withHeading(entry, fixtureLine(edition, discipline, entry.match, viewer, entry.withBestOf))))
+      .addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(replayButton(edition, entry.match, discipline), privateResultButton(edition, entry.match)));
+  }
+  container.addTextDisplayComponents(text(`-# 🔒 Scores publics <t:${unix(revealAt)}:R>. « Résultat » te montre un score avant, à toi seul.`));
+  return [container];
+}
+
+function resultLines(edition: ArenaEditionRecord, discipline: AnyDiscipline, match: ArenaMatch, withBestOf: boolean): string[] {
   const winner = entrantLabel(edition, match.winner === 'a' ? match.a : match.b);
-  const games = match.games.map(game => `${game.score[0]}-${game.score[1]}${game.overtime ? ' (prol.)' : ''}`);
+  const [single] = match.bestOf === 1 && match.games.length === 1 ? match.games : [];
+  const [left, right] = single ? single.score : (match.wins ?? [0, 0]);
+  const number = matchNumber(edition, match);
+  const games = single ? [] : match.games.map(game => `${game.score[0]}-${game.score[1]}${game.overtime ? ' (prol.)' : ''}`);
   return [
-    `${entrantLabel(edition, match.a)} **${left} – ${right}** ${entrantLabel(edition, match.b)}`,
-    `🏆 Vainqueur : ${winner}`,
-    games.length > 0 ? `Manches : ${games.join(' · ')}` : '',
-  ].filter(Boolean);
+    sentence([`${entrantLabel(edition, match.a)} **${left} – ${right}** ${entrantLabel(edition, match.b)}${single?.overtime ? ' (prol.)' : ''}`, number && `Match ${number}`, withBestOf && bestOfLabel(discipline, match.bestOf)]),
+    `-# ${sentence([`🏆 Vainqueur : ${winner}`, games.length > 0 && `${discipline.view.gameLabel}s ${games.join(' · ')}`])}`,
+  ];
 }
 
-export function revealedReplayCard(edition: ArenaEditionRecord, discipline: AnyDiscipline, match: ArenaMatch): ArenaMessage {
-  return [card(discipline, [`### ⚔️ ${matchHeading(edition, match)}`, ...scoreLines(edition, match)].join('\n'), [replayButton(edition, match, discipline)])];
+export function revealedReplayPage(edition: ArenaEditionRecord, discipline: AnyDiscipline, matches: readonly ArenaMatch[]): ArenaMessage {
+  const { header, entries } = replayLayout(edition, discipline, matches);
+  const container = new ContainerBuilder().setAccentColor(discipline.accentColor).addTextDisplayComponents(text(header)).addSeparatorComponents(new SeparatorBuilder());
+  for (const entry of entries) {
+    container
+      .addTextDisplayComponents(text(withHeading(entry, resultLines(edition, discipline, entry.match, entry.withBestOf).join('\n'))))
+      .addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(replayButton(edition, entry.match, discipline)));
+  }
+  return [container];
 }
 
 export function revealReply(edition: ArenaEditionRecord, discipline: AnyDiscipline, match: ArenaMatch, post: ArenaReplayPost, now: Date): ContainerBuilder {
   const publicLine = post.revealAt > now ? `-# Visible par toi seul. Le résultat devient public <t:${unix(post.revealAt)}:R>.` : '-# Visible par toi seul.';
-  return card(discipline, [`### 🔓 ${matchHeading(edition, match)}`, ...scoreLines(edition, match), publicLine].join('\n'), []);
+  return card(discipline, [`### 🔓 ${roundTitle(edition, match)}`, ...resultLines(edition, discipline, match, false), publicLine].join('\n'), []);
 }
 
 export const revealUnavailable = () =>
