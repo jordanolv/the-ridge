@@ -19,6 +19,7 @@ import {
   type ExpeditionRun,
   type MountainRarity,
 } from '../expedition.types';
+import { rc } from '../../../shared/economy/currency';
 
 export const EXPEDITION_LAUNCH_PREFIX = 'expedition:launch:';
 
@@ -73,12 +74,15 @@ function oddsLine(rules: ExpeditionCategoryRules, rarityLabel: (rarity: Mountain
 
 const fragmentsRange = ({ min, max }: ExpeditionCategoryRules['fragments']) => (min === max ? `${min}` : `${min} à ${max}`);
 
-export function expeditionPicker(rules: ExpeditionRules, rarityLabel: (rarity: MountainRarity) => ExpeditionRarityLabel): ExpeditionComponent[] {
+/** `balance` : solde du membre quand le départ est payant (bot de test) ; absent, aucun tarif n'est affiché. */
+export function expeditionPicker(rules: ExpeditionRules, rarityLabel: (rarity: MountainRarity) => ExpeditionRarityLabel, balance: number | null = null): ExpeditionComponent[] {
+  const charged = balance !== null;
   const lines = EXPEDITION_CATEGORIES.map(category => {
     const meta = EXPEDITION_CATEGORY_META[category];
     const rule = rules[category];
+    const price = charged ? ` · **${rule.proposedPrice}** ${rc()}` : '';
     return [
-      `${meta.emoji} **${meta.label}** · ${formatDuration(rule.durationMinutes)}`,
+      `${meta.emoji} **${meta.label}** · ${formatDuration(rule.durationMinutes)}${price}`,
       `-# ${oddsLine(rule, rarityLabel)}`,
       `-# 🧩 ${fragmentsRange(rule.fragments)} fragments TCG · 🎴 ${rule.boosterChancePercent} % de chance de booster`,
     ].join('\n');
@@ -92,12 +96,15 @@ export function expeditionPicker(rules: ExpeditionRules, rarityLabel: (rarity: M
     )
     .addSeparatorComponents(new SeparatorBuilder())
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n\n')));
+  if (charged) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Le tarif est débité au départ. Ton solde : **${balance}** ${rc()}.`));
   const buttons = EXPEDITION_CATEGORIES.map(category =>
     new ButtonBuilder()
       .setCustomId(expeditionLaunchId(category))
       .setStyle(ButtonStyle.Secondary)
       .setEmoji(EXPEDITION_CATEGORY_META[category].emoji)
-      .setLabel(`${EXPEDITION_CATEGORY_META[category].label} · ${formatDuration(rules[category].durationMinutes)}`),
+      .setLabel(
+        `${EXPEDITION_CATEGORY_META[category].label} · ${formatDuration(rules[category].durationMinutes)}${charged ? ` · ${rules[category].proposedPrice} 💰` : ''}`,
+      ),
   );
   return [container, new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)];
 }
@@ -115,6 +122,8 @@ export function expeditionProgress({ run, mountain, now, disappearsAt, justStart
   const total = run.endsAt.getTime() - run.startedAt.getTime();
   const left = run.endsAt.getTime() - now;
   const title = justStarted ? `## ${meta.emoji} C’est parti pour l’expédition ${meta.label} !` : `## ${meta.emoji} Expédition ${meta.label} en cours`;
+  const payment =
+    run.status === 'paying' ? '\n-# Débit du départ en cours de vérification.' : justStarted && run.price > 0 ? `\n-# ${run.price} ${rc()} débités pour ce départ.` : '';
   const timing =
     left > 0
       ? `⏳ Temps restant : **${formatDuration(Math.ceil(left / 60_000))}** · retour <t:${seconds(run.endsAt)}:R>`
@@ -129,10 +138,23 @@ export function expeditionProgress({ run, mountain, now, disappearsAt, justStart
   }
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
-      [`\`${progressBar(total > 0 ? 1 - left / total : 1)}\``, timing, `-# Ce message s’efface <t:${seconds(disappearsAt)}:R>.`].join('\n'),
+      [`\`${progressBar(total > 0 ? 1 - left / total : 1)}\``, `${timing}${payment}`, `-# Ce message s’efface <t:${seconds(disappearsAt)}:R>.`].join('\n'),
     ),
   );
   return [container];
+}
+
+export function expeditionFundsNotice(category: ExpeditionCategory, price: number, balance: number): ExpeditionComponent[] {
+  const meta = EXPEDITION_CATEGORY_META[category];
+  return [
+    new ContainerBuilder()
+      .setAccentColor(meta.color)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `## ${meta.emoji} Solde insuffisant\nL’expédition ${meta.label} coûte **${price}** ${rc()}, tu en as **${balance}**. Rien n’a été débité.`,
+        ),
+      ),
+  ];
 }
 
 export interface ExpeditionReturnInput {

@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+import BotLogModel from '../logs/bot-log.model';
 import UserMountainsModel from '../../features/peak-hunters/models/user-mountains.model';
 import { UserMountainsRepository } from '../../features/peak-hunters/repositories/user-mountains.repository';
 import TcgUserInventoryModel from '../../features/tcg/models/tcg-user-inventory.model';
@@ -15,6 +17,8 @@ export interface LegacyCollectionSeed {
   sommetTickets?: number;
   fragments?: number;
 }
+
+const users = () => mongoose.connection.collection('users');
 
 export function mongoExpeditionWorld(guildId: string, mountains: readonly Mountain[], fragmentsPerBooster: number) {
   const rarityOf = (id: string) => mountains.find(mountain => mountain.id === id)!.rarity;
@@ -37,7 +41,11 @@ export function mongoExpeditionWorld(guildId: string, mountains: readonly Mounta
     collection,
     rewards,
     syncIndexes: () => Promise.all([UserMountainsModel.syncIndexes(), TcgUserInventoryModel.syncIndexes()]),
-    clear: () => Promise.all([UserMountainsModel.deleteMany({}), TcgUserInventoryModel.deleteMany({})]),
+    clear: () => Promise.all([UserMountainsModel.deleteMany({}), TcgUserInventoryModel.deleteMany({}), users().deleteMany({}), BotLogModel.deleteMany({})]),
+    seedPlayer: (userId: string, money: number) => users().insertOne({ discordId: userId, name: userId, profil: { money, exp: 0, lvl: 1 } }),
+    moneyOf: async (userId: string) => (await users().findOne({ discordId: userId }))?.profil?.money as number | undefined,
+    debitReceiptsOf: async (userId: string) => ((await users().findOne({ discordId: userId }))?.debitReceipts ?? []) as string[],
+    burnLogs: (userId: string) => BotLogModel.find({ kind: 'economy', flow: 'burn', userId }).lean(),
     seedCollection: (seed: LegacyCollectionSeed) => UserMountainsModel.create(seed),
     seedInventory: (userId: string, fragments: number) => TcgUserInventoryModel.create({ guildId, userId, fragments }),
     collectionOf: (userId: string) => UserMountainsModel.findOne({ userId }).lean(),

@@ -1,7 +1,7 @@
 import { ContainerBuilder, TextDisplayBuilder } from 'discord.js';
 import { EXPEDITION_PRIVATE_TTL_MS, type ExpeditionCategory, type ExpeditionRun, type MountainRarity } from '../expedition.types';
 import type { ExpeditionService } from './expedition.service';
-import { expeditionPicker, expeditionProgress, type ExpeditionComponent, type ExpeditionMountainView, type ExpeditionRarityLabel } from './expedition.view';
+import { expeditionFundsNotice, expeditionPicker, expeditionProgress, type ExpeditionComponent, type ExpeditionMountainView, type ExpeditionRarityLabel } from './expedition.view';
 
 export interface ExpeditionPrivateCard {
   components: ExpeditionComponent[];
@@ -10,7 +10,7 @@ export interface ExpeditionPrivateCard {
 }
 
 export interface ExpeditionCardDeps {
-  service: Pick<ExpeditionService, 'active' | 'launch' | 'rules'>;
+  service: Pick<ExpeditionService, 'active' | 'launch' | 'rules' | 'chargesPrices' | 'balance'>;
   mountain(mountainId: string): ExpeditionMountainView | null;
   rarityLabel(rarity: MountainRarity): ExpeditionRarityLabel;
   now(): number;
@@ -40,10 +40,12 @@ function progressCard(deps: ExpeditionCardDeps, run: ExpeditionRun, justStarted:
 export async function expeditionEntryCard(deps: ExpeditionCardDeps, guildId: string, userId: string): Promise<ExpeditionPrivateCard> {
   const active = await deps.service.active(guildId, userId);
   if (active) return progressCard(deps, active, false);
-  return { components: expeditionPicker(await deps.service.rules(guildId), deps.rarityLabel), expiresAfterMs: null };
+  const [rules, balance] = await Promise.all([deps.service.rules(guildId), deps.service.chargesPrices ? deps.service.balance(userId) : null]);
+  return { components: expeditionPicker(rules, deps.rarityLabel, balance), expiresAfterMs: null };
 }
 
 export async function launchExpeditionCard(deps: ExpeditionCardDeps, guildId: string, userId: string, category: ExpeditionCategory): Promise<ExpeditionPrivateCard> {
   const launch = await deps.service.launch(guildId, userId, category);
+  if (!('run' in launch)) return { components: expeditionFundsNotice(launch.category, launch.price, launch.balance), expiresAfterMs: EXPEDITION_PRIVATE_TTL_MS };
   return progressCard(deps, launch.run, launch.status === 'started');
 }

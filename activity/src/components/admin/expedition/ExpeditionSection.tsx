@@ -23,11 +23,13 @@ function CategoryCard({
   category,
   rules,
   defaults,
+  pricesCharged,
   onChange,
 }: {
   category: ExpeditionCategory;
   rules: ExpeditionCategoryRules;
   defaults: ExpeditionCategoryRules;
+  pricesCharged: boolean;
   onChange: (next: ExpeditionCategoryRules) => void;
 }) {
   const meta = EXPEDITION_CATEGORY_META[category];
@@ -66,7 +68,10 @@ function CategoryCard({
           </Field>
         ))}
       </div>
-      <Field label="Tarif envisagé (non débité)" hint="Proposition à arbitrer : aucun départ ne coûte rien pour l’instant.">
+      <Field
+        label={pricesCharged ? 'Tarif débité au départ' : 'Tarif envisagé (non débité)'}
+        hint={pricesCharged ? 'Bot de test : chaque départ débite ce montant du solde.' : 'Proposition à arbitrer : aucun départ ne coûte rien sur ce bot.'}
+      >
         <Input type="number" min={0} value={rules.proposedPrice} onChange={event => onChange({ ...rules, proposedPrice: numberOf(event.target.value) })} />
       </Field>
     </div>
@@ -122,7 +127,7 @@ export function ExpeditionSection({ session }: { session: Session }) {
     <div className="flex flex-col gap-4">
       <NoticeBanner notice={notice} onClose={clear} />
       <Card>
-        <CardTitle icon={<Mountain size={16} />} aside={<StatusPill tone="off">Tarifs non débités</StatusPill>}>
+        <CardTitle icon={<Mountain size={16} />} aside={view.pricesCharged ? <StatusPill tone="warn">Tarifs débités (bot de test)</StatusPill> : <StatusPill tone="off">Tarifs non débités</StatusPill>}>
           Expédition
         </CardTitle>
         <p className="text-sm text-white/60">
@@ -136,6 +141,7 @@ export function ExpeditionSection({ session }: { session: Session }) {
               category={category}
               rules={draft[category]}
               defaults={view.defaults[category]}
+              pricesCharged={view.pricesCharged}
               onChange={next => setDraft(current => (current ? { ...current, [category]: next } : current))}
             />
           ))}

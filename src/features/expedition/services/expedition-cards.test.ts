@@ -62,3 +62,27 @@ test('progression bornée et image floutée seulement chez Cloudinary', () => {
   assert.ok(blurredMountainImage(IMAGE).includes('/image/upload/e_blur:'));
   assert.equal(blurredMountainImage('https://exemple.test/a.jpg'), 'https://exemple.test/a.jpg');
 });
+
+test('débit coupé : aucun tarif ni solde affiché avant le choix', async () => {
+  const world = expeditionWorld();
+  const rendered = json((await expeditionEntryCard(cards(world), GUILD, 'alice')).components);
+  assert.equal(rendered.includes('débité'), false);
+  assert.equal(rendered.includes('💰'), false);
+});
+
+test('débit de test : tarif de chaque catégorie et solde affichés avant le choix, refus clair sans solde', async () => {
+  const world = expeditionWorld({ chargePrices: true });
+  world.wallet.money.set('alice', 15);
+  const picker = json((await expeditionEntryCard(cards(world), GUILD, 'alice')).components);
+  for (const label of ['Sentier · 4 h · 10 💰', 'Falaise · 8 h · 20 💰', 'Sommet · 24 h · 50 💰']) assert.ok(picker.includes(label), label);
+  assert.ok(picker.includes('Ton solde : **15**'));
+
+  const refused = await launchExpeditionCard(cards(world), GUILD, 'alice', 'falaise');
+  assert.equal(refused.expiresAfterMs, EXPEDITION_PRIVATE_TTL_MS);
+  const notice = json(refused.components);
+  assert.ok(notice.includes('Solde insuffisant') && notice.includes('**20**') && notice.includes('**15**') && notice.includes('Rien n’a été débité'));
+
+  const started = json((await launchExpeditionCard(cards(world), GUILD, 'alice', 'sentier')).components);
+  assert.ok(started.includes('10 💰 débités pour ce départ'));
+  assert.equal(world.wallet.money.get('alice'), 5);
+});

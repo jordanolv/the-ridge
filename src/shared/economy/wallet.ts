@@ -33,6 +33,19 @@ export async function debitOnce(discordId: string, amount: number, receipt: stri
   return (await UserService.debitOnce(discordId, amount, receipt)) === 'funds' ? 'funds' : 'debited';
 }
 
+/** Débit d'une réservation que la reprise peut annuler : voir `UserService.debitUnlessVoided`. */
+export function debitUnlessVoided(discordId: string, amount: number, receipt: string, voidReceipt: string): Promise<'debited' | 'voided' | 'funds'> {
+  return UserService.debitUnlessVoided(discordId, amount, receipt, voidReceipt);
+}
+
+export function voidUnpaidDebit(discordId: string, receipt: string, voidReceipt: string): Promise<'paid' | 'voided'> {
+  return UserService.voidDebit(discordId, receipt, voidReceipt);
+}
+
+export function playerBalance(discordId: string): Promise<number> {
+  return UserService.getUserMoney(discordId);
+}
+
 export async function logBurnOnce(discordId: string, amount: number, reason: string, receipt: string, feature?: string): Promise<void> {
   if (await LogService.hasEconomyRef(discordId, receipt, 'burn')) return;
   await LogService.economy(discordId, -amount, reason, feature, 'burn', receipt);

@@ -13,6 +13,11 @@ function toRun(doc: ExpeditionRunDoc): ExpeditionRun {
     endsAt: doc.endsAt,
     draw: { mountainId: doc.draw.mountainId, rarity: doc.draw.rarity, isNew: doc.draw.isNew, fragments: doc.draw.fragments, booster: doc.draw.booster },
     status: doc.status,
+    price: doc.price ?? 0,
+    paidAt: doc.paidAt ?? null,
+    paymentLogged: doc.paymentLogged ?? false,
+    cancelReason: doc.cancelReason ?? null,
+    cancelledAt: doc.cancelledAt ?? null,
     arrivedNew: doc.arrivedNew ?? null,
     settledAt: doc.settledAt ?? null,
     publishStatus: doc.publishStatus ?? null,
@@ -66,6 +71,33 @@ export const ExpeditionRunRepository: ExpeditionRunStore = {
   async due(now, limit) {
     const docs = await ExpeditionRunModel.find({ status: 'active', endsAt: { $lte: now } }).sort({ endsAt: 1 }).limit(limit).lean<ExpeditionRunDoc[]>();
     return docs.map(toRun);
+  },
+
+  async confirmPayment(runId, at) {
+    const res = await ExpeditionRunModel.updateOne({ runId, status: 'paying' }, { $set: { status: 'active', paidAt: at } });
+    return res.modifiedCount === 1;
+  },
+
+  async cancelPayment(runId, reason, at) {
+    const res = await ExpeditionRunModel.updateOne(
+      { runId, status: 'paying' },
+      { $set: { status: 'cancelled', activeKey: null, cancelReason: reason, cancelledAt: at } },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  async unpaid(startedBefore, limit) {
+    const docs = await ExpeditionRunModel.find({ status: 'paying', startedAt: { $lte: startedBefore } }).sort({ startedAt: 1 }).limit(limit).lean<ExpeditionRunDoc[]>();
+    return docs.map(toRun);
+  },
+
+  async unloggedPayments(paidBefore, limit) {
+    const docs = await ExpeditionRunModel.find({ paidAt: { $ne: null, $lte: paidBefore }, paymentLogged: false }).sort({ paidAt: 1 }).limit(limit).lean<ExpeditionRunDoc[]>();
+    return docs.map(toRun);
+  },
+
+  async markPaymentLogged(runId) {
+    await ExpeditionRunModel.updateOne({ runId }, { $set: { paymentLogged: true } });
   },
 
   async fixArrival(runId, arrivedNew) {

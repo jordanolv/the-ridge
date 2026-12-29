@@ -746,7 +746,9 @@ Remplace Peak Hunters côté membres, seul nom affiché. **Règles, valeurs prop
 expédition active par membre (index unique sur `activeKey` dans `expedition_runs`), tirage figé au départ, retour
 automatique par `ExpeditionCron` (collection via `peakHuntersGateway.unlockMountain`, fragments et boosters TCG via
 `tcgGateway.creditExpeditionReward`, reçu `expedition:<runId>`), annonce dans le salon d'activité avec la seule
-mention du joueur. Réglages dans ⚙️ Admin → Expédition (`/api/activity/admin/expedition`), tarifs jamais débités.
+mention du joueur. Réglages dans ⚙️ Admin → Expédition (`/api/activity/admin/expedition`). Tarifs débités au départ
+seulement si `EXPEDITION_TEST_DEBIT=true` (bot de test, jamais en prod) : emplacement pris avant le débit, reçus
+`expedition:<runId>:depart|annule` exclusifs, reprise par `reconcilePayments`.
 
 ## Peak Hunters (montagnes)
 

@@ -34,11 +34,39 @@ gardent leurs noms historiques (`user_mountains`, préfixe `mountain:`, vue `pea
   définitif ou issue inconnue journalisés en `warning`. Sans salon : `skipped`, le retour reste acquis.
 - **Fragments et boosters TCG** : crédités même avant l'ouverture du TCG ; ils attendent dans l'inventaire
   (palier de fragments converti en booster au choix, `fragmentsPerBooster` de l'atelier). L'annonce le dit.
-- **Aucun débit** : les tarifs en RC sont des propositions affichées dans l'admin, jamais prélevés.
+- **Tarifs débités sur le bot de test seulement** (`EXPEDITION_TEST_DEBIT=true`, voir plus bas) ; partout ailleurs
+  ils restent affichés dans l'admin, jamais prélevés.
+
+## Débit au départ (bot de test)
+
+Coupé par défaut : sans `EXPEDITION_TEST_DEBIT=true` dans l'env, aucun départ ne touche au solde, aucun tarif
+n'est montré aux membres. **Ne jamais la définir en production.** Activée, le tarif de chaque catégorie
+(`proposedPrice`, 10 / 20 / 50 RC par défaut, réglable dans l'admin) est débité du solde au départ.
+
+- **Avant le choix** : chaque bouton porte son tarif, la carte montre le solde du membre. Solde insuffisant :
+  carte privée « Solde insuffisant », rien n'est débité, effacée après 10 s.
+- **Ordre** : l'emplacement est pris d'abord (`status: 'paying'`, sous le même index unique), puis le débit
+  (`UserService.debitUnlessVoided`, reçu `expedition:<runId>:depart` dans `users.debitReceipts`), puis le départ
+  passe `active`. Deux clics simultanés : un seul emplacement, donc un seul débit. Un départ `paying` ne rentre
+  jamais et bloque un second départ.
+- **Reprise** (`reconcilePayments`, à chaque passage de `ExpeditionCron`) : un départ resté `paying` plus de 60 s
+  (crash, erreur, acquittement perdu) est tranché par `UserService.voidDebit`, qui pose `expedition:<runId>:annule`
+  si le reçu de débit n'y est pas. Les deux reçus s'excluent dans la même écriture du document du membre : débit
+  passé → départ confirmé ; sinon départ annulé (`cancelled`, `abandoned`) et un débit encore en vol est refusé.
+  Jamais de remboursement à faire, jamais de second débit.
+- **Journal** : chaque débit est un `burn` (`logBurnOnce`, ref = reçu de débit, `feature: 'expedition'`). S'il
+  échoue, le départ reste acquis et la reprise réécrit le journal une fois (`paymentLogged`).
+- Tests : `services/expedition-payment.test.ts` (mémoire) et `repositories/expedition.mongo.test.ts` (vraie Mongo,
+  données fictives : rafale, solde insuffisant, membre sans compte, crash avant et après le débit).
+
+**Activation pour DevOps** : dans Dokploy, projet The Ridge → environnement `staging` → *Environment*, ajouter
+`EXPEDITION_TEST_DEBIT=true` puis redéployer. Au démarrage, la ligne `🏔️ Expéditions` du journal du bot
+mentionne « tarifs débités au départ (bot de test) », et ⚙️ Admin → Expédition affiche « Tarifs débités (bot de
+test) ». Pour couper : retirer la variable et redéployer. Les départs déjà débités le restent, rien n'est remboursé.
 
 ## Valeurs proposées (provisoires, ⚙️ Admin → Expédition)
 
-| Catégorie | Durée | Raretés (poids) | Fragments TCG | Booster | Tarif envisagé |
+| Catégorie | Durée | Raretés (poids) | Fragments TCG | Booster | Tarif (débité sur le bot de test) |
 |---|---|---|---|---|---|
 | 🥾 Sentier | 4 h | Commune 80 · Rare 20 | 2 à 4 | 3 % | 10 RC |
 | 🧗 Falaise | 8 h | Commune 30 · Rare 50 · Épique 20 | 4 à 8 | 8 % | 20 RC |

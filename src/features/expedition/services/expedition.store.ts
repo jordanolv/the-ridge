@@ -1,4 +1,4 @@
-import type { ExpeditionCategory, ExpeditionDraw, ExpeditionPublicationOutcome, ExpeditionRun } from '../expedition.types';
+import type { ExpeditionCancelReason, ExpeditionCategory, ExpeditionDraw, ExpeditionPublicationOutcome, ExpeditionRun } from '../expedition.types';
 
 export interface NewExpeditionRun {
   runId: string;
@@ -8,13 +8,18 @@ export interface NewExpeditionRun {
   startedAt: Date;
   endsAt: Date;
   draw: ExpeditionDraw;
+  price: number;
 }
 
 export const activeKey = (guildId: string, userId: string) => `${guildId}:${userId}`;
 
 export const newRunRecord = (run: NewExpeditionRun): ExpeditionRun => ({
   ...run,
-  status: 'active',
+  status: run.price > 0 ? 'paying' : 'active',
+  paidAt: null,
+  paymentLogged: false,
+  cancelReason: null,
+  cancelledAt: null,
   arrivedNew: null,
   settledAt: null,
   publishStatus: null,
@@ -34,6 +39,15 @@ export interface ExpeditionRunStore {
   start(run: NewExpeditionRun): Promise<boolean>;
   find(runId: string): Promise<ExpeditionRun | null>;
   due(now: Date, limit: number): Promise<ExpeditionRun[]>;
+  /** `paying` → `active` ; `false` si le départ n'attendait plus son débit. */
+  confirmPayment(runId: string, at: Date): Promise<boolean>;
+  /** `paying` → `cancelled`, emplacement libéré ; `false` si le départ n'attendait plus son débit. */
+  cancelPayment(runId: string, reason: ExpeditionCancelReason, at: Date): Promise<boolean>;
+  /** Départs toujours en attente de leur débit depuis `startedBefore`. */
+  unpaid(startedBefore: Date, limit: number): Promise<ExpeditionRun[]>;
+  /** Départs débités avant `paidBefore` dont le journal économie reste à écrire. */
+  unloggedPayments(paidBefore: Date, limit: number): Promise<ExpeditionRun[]>;
+  markPaymentLogged(runId: string): Promise<void>;
   /** N'écrit que si rien n'est encore figé ; rend l'état relu. */
   fixArrival(runId: string, arrivedNew: boolean): Promise<ExpeditionRun | null>;
   /** Libère l'emplacement et met la publication en file ; `false` si c'était déjà fait. */

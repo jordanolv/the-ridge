@@ -27,7 +27,7 @@ export interface ExpeditionCategoryRules {
   rarityWeights: Record<MountainRarity, number>;
   fragments: { min: number; max: number };
   boosterChancePercent: number;
-  /** Tarif envisagé en RC, affiché pour arbitrage : rien n'est débité. */
+  /** Tarif en RC, débité au départ seulement sur le bot de test (`EXPEDITION_TEST_DEBIT`). */
   proposedPrice: number;
 }
 
@@ -66,6 +66,10 @@ export interface ExpeditionDraw {
   booster: boolean;
 }
 
+/** `paying` : l'emplacement est pris, le débit n'est pas encore confirmé ; rien ne part tant qu'il ne l'est pas. */
+export type ExpeditionRunStatus = 'paying' | 'active' | 'settled' | 'cancelled';
+export type ExpeditionCancelReason = 'funds' | 'abandoned';
+
 export type ExpeditionPublishStatus = 'pending' | 'publishing' | 'published' | 'skipped' | 'failed';
 
 export interface ExpeditionRun {
@@ -76,7 +80,14 @@ export interface ExpeditionRun {
   startedAt: Date;
   endsAt: Date;
   draw: ExpeditionDraw;
-  status: 'active' | 'settled';
+  status: ExpeditionRunStatus;
+  /** RC débités au départ, 0 quand le débit est coupé. */
+  price: number;
+  paidAt: Date | null;
+  /** Débit inscrit au journal économie (`burn`). */
+  paymentLogged: boolean;
+  cancelReason: ExpeditionCancelReason | null;
+  cancelledAt: Date | null;
   /** Montagne entrée dans la collection au retour : figé une fois, un rejeu ne le change plus. */
   arrivedNew: boolean | null;
   settledAt: Date | null;

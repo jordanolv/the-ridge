@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { DiscordAPIError, PermissionFlagsBits, type Client, type SendableChannels } from 'discord.js';
+import { debitUnlessVoided, logBurnOnce, playerBalance, voidUnpaidDebit } from '../../../shared/economy/wallet';
 import { LogService } from '../../../shared/logs/logs.service';
 import { peakHuntersGateway, type MountainRarity } from '../../../shared/peak-hunters';
 import { activityPublicationChannel } from '../../../shared/refuge/peak-hunters-channel';
@@ -13,7 +14,8 @@ import {
 } from './expedition-publication.service';
 import type { ExpeditionCardDeps } from './expedition-cards';
 import { ExpeditionAdminService } from './expedition-admin.service';
-import { ExpeditionService } from './expedition.service';
+import { ExpeditionService, type ExpeditionWallet } from './expedition.service';
+import { EXPEDITION_CATEGORY_META } from '../expedition.types';
 import { expeditionReturnPayload, type ExpeditionMountainView, type ExpeditionRarityLabel } from './expedition.view';
 
 const LOG = { feature: 'expedition', title: '🏔️ Expéditions' };
@@ -36,11 +38,27 @@ export function expeditionMountainView(mountainId: string): ExpeditionMountainVi
   };
 }
 
+/** Débit réel des tarifs au départ : à n'activer que sur le bot de test (`docs/expedition.md`). */
+export const EXPEDITION_TEST_DEBIT_ENV = 'EXPEDITION_TEST_DEBIT';
+export const expeditionTestDebitEnabled = () => process.env[EXPEDITION_TEST_DEBIT_ENV] === 'true';
+
+const debitReceipt = (runId: string) => `expedition:${runId}:depart`;
+const voidReceipt = (runId: string) => `expedition:${runId}:annule`;
+
+export const expeditionWallet: ExpeditionWallet = {
+  debit: (userId, amount, runId) => debitUnlessVoided(userId, amount, debitReceipt(runId), voidReceipt(runId)),
+  closeUnpaid: (userId, runId) => voidUnpaidDebit(userId, debitReceipt(runId), voidReceipt(runId)),
+  logDebit: run => logBurnOnce(run.userId, run.price, `Expédition — départ ${EXPEDITION_CATEGORY_META[run.category].label}`, debitReceipt(run.runId), 'expedition'),
+  balance: playerBalance,
+};
+
 let service: ExpeditionService | null = null;
 
 export function expeditions(): ExpeditionService {
   service ??= new ExpeditionService({
     store: ExpeditionRunRepository,
+    wallet: expeditionWallet,
+    chargePrices: expeditionTestDebitEnabled(),
     rules: guildId => ExpeditionConfigRepository.rules(guildId),
     collection: {
       async mountains(userId) {
@@ -58,7 +76,7 @@ export function expeditions(): ExpeditionService {
     now: Date.now,
     newRunId: () => randomBytes(12).toString('hex'),
     reportFailure: (run, error) =>
-      LogService.warning(`Retour d’expédition de <@${run.userId}> en échec, nouvel essai au prochain passage : ${(error as Error).message}`, LOG),
+      LogService.warning(`Expédition de <@${run.userId}> (${run.runId}) en échec, nouvel essai au prochain passage : ${(error as Error).message}`, LOG),
   });
   return service;
 }
@@ -111,4 +129,8 @@ export function expeditionCardDeps(): ExpeditionCardDeps {
   return { service: expeditions(), mountain: expeditionMountainView, rarityLabel: expeditionRarityLabel, now: Date.now };
 }
 
-export const expeditionAdmin = new ExpeditionAdminService({ load: guildId => ExpeditionConfigRepository.rules(guildId), save: ExpeditionConfigRepository.save });
+export const expeditionAdmin = new ExpeditionAdminService({
+  load: guildId => ExpeditionConfigRepository.rules(guildId),
+  save: ExpeditionConfigRepository.save,
+  pricesCharged: expeditionTestDebitEnabled,
+});

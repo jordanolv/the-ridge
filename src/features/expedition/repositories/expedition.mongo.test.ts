@@ -4,7 +4,8 @@ import mongoose from 'mongoose';
 import { mongoExpeditionWorld } from '../../../shared/testing/expedition-mongo';
 import { DEFAULT_EXPEDITION_RULES } from '../expedition.types';
 import ExpeditionRunModel from '../models/expedition-run.model';
-import { ExpeditionService } from '../services/expedition.service';
+import { EXPEDITION_PAYMENT_GRACE_MS, ExpeditionService, type ExpeditionDeps } from '../services/expedition.service';
+import { expeditionWallet } from '../services/expedition.runtime';
 import { TEST_MOUNTAINS } from '../testing/expedition-fakes';
 import { ExpeditionRunRepository } from './expedition-run.repository';
 
@@ -17,8 +18,10 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
   let ids = 0;
   const world = mongoExpeditionWorld(GUILD, TEST_MOUNTAINS, PER_BOOSTER);
 
-  const service = new ExpeditionService({
+  const deps = (overrides: Partial<ExpeditionDeps> = {}): ExpeditionDeps => ({
     store: ExpeditionRunRepository,
+    wallet: expeditionWallet,
+    chargePrices: false,
     rules: async () => DEFAULT_EXPEDITION_RULES,
     collection: world.collection,
     rewards: world.rewards,
@@ -28,7 +31,10 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
     reportFailure: async (_run, error) => {
       throw error;
     },
+    ...overrides,
   });
+  const service = new ExpeditionService(deps());
+  const charging = new ExpeditionService(deps({ chargePrices: true }));
 
   before(async () => {
     await mongoose.connect(MONGO_URI!, { dbName: `the-ridge-test-expedition-${process.pid}` });
@@ -96,5 +102,83 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
     await service.settleDue();
     assert.deepEqual((await world.collectionOf('carla'))?.unlockedMountains.map(entry => entry.mountainId), [run.draw.mountainId]);
     assert.deepEqual((await world.collectionOf('bob'))?.unlockedMountains.map(entry => entry.mountainId), ['Everest']);
+  });
+
+  test('débit coupé : un départ ne touche pas au solde', async () => {
+    await world.seedPlayer('alice', 100);
+    assert.equal((await service.launch(GUILD, 'alice', 'sommet')).status, 'started');
+    assert.equal(await world.moneyOf('alice'), 100);
+    assert.deepEqual(await world.debitReceiptsOf('alice'), []);
+    assert.equal((await world.burnLogs('alice')).length, 0);
+  });
+
+  test('débit de test en rafale : un seul départ, un seul débit et un seul journal, solde jamais négatif', async () => {
+    await world.seedPlayer('alice', 60);
+    const launches = await Promise.all(Array.from({ length: 8 }, (_, index) => charging.launch(GUILD, 'alice', index % 2 ? 'falaise' : 'sommet')));
+    const started = launches.filter(launch => launch.status === 'started');
+    assert.equal(started.length, 1);
+    const run = 'run' in started[0] ? started[0].run : null;
+    assert.ok(run);
+    assert.equal(await world.moneyOf('alice'), 60 - run.price);
+    assert.deepEqual(await world.debitReceiptsOf('alice'), [`expedition:${run.runId}:depart`]);
+    const logs = await world.burnLogs('alice');
+    assert.deepEqual(logs.map(log => [log.amount, log.ref]), [[-run.price, `expedition:${run.runId}:depart`]]);
+    assert.equal(await ExpeditionRunModel.countDocuments({ status: 'active' }), 1);
+  });
+
+  test('solde insuffisant : refus, solde intact, départ annulé et emplacement libre', async () => {
+    await world.seedPlayer('bob', 5);
+    assert.deepEqual(await charging.launch(GUILD, 'bob', 'sentier'), { status: 'funds', category: 'sentier', price: 10, balance: 5 });
+    assert.equal(await world.moneyOf('bob'), 5);
+    assert.equal(await ExpeditionRunModel.countDocuments({ userId: 'bob', status: 'cancelled', cancelReason: 'funds', activeKey: null }), 1);
+    assert.equal(await charging.active(GUILD, 'bob'), null);
+    assert.equal((await charging.launch(GUILD, 'carla', 'sentier')).status, 'funds', 'membre sans compte : refusé, rien créé');
+    assert.equal(await world.moneyOf('carla'), undefined);
+  });
+
+  test('réservation sans débit (crash) : la reprise annule, puis un débit en vol est refusé', async () => {
+    await world.seedPlayer('alice', 100);
+    const crashing = new ExpeditionService(deps({ chargePrices: true, wallet: { ...expeditionWallet, debit: async () => Promise.reject(new Error('processus tué')) } }));
+    await assert.rejects(crashing.launch(GUILD, 'alice', 'sommet'));
+    const run = (await ExpeditionRunModel.findOne({ userId: 'alice' }).lean())!;
+    assert.equal(run.status, 'paying');
+
+    clock.now += EXPEDITION_PAYMENT_GRACE_MS;
+    assert.equal(await charging.reconcilePayments(), 1);
+    assert.equal((await ExpeditionRunModel.findOne({ runId: run.runId }).lean())?.status, 'cancelled');
+    assert.equal(await expeditionWallet.debit('alice', 50, run.runId), 'voided');
+    assert.equal(await world.moneyOf('alice'), 100);
+    assert.deepEqual(await world.debitReceiptsOf('alice'), [`expedition:${run.runId}:annule`]);
+    assert.equal(await charging.active(GUILD, 'alice'), null);
+  });
+
+  test('débit passé, acquittement perdu : la reprise confirme le départ sans second débit, journal écrit une fois', async () => {
+    await world.seedPlayer('alice', 100);
+    const lossy = new ExpeditionService(
+      deps({
+        chargePrices: true,
+        wallet: {
+          ...expeditionWallet,
+          debit: async (userId, amount, runId) => {
+            await expeditionWallet.debit(userId, amount, runId);
+            throw new Error('acquittement perdu');
+          },
+        },
+      }),
+    );
+    await assert.rejects(lossy.launch(GUILD, 'alice', 'falaise'));
+    assert.equal(await world.moneyOf('alice'), 80);
+    assert.equal((await charging.launch(GUILD, 'alice', 'sentier')).status, 'busy');
+
+    clock.now += EXPEDITION_PAYMENT_GRACE_MS;
+    await Promise.all([charging.reconcilePayments(), charging.reconcilePayments()]);
+    const run = (await ExpeditionRunModel.findOne({ userId: 'alice' }).lean())!;
+    assert.equal(run.status, 'active');
+    clock.now += EXPEDITION_PAYMENT_GRACE_MS;
+    await charging.reconcilePayments();
+    await charging.reconcilePayments();
+    assert.equal(await world.moneyOf('alice'), 80);
+    assert.equal((await world.burnLogs('alice')).length, 1);
+    assert.equal((await ExpeditionRunModel.findOne({ runId: run.runId }).lean())?.paymentLogged, true);
   });
 });

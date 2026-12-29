@@ -1,6 +1,6 @@
-import { DEFAULT_EXPEDITION_RULES, type ExpeditionRules, type ExpeditionRun } from '../expedition.types';
+import { DEFAULT_EXPEDITION_RULES, type ExpeditionCancelReason, type ExpeditionRules, type ExpeditionRun } from '../expedition.types';
 import type { DrawableMountain } from '../services/expedition-draw';
-import { ExpeditionService, type ExpeditionCollection, type ExpeditionRewards } from '../services/expedition.service';
+import { ExpeditionService, type ExpeditionCollection, type ExpeditionDebit, type ExpeditionRewards, type ExpeditionWallet } from '../services/expedition.service';
 import { activeKey, newRunRecord, type ExpeditionRunStore } from '../services/expedition.store';
 
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -41,6 +41,41 @@ export class MemoryExpeditionStore implements ExpeditionRunStore {
       .sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime())
       .slice(0, limit)
       .map(run => this.copy(run));
+  }
+
+  async confirmPayment(runId: string, at: Date) {
+    await tick();
+    const run = this.runs.get(runId);
+    if (!run || run.status !== 'paying') return false;
+    Object.assign(run, { status: 'active', paidAt: at });
+    return true;
+  }
+
+  async cancelPayment(runId: string, reason: ExpeditionCancelReason, at: Date) {
+    await tick();
+    const run = this.runs.get(runId);
+    if (!run || run.status !== 'paying') return false;
+    Object.assign(run, { status: 'cancelled', activeKey: null, cancelReason: reason, cancelledAt: at });
+    return true;
+  }
+
+  async unpaid(startedBefore: Date, limit: number) {
+    return [...this.runs.values()]
+      .filter(run => run.status === 'paying' && run.startedAt <= startedBefore)
+      .slice(0, limit)
+      .map(run => this.copy(run));
+  }
+
+  async unloggedPayments(paidBefore: Date, limit: number) {
+    return [...this.runs.values()]
+      .filter(run => run.paidAt !== null && run.paidAt <= paidBefore && !run.paymentLogged)
+      .slice(0, limit)
+      .map(run => this.copy(run));
+  }
+
+  async markPaymentLogged(runId: string) {
+    const run = this.runs.get(runId);
+    if (run) run.paymentLogged = true;
   }
 
   async fixArrival(runId: string, arrivedNew: boolean) {
@@ -159,6 +194,42 @@ export class MemoryRewards implements ExpeditionRewards {
   }
 }
 
+/** Soldes en mémoire, mêmes règles que `debitExpeditionOnce` : un reçu de débit ou d'annulation par départ, posé en une écriture. */
+export class MemoryWallet implements ExpeditionWallet {
+  readonly money = new Map<string, number>();
+  readonly receipts = new Map<string, 'debit' | 'void'>();
+  readonly burns: { userId: string; amount: number; runId: string }[] = [];
+  failNextDebitAfterWrite = false;
+
+  async debit(userId: string, amount: number, runId: string): Promise<ExpeditionDebit> {
+    await tick();
+    const receipt = this.receipts.get(runId);
+    if (receipt) return receipt === 'debit' ? 'debited' : 'voided';
+    if ((this.money.get(userId) ?? 0) < amount) return 'funds';
+    this.money.set(userId, (this.money.get(userId) ?? 0) - amount);
+    this.receipts.set(runId, 'debit');
+    if (this.failNextDebitAfterWrite) {
+      this.failNextDebitAfterWrite = false;
+      throw new Error('acquittement perdu');
+    }
+    return 'debited';
+  }
+
+  async closeUnpaid(_userId: string, runId: string) {
+    await tick();
+    if (!this.receipts.has(runId)) this.receipts.set(runId, 'void');
+    return this.receipts.get(runId) === 'debit' ? ('paid' as const) : ('voided' as const);
+  }
+
+  async logDebit(run: ExpeditionRun) {
+    if (!this.burns.some(burn => burn.runId === run.runId)) this.burns.push({ userId: run.userId, amount: run.price, runId: run.runId });
+  }
+
+  async balance(userId: string) {
+    return this.money.get(userId) ?? 0;
+  }
+}
+
 export const TEST_MOUNTAINS: readonly Omit<DrawableMountain, 'owned'>[] = [
   { id: 'Mont_Ventoux', rarity: 'common' },
   { id: 'Puy_de_Dome', rarity: 'common' },
@@ -172,21 +243,25 @@ export interface ExpeditionWorld {
   store: MemoryExpeditionStore;
   collection: MemoryCollection;
   rewards: MemoryRewards;
+  wallet: MemoryWallet;
   clock: { now: number };
   failures: unknown[];
   setRules(rules: ExpeditionRules): void;
 }
 
-export function expeditionWorld({ random = () => 0, now = Date.UTC(2026, 11, 29, 12) } = {}): ExpeditionWorld {
+export function expeditionWorld({ random = () => 0, now = Date.UTC(2026, 11, 29, 12), chargePrices = false } = {}): ExpeditionWorld {
   const store = new MemoryExpeditionStore();
   const collection = new MemoryCollection(TEST_MOUNTAINS);
   const rewards = new MemoryRewards();
+  const wallet = new MemoryWallet();
   const clock = { now };
   const failures: unknown[] = [];
   let rules = DEFAULT_EXPEDITION_RULES;
   let ids = 0;
   const service = new ExpeditionService({
     store,
+    wallet,
+    chargePrices,
     rules: async () => rules,
     collection,
     rewards,
@@ -202,6 +277,7 @@ export function expeditionWorld({ random = () => 0, now = Date.UTC(2026, 11, 29,
     store,
     collection,
     rewards,
+    wallet,
     clock,
     failures,
     setRules: next => {
