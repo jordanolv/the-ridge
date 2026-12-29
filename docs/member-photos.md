@@ -130,6 +130,23 @@ configuration sauvegardée, retirer `PHOTOS_DIR` et le montage. Le dossier `/srv
 `member_photos` restent inertes ; les effacer ne se fait qu'avec l'accord de Jordan. Retirer seulement `PHOTOS_DIR`
 (puis redémarrer) ferme le dépôt sans toucher aux photos existantes.
 
+## Annonce `/annonce-photos`
+
+`/annonce-photos` publie, dans le salon où elle est lancée, un embed qui invite les membres à envoyer 2 à 3 portraits nets
+et individuels, rappelle la confidentialité et porte un seul bouton **Upload photo** (`activity:open:photos`). Chaque
+membre qui clique ouvre *Mes photos* dans sa propre session Activity (intention de lancement enregistrée pour lui seul).
+L'embed ne mentionne personne (`allowedMentions` vide) et ne contient aucune photo.
+
+- Réservée à `OWNER_DISCORD_ID` : tout autre compte, ou tout le monde si la variable est vide, reçoit un refus privé et
+  rien n'est publié. La commande est en plus masquée aux non-administrateurs (`default_member_permissions`).
+- Salon textuel ou vocal seulement (pas de fil : le bouton n'y lance pas l'Activity). Le bot a besoin de *Voir le salon*,
+  *Envoyer des messages* et *Intégrer des liens* ; sinon, refus privé et rien n'est envoyé. Les membres ont besoin de
+  *Utiliser les activités* dans ce salon.
+- Enregistrement : les commandes slash sont envoyées à la guilde `GUILD_ID` au démarrage seulement si
+  `AUTO_DEPLOY_COMMANDS=true` dans l'env de l'application. Si la variable est déjà active, le redéploiement suffit ;
+  sinon, l'activer le temps d'un redémarrage. Un client Discord ouvert peut demander un rechargement (Ctrl+R) avant
+  d'afficher la commande.
+
 ## Reprise dans `dev`
 
 Cette branche part de `main`. Après fusion, ramener `main` dans `dev` par une PR (`git merge origin/main` sur une branche
