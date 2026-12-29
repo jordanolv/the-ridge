@@ -101,10 +101,9 @@ const SCENE: RefugeScene = {
   now: new Date('2026-12-28T09:00:00Z'),
   bannerName: 'refuge-abc.jpg',
   program: [{ emoji: '❓', title: 'Quiz du jour', detail: 'réponses à 22h', startsAt: new Date('2026-12-28T12:00:00Z'), live: false }],
-  campfire: { channels: [{ id: '42', humans: 2 }] },
 };
 
-test('scène : bannière en tête, titre, Topo puis Veillée, et les mêmes boutons qu’avant', () => {
+test('scène : bannière en tête, titre, Topo, pas de Veillée, et les mêmes boutons qu’avant', () => {
   const settings = defaultRefugeSettings();
   const json = refugePanel(settings, undefined, SCENE).toJSON();
   assert.equal(json.accent_color, REFUGE_ACCENT_COLOR);
@@ -114,15 +113,15 @@ test('scène : bannière en tête, titre, Topo puis Veillée, et les mêmes bout
   assert.ok(banner.items[0].description);
   assert.ok(header.type === ComponentType.TextDisplay && header.content.startsWith('## 🏔️ Le Refuge'));
   const texts = json.components.flatMap(component => (component.type === ComponentType.TextDisplay ? [component.content] : []));
-  assert.ok(texts.findIndex(content => content.includes('Topo du jour')) < texts.findIndex(content => content.includes('Veillée')));
+  assert.ok(texts.some(content => content.includes('Topo du jour')));
+  assert.ok(!texts.some(content => content.includes('Veillée')));
   assert.deepEqual(buttonIds(json), buttonIds(refugePanel(settings).toJSON()));
 });
 
-test('scène sans bannière ni Veillée : le reste s’affiche, rien de cassé', () => {
-  const json = refugePanel(defaultRefugeSettings(), undefined, { ...SCENE, bannerName: null, campfire: null }).toJSON();
+test('scène sans bannière : le reste s’affiche, rien de cassé', () => {
+  const json = refugePanel(defaultRefugeSettings(), undefined, { ...SCENE, bannerName: null }).toJSON();
   assert.notEqual(json.components[0].type, ComponentType.MediaGallery);
   assert.match(JSON.stringify(json), /Topo du jour/);
-  assert.doesNotMatch(JSON.stringify(json), /Veillée/);
 });
 
 function componentCount(component: { components?: unknown[]; accessory?: unknown }): number {

@@ -7,7 +7,6 @@ import { isRocketLeagueEnabled } from '../../../shared/config/features';
 import type { RefugeScene } from '../refuge-scene.types';
 import type { RefugeActionKey, RefugeSettings } from '../refuge.types';
 import { topoText } from './refuge-topo.view';
-import { veilleeText } from './refuge-veillee.view';
 
 export const MAX_PANEL_ROWS = 5;
 export const MAX_BUTTONS_PER_ROW = 5;
@@ -61,8 +60,9 @@ const gap = (container: ContainerBuilder, divider = false) =>
   container.addSeparatorComponents(separator => separator.setDivider(divider).setSpacing(SeparatorSpacingSize.Small));
 
 function addScene(container: ContainerBuilder, scene: RefugeScene): void {
-  const blocks = [scene.program && topoText(scene.program, scene.now), scene.campfire && veilleeText(scene.campfire)].filter((block): block is string => Boolean(block));
-  for (const block of blocks) gap(container, true).addTextDisplayComponents(text => text.setContent(block));
+  if (!scene.program) return;
+  const topo = topoText(scene.program, scene.now);
+  gap(container, true).addTextDisplayComponents(text => text.setContent(topo));
 }
 
 export function refugePanel(settings: RefugeSettings, catalog: readonly RefugePanelSection[] = activeRefugeSections(), scene: RefugeScene | null = null): ContainerBuilder {
