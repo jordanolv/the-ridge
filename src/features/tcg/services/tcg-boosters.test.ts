@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultTcgBoosterSlots, effectiveTcgSlot, guaranteedTcgSlot, tcgRarityRank, type TcgRarity } from '../tcg.types';
+import { defaultTcgBoosterSlots, effectiveTcgSlot, tcgRarityRank, type TcgRarity } from '../tcg.types';
 import { MemoryTcgInventory, MemoryTcgOpeningStore, MemoryTcgPurchaseStore, MemoryTcgShopWeeks, MemoryTcgWallet } from '../testing/tcg-opening-fakes';
 import { MemoryTcgBoosters } from '../testing/tcg-booster-fakes';
 import { MemoryTcgTransitionWorld } from '../testing/tcg-fakes';
@@ -45,8 +45,8 @@ const highest = (max: number) => max - 1;
 test('booster par défaut : 5 cartes, aucun emplacement ne garantit une Rare ou mieux', () => {
   const slots = defaultTcgBoosterSlots();
   assert.equal(slots.length, 5);
-  assert.equal(guaranteedTcgSlot(slots, 'standard'), -1);
-  assert.equal(guaranteedTcgSlot(slots, 'archive'), -1);
+  assert.equal(tcgGuaranteeError(slots, 'standard'), null);
+  assert.equal(tcgGuaranteeError(slots, 'archive'), null);
   for (const slot of slots) assert.ok(slot.weights.some(({ rarity }) => tcgRarityRank(rarity) < RARE_RANK));
   const random = seeded(7);
   for (let round = 0; round < 500; round++) {
@@ -216,7 +216,7 @@ test('configurations existantes : un booster publié avec une Rare garantie se r
     slots: legacySlots,
   };
   const legacy = await store.create(GUILD, legacyFields);
-  assert.equal(guaranteedTcgSlot(legacy.slots, legacy.kind), 3);
+  assert.match(tcgGuaranteeError(legacy.slots, legacy.kind) ?? '', /Emplacement 4/);
 
   const renamed = await service.update(GUILD, legacy.id, { name: 'Première ascension (ancienne)' });
   assert.ok(renamed.ok);

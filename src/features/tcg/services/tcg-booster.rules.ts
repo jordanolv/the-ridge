@@ -81,6 +81,9 @@ export function tcgBoosterFields(input: unknown, current?: TcgBoosterFields): Tc
     if (typeof featured !== 'boolean') fail('Mis en avant : vrai ou faux attendu');
     const kind = oneOf(pick('kind') ?? 'standard', TCG_BOOSTER_KINDS, 'Type');
     const checkedSlots = slots(pick('slots') ?? defaultTcgBoosterSlots());
+    const frozen = current !== undefined && current.status !== 'draft' && kind === current.kind;
+    const guarantee = frozen ? null : tcgGuaranteeError(checkedSlots, kind);
+    if (guarantee) fail(guarantee);
     return {
       name: text(pick('name'), 'Nom', 60, { required: true }),
       description: text(pick('description'), 'Description', 280),
