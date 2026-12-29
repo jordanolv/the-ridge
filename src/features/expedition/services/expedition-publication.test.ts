@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { expeditionWorld } from '../testing/expedition-fakes';
 import type { ExpeditionRun } from '../expedition.types';
-import { ExpeditionPublicationRefusedError, ExpeditionPublicationService } from './expedition-publication.service';
+import { EXPEDITION_NONCE_WINDOW_MS, ExpeditionPublicationNotSentError, ExpeditionPublicationRefusedError, ExpeditionPublicationService } from './expedition-publication.service';
 import { expeditionReturnPayload, type ExpeditionMountainView } from './expedition.view';
 
 const GUILD = 'guild-1';
@@ -112,4 +112,40 @@ test('aucun salon d’activité : le retour reste acquis, l’annonce est sauté
   assert.equal((await world.store.find(run.runId))?.publishStatus, 'skipped');
   assert.equal(reports.length, 1);
   assert.deepEqual(world.collection.ids('alice'), [run.draw.mountainId]);
+});
+
+test('envoi peut-être reçu puis échecs de préparation : la fenêtre du nonce n’est jamais rouverte, aucun second message', async () => {
+  const { world, run } = await settledWorld();
+  const calls: string[] = [];
+  const { service, reports } = publisher(world, async () => {
+    calls.push(calls.length === 0 ? 'réseau' : 'préparation');
+    if (calls.length === 1) throw new Error('réponse perdue');
+    throw new ExpeditionPublicationNotSentError('salon injoignable');
+  });
+  for (let elapsed = 0; elapsed <= EXPEDITION_NONCE_WINDOW_MS * 4; elapsed += 16_000) {
+    await service.publishDue();
+    world.clock.now += 16_000;
+  }
+  const stored = await world.store.find(run.runId);
+  assert.equal(stored?.publishStatus, 'failed');
+  assert.ok(calls.length <= Math.ceil(EXPEDITION_NONCE_WINDOW_MS / 16_000) + 1, `${calls.length} tentatives`);
+  assert.deepEqual(reports, [{ status: 'failed', error: 'issue de l’envoi inconnue, pas de renvoi' }]);
+});
+
+test('bail expiré pendant un envoi : la reprise garde la fenêtre du premier envoi', async () => {
+  const { world, run } = await settledWorld();
+  const leased = await world.store.claimPublication(run.runId, new Date(world.clock.now), new Date(world.clock.now + 30_000), new Date(world.clock.now - EXPEDITION_NONCE_WINDOW_MS));
+  assert.ok(leased);
+  world.clock.now += 31_000;
+  let sends = 0;
+  const { service } = publisher(world, async () => {
+    sends++;
+    throw new ExpeditionPublicationNotSentError('salon injoignable');
+  });
+  for (let elapsed = 0; elapsed <= EXPEDITION_NONCE_WINDOW_MS * 3; elapsed += 16_000) {
+    await service.publishDue();
+    world.clock.now += 16_000;
+  }
+  assert.equal((await world.store.find(run.runId))?.publishStatus, 'failed');
+  assert.ok(sends <= Math.ceil(EXPEDITION_NONCE_WINDOW_MS / 16_000), `${sends} tentatives`);
 });

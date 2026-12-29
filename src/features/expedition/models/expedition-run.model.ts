@@ -30,6 +30,7 @@ export class ExpeditionRunDoc {
   @prop({ default: 0 }) publishAttempts!: number;
   @prop({ type: Date, default: null }) publishLeaseUntil!: Date | null;
   @prop({ type: Date, default: null }) firstPublishAttemptAt!: Date | null;
+  @prop({ default: false }) publishReachedDiscord!: boolean;
   @prop({ type: Date, default: null }) nextAttemptAt!: Date | null;
   @prop({ type: String, default: null }) publishChannelId!: string | null;
   @prop({ type: String, default: null }) publishedMessageId!: string | null;

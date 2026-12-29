@@ -53,7 +53,7 @@ export class ExpeditionPublicationService {
     try {
       channelId ??= await this.deps.channelId(run.guildId);
     } catch (error) {
-      return this.complete(run, leaseUntil, { status: 'pending', channelId: null, nextAttemptAt: new Date(now + RETRY_MS), error: errorText(error), reachedDiscord: false });
+      return this.complete(run, leaseUntil, { status: 'pending', channelId: null, nextAttemptAt: new Date(now + RETRY_MS), error: errorText(error), reachedDiscord: run.publishReachedDiscord });
     }
     if (!channelId) return this.complete(run, leaseUntil, { status: 'skipped', channelId: null, error: 'aucun salon d’activité configuré' });
 
@@ -62,7 +62,7 @@ export class ExpeditionPublicationService {
       return this.complete(run, leaseUntil, { status: 'published', channelId, messageId });
     } catch (error) {
       if (error instanceof ExpeditionPublicationRefusedError) return this.complete(run, leaseUntil, { status: 'failed', channelId, error: error.message });
-      const reachedDiscord = !(error instanceof ExpeditionPublicationNotSentError);
+      const reachedDiscord = run.publishReachedDiscord || !(error instanceof ExpeditionPublicationNotSentError);
       return this.complete(run, leaseUntil, { status: 'pending', channelId, nextAttemptAt: new Date(this.deps.now() + RETRY_MS), error: errorText(error), reachedDiscord });
     }
   }

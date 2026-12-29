@@ -21,6 +21,7 @@ export const newRunRecord = (run: NewExpeditionRun): ExpeditionRun => ({
   publishAttempts: 0,
   publishLeaseUntil: null,
   firstPublishAttemptAt: null,
+  publishReachedDiscord: false,
   nextAttemptAt: null,
   publishChannelId: null,
   publishedMessageId: null,
@@ -37,7 +38,10 @@ export interface ExpeditionRunStore {
   fixArrival(runId: string, arrivedNew: boolean): Promise<ExpeditionRun | null>;
   /** Libère l'emplacement et met la publication en file ; `false` si c'était déjà fait. */
   settle(runId: string, at: Date): Promise<boolean>;
-  /** Prend une publication due, ou reprend une tentative dont le bail a expiré tant que Discord dédoublonne encore son `nonce`. */
+  /**
+   * Prend une publication due, ou reprend une tentative dont le bail a expiré tant que Discord dédoublonne encore son `nonce`.
+   * Une reprise après bail expiré compte comme un envoi peut-être reçu.
+   */
   claimPublication(runId: string, now: Date, leaseUntil: Date, nonceSince: Date): Promise<ExpeditionRun | null>;
   completePublication(runId: string, leaseUntil: Date, outcome: ExpeditionPublicationOutcome): Promise<boolean>;
   duePublications(now: Date, nonceSince: Date, limit: number): Promise<string[]>;

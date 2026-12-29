@@ -5,6 +5,12 @@ import { activeKey, newRunRecord, type ExpeditionRunStore } from '../services/ex
 
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 
+const pendingDue = (run: ExpeditionRun, now: Date, nonceSince: Date) =>
+  run.publishStatus === 'pending' && (!run.nextAttemptAt || run.nextAttemptAt <= now) && (!run.firstPublishAttemptAt || run.firstPublishAttemptAt >= nonceSince);
+
+const leaseExpired = (run: ExpeditionRun, now: Date, nonceSince: Date) =>
+  run.publishStatus === 'publishing' && run.publishLeaseUntil !== null && run.publishLeaseUntil < now && run.firstPublishAttemptAt !== null && run.firstPublishAttemptAt >= nonceSince;
+
 /** Mêmes garanties que la base : une seule clé active par membre, écritures conditionnelles. */
 export class MemoryExpeditionStore implements ExpeditionRunStore {
   readonly runs = new Map<string, ExpeditionRun & { activeKey: string | null }>();
@@ -55,10 +61,15 @@ export class MemoryExpeditionStore implements ExpeditionRunStore {
   async claimPublication(runId: string, now: Date, leaseUntil: Date, nonceSince: Date) {
     const run = this.runs.get(runId);
     if (!run || run.status !== 'settled') return null;
-    const pending = run.publishStatus === 'pending' && (!run.nextAttemptAt || run.nextAttemptAt <= now) && (!run.firstPublishAttemptAt || run.firstPublishAttemptAt >= nonceSince);
-    const expired = run.publishStatus === 'publishing' && run.publishLeaseUntil !== null && run.publishLeaseUntil < now && run.firstPublishAttemptAt !== null && run.firstPublishAttemptAt >= nonceSince;
-    if (!pending && !expired) return null;
-    Object.assign(run, { publishStatus: 'publishing', publishLeaseUntil: leaseUntil, publishAttempts: run.publishAttempts + 1, firstPublishAttemptAt: run.firstPublishAttemptAt ?? now });
+    const expired = leaseExpired(run, now, nonceSince);
+    if (!pendingDue(run, now, nonceSince) && !expired) return null;
+    Object.assign(run, {
+      publishStatus: 'publishing',
+      publishLeaseUntil: leaseUntil,
+      publishAttempts: run.publishAttempts + 1,
+      firstPublishAttemptAt: run.firstPublishAttemptAt ?? now,
+      publishReachedDiscord: run.publishReachedDiscord || expired,
+    });
     return this.copy(run);
   }
 
@@ -72,6 +83,7 @@ export class MemoryExpeditionStore implements ExpeditionRunStore {
       publishedMessageId: outcome.status === 'published' ? outcome.messageId : null,
       publishError: outcome.status === 'published' ? null : outcome.error,
       nextAttemptAt: outcome.status === 'pending' ? outcome.nextAttemptAt : null,
+      ...(outcome.status === 'pending' && outcome.reachedDiscord ? { publishReachedDiscord: true } : {}),
       ...(outcome.status === 'pending' && !outcome.reachedDiscord ? { firstPublishAttemptAt: null } : {}),
     });
     return true;
@@ -79,7 +91,7 @@ export class MemoryExpeditionStore implements ExpeditionRunStore {
 
   async duePublications(now: Date, nonceSince: Date) {
     return [...this.runs.values()]
-      .filter(run => run.status === 'settled' && run.publishStatus === 'pending' && (!run.nextAttemptAt || run.nextAttemptAt <= now) && (!run.firstPublishAttemptAt || run.firstPublishAttemptAt >= nonceSince))
+      .filter(run => run.status === 'settled' && (pendingDue(run, now, nonceSince) || leaseExpired(run, now, nonceSince)))
       .map(run => run.runId);
   }
 

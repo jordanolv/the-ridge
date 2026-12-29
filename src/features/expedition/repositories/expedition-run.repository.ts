@@ -19,6 +19,7 @@ function toRun(doc: ExpeditionRunDoc): ExpeditionRun {
     publishAttempts: doc.publishAttempts ?? 0,
     publishLeaseUntil: doc.publishLeaseUntil ?? null,
     firstPublishAttemptAt: doc.firstPublishAttemptAt ?? null,
+    publishReachedDiscord: doc.publishReachedDiscord ?? false,
     nextAttemptAt: doc.nextAttemptAt ?? null,
     publishChannelId: doc.publishChannelId ?? null,
     publishedMessageId: doc.publishedMessageId ?? null,
@@ -90,6 +91,7 @@ export const ExpeditionRunRepository: ExpeditionRunStore = {
             publishLeaseUntil: leaseUntil,
             publishAttempts: { $add: [{ $ifNull: ['$publishAttempts', 0] }, 1] },
             firstPublishAttemptAt: { $ifNull: ['$firstPublishAttemptAt', now] },
+            publishReachedDiscord: { $or: [{ $ifNull: ['$publishReachedDiscord', false] }, { $eq: ['$publishStatus', 'publishing'] }] },
           },
         },
       ],
@@ -106,6 +108,7 @@ export const ExpeditionRunRepository: ExpeditionRunStore = {
       publishedMessageId: outcome.status === 'published' ? outcome.messageId : null,
       publishError: outcome.status === 'published' ? null : outcome.error,
       nextAttemptAt: outcome.status === 'pending' ? outcome.nextAttemptAt : null,
+      ...(outcome.status === 'pending' && outcome.reachedDiscord ? { publishReachedDiscord: true } : {}),
       ...(outcome.status === 'pending' && !outcome.reachedDiscord ? { firstPublishAttemptAt: null } : {}),
     };
     const res = await ExpeditionRunModel.updateOne({ runId, publishStatus: 'publishing', publishLeaseUntil: leaseUntil }, { $set: patch });

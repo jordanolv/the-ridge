@@ -84,6 +84,8 @@ export interface ExpeditionRun {
   publishAttempts: number;
   publishLeaseUntil: Date | null;
   firstPublishAttemptAt: Date | null;
+  /** Une tentative a peut-être atteint Discord : la fenêtre du `nonce` court depuis la première, quoi qu'il arrive ensuite. */
+  publishReachedDiscord: boolean;
   nextAttemptAt: Date | null;
   publishChannelId: string | null;
   publishedMessageId: string | null;

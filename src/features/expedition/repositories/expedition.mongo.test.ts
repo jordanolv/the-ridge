@@ -1,10 +1,7 @@
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import UserMountainsModel from '../../peak-hunters/models/user-mountains.model';
-import { UserMountainsRepository } from '../../peak-hunters/repositories/user-mountains.repository';
-import TcgUserInventoryModel from '../../tcg/models/tcg-user-inventory.model';
-import { TcgInventoryRepository } from '../../tcg/repositories/tcg-inventory.repository';
+import { mongoExpeditionWorld } from '../../../shared/testing/expedition-mongo';
 import { DEFAULT_EXPEDITION_RULES } from '../expedition.types';
 import ExpeditionRunModel from '../models/expedition-run.model';
 import { ExpeditionService } from '../services/expedition.service';
@@ -18,21 +15,13 @@ const PER_BOOSTER = 20;
 describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB_TEST_URI absent' }, () => {
   const clock = { now: Date.UTC(2026, 11, 29, 12) };
   let ids = 0;
-  const rarityOf = (id: string) => TEST_MOUNTAINS.find(mountain => mountain.id === id)!.rarity;
+  const world = mongoExpeditionWorld(GUILD, TEST_MOUNTAINS, PER_BOOSTER);
 
   const service = new ExpeditionService({
     store: ExpeditionRunRepository,
     rules: async () => DEFAULT_EXPEDITION_RULES,
-    collection: {
-      async mountains(userId) {
-        const doc = await UserMountainsRepository.getByUserId(userId);
-        const owned = new Set((doc?.unlockedMountains ?? []).map(entry => entry.mountainId));
-        return TEST_MOUNTAINS.map(mountain => ({ ...mountain, owned: owned.has(mountain.id) }));
-      },
-      owns: (userId, mountainId) => UserMountainsRepository.isUnlocked(userId, mountainId),
-      unlock: (userId, mountainId, at) => UserMountainsRepository.unlockOnce(userId, mountainId, rarityOf(mountainId), at),
-    },
-    rewards: { credit: (userId, reward, receipt) => TcgInventoryRepository.creditRewardOnce(GUILD, userId, reward, receipt, PER_BOOSTER) },
+    collection: world.collection,
+    rewards: world.rewards,
     random: () => 0.01,
     now: () => clock.now,
     newRunId: () => `run-${process.pid}-${++ids}`,
@@ -43,7 +32,7 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
 
   before(async () => {
     await mongoose.connect(MONGO_URI!, { dbName: `the-ridge-test-expedition-${process.pid}` });
-    await Promise.all([ExpeditionRunModel.syncIndexes(), UserMountainsModel.syncIndexes(), TcgUserInventoryModel.syncIndexes()]);
+    await Promise.all([ExpeditionRunModel.syncIndexes(), world.syncIndexes()]);
   });
 
   after(async () => {
@@ -52,7 +41,7 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
   });
 
   beforeEach(async () => {
-    await Promise.all([ExpeditionRunModel.deleteMany({}), UserMountainsModel.deleteMany({}), TcgUserInventoryModel.deleteMany({})]);
+    await Promise.all([ExpeditionRunModel.deleteMany({}), world.clear()]);
     clock.now = Date.UTC(2026, 11, 29, 12);
   });
 
@@ -64,7 +53,7 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
   });
 
   test('retour : collection et anciens stocks intacts, montagne ajoutée et gains TCG versés une seule fois', async () => {
-    await UserMountainsModel.create({
+    await world.seedCollection({
       userId: 'alice',
       unlockedMountains: [{ mountainId: 'Mont_Ventoux', unlockedAt: new Date(Date.UTC(2025, 0, 1)), rarity: 'common' }],
       sentierPacks: 2,
@@ -72,7 +61,7 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
       sommetTickets: 3,
       fragments: 17,
     });
-    await TcgUserInventoryModel.create({ guildId: GUILD, userId: 'alice', fragments: 15 });
+    await world.seedInventory('alice', 15);
 
     const { run } = await service.launch(GUILD, 'alice', 'sommet');
     clock.now = run.endsAt.getTime();
@@ -80,7 +69,7 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
     assert.equal(settled.reduce((sum, count) => sum + count, 0), 1);
     assert.equal(await service.settle({ ...run, arrivedNew: true }), false, 'un rejeu après le retour ne fait rien');
 
-    const collection = await UserMountainsModel.findOne({ userId: 'alice' }).lean();
+    const collection = await world.collectionOf('alice');
     assert.deepEqual(
       collection?.unlockedMountains.map(entry => entry.mountainId),
       ['Mont_Ventoux', run.draw.mountainId],
@@ -92,7 +81,7 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
       'les anciens stocks restent en place pour la bascule TCG',
     );
 
-    const inventory = await TcgUserInventoryModel.findOne({ guildId: GUILD, userId: 'alice' }).lean();
+    const inventory = await world.inventoryOf('alice');
     const total = 15 + run.draw.fragments;
     assert.equal(inventory?.fragments, total % PER_BOOSTER);
     assert.equal(inventory?.transitionBoosters, Math.floor(total / PER_BOOSTER) + 1, 'palier de fragments converti et booster tiré, versés une fois');
@@ -101,11 +90,11 @@ describe('Expédition sur une vraie Mongo', { skip: MONGO_URI ? false : 'MONGODB
   });
 
   test('membre sans document : la collection est créée au retour, sans toucher aux autres membres', async () => {
-    await UserMountainsModel.create({ userId: 'bob', unlockedMountains: [{ mountainId: 'Everest', unlockedAt: new Date(), rarity: 'legendary' }] });
+    await world.seedCollection({ userId: 'bob', unlockedMountains: [{ mountainId: 'Everest', unlockedAt: new Date(), rarity: 'legendary' }] });
     const { run } = await service.launch(GUILD, 'carla', 'sentier');
     clock.now = run.endsAt.getTime();
     await service.settleDue();
-    assert.deepEqual((await UserMountainsModel.findOne({ userId: 'carla' }).lean())?.unlockedMountains.map(entry => entry.mountainId), [run.draw.mountainId]);
-    assert.deepEqual((await UserMountainsModel.findOne({ userId: 'bob' }).lean())?.unlockedMountains.map(entry => entry.mountainId), ['Everest']);
+    assert.deepEqual((await world.collectionOf('carla'))?.unlockedMountains.map(entry => entry.mountainId), [run.draw.mountainId]);
+    assert.deepEqual((await world.collectionOf('bob'))?.unlockedMountains.map(entry => entry.mountainId), ['Everest']);
   });
 });
