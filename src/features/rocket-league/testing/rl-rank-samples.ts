@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { LeaderboardView, MemberProfile, PlaylistRank, PodiumView, RankCardView } from '../rl-ranks.types';
 
-const logo = () => readFileSync(path.join(process.cwd(), 'assets', 'profile-card', 'logo.png'));
+const avatar = () => readFileSync(path.join(process.cwd(), 'assets', 'profile-card', 'level.png'));
 
-export const sampleMember = (id: string, name: string, withAvatar = true): MemberProfile => ({ discordId: id, name, avatar: withAvatar ? logo() : null });
+export const sampleMember = (id: string, name: string, withAvatar = true): MemberProfile => ({ discordId: id, name, avatar: withAvatar ? avatar() : null });
 
 const rank = (playlist: PlaylistRank['playlist'], tier: number, division: number, mmr: number, winStreak = 0): PlaylistRank =>
   ({ playlist, tier, division, mmr, matches: 0, winStreak });

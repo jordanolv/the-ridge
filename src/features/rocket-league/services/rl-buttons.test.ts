@@ -11,6 +11,7 @@ import { RL_TOURNAMENT_BUTTON_PREFIX } from '../rocket-league.constants';
 const NOW = 1_797_400_000;
 
 const payloads = new Map<string, unknown>();
+const BOT_AVATAR = 'https://cdn.discordapp.com/avatars/1/bot.png';
 
 function interactionIn(
   channel: FakeChannel,
@@ -20,7 +21,8 @@ function interactionIn(
   messageAuthor: string | null = null,
 ) {
   const message = { interactionMetadata: messageAuthor ? { user: { id: messageAuthor } } : null };
-  const interaction = { customId, user: { id: clicker }, message, channel, deferred: false, replied: false };
+  const client = { user: { displayAvatarURL: () => BOT_AVATAR } };
+  const interaction = { customId, user: { id: clicker }, message, channel, client, deferred: false, replied: false };
   const record = (name: string) => async (payload?: unknown) => {
     channel.events.push(name);
     if (failures[name]) throw failures[name];
@@ -183,7 +185,8 @@ test('un ancien message de boutique (texte et image en pièce jointe) devient l 
   assert.deepEqual(payload.attachments, []);
   assert.equal(payload.embeds[0].data.title, 'Vitrine (2026-12-16)');
   assert.equal(payload.embeds[0].data.image?.url, 'attachment://boutique-rl-2-1.png');
-  assert.deepEqual(payload.files.map((file) => file.name), ['boutique-rl-2-1.png', 'the-ridge.png']);
+  assert.deepEqual(payload.files.map((file) => file.name), ['boutique-rl-2-1.png']);
+  assert.equal(payload.embeds[0].data.thumbnail?.url, BOT_AVATAR);
 });
 
 test('un bouton d une boutique purgée répond en éphémère sans toucher au message', async () => {

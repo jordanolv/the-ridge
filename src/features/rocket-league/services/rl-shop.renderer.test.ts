@@ -9,7 +9,7 @@ import { longShop, sparseShop, type ShopScenario } from '../testing/rl-shop-samp
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const NOW_S = Date.UTC(2026, 11, 16, 20, 0) / 1000;
-const picture = readFileSync(path.join(process.cwd(), 'assets', 'profile-card', 'logo.png'));
+const picture = readFileSync(path.join(process.cwd(), 'assets', 'profile-card', 'level.png'));
 
 const line = (i: number, overrides: Partial<ShopLine> = {}): ShopLine => ({
   name: `Objet ${i}`, productId: i, slot: 'Wheels', description: null, rarity: 'Exotic', paint: 'Titanium White', paintHex: 'FFFFFF',

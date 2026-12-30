@@ -7,7 +7,7 @@ import { RANK_CARD_WIDTH, leaderboardHeight, leaderboardNode, podiumHeight, podi
 import { SHOP_IMAGE_WIDTH, shopPageHeight, shopPageNode, type ShopPage } from './rl-shop.card';
 
 async function render(height: number, content: (logo: Buffer | null) => CardNode): Promise<Buffer> {
-  const logo = await shopLogo();
+  const logo = shopLogo();
   return renderCard((background) => sceneNode(RANK_CARD_WIDTH, height, background, content(logo)), RANK_CARD_WIDTH, height);
 }
 

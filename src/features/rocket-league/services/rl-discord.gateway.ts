@@ -8,7 +8,7 @@ import { RlTournamentRepository } from '../repositories/rl-tournament.repository
 import { tournamentComponents } from './rl-views';
 import { shopMessage } from './rl-shop.views';
 import { RlChannelDirectory, reopenArchivedThread } from './rl-channels';
-import { shopLogo } from './rl-shop.logo';
+import { shopThumbnail } from './rl-shop.logo';
 import { contextualTargetOf, withRefugeContextualButtons } from '../../../shared/refuge/refuge-contextual-buttons';
 
 export const rlChannels = new RlChannelDirectory(
@@ -99,7 +99,7 @@ export const RlDiscord: RlDiscordGateway = {
 
   async postShop(channelId, view) {
     const channel = await rlChannels.openForPosting(channelId, 'shop');
-    const message = shopMessage(view, await shopLogo(), { includeActivityButton: !channel.isThread() });
+    const message = shopMessage(view, shopThumbnail(channel.client), { includeActivityButton: !channel.isThread() });
     await channel.send({
       ...message,
       components: await withRefugeContextualButtons(message.components, 'rl-shop', contextualTargetOf(channel)),

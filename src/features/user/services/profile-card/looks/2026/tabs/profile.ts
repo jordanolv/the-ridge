@@ -72,7 +72,7 @@ export const profileLook2026 = defineTabLook<ProfileData>({
       ),
       panel(PANELS.profile, style, { justifyContent: 'center', paddingTop: 16 }, profileHeader(data.avatar, data.pseudo, data.bio, PANELS.profile.width - 50)),
       ...STATS.map(stat => statCard(PANELS[stat.panel], style, stat.icon, typeof stat.label === 'function' ? stat.label() : stat.label, stat.value(data), stat.size)),
-      panel(PANELS.logo, style, { alignItems: 'center', justifyContent: 'center' }, image(iconSrc('logo'), { width: 162, height: 168 })),
+      panel(PANELS.logo, style, { alignItems: 'center', justifyContent: 'center' }, image(iconSrc('logo'), { width: 200, height: 168, objectFit: 'contain' })),
     );
   },
 });

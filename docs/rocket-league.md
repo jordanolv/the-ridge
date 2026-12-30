@@ -243,7 +243,7 @@ Un **embed** classique aux couleurs du serveur, puis les boutons de vitrine :
   se lisait comme un objet nommé « expiration » ;
 - l'image de la vitrine (`attachment://boutique-rl-<section>-<page>.png`), une page par embed
   si la vitrine en compte plusieurs ;
-- vignette : le logo The Ridge (`assets/profile-card/logo.png`, joint sous `the-ridge.png`) ;
+- vignette : l'avatar du bot (`shopThumbnail`, URL du CDN Discord, rien de joint) ;
 - couleur `#55CCFC` (`DEFAULT_COLOR`), pied de page « The Ridge · Boutique Rocket League »
   avec l'heure du relevé (`takenAt`) sous le dernier embed.
 

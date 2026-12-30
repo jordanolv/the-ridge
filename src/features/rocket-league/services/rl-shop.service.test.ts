@@ -130,7 +130,7 @@ test('Prime en panne : rien n est posté, l erreur est journalisée et un nouvel
   assert.equal(h.discord.shops.length, 1);
 });
 
-const LOGO = Buffer.from('logo');
+const THUMBNAIL = 'https://cdn.discordapp.com/avatars/1/bot.png';
 const SHOP_COLOR = 0x55ccfc;
 const FOOTER = 'The Ridge · Boutique Rocket League';
 const credits = (amount: number) => amount.toLocaleString('fr-FR');
@@ -145,11 +145,11 @@ function buttonsOf(message: ReturnType<typeof shopMessage>) {
     }));
 }
 
-test('la boutique part en un embed : titre daté, fourchette de prix, expirations, image, logo et heure', async () => {
+test('la boutique part en un embed : titre daté, fourchette de prix, expirations, image, avatar du bot et heure', async () => {
   const h = shopHarness();
   await h.services.shop.tick();
   const { view } = h.discord.shops[0];
-  const message = shopMessage(view, LOGO);
+  const message = shopMessage(view, THUMBNAIL);
 
   assert.equal(message.embeds.length, 1);
   const embed = message.embeds[0].toJSON();
@@ -161,10 +161,10 @@ test('la boutique part en un embed : titre daté, fourchette de prix, expiration
     { name: 'Expiration des objets du jour', value: `<t:${ROTATION}:f>`, inline: true },
   ]);
   assert.equal(embed.image?.url, 'attachment://boutique-rl-1-1.png');
-  assert.equal(embed.thumbnail?.url, 'attachment://the-ridge.png');
+  assert.equal(embed.thumbnail?.url, THUMBNAIL);
   assert.equal(embed.footer?.text, FOOTER);
   assert.equal(embed.timestamp, new Date(WINTER_21H * 1000).toISOString());
-  assert.deepEqual(message.files.map((file) => file.name), ['boutique-rl-1-1.png', 'the-ridge.png']);
+  assert.deepEqual(message.files.map((file) => file.name), ['boutique-rl-1-1.png']);
   assert.ok(!JSON.stringify(embed).toLowerCase().includes('garage'));
 });
 
@@ -173,7 +173,7 @@ test('un bouton par boutique sous l embed, celle affichée désactivée', async 
   await h.services.shop.tick();
   const { view } = h.discord.shops[0];
 
-  assert.deepEqual(buttonsOf(shopMessage(view, LOGO)), [
+  assert.deepEqual(buttonsOf(shopMessage(view, THUMBNAIL)), [
     { label: 'Boutique du jour', style: ButtonStyle.Primary, disabled: true, target: { snapshotId: view.snapshot.id, sectionIndex: 0 } },
     { label: 'SUPERSONIC CUSTOMS', style: ButtonStyle.Secondary, disabled: false, target: { snapshotId: view.snapshot.id, sectionIndex: 1 } },
   ]);
@@ -183,7 +183,7 @@ test('changer de vitrine change le titre, la fourchette, les expirations, l imag
   const h = shopHarness();
   await h.services.shop.tick();
   const view = await h.services.shop.view(h.discord.shops[0].view.snapshot.id, 1);
-  const message = shopMessage(view!, LOGO);
+  const message = shopMessage(view!, THUMBNAIL);
   const embed = message.embeds[0].toJSON();
 
   assert.equal(embed.title, 'SUPERSONIC CUSTOMS (2026-12-16)');
@@ -192,13 +192,13 @@ test('changer de vitrine change le titre, la fourchette, les expirations, l imag
     { name: 'Expiration de la vitrine', value: `<t:${ROTATION}:f>`, inline: true },
   ]);
   assert.equal(embed.image?.url, 'attachment://boutique-rl-2-1.png');
-  assert.deepEqual(message.files.map((file) => file.name), ['boutique-rl-2-1.png', 'the-ridge.png']);
+  assert.deepEqual(message.files.map((file) => file.name), ['boutique-rl-2-1.png']);
   assert.deepEqual(buttonsOf(message).map((button) => button.disabled), [false, true]);
 });
 
 test('une vitrine en plusieurs images : une image par embed, pied de page sous la dernière', () => {
   const view = { snapshot: snapshotOf([{ title: 'Boutique du jour', lines: [LINE] }]), sectionIndex: 0, images: [Buffer.from('a'), Buffer.from('b'), Buffer.from('c')] };
-  const embeds = shopMessage(view, LOGO).embeds.map((embed) => embed.toJSON());
+  const embeds = shopMessage(view, THUMBNAIL).embeds.map((embed) => embed.toJSON());
 
   assert.deepEqual(embeds.map((embed) => embed.image?.url), [1, 2, 3].map((page) => `attachment://boutique-rl-1-${page}.png`));
   assert.ok(embeds.every((embed) => embed.color === SHOP_COLOR));
@@ -231,12 +231,12 @@ test('si l image ne se rend pas, la boutique part quand même : même embed d en
   const { view } = h.discord.shops[0];
   assert.equal(view.images, null);
   assert.equal(h.logs[0].level, 'warning');
-  const message = shopMessage(view, LOGO);
-  assert.deepEqual(message.files.map((file) => file.name), ['the-ridge.png']);
+  const message = shopMessage(view, THUMBNAIL);
+  assert.deepEqual(message.files.map((file) => file.name), []);
   const [header, items, extra] = message.embeds.map((embed) => embed.toJSON());
   assert.equal(header.title, 'Boutique du jour (2026-12-16)');
   assert.equal(header.image, undefined);
-  assert.equal(header.thumbnail?.url, 'attachment://the-ridge.png');
+  assert.equal(header.thumbnail?.url, THUMBNAIL);
   assert.deepEqual(header.fields?.map((field) => field.name), ['Fourchette de prix', 'Expiration des objets à la une', 'Expiration des objets du jour']);
   assert.equal(extra, undefined);
   assert.equal(items.color, SHOP_COLOR);
@@ -251,7 +251,7 @@ test('si l image ne se rend pas, la boutique part quand même : même embed d en
   assert.equal(buttonsOf(message).length, 2);
 });
 
-test('sans logo, l embed part sans vignette ni pièce jointe en trop', () => {
+test('sans avatar du bot, l embed part sans vignette ni pièce jointe en trop', () => {
   const message = shopMessage({ snapshot: snapshotOf([{ title: 'Boutique du jour', lines: [LINE] }]), sectionIndex: 0, images: [Buffer.from('png')] }, null);
   assert.equal(message.embeds[0].data.thumbnail, undefined);
   assert.deepEqual(message.files.map((file) => file.name), ['boutique-rl-1-1.png']);
@@ -288,19 +288,19 @@ test('les identifiants de bouton se relisent et refusent le reste', () => {
 });
 
 test('une seule boutique : pas de boutons ; au-delà de 25, les suivantes ne sont pas proposées', () => {
-  const one = shopMessage({ snapshot: snapshotOf([{ title: 'Boutique du jour', lines: [LINE] }]), sectionIndex: 0, images: null }, LOGO);
+  const one = shopMessage({ snapshot: snapshotOf([{ title: 'Boutique du jour', lines: [LINE] }]), sectionIndex: 0, images: null }, THUMBNAIL);
   assert.equal(one.components.length, 0);
   const many = shopMessage({
     snapshot: snapshotOf(Array.from({ length: 30 }, (_, i) => ({ title: `Vitrine ${i}`, lines: [LINE] }))),
     sectionIndex: 0, images: [Buffer.from('png')],
-  }, LOGO);
+  }, THUMBNAIL);
   assert.equal(many.components.length, 5);
   assert.ok(many.components.every((row) => row.components.length <= 5));
 });
 
 test('le repli texte tient dans un seul message, même avec beaucoup d objets', () => {
   const lines = Array.from({ length: 80 }, (_, i) => ({ ...LINE, name: `${'x'.repeat(200)}${i}` }));
-  const message = shopMessage({ snapshot: snapshotOf([{ title: 'Boutique du jour', lines }]), sectionIndex: 0, images: null }, LOGO);
+  const message = shopMessage({ snapshot: snapshotOf([{ title: 'Boutique du jour', lines }]), sectionIndex: 0, images: null }, THUMBNAIL);
   assert.ok(message.embeds.length <= 10);
   const chars = message.embeds.reduce((sum, embed) => sum + (embed.data.title?.length ?? 0) + (embed.data.description?.length ?? 0)
     + (embed.data.footer?.text.length ?? 0) + (embed.data.fields ?? []).reduce((n, field) => n + field.name.length + field.value.length, 0), 0);
