@@ -73,7 +73,7 @@ export function panelLayoutErrors({ rows, universes }: RefugePanelLayout): strin
 }
 
 function buttonId(button: RefugePanelButton): string {
-  return button.kind === 'action' ? refugeActionButtonId(button.key) : activityLaunchButtonId(button.view);
+  return button.kind === 'action' ? refugeActionButtonId(button.key) : activityLaunchButtonId(button.view, button.params);
 }
 
 function buttonStyle(button: RefugePanelButton): ButtonStyle {
