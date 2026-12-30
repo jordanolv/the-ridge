@@ -1,11 +1,11 @@
 import { Backpack, CalendarDays, Gamepad2, Palette, PenLine, Save, Sparkles, UserRound } from 'lucide-react';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { HomeSummary } from '../../../src/features/activity/activity.types';
 import type { InventorySummary } from '../../../src/features/activity/inventory.types';
 import type { MyProfileSummary } from '../../../src/features/activity/my-profile.types';
 import meta, { type MyProfileSection } from '../../../src/features/activity/views/me.view';
-import type { MemberPhotosView } from '../../../src/features/member-photos/member-photos.types';
 import { Avatar } from '../components/Avatar';
+import { ThievesHero } from '../components/thieves/ThievesHero';
 import { ThemePreview } from '../components/inventory/ThemePreview';
 import { MyPhotosPanel } from '../components/photos/MyPhotosPanel';
 import { PhotoReview } from '../components/photos/PhotoReview';
@@ -13,7 +13,7 @@ import { SectionTabs, type SectionTab } from '../components/SectionTabs';
 import { Card, CardTitle, LoadFailure, Skeleton } from '../components/ui';
 import { useBranding } from '../lib/branding';
 import { fetchInventory } from '../lib/inventory-api';
-import { memberPhotosApi } from '../lib/member-photos-api';
+import { useMyPhotos } from '../lib/my-photos';
 import { fetchMyProfile, saveMyBio } from '../lib/my-profile-api';
 import type { Session } from '../lib/session';
 import { useResource, type Resource } from '../lib/use-resource';
@@ -22,7 +22,7 @@ import type { Navigate } from '../views/view';
 const TABS: readonly SectionTab<MyProfileSection>[] = [
   { id: 'bio', emoji: '✍️', label: 'Ma bio' },
   { id: 'photos', emoji: '📸', label: 'Mes photos' },
-  { id: 'accounts', emoji: '🎮', label: 'Comptes & perso' },
+  { id: 'accounts', emoji: '🎮', label: 'Comptes & perso', shortLabel: 'Comptes' },
 ];
 
 const REVIEW_TAB: SectionTab<MyProfileSection> = { id: 'review', emoji: '🛡️', label: 'Validation' };
@@ -48,14 +48,21 @@ function equippedTheme(inventory: InventorySummary | null) {
 
 function ProfileHeader({ home }: { home: HomeSummary }) {
   return (
-    <header className="animate-rise flex items-center gap-4">
-      <Avatar userId={home.user.id} name={home.user.displayName} size={64} />
-      <div className="min-w-0">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-glow-cyan">Mon profil</p>
-        <h1 className="truncate text-3xl font-black tracking-tight md:text-4xl">{home.user.displayName}</h1>
-        <p className="truncate font-mono text-sm text-white/50">@{home.user.username}</p>
-      </div>
-    </header>
+    <ThievesHero
+      meta={
+        <>
+          <Avatar userId={home.user.id} name={home.user.displayName} size={40} />
+          <span className="thieves-kicker">Mon profil</span>
+        </>
+      }
+      title={
+        <>
+          {home.user.displayName}
+          <span className="text-thieves-sky">.</span>
+        </>
+      }
+      subtitle={<span className="font-mono">@{home.user.username}</span>}
+    />
   );
 }
 
@@ -264,22 +271,19 @@ function AccountsSection({
 }
 
 export function MyProfile({ session, home, params, navigate }: { session: Session; home: HomeSummary; params: Record<string, string>; navigate: Navigate }) {
-  const photosApi = useMemo(() => memberPhotosApi(session), [session]);
-  const loadPhotos = useCallback(() => photosApi.view(), [photosApi]);
+  const photos = useMyPhotos();
   const loadProfile = useCallback(() => fetchMyProfile(session), [session]);
   const loadInventory = useCallback(() => fetchInventory(session), [session]);
-  const photos = useResource(loadPhotos);
   const profile = useResource(loadProfile);
   const inventory = useResource(loadInventory);
-  const [photosOverride, setPhotosOverride] = useState<MemberPhotosView | null>(null);
 
-  const photosView = photosOverride ?? ready(photos.resource);
+  const photosView = ready(photos.resource);
   const reviewer = photosView?.reviewer ?? false;
   const active = section(params.section, reviewer);
   const tabs = reviewer ? [...TABS, REVIEW_TAB] : TABS;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="thieves flex flex-col gap-5">
       <ProfileHeader home={home} />
       <SectionTabs label="Mon profil" tabs={tabs} active={active} onSelect={next => navigate(meta.id, next === 'bio' ? {} : { section: next })} />
       <div key={active} className="animate-fade-in">
@@ -289,17 +293,11 @@ export function MyProfile({ session, home, params, navigate }: { session: Sessio
         {active === 'photos' && (
           <div className="flex flex-col gap-4">
             {photosView ? (
-              <>
-                <div>
-                  <h2 className="text-xl font-black tracking-tight">Mes photos</h2>
-                  <p className="text-sm text-white/55">Deux ou trois photos de toi, pour de futures cartes à ton image.</p>
-                </div>
-                <MyPhotosPanel session={session} view={photosView} onChange={setPhotosOverride} />
-              </>
+              <MyPhotosPanel session={session} view={photosView} onChange={photos.update} />
             ) : photos.resource.status === 'error' ? (
               <LoadFailure onRetry={photos.reload} />
             ) : (
-              <div className="grid gap-4 md:grid-cols-3">
+              <div data-testid="my-photos-loading" className="grid grid-cols-3 gap-2 sm:gap-4 lg:w-[62%]">
                 {[0, 1, 2].map(index => (
                   <Skeleton key={index} className="aspect-[4/5]" />
                 ))}

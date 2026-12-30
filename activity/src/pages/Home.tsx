@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BookOpen,
   Cake,
   Coins,
   Compass,
@@ -13,6 +14,7 @@ import {
   Mountain,
   Package,
   PartyPopper,
+  Repeat,
   Sparkles,
   Trophy,
   type LucideIcon,
@@ -45,25 +47,24 @@ import { fetchProfile } from '../lib/member-api';
 import type { Session } from '../lib/session';
 import { useResource, type Resource } from '../lib/use-resource';
 import { STATS_LEADERBOARDS_SECTION, STATS_VIEW_ID, TCG_PEAK_HUNTERS_SECTION, TCG_VIEW_ID } from '../lib/view-redirects';
-import { hasView, VIEWS } from '../views/registry';
+import { hasView } from '../views/registry';
 import type { Navigate } from '../views/view';
 
 interface Shortcut {
   view: string;
-  params?: Record<string, string>;
-  label?: string;
-  icon?: LucideIcon;
+  params: Record<string, string>;
+  label: string;
+  icon: LucideIcon;
+  /** Masqué tant que le Ridge TCG est verrouillé. */
+  tcg?: true;
 }
 
+/** Les cibles profondes seulement : les pages elles-mêmes sont déjà dans la barre ou le menu. */
 const SHORTCUTS: readonly Shortcut[] = [
-  { view: TCG_VIEW_ID },
-  { view: TCG_VIEW_ID, params: { section: TCG_PEAK_HUNTERS_SECTION }, label: 'Collection Expédition', icon: Mountain },
-  { view: 'shop' },
-  { view: 'parties' },
+  { view: TCG_VIEW_ID, params: { section: 'album' }, label: 'Album TCG', icon: BookOpen, tcg: true },
+  { view: TCG_VIEW_ID, params: { section: 'trades' }, label: 'Échanges', icon: Repeat, tcg: true },
   { view: STATS_VIEW_ID, params: { section: STATS_LEADERBOARDS_SECTION }, label: 'Classements', icon: Trophy },
-  { view: STATS_VIEW_ID, label: 'Stats' },
-  { view: 'inventory' },
-  { view: 'rocket-league' },
+  { view: TCG_VIEW_ID, params: { section: TCG_PEAK_HUNTERS_SECTION }, label: 'Collection Expédition', icon: Mountain },
 ];
 
 const ACTION_ICONS: Record<HomeActionKind, ReactNode> = {
@@ -240,10 +241,7 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
   const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
   const canOpenPeakHunters = hasView(PEAK_HUNTERS_VIEW_ID, features);
   const canOpenParties = hasView('parties', features);
-  const shortcuts = SHORTCUTS.flatMap(shortcut => {
-    const view = VIEWS.find(candidate => candidate.id === shortcut.view && hasView(candidate.id, features));
-    return view ? [{ ...shortcut, label: shortcut.label ?? view.label, icon: shortcut.icon ?? view.icon }] : [];
-  });
+  const shortcuts = SHORTCUTS.filter(shortcut => (!shortcut.tcg || home.tcgEnabled) && hasView(shortcut.view, features));
   const { spotlights, refresh: refreshArena } = useArenaSpotlights();
   useEffect(refreshArena, [refreshArena]);
   const hasActions = home.actions.length > 0;
@@ -272,12 +270,13 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
       />
 
       {shortcuts.length > 0 && (
-        <nav aria-label="Raccourcis rapides" data-testid="home-shortcuts" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
+        <nav aria-label="Raccourcis rapides" data-testid="home-shortcuts" className="flex flex-wrap gap-2">
           {shortcuts.map(({ view, params, label, icon: Icon }) => (
             <button
+              type="button"
               key={`${view}:${label}`}
               onClick={() => onNavigate(view, params)}
-              className="inline-flex shrink-0 items-center gap-2 border border-thieves-line bg-thieves-card px-3.5 py-2 text-sm font-bold text-thieves-cream/85 transition hover:border-thieves-sky hover:text-thieves-cream"
+              className="inline-flex shrink-0 items-center gap-2 border border-thieves-line bg-thieves-card px-3.5 py-2 text-sm font-bold text-thieves-cream/85 transition hover:border-thieves-sky hover:text-thieves-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thieves-sky active:scale-[0.97] motion-reduce:active:scale-100"
             >
               <Icon size={15} className="text-thieves-sky" />
               <span>{label}</span>

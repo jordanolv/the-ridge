@@ -2,11 +2,14 @@ export interface SectionTab<T extends string> {
   id: T;
   emoji: string;
   label: string;
+  /** Libellé sous 640 px, quand le libellé complet serait tronqué. */
+  shortLabel?: string;
   badge?: number;
   badgeLabel?: string;
 }
 
 export function SectionTabs<T extends string>({ label, tabs, active, onSelect }: { label: string; tabs: readonly SectionTab<T>[]; active: T; onSelect: (id: T) => void }) {
+  const crowded = tabs.length > 2;
   return (
     <div
       role="tablist"
@@ -26,8 +29,17 @@ export function SectionTabs<T extends string>({ label, tabs, active, onSelect }:
               selected ? 'bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]' : 'text-white/55 hover:bg-white/5 hover:text-white'
             }`}
           >
-            <span aria-hidden>{tab.emoji}</span>
-            <span className="truncate">{tab.label}</span>
+            <span aria-hidden className={crowded ? 'max-sm:hidden' : undefined}>
+              {tab.emoji}
+            </span>
+            {tab.shortLabel ? (
+              <>
+                <span className="truncate max-sm:hidden">{tab.label}</span>
+                <span className="truncate sm:hidden">{tab.shortLabel}</span>
+              </>
+            ) : (
+              <span className="truncate">{tab.label}</span>
+            )}
             {tab.badge ? (
               <>
                 <span aria-hidden className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-500 px-1.5 text-[11px] font-black text-white">

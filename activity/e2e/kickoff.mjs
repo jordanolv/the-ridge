@@ -303,8 +303,14 @@ async function arenaLayouts(browser, problems) {
     assert.ok(ranks.every(rank => rank === '–'), `${name} : aucun rang tant que tout est masqué`);
     assert.equal(await page.locator('[data-testid="arena-section-league"] [data-slot] .tabular-nums').count(), 0, `${name} : aucun score de ligue`);
     assert.equal(await page.getByTestId('arena-qualifying-line').count(), 0, `${name} : pas de ligne de qualification sans résultat`);
-    const nav = name === 'mobile' ? page.locator('nav.fixed') : page.locator('aside nav');
-    await nav.getByRole('button', { name: /Arène/ }).waitFor();
+    if (name === 'mobile') {
+      await page.locator('nav.fixed').getByRole('button', { name: 'Plus' }).tap();
+      await page.getByTestId('bottom-nav-more').getByRole('button', { name: /Arène.*en cours/ }).waitFor();
+      await page.keyboard.press('Escape');
+      await page.getByTestId('bottom-nav-more').waitFor({ state: 'detached' });
+    } else {
+      await page.locator('aside nav').getByRole('button', { name: /Arène.*en cours/ }).waitFor();
+    }
     await settle(page);
     await page.screenshot({ path: `${OUT}/20-arene-${name}-masque.png`, fullPage: true });
 
@@ -357,6 +363,7 @@ async function navigation(browser, problems) {
     const { context, page } = await open(browser, problems, `${BASE}/?view=home`, options);
     const shortcuts = page.getByTestId('home-shortcuts');
     await shortcuts.waitFor();
+    assert.deepEqual(await shortcuts.getByRole('button').allInnerTexts(), ['Album TCG', 'Échanges', 'Classements', 'Collection Expédition'], `${name} : raccourcis vers les cibles absentes de la barre`);
     await page.getByTestId('arena-spotlight-rocket-league').waitFor();
     await settle(page);
     await page.waitForTimeout(600);
@@ -383,8 +390,10 @@ async function navigation(browser, problems) {
 
     if (name === 'mobile') {
       const tabs = await page.locator('nav.fixed').getByRole('button').allInnerTexts();
-      assert.deepEqual(tabs.slice(0, 3), ['Accueil', 'Inventaire', 'Arène'], 'mobile : Inventaire puis Arène en tête de la barre du bas');
+      assert.deepEqual(tabs, ['Accueil', 'Inventaire', 'Boutique', 'Ridge TCG', 'Plus'], 'mobile : quatre onglets fixes, l’Arène ne déplace pas la Boutique');
       await page.locator('nav.fixed').getByRole('button', { name: 'Plus' }).tap();
+      const more = await page.getByTestId('bottom-nav-more').getByRole('button').allInnerTexts();
+      assert.deepEqual(more, ['Arène', 'Soirées', 'Stats', 'Ascension', 'Rocket League'], 'mobile : Arène en tête de « Plus », libellés entiers');
       await page.waitForTimeout(300);
       await page.screenshot({ path: `${OUT}/31-menu-mobile-plus.png` });
     } else {

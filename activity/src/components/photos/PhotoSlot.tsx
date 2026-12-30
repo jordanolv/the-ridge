@@ -48,7 +48,7 @@ export function PrivatePhoto({ session, url, alt, onDisplay }: PrivatePhotoProps
           key={src}
           src={src}
           alt={alt}
-          className={`h-full w-full object-cover ${display === 'shown' ? '' : 'invisible'}`}
+          className={`h-full w-full object-cover ${display === 'shown' ? 'animate-fade-in' : 'invisible'}`}
           draggable={false}
           onLoad={() => setDecoded({ src, ok: true })}
           onError={() => setDecoded({ src, ok: false })}
@@ -67,45 +67,61 @@ interface PhotoSlotProps {
   onPick: (file: File) => void;
 }
 
+function EmptySlot() {
+  return (
+    <span className="flex h-full w-full flex-col items-center justify-center gap-2 text-thieves-muted transition group-hover:text-thieves-cream">
+      <ImagePlus size={26} strokeWidth={1.6} className="text-thieves-sky" />
+      <span className="text-xs font-bold sm:text-sm">Ajouter</span>
+    </span>
+  );
+}
+
 export function PhotoSlot({ session, slot, url, busy, disabled, onPick }: PhotoSlotProps) {
   const input = useRef<HTMLInputElement>(null);
-  const label = `Photo ${slot.slot + 1}`;
+  const number = slot.slot + 1;
   const filled = Boolean(slot.photo);
+  const action = filled ? 'Remplacer' : 'Ajouter';
 
   return (
-    <figure data-testid={`photo-slot-${slot.slot}`} className="glass flex flex-col overflow-hidden">
-      <div className="relative aspect-[4/5] w-full">
-        <PrivatePhoto session={session} url={url} alt={label} />
-        {busy && (
-          <div className="absolute inset-0 flex items-center justify-center bg-night-950/70">
-            <LoaderCircle className="animate-spin" size={32} />
-          </div>
+    <figure data-testid={`photo-slot-${slot.slot}`} data-filled={filled} className="min-w-0">
+      <button
+        type="button"
+        disabled={disabled || busy}
+        aria-busy={busy}
+        onClick={() => input.current?.click()}
+        aria-label={`${action} la photo ${number}`}
+        className={`group relative block aspect-[4/5] w-full overflow-hidden border text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thieves-sky disabled:cursor-not-allowed ${
+          filled ? 'border-thieves-line hover:border-thieves-sky' : 'border-dashed border-thieves-line bg-thieves-rail/60 hover:border-thieves-sky disabled:opacity-50'
+        }`}
+      >
+        {filled ? <PrivatePhoto session={session} url={url} alt={`Photo ${number}`} /> : <EmptySlot />}
+        <span aria-hidden className="absolute left-0 top-0 bg-thieves-rail/85 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-thieves-muted">
+          {number}
+        </span>
+        {filled && (
+          <span aria-hidden className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-thieves-rail/85 py-1.5 text-xs font-bold text-thieves-cream transition group-hover:bg-thieves-sky group-hover:text-thieves-rail">
+            <RefreshCw size={12} /> Remplacer
+          </span>
         )}
-      </div>
-      <figcaption className="flex items-center justify-between gap-2 p-3">
-        <span className="text-sm font-semibold text-white/70">{label}</span>
-        <button
-          type="button"
-          disabled={disabled || busy}
-          onClick={() => input.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-1.5 text-sm font-semibold transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {filled ? <RefreshCw size={14} /> : <ImagePlus size={14} />}
-          {filled ? 'Remplacer' : 'Ajouter'}
-        </button>
-        <input
-          ref={input}
-          type="file"
-          accept={ACCEPTED_PHOTO_TYPES}
-          className="hidden"
-          aria-label={`${filled ? 'Remplacer' : 'Ajouter'} la ${label.toLowerCase()}`}
-          onChange={event => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file) onPick(file);
-          }}
-        />
-      </figcaption>
+        {busy && (
+          <span className="absolute inset-0 flex items-center justify-center bg-thieves-rail/75">
+            <LoaderCircle className="animate-spin text-thieves-sky" size={28} />
+            <span className="sr-only">Envoi en cours</span>
+          </span>
+        )}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept={ACCEPTED_PHOTO_TYPES}
+        className="hidden"
+        tabIndex={-1}
+        onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) onPick(file);
+        }}
+      />
     </figure>
   );
 }
