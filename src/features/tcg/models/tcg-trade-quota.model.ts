@@ -7,6 +7,7 @@ export class TcgTradeQuotaDoc {
   @prop({ required: true }) userId!: string;
   @prop({ required: true }) weekKey!: string;
   @prop({ type: () => [String], default: [] }) tradeIds!: string[];
+  @prop({ type: () => Date, default: () => new Map() }) reservedAt!: Map<string, Date>;
   @prop({ required: true }) createdAt!: Date;
 }
 

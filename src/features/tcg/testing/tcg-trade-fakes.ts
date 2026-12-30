@@ -92,6 +92,7 @@ export class MemoryTcgTradeStore implements TcgTradeStore {
 
 export class MemoryTcgTradeQuota implements TcgTradeQuota {
   readonly slots = new Map<string, string[]>();
+  readonly reservedAt = new Map<string, Date>();
   writes = 0;
 
   private slotsOf(guildId: string, userId: string, weekKey: string) {
@@ -100,14 +101,16 @@ export class MemoryTcgTradeQuota implements TcgTradeQuota {
     return this.slots.get(key)!;
   }
 
-  async reserve(guildId: string, userId: string, weekKey: string, tradeId: string, limit: number, completed: readonly string[]) {
+  async reserve(guildId: string, userId: string, weekKey: string, tradeId: string, limit: number, completed: readonly string[], at: Date) {
     this.writes += 1;
     const slots = this.slotsOf(guildId, userId, weekKey);
     for (const id of completed) if (!slots.includes(id)) slots.push(id);
     await Promise.resolve();
-    if (slots.includes(tradeId)) return true;
-    if (slots.length >= limit) return false;
-    slots.push(tradeId);
+    if (!slots.includes(tradeId)) {
+      if (slots.length >= limit) return false;
+      slots.push(tradeId);
+    }
+    this.reservedAt.set(`${guildId}:${userId}:${weekKey}:${tradeId}`, at);
     return true;
   }
 
@@ -116,9 +119,13 @@ export class MemoryTcgTradeQuota implements TcgTradeQuota {
     const slots = this.slotsOf(guildId, userId, weekKey);
     const index = slots.indexOf(tradeId);
     if (index >= 0) slots.splice(index, 1);
+    this.reservedAt.delete(`${guildId}:${userId}:${weekKey}:${tradeId}`);
   }
 
   async holders(guildId: string, userId: string, weekKey: string) {
-    return [...(this.slots.get(`${guildId}:${userId}:${weekKey}`) ?? [])];
+    return (this.slots.get(`${guildId}:${userId}:${weekKey}`) ?? []).map(tradeId => ({
+      tradeId,
+      reservedAt: this.reservedAt.get(`${guildId}:${userId}:${weekKey}:${tradeId}`) ?? null,
+    }));
   }
 }

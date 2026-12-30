@@ -56,13 +56,19 @@ export interface TcgTradeInventory {
   apply(guildId: string, userId: string, receipt: string, remove: readonly string[], add: readonly string[], at: Date): Promise<TcgTradeApply>;
 }
 
+export interface TcgTradeQuotaHolder {
+  tradeId: string;
+  reservedAt: Date | null;
+}
+
 export interface TcgTradeQuota {
-  reserve(guildId: string, userId: string, weekKey: string, tradeId: string, limit: number, completed: readonly string[]): Promise<boolean>;
+  reserve(guildId: string, userId: string, weekKey: string, tradeId: string, limit: number, completed: readonly string[], at: Date): Promise<boolean>;
   release(guildId: string, userId: string, weekKey: string, tradeId: string): Promise<void>;
-  holders(guildId: string, userId: string, weekKey: string): Promise<string[]>;
+  holders(guildId: string, userId: string, weekKey: string): Promise<TcgTradeQuotaHolder[]>;
 }
 
 const QUOTA_HOLDING_STATUSES: readonly TcgTradeStatus[] = ['pending', 'accepting', 'failing', 'completed'];
+const QUOTA_UNCLAIMED_GRACE_MS = 5 * 60_000;
 
 export type TcgTradeEvent = 'offer' | 'counter' | 'accepted' | 'refused' | 'failed';
 
@@ -222,7 +228,12 @@ export class TcgTradeService {
     if (limit > 0 && !(await this.reserveQuota(trade, weekKey, limit))) return refused('limit');
 
     const leaseUntil = new Date(now + LEASE_MS);
-    const claimed = await this.deps.store.transition(guildId, tradeId, ['pending'], { status: 'accepting', leaseUntil, ...(limit > 0 ? { weekKey } : {}) });
+    const claimed = await this.deps.store
+      .transition(guildId, tradeId, ['pending'], { status: 'accepting', leaseUntil, ...(limit > 0 ? { weekKey } : {}) })
+      .catch(async error => {
+        if (limit > 0) await this.releaseUnlessHeld(trade, weekKey).catch(() => undefined);
+        throw error;
+      });
     if (!claimed) {
       if (limit > 0) await this.releaseUnlessHeld(trade, weekKey);
       return refused('trade');
@@ -251,7 +262,7 @@ export class TcgTradeService {
     const reserved: string[] = [];
     for (const member of [trade.fromUserId, trade.toUserId].sort()) {
       const completed = await this.deps.store.completedIdsThisWeek(guildId, member, weekKey);
-      const reserve = () => this.deps.quota.reserve(guildId, member, weekKey, tradeId, limit, completed);
+      const reserve = () => this.deps.quota.reserve(guildId, member, weekKey, tradeId, limit, completed, new Date(this.deps.now()));
       if ((await reserve()) || ((await this.reclaimQuota(guildId, member, weekKey)) && (await reserve()))) {
         reserved.push(member);
         continue;
@@ -265,12 +276,16 @@ export class TcgTradeService {
   private async reclaimQuota(guildId: string, userId: string, weekKey: string): Promise<boolean> {
     let reclaimed = false;
     for (const holder of await this.deps.quota.holders(guildId, userId, weekKey)) {
-      const trade = await this.deps.store.find(guildId, holder);
-      if (trade && QUOTA_HOLDING_STATUSES.includes(trade.status)) continue;
-      await this.deps.quota.release(guildId, userId, weekKey, holder);
+      const trade = await this.deps.store.find(guildId, holder.tradeId);
+      if (trade && QUOTA_HOLDING_STATUSES.includes(trade.status) && !(trade.status === 'pending' && this.unclaimed(holder))) continue;
+      await this.deps.quota.release(guildId, userId, weekKey, holder.tradeId);
       reclaimed = true;
     }
     return reclaimed;
+  }
+
+  private unclaimed(holder: TcgTradeQuotaHolder): boolean {
+    return holder.reservedAt !== null && this.deps.now() - holder.reservedAt.getTime() > QUOTA_UNCLAIMED_GRACE_MS;
   }
 
   private async releaseUnlessHeld(trade: TcgTradeRecord, weekKey: string): Promise<void> {

@@ -28,7 +28,7 @@ achats et ouvertures (`disabled`).
 | `tcg_shop_weeks` | achats de la semaine par membre (`weekKey` du lundi, Paris) quand la limite est active |
 | `tcg_booster_openings` | une ouverture par membre et `requestId`, cartes tirées avant l'écriture, état de publication |
 | `tcg_trades` | une offre d'échange par membre et `requestId` : cartes offertes et demandées, statut, bail de règlement, `weekKey` dès l'acceptation sous plafond, sinon une fois conclue ; les tentatives bloquées par les garde-fous y restent (`blocked`) |
-| `tcg_trade_quotas` | places hebdomadaires d'échanges par membre et `weekKey` quand `weeklyTradeLimit` est actif : ids des échanges conclus ou en règlement, TTL 60 jours |
+| `tcg_trade_quotas` | places hebdomadaires d'échanges par membre et `weekKey` quand `weeklyTradeLimit` est actif : ids des échanges conclus ou en règlement et heure de chaque réservation (`reservedAt`), TTL 60 jours |
 
 Le prix par défaut d'un booster (25) est celui d'un Pack Falaise : cinq cartes à 5 (`shop.md` §4).
 
@@ -157,8 +157,8 @@ de monnaie.
   (lundi, Paris). Une acceptation prend d'abord une place chez les deux membres (`tcg_trade_quotas`, mise à
   jour conditionnelle sur la taille du tableau, membres dans l'ordre des ids) : deux acceptations simultanées ne
   dépassent jamais le plafond. Place refusée chez l'un, celle de l'autre est rendue ; échange `failed` ou acceptation
-  perdue, les deux places sont rendues ; une place tenue par un échange clos (crash entre deux écritures) est
-  reprise à l'acceptation suivante. Une reprise par le cron garde la place et le `weekKey` de l'acceptation.
+  perdue ou en erreur, les deux places sont rendues ; une place tenue par un échange clos, ou par une offre restée
+  `pending` plus de 5 min après sa réservation (crash avant la prise de bail), est reprise à l'acceptation suivante. Une reprise par le cron garde la place et le `weekKey` de l'acceptation.
 - **Expiration** : 72 h (`TCG_TRADE_TTL_MS`). Refusée à l'acceptation passé ce délai, puis passée en
   `expired` par `TcgBoostersCron`, ce qui libère les cartes.
 - **Contre-offre** : le destinataire propose ses cartes contre d'autres ; l'offre d'origine passe en

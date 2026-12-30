@@ -18,21 +18,22 @@ async function seed(guildId: string, userId: string, weekKey: string, completed:
 }
 
 export const TcgTradeQuotaRepository: TcgTradeQuota = {
-  async reserve(guildId, userId, weekKey, tradeId, limit, completed) {
+  async reserve(guildId, userId, weekKey, tradeId, limit, completed, at) {
     await seed(guildId, userId, weekKey, completed);
     const taken = await TcgTradeQuotaModel.updateOne(
       { guildId, userId, weekKey, $or: [{ tradeIds: tradeId }, { [`tradeIds.${limit - 1}`]: { $exists: false } }] },
-      { $addToSet: { tradeIds: tradeId } },
+      { $addToSet: { tradeIds: tradeId }, $set: { [`reservedAt.${tradeId}`]: at } },
     );
     return taken.matchedCount === 1;
   },
 
   async release(guildId, userId, weekKey, tradeId) {
-    await TcgTradeQuotaModel.updateOne({ guildId, userId, weekKey }, { $pull: { tradeIds: tradeId } });
+    await TcgTradeQuotaModel.updateOne({ guildId, userId, weekKey }, { $pull: { tradeIds: tradeId }, $unset: { [`reservedAt.${tradeId}`]: '' } });
   },
 
   async holders(guildId, userId, weekKey) {
-    const doc = await TcgTradeQuotaModel.findOne({ guildId, userId, weekKey }, { tradeIds: 1 }).lean();
-    return [...(doc?.tradeIds ?? [])];
+    const doc = await TcgTradeQuotaModel.findOne({ guildId, userId, weekKey }, { tradeIds: 1, reservedAt: 1 }).lean();
+    const reservedAt = (doc?.reservedAt ?? {}) as unknown as Record<string, Date>;
+    return (doc?.tradeIds ?? []).map(tradeId => ({ tradeId, reservedAt: reservedAt[tradeId] ?? null }));
   },
 };

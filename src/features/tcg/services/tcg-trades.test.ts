@@ -204,6 +204,7 @@ test('limite hebdomadaire d’échanges conclus, des deux côtés', async () => 
 });
 
 const WEEK = 'W0';
+const holderIds = async (w: ReturnType<typeof tradeWorld>, userId: string) => (await w.quota.holders(GUILD, userId, WEEK)).map(holder => holder.tradeId);
 const completedBy = (w: ReturnType<typeof tradeWorld>, userId: string) =>
   [...w.store.trades.values()].filter(trade => trade.status === 'completed' && (trade.fromUserId === userId || trade.toUserId === userId)).length;
 
@@ -221,8 +222,8 @@ test('acceptations simultanées d’offres distinctes : le quota hebdomadaire n�
   assert.equal(completedBy(w, ADA), 1);
   const winner = outcomes[0].ok ? toBob.trade.tradeId : toClaire.trade.tradeId;
   const loser = winner === toBob.trade.tradeId ? toClaire.trade : toBob.trade;
-  assert.deepEqual(await w.quota.holders(GUILD, ADA, WEEK), [winner]);
-  assert.deepEqual(await w.quota.holders(GUILD, loser.toUserId, WEEK), [], 'la place prise chez l’autre membre est rendue');
+  assert.deepEqual(await holderIds(w, ADA), [winner]);
+  assert.deepEqual(await holderIds(w, loser.toUserId), [], 'la place prise chez l’autre membre est rendue');
   assert.equal(w.store.trades.get(loser.tradeId)?.status, 'pending');
 });
 
@@ -235,8 +236,8 @@ test('double clic sur la même offre : une seule place prise, un seul échange',
   const outcomes = await Promise.all([w.service.accept(GUILD, BOB, proposed.trade.tradeId), w.service.accept(GUILD, BOB, proposed.trade.tradeId)]);
   assert.equal(outcomes.filter(outcome => outcome.ok).length, 1);
   assert.deepEqual(w.cards(BOB), { c1: 1 });
-  assert.deepEqual(await w.quota.holders(GUILD, ADA, WEEK), [proposed.trade.tradeId]);
-  assert.deepEqual(await w.quota.holders(GUILD, BOB, WEEK), [proposed.trade.tradeId]);
+  assert.deepEqual(await holderIds(w, ADA), [proposed.trade.tradeId]);
+  assert.deepEqual(await holderIds(w, BOB), [proposed.trade.tradeId]);
   assert.deepEqual(await w.service.accept(GUILD, BOB, proposed.trade.tradeId), { ok: true, trade: w.store.trades.get(proposed.trade.tradeId), replayed: true });
 });
 
@@ -248,11 +249,11 @@ test('une place prise chez un seul des deux membres est rendue quand l’autre e
   const busy = await w.offer(['c2'], ['c1'], BOB, DAN);
   const proposed = await w.offer(['c1'], ['c2'], ADA, BOB);
   assert.ok(busy.ok && proposed.ok);
-  assert.ok(await w.quota.reserve(GUILD, BOB, WEEK, busy.trade.tradeId, 1, []), 'acceptation de BOB ↔ DAN en cours');
+  assert.ok(await w.quota.reserve(GUILD, BOB, WEEK, busy.trade.tradeId, 1, [], new Date(w.state.now)), 'acceptation de BOB ↔ DAN en cours');
 
   assert.deepEqual(await w.service.accept(GUILD, BOB, proposed.trade.tradeId), { ok: false, reason: 'limit' });
-  assert.deepEqual(await w.quota.holders(GUILD, ADA, WEEK), []);
-  assert.deepEqual(await w.quota.holders(GUILD, BOB, WEEK), [busy.trade.tradeId]);
+  assert.deepEqual(await holderIds(w, ADA), []);
+  assert.deepEqual(await holderIds(w, BOB), [busy.trade.tradeId]);
   assert.equal(w.store.trades.get(proposed.trade.tradeId)?.status, 'pending');
   assert.deepEqual(w.cards(ADA), { c1: 1 });
 });
@@ -266,8 +267,8 @@ test('règlement en échec : les deux places sont rendues et resservent la même
   w.inventory.member(ADA).cards = [];
   assert.deepEqual(await w.service.accept(GUILD, BOB, failing.trade.tradeId), { ok: false, reason: 'unavailable' });
   assert.equal(w.store.trades.get(failing.trade.tradeId)?.status, 'failed');
-  assert.deepEqual(await w.quota.holders(GUILD, ADA, WEEK), []);
-  assert.deepEqual(await w.quota.holders(GUILD, BOB, WEEK), []);
+  assert.deepEqual(await holderIds(w, ADA), []);
+  assert.deepEqual(await holderIds(w, BOB), []);
 
   w.give(ADA, 'c1');
   const retry = await w.offer(['c1'], ['c2']);
@@ -293,7 +294,7 @@ test('panne au règlement avec quota : la reprise termine sur la place déjà pr
   await w.service.maintain();
   assert.equal(w.store.trades.get(first.trade.tradeId)?.status, 'completed');
   assert.equal(w.store.trades.get(first.trade.tradeId)?.weekKey, WEEK);
-  assert.deepEqual(await w.quota.holders(GUILD, ADA, WEEK), [first.trade.tradeId]);
+  assert.deepEqual(await holderIds(w, ADA), [first.trade.tradeId]);
   assert.deepEqual(await w.service.accept(GUILD, BOB, second.trade.tradeId), { ok: false, reason: 'limit' });
 });
 
@@ -304,11 +305,47 @@ test('une place restée prise par une offre close est récupérée au lieu de bl
   const abandoned = await w.offer(['c1'], ['c2']);
   const next = await w.offer(['c1'], ['c2']);
   assert.ok(abandoned.ok && next.ok);
-  await w.quota.reserve(GUILD, ADA, WEEK, abandoned.trade.tradeId, 1, []);
+  await w.quota.reserve(GUILD, ADA, WEEK, abandoned.trade.tradeId, 1, [], new Date(w.state.now));
   assert.ok((await w.service.cancel(GUILD, ADA, abandoned.trade.tradeId)).ok);
 
   assert.ok((await w.service.accept(GUILD, BOB, next.trade.tradeId)).ok);
-  assert.deepEqual(await w.quota.holders(GUILD, ADA, WEEK), [next.trade.tradeId]);
+  assert.deepEqual(await holderIds(w, ADA), [next.trade.tradeId]);
+});
+
+test('prise de bail en échec après la réservation : les deux places sont rendues, l’erreur remonte', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1', 'c1');
+  w.give(BOB, 'c2', 'c2');
+  const broken = await w.offer(['c1'], ['c2']);
+  const next = await w.offer(['c1'], ['c2']);
+  assert.ok(broken.ok && next.ok);
+  const transition = w.store.transition.bind(w.store);
+  let failures = 1;
+  w.store.transition = async (...args) => (failures-- > 0 ? Promise.reject(new Error('panne Mongo simulée')) : transition(...args));
+
+  await assert.rejects(w.service.accept(GUILD, BOB, broken.trade.tradeId), /panne Mongo simulée/);
+  assert.equal(w.store.trades.get(broken.trade.tradeId)?.status, 'pending');
+  assert.deepEqual(await holderIds(w, ADA), []);
+  assert.deepEqual(await holderIds(w, BOB), []);
+  assert.ok((await w.service.accept(GUILD, BOB, next.trade.tradeId)).ok);
+});
+
+test('réservation orpheline d’une offre restée en attente (crash avant la prise de bail) : reprise passé le délai de grâce', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1', 'c1');
+  w.give(BOB, 'c2', 'c2');
+  const orphan = await w.offer(['c1'], ['c2']);
+  const next = await w.offer(['c1'], ['c2']);
+  assert.ok(orphan.ok && next.ok);
+  await w.quota.reserve(GUILD, ADA, WEEK, orphan.trade.tradeId, 1, [], new Date(w.state.now));
+  await w.quota.reserve(GUILD, BOB, WEEK, orphan.trade.tradeId, 1, [], new Date(w.state.now));
+
+  assert.deepEqual(await w.service.accept(GUILD, BOB, next.trade.tradeId), { ok: false, reason: 'limit' }, 'une acceptation peut encore être en cours');
+  w.state.now += 5 * 60_000 + 1;
+  assert.ok((await w.service.accept(GUILD, BOB, next.trade.tradeId)).ok);
+  assert.deepEqual(await holderIds(w, ADA), [next.trade.tradeId]);
+  assert.deepEqual(await holderIds(w, BOB), [next.trade.tradeId]);
+  assert.ok((await w.service.accept(GUILD, BOB, orphan.trade.tradeId)).ok === false, 'l’offre orpheline ne passe plus : la semaine est pleine');
 });
 
 test('échanges illimités (limite 0) : aucune place réservée, aucun refus', async () => {
