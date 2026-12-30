@@ -11,7 +11,10 @@ import {
   Guild,
   AuditLogEvent,
 } from 'discord.js';
+import { createHash } from 'node:crypto';
+import { Types } from 'mongoose';
 import BotLogModel, { LogLevel, MoneyFlow } from './bot-log.model';
+import { isDuplicateKeyError } from '../utils/mongo';
 
 interface LogEntry {
   level: LogLevel;
@@ -25,6 +28,24 @@ interface LogEntry {
   flow?: MoneyFlow;
   ref?: string;
 }
+
+function economyEntry(userId: string | null, amount: number, reason: string, feature: string | undefined, flow: MoneyFlow, ref?: string): LogEntry {
+  const sign = amount > 0 ? '+' : '';
+  return {
+    level: 'info',
+    kind: 'economy',
+    title: reason,
+    feature,
+    userId: userId ?? undefined,
+    amount,
+    flow,
+    ...(ref ? { ref } : {}),
+    message: `${userId ? `<@${userId}> ` : ''}${sign}${amount} 💰 — ${reason}`,
+  };
+}
+
+const economyEntryId = (userId: string, flow: MoneyFlow, ref: string) =>
+  new Types.ObjectId(createHash('sha256').update(`economy:${flow}:${userId}:${ref}`).digest('hex').slice(0, 24));
 
 const truncate = (value: string | null | undefined, max = 500): string =>
   !value ? '_vide_' : value.length > max ? `${value.slice(0, max)}…` : value;
@@ -63,18 +84,20 @@ export class LogService {
     ref?: string,
   ): Promise<void> {
     if (amount === 0) return;
-    const sign = amount > 0 ? '+' : '';
-    await this.record({
-      level: 'info',
-      kind: 'economy',
-      title: reason,
-      feature,
-      userId: userId ?? undefined,
-      amount,
-      flow,
-      ...(ref ? { ref } : {}),
-      message: `${userId ? `<@${userId}> ` : ''}${sign}${amount} 💰 — ${reason}`,
-    });
+    await this.record(economyEntry(userId, amount, reason, feature, flow, ref));
+  }
+
+  /**
+   * Au plus une entrée par membre, flux et `ref`, même entre écritures simultanées : l'`_id` dérive de la clé,
+   * l'index unique de `_id` tranche sans nouvel index sur `bot_logs`. Lève si l'entrée n'a pas pu être écrite.
+   */
+  static async economyOnce(userId: string, amount: number, reason: string, feature: string | undefined, flow: MoneyFlow, ref: string): Promise<void> {
+    if (amount === 0 || (await this.hasEconomyRef(userId, ref, flow))) return;
+    try {
+      await BotLogModel.create({ _id: economyEntryId(userId, flow, ref), ...economyEntry(userId, amount, reason, feature, flow, ref) });
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+    }
   }
 
   static async hasEconomyRef(userId: string, ref: string, flow: MoneyFlow = 'burn'): Promise<boolean> {

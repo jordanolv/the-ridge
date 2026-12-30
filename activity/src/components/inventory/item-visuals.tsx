@@ -2,7 +2,7 @@ import { Coins, Gem, IdCard, Mountain, Palette, Ticket } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ColorRoleState, InventoryTheme } from '../../../../src/features/activity/inventory.types';
 import { formatCompact, formatNumber } from '../../lib/format';
-import { CURRENCY_TINT, EQUIPPED_THEME_KEY, FRAGMENT_TINT, TIERS, rentalWear, type LockerItem } from './locker';
+import { CURRENCY_TINT, FRAGMENT_TINT, TIERS, rentalWear, type LockerItem } from './locker';
 import type { SlotMeter } from './Slot';
 
 const ICON = 'h-full w-full drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]';
@@ -70,7 +70,7 @@ export function itemVisual(item: LockerItem, currency: { currencyName: string; c
       const tier = TIERS[item.tier];
       return {
         name: `Pack ${tier.label}`,
-        kindLabel: 'Pack Peak Hunters',
+        kindLabel: 'Ancien pack de montagnes',
         tint: tier.tint,
         art: <PackArt tint={tier.tint} />,
         caption: tier.label,
@@ -81,7 +81,7 @@ export function itemVisual(item: LockerItem, currency: { currencyName: string; c
       const tier = TIERS[item.tier];
       return {
         name: `Ticket ${tier.label}`,
-        kindLabel: "Ticket d'expédition",
+        kindLabel: "Ancien ticket d'expédition",
         tint: tier.tint,
         art: <Ticket className={ICON} style={{ color: `color-mix(in srgb, ${tier.tint} 55%, white)` }} strokeWidth={1.6} />,
         caption: tier.label,
@@ -104,7 +104,6 @@ export function itemVisual(item: LockerItem, currency: { currencyName: string; c
         tint: theme.style.accent,
         art: <ThemeArt theme={theme} />,
         caption: theme.label,
-        badge: theme.equipped && item.key !== EQUIPPED_THEME_KEY ? 'Équipé' : undefined,
         meter: theme.expiresAt ? { value: rentalWear(theme.expiresAt), color: theme.style.accent } : undefined,
       };
     }
@@ -138,12 +137,11 @@ export function itemVisual(item: LockerItem, currency: { currencyName: string; c
       };
     case 'fragments':
       return {
-        name: "Fragments d'expédition",
-        kindLabel: 'Pochette',
+        name: 'Anciens fragments',
+        kindLabel: 'Pochette Peak Hunters',
         tint: FRAGMENT_TINT,
         art: <Gem className={ICON} style={{ color: FRAGMENT_TINT }} strokeWidth={1.6} />,
-        count: `${formatNumber(item.fragments)}/${formatNumber(item.perTicket)}`,
-        meter: { value: item.perTicket > 0 ? Math.min(1, item.fragments / item.perTicket) : 0, color: FRAGMENT_TINT },
+        count: `×${formatNumber(item.fragments)}`,
       };
   }
 }

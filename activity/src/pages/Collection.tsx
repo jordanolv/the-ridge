@@ -269,7 +269,7 @@ export function Collection({ session, userId, onShowMine }: { session: Session; 
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Collection"
-        subtitle={owner ? `Les sommets découverts par ${owner.displayName}.` : 'Tous les sommets de Peak Hunters, sur la grille ou sur le globe.'}
+        subtitle={owner ? `Les sommets découverts par ${owner.displayName}.` : 'Tous les sommets de la collection Expédition, sur la grille ou sur le globe.'}
       />
       {owner && <OwnerBanner owner={owner} onShowMine={onShowMine} />}
       {resource.status === 'ready' && resource.data.notice === 'member-unavailable' && <UnavailableNotice />}

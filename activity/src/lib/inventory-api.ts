@@ -1,10 +1,12 @@
 import type {
+  BagSlot,
   EquipThemeResult,
   InventorySummary,
+  SaveBagLayoutResult,
   UpdateColorRoleResult,
 } from '../../../src/features/activity/inventory.types';
 import { getJson, postJson } from './http';
-import { sampleEquipTheme, sampleInventory, sampleUpdateColorRole } from './inventory-sample';
+import { sampleEquipTheme, sampleInventory, sampleSaveBagLayout, sampleUpdateColorRole } from './inventory-sample';
 import type { Session } from './session';
 
 export async function fetchInventory(session: Session): Promise<InventorySummary> {
@@ -15,6 +17,11 @@ export async function fetchInventory(session: Session): Promise<InventorySummary
 export async function equipTheme(session: Session, themeId: string): Promise<EquipThemeResult> {
   if (session.mode === 'preview') return sampleEquipTheme(themeId);
   return postJson<EquipThemeResult>('/api/activity/inventory/theme', { themeId }, session.accessToken);
+}
+
+export async function saveBagLayout(session: Session, slots: BagSlot[]): Promise<SaveBagLayoutResult> {
+  if (session.mode === 'preview') return sampleSaveBagLayout(slots);
+  return postJson<SaveBagLayoutResult>('/api/activity/inventory/layout', { slots }, session.accessToken);
 }
 
 export async function updateColorRole(

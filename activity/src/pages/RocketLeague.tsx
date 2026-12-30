@@ -1,4 +1,4 @@
-import { RefreshCw, ShoppingBag, Trophy, CalendarClock } from 'lucide-react';
+import { CalendarClock, ChevronRight, RefreshCw, ShoppingBag, Swords, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type {
   RlRegistrationResponse,
@@ -10,23 +10,46 @@ import { RanksSection } from '../components/rocket-league/RanksSection';
 import { ShopSection } from '../components/rocket-league/ShopSection';
 import { TournamentsSection } from '../components/rocket-league/TournamentsSection';
 import { Badge, LoadFailure, PageHeader, Segmented, Skeleton } from '../components/ui';
+import { arenaTarget } from '../lib/arena-disciplines';
 import { fetchRocketLeague, registerRlTournament } from '../lib/rocket-league-api';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
+import type { Navigate } from '../views/view';
 
-const SECTIONS: RocketLeagueSection[] = ['ranks', 'tournaments', 'shop'];
+type Section = Exclude<RocketLeagueSection, 'kickoff'>;
 
-function parseSection(raw?: string): RocketLeagueSection {
-  return raw && SECTIONS.includes(raw as RocketLeagueSection) ? (raw as RocketLeagueSection) : 'ranks';
+const SECTIONS: Section[] = ['ranks', 'tournaments', 'shop'];
+
+function parseSection(raw?: string): Section {
+  return raw && SECTIONS.includes(raw as Section) ? (raw as Section) : 'ranks';
 }
 
-export function RocketLeague({ session, myId, initialSection }: { session: Session; myId: string; initialSection?: string }) {
-  const [section, setSection] = useState<RocketLeagueSection>(() => parseSection(initialSection));
+function ArenaLink({ navigate }: { navigate: Navigate }) {
+  const { view, params } = arenaTarget('rocket-league');
+  return (
+    <button
+      type="button"
+      onClick={() => navigate(view, params)}
+      data-testid="rocket-league-arena-link"
+      className="glass group flex items-center gap-3 p-3 text-left text-sm transition hover:border-white/20"
+    >
+      <Swords size={18} className="shrink-0 text-orange-300" />
+      <span className="min-w-0 flex-1">
+        <span className="font-bold">L’Arène a sa propre page</span>
+        <span className="block truncate text-white/55">Tableau, classements, replays et éditions passées des tournois simulés.</span>
+      </span>
+      <ChevronRight size={16} className="text-white/40 transition group-hover:translate-x-0.5" />
+    </button>
+  );
+}
+
+export function RocketLeague({ session, myId, params, navigate }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate }) {
+  const [section, setSection] = useState<Section>(() => parseSection(params.section));
   const [override, setOverride] = useState<RocketLeagueSummary | null>(null);
 
   useEffect(() => {
-    if (initialSection) setSection(parseSection(initialSection));
-  }, [initialSection]);
+    if (params.section) setSection(parseSection(params.section));
+  }, [params]);
 
   const load = useCallback(async () => {
     const fresh = await fetchRocketLeague(session);
@@ -80,7 +103,7 @@ export function RocketLeague({ session, myId, initialSection }: { session: Sessi
       />
 
       <div className="max-w-full overflow-x-auto pb-1">
-        <Segmented<RocketLeagueSection>
+        <Segmented<Section>
           value={section}
           onChange={setSection}
           options={[
@@ -140,6 +163,7 @@ export function RocketLeague({ session, myId, initialSection }: { session: Sessi
           {section === 'shop' && <ShopSection shop={data.shop} />}
         </div>
       )}
+      <ArenaLink navigate={navigate} />
     </div>
   );
 }

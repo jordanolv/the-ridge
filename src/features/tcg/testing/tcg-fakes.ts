@@ -1,8 +1,13 @@
-import { TcgCatalogService, TcgDuplicateError, type TcgAssetStore, type TcgCatalogStore, type TcgStoredAsset } from '../services/tcg-catalog.service';
-import type { TcgCardFields, TcgOverlayFields, TcgSetFields } from '../services/tcg-catalog.rules';
+import { TcgBoosterCatalogService } from '../services/tcg-booster-catalog.service';
+import { MemoryTcgBoosters } from './tcg-booster-fakes';
+import { TcgCatalogService, TcgDuplicateError, type TcgAssetStore, type TcgCatalogStore, type TcgStoredAsset, type TcgStyleStore } from '../services/tcg-catalog.service';
+import type { TcgCardFields, TcgOverlayFields, TcgSetFields, TcgStyleFields } from '../services/tcg-catalog.rules';
+import type { TcgStyleView } from '../tcg-style';
 import { tcgConversionRates } from '../services/tcg-transition.rates';
 import { TcgTransitionService, type TcgFrozenStock, type TcgMemberStock, type TcgTransitionDeps } from '../services/tcg-transition.service';
-import { tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgImageType, type TcgOverlaySlot, type TcgSetView, type TcgTransitionResult } from '../tcg.types';
+import { TCG_DEFAULT_DUPLICATE_FRAGMENTS, tcgAssetUrl, type TcgCardView, type TcgConfigView, type TcgImageType, type TcgOverlaySlot, type TcgSetView, type TcgTransitionResult } from '../tcg.types';
+import { TcgIllustrationStudioService } from '../services/tcg-illustration-studio.service';
+import { FakeIllustrationProvider, fakeIllustrationImages, MemoryIllustrationCards, MemoryTcgIllustrationStore } from './tcg-illustration-fakes';
 
 export const TCG_GUILD = 'guild-tcg';
 
@@ -23,8 +28,30 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
 
   async config(guildId: string): Promise<TcgConfigView> {
     return structuredClone(
-      this.configs.get(guildId) ?? { enabled: false, transitionDoneAt: null, boosterPrice: 15, cardsPerBooster: 3, weeklyTradeLimit: 2, fragmentsPerBooster: 20, overlays: [] },
+      this.configs.get(guildId) ?? {
+        enabled: false,
+        transitionDoneAt: null,
+        boosterPrice: 25,
+        cardsPerBooster: 5,
+        weeklyTradeLimit: 0,
+        fragmentsPerBooster: 20,
+        shopWeeklyLimit: null,
+        weeklyFreeBoosters: 1,
+        voiceFragmentsPerHour: 4,
+        gameBoosterChance: 10,
+        duplicateFragments: { ...TCG_DEFAULT_DUPLICATE_FRAGMENTS },
+        tradeRarityTolerance: 0,
+        tradeMinServerDays: 14,
+        tradeMinAccountDays: 30,
+        overlays: [],
+      },
     );
+  }
+
+  readonly started = new Map<string, Date>();
+
+  async markStarted(guildId: string, at: Date): Promise<void> {
+    if (!this.started.has(guildId)) this.started.set(guildId, at);
   }
 
   async markEnabled(guildId: string, at: Date): Promise<void> {
@@ -41,7 +68,8 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
 
   private withCount(set: TcgSetView & { guildId: string }): TcgSetView {
     const { guildId: _guildId, ...view } = set;
-    return { ...structuredClone(view), cardCount: this.cards.filter(card => card.setId === set.id).length };
+    const cards = this.cards.filter(card => card.setId === set.id);
+    return { ...structuredClone(view), cardCount: cards.length, printedTotal: cards.filter(card => card.rarity !== 'secret').length };
   }
 
   private cardView(card: TcgCardView & { guildId: string }): TcgCardView {
@@ -60,7 +88,7 @@ export class MemoryTcgCatalog implements TcgCatalogStore {
 
   async createSet(guildId: string, fields: TcgSetFields): Promise<TcgSetView> {
     if (this.sets.some(set => set.guildId === guildId && set.code === fields.code)) throw new TcgDuplicateError();
-    const set = { guildId, id: nextId(), ...fields, overlays: [] as TcgOverlaySlot[], cardCount: 0, createdAt: stamp(), updatedAt: stamp() };
+    const set = { guildId, id: nextId(), ...fields, overlays: [] as TcgOverlaySlot[], cardCount: 0, printedTotal: 0, createdAt: stamp(), updatedAt: stamp() };
     this.sets.push(set);
     return this.withCount(set);
   }
@@ -150,6 +178,29 @@ export class MemoryTcgAssets implements TcgAssetStore {
   }
 }
 
+export class MemoryTcgStyles implements TcgStyleStore {
+  readonly styles: (TcgStyleView & { guildId: string })[] = [];
+
+  async list(guildId: string): Promise<TcgStyleView[]> {
+    return this.styles.filter(style => style.guildId === guildId).map(({ guildId: _guildId, ...view }) => structuredClone(view));
+  }
+
+  async save(guildId: string, { css, ...slot }: TcgStyleFields): Promise<void> {
+    const index = this.styles.findIndex(
+      style => style.guildId === guildId && style.scope === slot.scope && style.ownerId === slot.ownerId && style.rarity === slot.rarity && style.mode === slot.mode,
+    );
+    if (index >= 0) this.styles.splice(index, 1);
+    if (css !== null) this.styles.push({ guildId, ...slot, css, updatedAt: stamp() });
+  }
+
+  async removeCard(guildId: string, cardId: string): Promise<void> {
+    for (let index = this.styles.length - 1; index >= 0; index--) {
+      const style = this.styles[index];
+      if (style.guildId === guildId && style.scope === 'card' && style.ownerId === cardId) this.styles.splice(index, 1);
+    }
+  }
+}
+
 export interface MemoryPeakHuntersMember {
   userId: string;
   packs: { sentier: number; falaise: number; sommet: number };
@@ -183,6 +234,7 @@ const snapshot = (member: MemoryPeakHuntersMember, receipt: string): TcgMemberSt
 
 export class MemoryTcgTransitionWorld {
   readonly catalog = new MemoryTcgCatalog();
+  readonly styles = new MemoryTcgStyles();
   readonly members = new Map<string, MemoryPeakHuntersMember>();
   readonly balances = new Map<string, number>();
   readonly mintReceipts = new Map<string, Set<string>>();
@@ -191,6 +243,7 @@ export class MemoryTcgTransitionWorld {
   readonly boosterReceipts = new Map<string, Set<string>>();
   readonly logs: TcgTransitionResult[] = [];
   failMintFor = new Set<string>();
+  freeChoiceBoosters = 0;
 
   addMember(member: MemoryPeakHuntersMember): void {
     this.members.set(member.userId, member);
@@ -198,8 +251,13 @@ export class MemoryTcgTransitionWorld {
 
   deps(): TcgTransitionDeps {
     return {
-      config: { get: guildId => this.catalog.config(guildId), markEnabled: (guildId, at) => this.catalog.markEnabled(guildId, at) },
-      playable: guildId => this.catalog.playable(guildId),
+      config: {
+        get: guildId => this.catalog.config(guildId),
+        markEnabled: (guildId, at) => this.catalog.markEnabled(guildId, at),
+        markStarted: (guildId, at) => this.catalog.markStarted(guildId, at),
+      },
+      waitForPeakHuntersCutoff: async () => {},
+      playable: async guildId => ({ ...(await this.catalog.playable(guildId)), freeChoiceBoosters: this.freeChoiceBoosters }),
       rates: () => SHOP_RATES,
       stocks: {
         list: async receipt =>
@@ -277,17 +335,31 @@ export class MemoryTcgTransitionWorld {
       customOverlayAssetId: null,
       customOverlayHidesText: false,
     });
+    this.freeChoiceBoosters = 1;
   }
 }
 
 export function fakeTcgAdminServices(guildId: string | null = TCG_GUILD) {
   const world = new MemoryTcgTransitionWorld();
+  const illustrations = fakeIllustrationStudio();
   return {
     world,
+    illustrations,
     deps: {
+      illustrations: illustrations.studio,
       guildId: () => guildId,
-      catalog: new TcgCatalogService({ catalog: world.catalog, assets: new MemoryTcgAssets() }),
+      catalog: new TcgCatalogService({ catalog: world.catalog, assets: new MemoryTcgAssets(), styles: world.styles }),
       transition: world.service(),
+      boosters: new TcgBoosterCatalogService(new MemoryTcgBoosters(world.catalog)),
+      tradeLog: async () => [],
     },
   };
+}
+
+export function fakeIllustrationStudio() {
+  const store = new MemoryTcgIllustrationStore();
+  const provider = new FakeIllustrationProvider();
+  const cards = new MemoryIllustrationCards();
+  const studio = new TcgIllustrationStudioService({ store, provider, images: fakeIllustrationImages, cards, now: () => new Date(), warn: async () => undefined });
+  return { store, provider, cards, studio };
 }

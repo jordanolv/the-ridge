@@ -152,6 +152,8 @@ export interface AdminArcadeView {
     active: boolean;
     nextSpawnAt: string | null;
     guessCount: number;
+    cooldownSeconds: number;
+    maxCooldownSeconds: number;
   };
   justePrix: {
     active: boolean;

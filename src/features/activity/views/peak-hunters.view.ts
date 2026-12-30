@@ -9,7 +9,7 @@ export const peakHuntersSection = (section: string | undefined): PeakHuntersSect
 
 export default defineActivityView({
   id: PEAK_HUNTERS_VIEW_ID,
-  label: 'Peak Hunters',
+  label: 'Expédition',
   emoji: '🏔️',
   order: 10,
   params: ['section', 'user'],

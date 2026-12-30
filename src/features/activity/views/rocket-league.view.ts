@@ -5,5 +5,5 @@ export default defineActivityView({
   label: 'Rocket League',
   emoji: '🚀',
   order: 60,
-  params: ['section'],
+  params: ['section', 'tab', 'edition', 'match'],
 });

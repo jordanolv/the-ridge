@@ -1,28 +1,29 @@
 {
   "categories": [
     {
-      "name": "Profil & Stats",
+      "id": "profile",
+      "name": "Mon profil",
       "emoji": "👤",
-      "description": "Gérez votre profil et consultez vos statistiques",
+      "description": "Ton profil, ta récompense du jour, les classements et la boutique",
       "commands": [
         {
-          "name": "profil",
-          "description": "Configurez votre bio et date d'anniversaire",
-          "usage": ""
-        },
-        {
           "name": "me",
-          "description": "Ton profil en onglets : carte, activité, jeux, collection Peak Hunters et inventaire",
+          "description": "Ton profil en onglets : carte, activité, jeux, collection Expédition et inventaire",
           "usage": "onglet:Jeux membre:@user"
         },
         {
-          "name": "leaderboard",
-          "description": "Consultez les classements du serveur (Messages, Vocal, Arcade, Streak, Soirées)",
+          "name": "profil",
+          "description": "Règle ta bio et ta date d’anniversaire",
           "usage": ""
         },
         {
           "name": "daily",
-          "description": "Réclamez votre récompense quotidienne (argent & XP aléatoires)",
+          "description": "Récupère ta récompense quotidienne (RidgeCoins, XP et série)",
+          "usage": ""
+        },
+        {
+          "name": "leaderboard",
+          "description": "Les classements du serveur (Messages, Vocal, Arcade, Streak, Soirées)",
           "usage": ""
         },
         {
@@ -33,40 +34,52 @@
       ]
     },
     {
-      "name": "Jeux d'Arcade",
+      "id": "challenges",
+      "name": "Défis entre membres",
       "emoji": "🎮",
-      "description": "Affrontez d'autres joueurs dans des mini-jeux",
+      "description": "Affronte un autre membre dans un mini-jeu",
       "commands": [
         {
           "name": "morpion",
-          "description": "Jouez au Morpion contre un autre joueur",
+          "description": "Une partie de Morpion contre un autre membre",
           "usage": "adversaire:@user"
         },
         {
           "name": "puissance4",
-          "description": "Jouez au Puissance 4 contre un autre joueur",
+          "description": "Une partie de Puissance 4 contre un autre membre",
           "usage": "adversaire:@user"
         },
         {
           "name": "shifumi",
-          "description": "Jouez au Pierre-Feuille-Ciseaux contre un autre joueur",
+          "description": "Pierre-Feuille-Ciseaux contre un autre membre",
           "usage": "adversaire:@user"
         },
         {
           "name": "battle",
-          "description": "Défiez un joueur dans un combat de stats",
+          "description": "Un combat de stats contre un autre membre",
           "usage": "adversaire:@user"
+        },
+        {
+          "name": "impostor",
+          "description": "Lance une partie de l’imposteur entre membres",
+          "usage": ""
         }
       ]
     },
     {
-      "name": "Communauté",
+      "id": "together",
+      "name": "Jouer ensemble",
       "emoji": "🤝",
-      "description": "Organisez et rejoignez des sessions de jeu avec d'autres membres",
+      "description": "Trouve des coéquipiers et suis les groupes de tes jeux",
       "commands": [
         {
           "name": "group",
-          "description": "Créez un groupe pour trouver des coéquipiers pour une session de jeu",
+          "description": "Crée un groupe pour trouver des coéquipiers",
+          "usage": ""
+        },
+        {
+          "name": "group-notifs",
+          "description": "Choisis les jeux dont les nouveaux groupes te préviennent",
           "usage": ""
         },
         {
@@ -77,21 +90,11 @@
       ]
     },
     {
-      "name": "Vocal & Audio",
-      "emoji": "🎵",
-      "description": "Commandes pour les canaux vocaux",
-      "commands": [
-        {
-          "name": "play",
-          "description": "Jouez un fichier audio dans un canal vocal",
-          "usage": "fichier:audio.mp3"
-        }
-      ]
-    },
-    {
+      "id": "admin",
       "name": "Administration",
       "emoji": "⚙️",
       "description": "Commandes réservées aux administrateurs",
+      "adminOnly": true,
       "commands": [
         {
           "name": "set-channel",
@@ -102,6 +105,11 @@
           "name": "send-embeds",
           "description": "Envoyez un embed personnalisé dans un channel",
           "usage": ""
+        },
+        {
+          "name": "embed",
+          "description": "Modifie un embed déjà envoyé par le bot",
+          "usage": "edit message_id:789012"
         },
         {
           "name": "reply",
@@ -127,6 +135,31 @@
           "name": "annonce-photos",
           "description": "Publie dans ce salon l'appel aux portraits pour les cartes TCG, avec le bouton qui ouvre Mes photos (propriétaire du bot seulement)",
           "usage": ""
+        },
+        {
+          "name": "patchnote",
+          "description": "Envoie le dernier patchnote dans ce salon",
+          "usage": ""
+        },
+        {
+          "name": "bet",
+          "description": "Crée un pari sur un événement ; les membres misent avec les boutons",
+          "usage": ""
+        },
+        {
+          "name": "draft",
+          "description": "Organise une draft entre deux équipes",
+          "usage": ""
+        },
+        {
+          "name": "restrict-command",
+          "description": "Limite une commande à certains salons",
+          "usage": "set commande:daily channel:#commandes"
+        },
+        {
+          "name": "play",
+          "description": "Joue l’hymne d’une équipe dans le salon vocal",
+          "usage": "equipe:… version:…"
         }
       ]
     }

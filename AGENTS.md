@@ -28,6 +28,8 @@ concentrer sur ce qui n'aurait pas sa place en prod.
     pas sur `users.length`, scores lus avant le reset des `activityPoints`, paie idempotente ;
   - un moyen de faire passer de l'argent d'un compte à l'autre hors des bets (perdre
     exprès, rejouer une interaction, double clic).
+  Les dollars du générateur d'illustrations du TCG (facture Google Gemini, `docs/tcg.md`) ne sont
+  pas de la monnaie du jeu : ils ne passent pas par `LogService.economy`.
 - **Concurrence et double exécution.** Interactions Discord cliquées deux fois, crons
   relancés au redémarrage, lecture puis écriture non atomique sur un solde.
 - **Ownership des interactions.** Un bouton ou un menu doit vérifier que celui qui

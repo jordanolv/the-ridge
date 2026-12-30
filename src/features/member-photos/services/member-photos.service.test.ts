@@ -56,7 +56,7 @@ test('isolation : un membre ne lit que ses propres photos', () =>
     for (const userId of [ALICE, BOB, ADA]) {
       assert.equal((await service.reviewList(userId)).ok, false);
       assert.equal((await service.reviewDetail(userId, ALICE)).ok, false);
-      assert.equal(await service.reviewFile(userId, ALICE, '0'), null);
+      assert.equal(await service.reviewFile(userId, ALICE, '0', 'any'), null);
       assert.equal((await service.decide(userId, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 1)) })).ok, false);
     }
   }));
@@ -67,7 +67,9 @@ test('seul le compte de validation configuré consulte et décide ; non configur
     assert.equal((await service.view(JORDAN)).reviewer, true);
     const list = await service.reviewList(JORDAN);
     assert.equal(list.ok === true && list.data.members[0].displayName, 'Alice');
-    assert.equal((await service.reviewFile(JORDAN, ALICE, '0'))?.toString(), 'photo-alice-0');
+    const detail = await service.reviewDetail(JORDAN, ALICE);
+    const version = detail.ok === true ? detail.data.slots[0].photo!.version : '';
+    assert.equal((await service.reviewFile(JORDAN, ALICE, '0', version))?.toString(), 'photo-alice-0');
   });
 
   await withHarness(
@@ -76,7 +78,7 @@ test('seul le compte de validation configuré consulte et décide ; non configur
       assert.equal((await service.view(JORDAN)).reviewer, false);
       const list = await service.reviewList(JORDAN);
       assert.equal(list.ok === false && list.status, 403);
-      assert.equal(await service.reviewFile(JORDAN, ALICE, '0'), null);
+      assert.equal(await service.reviewFile(JORDAN, ALICE, '0', 'any'), null);
     },
     { reviewerId: undefined },
   );
@@ -103,6 +105,17 @@ test('validation : 2 photos au moins, révision vue exigée, refus possible', ()
     assert.ok(logs.some(entry => entry.includes('refusées')));
   }));
 
+test('un dossier d’une seule photo refusé affiche le refus, pas « incomplet »', () =>
+  withHarness(async ({ service, repository }) => {
+    await service.upload(ALICE, '0', photo('alice-0'));
+    assert.equal((await service.view(ALICE)).status, 'incomplete');
+    const rejected = await service.decide(JORDAN, ALICE, { decision: 'reject', ...(await seenByJordan(repository, 1)) });
+    assert.equal(rejected.ok === true && rejected.data.status, 'rejected');
+    assert.equal((await service.view(ALICE)).status, 'rejected');
+    await service.upload(ALICE, '1', photo('alice-1'));
+    assert.equal((await service.view(ALICE)).status, 'pending');
+  }));
+
 test('remplacer une photo efface l’ancien fichier et annule la validation', () =>
   withHarness(async ({ service, repository, root }) => {
     await service.upload(ALICE, '0', photo('alice-0'));
@@ -122,6 +135,21 @@ test('remplacer une photo efface l’ancien fichier et annule la validation', ()
     assert.equal(detail.ok === true && detail.data.reviewedAt, null);
     const oldApproval = await service.decide(JORDAN, ALICE, { decision: 'approve', ...(await seenByJordan(repository, 2)) });
     assert.equal(oldApproval.ok === false && oldApproval.status, 409);
+  }));
+
+test('validation : seule la version affichée est servie, une photo remplacée ne sort plus sous l’ancienne version', () =>
+  withHarness(async ({ service }) => {
+    await service.upload(ALICE, '0', photo('alice-0'));
+    const before = await service.reviewDetail(JORDAN, ALICE);
+    const oldVersion = before.ok === true ? before.data.slots[0].photo!.version : '';
+    await service.upload(ALICE, '0', photo('alice-0-bis'));
+    const after = await service.reviewDetail(JORDAN, ALICE);
+    const newVersion = after.ok === true ? after.data.slots[0].photo!.version : '';
+
+    assert.notEqual(newVersion, oldVersion);
+    assert.equal(await service.reviewFile(JORDAN, ALICE, '0', oldVersion), null);
+    assert.equal(await service.reviewFile(JORDAN, ALICE, '0', undefined), null);
+    assert.equal((await service.reviewFile(JORDAN, ALICE, '0', newVersion))?.toString(), 'photo-alice-0-bis');
   }));
 
 test('« Supprimer mes photos » efface fichiers, fiche et validation, sans toucher aux autres', () =>

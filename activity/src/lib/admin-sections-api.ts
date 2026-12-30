@@ -175,6 +175,7 @@ export function adminApi(session: Session) {
     regenerateSchedule: () => send<{ ok: true }>('POST', '/arcade/schedule/generate'),
     previewRecap: () => send<{ ok: true }>('POST', '/arcade/recap/preview'),
     spawnBingo: () => send<{ ok: true }>('POST', '/arcade/bingo/spawn'),
+    setBingoCooldown: (seconds: number) => send<{ ok: true; cooldownSeconds: number }>('POST', '/arcade/bingo/cooldown', { seconds }),
     previewBingoAttemptsRepair: () => get<AdminBingoAttemptsRepairView>('/arcade/bingo/attempts-repair'),
     applyBingoAttemptsRepair: (fixes: { userId: string; before: number }[]) =>
       send<AdminBingoAttemptsRepairView>('POST', '/arcade/bingo/attempts-repair', { apply: true, fixes }),

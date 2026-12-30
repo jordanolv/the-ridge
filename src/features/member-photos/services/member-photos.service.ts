@@ -59,10 +59,10 @@ export function parseSlot(raw: unknown): number | null {
 function statusOf(record: MemberPhotosRecord | null): MemberPhotosStatus {
   const count = record?.photos.length ?? 0;
   if (!record || count === 0) return 'empty';
+  const decided = record.review?.revision === record.revision ? record.review.status : null;
+  if (decided === 'rejected') return 'rejected';
   if (count < MEMBER_PHOTOS_MIN_FOR_REVIEW) return 'incomplete';
-  const review = record.review;
-  if (review?.revision === record.revision && (review.status === 'approved' || review.status === 'rejected')) return review.status;
-  return 'pending';
+  return decided === 'approved' ? 'approved' : 'pending';
 }
 
 function slotsOf(record: MemberPhotosRecord | null): MemberPhotoSlotView[] {
@@ -70,10 +70,12 @@ function slotsOf(record: MemberPhotosRecord | null): MemberPhotoSlotView[] {
     const photo = record?.photos.find(candidate => candidate.slot === slot);
     return {
       slot,
-      photo: photo ? { version: photo.fileId.slice(0, 8), width: photo.width, height: photo.height, uploadedAt: new Date(photo.uploadedAt).toISOString() } : null,
+      photo: photo ? { version: photoVersion(photo), width: photo.width, height: photo.height, uploadedAt: new Date(photo.uploadedAt).toISOString() } : null,
     };
   });
 }
+
+const photoVersion = (photo: Pick<MemberPhotoRecord, 'fileId'>) => photo.fileId.slice(0, 8);
 
 const refOf = (record: Pick<MemberPhotosRecord, 'userId'>, photo: Pick<MemberPhotoRecord, 'fileId'>): StoredPhotoRef => ({
   userId: record.userId,
@@ -217,13 +219,14 @@ export function memberPhotosService(deps: MemberPhotosDeps) {
       return context.ok === true ? detail(context.data, userId) : context;
     },
 
-    async reviewFile(reviewerId: string, userId: string, rawSlot: unknown): Promise<Buffer | null> {
+    /** Seule la version demandée est servie : une fiche périmée n'affiche jamais la photo qui l'a remplacée. */
+    async reviewFile(reviewerId: string, userId: string, rawSlot: unknown, version: unknown): Promise<Buffer | null> {
       const context = await reviewerContext(reviewerId);
       const slot = parseSlot(rawSlot);
-      if (context.ok === false || slot === null) return null;
+      if (context.ok === false || slot === null || typeof version !== 'string') return null;
       const record = await deps.repository.find(context.data, userId);
       const photo = record?.photos.find(candidate => candidate.slot === slot);
-      return record && photo ? deps.storage.read(refOf(record, photo)) : null;
+      return record && photo && photoVersion(photo) === version ? deps.storage.read(refOf(record, photo)) : null;
     },
 
     async decide(reviewerId: string, userId: string, body: unknown): Promise<MemberPhotosResult<MemberPhotosReviewDetail>> {

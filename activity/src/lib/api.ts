@@ -33,23 +33,33 @@ import type { Session } from './session';
 import { SAMPLE_STATS_MEMBERS, sampleStats } from './stats-sample';
 
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
-export const brandUrl = (asset: 'logo' | 'background') => `/api/activity/brand/${asset}`;
+export const brandUrl = (asset: 'logo' | 'avatar') => `/api/activity/brand/${asset}`;
 
-/** L'aperçu n'a que des données d'exemple : `?as=admin` y affiche l'onglet Admin, sans rien demander au serveur. */
+/**
+ * L'aperçu n'a que des données d'exemple : `?as=admin` y affiche l'onglet Admin, `?tcg=soon` le Ridge TCG encore fermé,
+ * sans rien demander au serveur.
+ */
 const PREVIEW_ROLE_PARAM = 'as';
+const PREVIEW_TCG_PARAM = 'tcg';
 
 export async function fetchHome(session: Session): Promise<HomeSummary> {
   if (session.mode === 'preview') {
-    const isAdmin = new URLSearchParams(window.location.search).get(PREVIEW_ROLE_PARAM) === 'admin';
-    return { ...SAMPLE_HOME, isAdmin };
+    const query = new URLSearchParams(window.location.search);
+    return { ...SAMPLE_HOME, isAdmin: query.get(PREVIEW_ROLE_PARAM) === 'admin', tcgEnabled: query.get(PREVIEW_TCG_PARAM) !== 'soon' };
   }
   return getJson<HomeSummary>('/api/activity/home', session.accessToken);
 }
 
 /** Hors Discord, l'URL fait office de bouton : `?view=packs` ouvre l'aperçu sur les packs. */
 function previewLaunchTarget(): ActivityLaunchTarget | null {
-  const { view, platform: _platform, [PREVIEW_ROLE_PARAM]: _role, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
+  const { view, platform: _platform, photos: _photos, [PREVIEW_ROLE_PARAM]: _role, [PREVIEW_TCG_PARAM]: _tcg, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
   return view ? { view, params } : null;
+}
+
+/** Dans Discord, seul `?view=` compte : un lancement dédié (`?view=ascension`) ouvre directement sa vue. */
+function urlViewTarget(): ActivityLaunchTarget | null {
+  const view = new URLSearchParams(window.location.search).get('view');
+  return view ? { view, params: {} } : null;
 }
 
 /** Consomme la vue demandée par le bouton Discord de ce membre ; chaque appel la retire du serveur. */
@@ -57,7 +67,7 @@ export async function fetchLaunchTarget(session: Session): Promise<ActivityLaunc
   if (session.mode === 'preview') return previewLaunchTarget();
   const query = new URLSearchParams({ instanceId: session.instanceId, guildId: session.guildId ?? '', channelId: session.channelId ?? '' });
   const { target } = await getJson<ActivityLaunchContext>(`/api/activity/launch-context?${query}`, session.accessToken);
-  return target;
+  return target ?? urlViewTarget();
 }
 
 export async function fetchPacks(session: Session): Promise<PackTierInfo[]> {

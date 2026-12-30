@@ -31,15 +31,23 @@ const row = (...customIds: string[]) => new ActionRowBuilder<ButtonBuilder>().ad
 const rowIds = (rows: ActionRowBuilder<ButtonBuilder>[]) => rows.map(r => r.components.map(b => (b.toJSON() as APIButtonComponentWithCustomId).custom_id));
 
 const SERVER_IDS = ['refuge:action:profile', 'refuge:action:leaderboard', 'activity:open:home'];
+const DAILY_IDS = ['activity:open:home', 'activity:open:inventory', 'activity:open:shop'];
 const RL_IDS = ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard', 'activity:open:rocket-league'];
 
-test('jeux de boutons par publication : profil, classement, ranks RL, podium, boutique, tournois, collection', () => {
+test('jeux de boutons par publication : profil, classement, ranks RL, podium, boutique, tournois, collection, daily', () => {
   assert.deepEqual(ids('profile'), SERVER_IDS);
   assert.deepEqual(ids('leaderboard'), SERVER_IDS);
   for (const publication of ['rl-rank', 'rl-leaderboard', 'rl-podium'] as const) assert.deepEqual(ids(publication), RL_IDS, publication);
   assert.deepEqual(ids('rl-shop'), ['refuge:action:rl-rank', 'activity:open:rocket-league']);
   assert.deepEqual(ids('rl-tournament'), ['activity:open:rocket-league']);
   assert.deepEqual(ids('collection'), ['activity:open:packs', 'activity:open:collection']);
+  assert.deepEqual(ids('daily'), DAILY_IDS);
+});
+
+test('boutique retirée du panneau : pas de bouton Boutique sous le daily, le reste ne bouge pas', () => {
+  const settings = settingsWith(s => { s.activityButtons.shop = false; });
+  assert.deepEqual(ids('daily', settings), ['activity:open:home', 'activity:open:inventory']);
+  assert.deepEqual(ids('profile', settings), SERVER_IDS);
 });
 
 test('libellés attendus sous les cartes', () => {
@@ -83,7 +91,7 @@ test('limites Discord : customId <= 100, <= 5 boutons par ligne, jamais plus de 
     { kind: 'action', key, emoji: '•', label: key },
     { kind: 'activity', view: `vue-${key}`, emoji: '•', label: key },
   ]);
-  assert.deepEqual(contextualRows([], many).map(r => r.components.length), [5, 5, 4]);
+  assert.deepEqual(contextualRows([], many).map(r => r.components.length), [5, 5, 5, 3]);
   assert.deepEqual(contextualRows([row('a'), row('b'), row('c'), row('d')], many).map(r => r.components.length), [5]);
   assert.deepEqual(contextualRows([row('a'), row('b'), row('c'), row('d'), row('e')], many), []);
 });
@@ -112,5 +120,8 @@ test('écho public : boutons selon l action, rien pour celles sans carte à refa
   assert.deepEqual(echoIds('rl-leaderboard', true), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard']);
   assert.deepEqual(echoIds('rl-tournaments'), ['activity:open:rocket-league']);
   assert.deepEqual(echoIds('balance'), []);
-  assert.deepEqual(echoIds('daily'), []);
+  assert.deepEqual(echoIds('daily'), DAILY_IDS);
+  assert.deepEqual(echoIds('daily', true), []);
+  assert.deepEqual(echoIds('roles'), []);
+  assert.deepEqual(echoIds('expedition'), []);
 });

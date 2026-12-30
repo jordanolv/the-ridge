@@ -48,3 +48,17 @@ export const peakHuntersPublicationTarget = peakHuntersTargetResolver({
   load: guildId => refugeConfig.load(guildId),
   fallbacks: refugeChannelFallbacks,
 });
+
+/** Salon d'activité du Refuge (`#📡・activité`), puis son repli ; jamais le salon du panneau. */
+export function activityTargetResolver({ load, fallbacks }: PeakHuntersChannelDeps) {
+  return async (guildId: string): Promise<string | null> => {
+    const { settings, panel } = await load(guildId);
+    const forbidden = new Set([settings.panelChannelId, panel.channelId].filter((id): id is string => Boolean(id)));
+    return firstAllowedChannel([async () => settings.activityChannelId, fallbacks.activityChannelId], forbidden);
+  };
+}
+
+export const activityPublicationChannel = activityTargetResolver({
+  load: guildId => refugeConfig.load(guildId),
+  fallbacks: refugeChannelFallbacks,
+});

@@ -1,4 +1,5 @@
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, type Guild } from 'discord.js';
+import { getTheme, type ProfileTheme } from './profile-card/engine/themes';
 import { ProfileCardService } from './profile-card/profile-card.service';
 import { TABS, type TabTarget } from './profile-card/tabs';
 import type { ProfileTab } from './profile-card/tabs/tab';
@@ -34,8 +35,17 @@ function tabButtons(active: ProfileTab<unknown>, targetId: string, ownerId: stri
   );
 }
 
+export async function viewerTheme(
+  target: TabTarget,
+  viewerId: string,
+  readCardTheme: (userId: string) => Promise<string | null> = id => UserService.cardThemeOf(id),
+): Promise<ProfileTheme> {
+  if (viewerId === target.user.id) return getTheme(target.account.profil?.cardTheme);
+  return getTheme(await readCardTheme(viewerId).catch(() => null));
+}
+
 export async function buildTabMessage(tab: ProfileTab<unknown>, target: TabTarget, ownerId: string) {
-  const { image, data } = await ProfileCardService.render(tab, target);
+  const { image, data } = await ProfileCardService.render(tab, target, await viewerTheme(target, ownerId));
   const actions = target.user.id === ownerId ? (tab.actions?.(data, ownerId) ?? []) : [];
   return {
     files: [new AttachmentBuilder(image, { name: `${tab.id}.png` })],

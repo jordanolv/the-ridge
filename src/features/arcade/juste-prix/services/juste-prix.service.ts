@@ -25,6 +25,8 @@ import {
 import { discordPanelMessages } from '../../../../shared/discord/panel-messages';
 import { LivePanel } from '../../../../shared/discord/live-panel';
 import { buildJustePrixPanel, participantsInOrder, rankGuesses, type JustePrixPanelView } from './juste-prix-panel';
+import { signalHubActivityChanged } from '../../../../shared/games/games-hub-signal';
+import { sendTransientNotice } from '../../../../shared/discord/transient-notice';
 
 const LOG_FEATURE = '💰 Juste Prix';
 const PANEL_MIN_EDIT_INTERVAL_MS = 1500;
@@ -66,11 +68,6 @@ export class JustePrixService {
 
   private static async showFinalPanel(client: BotClient, state: IJustePrixStateDoc, view: JustePrixPanelView): Promise<void> {
     await this.panelFor(client, state.activeThreadId!, state.activeMessageId ?? null).finish(async () => buildJustePrixPanel(view));
-  }
-
-  private static async sendTransientNotice(message: Message<true>, content: string): Promise<void> {
-    const notice = await message.channel.send({ content, allowedMentions: { users: [message.author.id] } }).catch(() => null);
-    if (notice) setTimeout(() => notice.delete().catch(() => {}), TRANSIENT_NOTICE_MS);
   }
 
   static async planDay(client: BotClient): Promise<void> {
@@ -171,6 +168,7 @@ export class JustePrixService {
       endsAt,
       announceMessageId,
     });
+    signalHubActivityChanged();
     this.livePanel = null;
     this.panelFor(client, post.id, message.id);
     this.scheduleTimer(client, endsAt, () => this.resolve(client));
@@ -197,7 +195,10 @@ export class JustePrixService {
 
     const taken = Object.entries(state.guesses ?? {}).some(([userId, g]) => userId !== message.author.id && g.value === num);
     if (taken) {
-      await this.sendTransientNotice(message, `🔄 <@${message.author.id}> ce nombre est déjà pris, tente autre chose !`);
+      await sendTransientNotice(message.channel, `🔄 <@${message.author.id}> ce nombre est déjà pris, tente autre chose !`, {
+        ttlMs: TRANSIENT_NOTICE_MS,
+        mentionUserId: message.author.id,
+      });
       return;
     }
 
@@ -221,7 +222,7 @@ export class JustePrixService {
       const packs = JP_REWARD_CLOSEST.expeditions + (exact ? JP_EXACT_BONUS_EXPEDITIONS : 0);
       await UserService.updateUserMoney(winner.userId, JP_REWARD_CLOSEST.money, 'Juste Prix — gain');
       await LevelingService.giveXpDirectly(client, winner.userId, JP_REWARD_CLOSEST.xp);
-      const expeditions = await awardExpeditions(winner.userId, packs);
+      const expeditions = await awardExpeditions(winner.userId, packs, { gameWin: true, reason: 'Juste prix — victoire' });
       rewardSummary = expeditions.summary;
       await UserService.recordArcadeWin(winner.userId, 'justePrix' as any);
       await GameResultRepository.record('justePrix', winner.userId, 1, { exact, diff: winner.diff, players: ranking.length });
@@ -241,6 +242,7 @@ export class JustePrixService {
     await this.lockThread(client, state.activeThreadId);
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
     await JustePrixRepository.clearActive();
+    signalHubActivityChanged();
   }
 
   private static async lockThread(client: BotClient, channelId: string): Promise<void> {

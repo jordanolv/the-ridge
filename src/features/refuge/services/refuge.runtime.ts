@@ -1,12 +1,16 @@
 import type { ButtonInteraction, Client } from 'discord.js';
 import { discordPanelMessages, isMissingPermission, UnsupportedPanelChannelError } from '../../../shared/discord/panel-messages';
 import { LogService } from '../../../shared/logs/logs.service';
+import { ascensionRecordsSource } from '../../../shared/refuge/ascension-records.source';
 import { refugeChannelFallbacks } from '../../../shared/refuge/refuge-channel-fallbacks';
+import { refugeDayProgramSource } from '../../../shared/refuge/refuge-day-program.source';
 import { RefugeConfigRepository } from '../repositories/refuge-config.repository';
 import { RefugeActionRegistry, type RefugeActionRegistryDeps } from './refuge-action.registry';
+import { cachedBanner, loadRefugeBanner } from './refuge-banner';
+import { discordCanAttachFiles } from '../../../shared/discord/attach-files';
 import { RefugeConfigService } from './refuge-config.service';
 import { RefugePanelNotConfiguredError, RefugePanelService } from './refuge-panel.service';
-import { refugePanel } from './refuge-panel.view';
+import { refugePanelRenderer, type RefugePanelBlock } from './refuge-panel.render';
 
 export const refugeConfig = new RefugeConfigService(RefugeConfigRepository, refugeChannelFallbacks);
 
@@ -18,10 +22,31 @@ export const refugeActionDeps: RefugeActionRegistryDeps = {
     LogService.error(`Action \`${key}\` du Refuge en échec pour <@${userId}> : ${(error as Error).message}`, { feature: 'refuge', title: 'Le Refuge' }),
 };
 
+const UNAVAILABLE_BLOCKS: Record<RefugePanelBlock, string> = {
+  records: 'Records Ascension illisibles',
+  program: 'Programme du jour illisible',
+  banner: 'Illustration du Refuge indisponible',
+};
+
+const warnBlockUnavailable = (block: RefugePanelBlock, error: unknown) =>
+  void LogService.warning(`${UNAVAILABLE_BLOCKS[block]}, panneau du Refuge rendu sans : ${(error as Error).message}`, { feature: 'refuge', title: 'Panneau du Refuge' });
+
+const refugeBanner = cachedBanner(loadRefugeBanner, error => warnBlockUnavailable('banner', error));
+
 let panels: RefugePanelService | null = null;
 
 export function refugePanels(client: Client): RefugePanelService {
-  panels ??= new RefugePanelService({ config: refugeConfig, messages: discordPanelMessages(client), render: refugePanel });
+  panels ??= new RefugePanelService({
+    config: refugeConfig,
+    messages: discordPanelMessages(client),
+    render: refugePanelRenderer({
+      records: ascensionRecordsSource,
+      program: refugeDayProgramSource(client),
+      banner: refugeBanner,
+      canAttachFiles: discordCanAttachFiles(client),
+      onError: warnBlockUnavailable,
+    }),
+  });
   return panels;
 }
 

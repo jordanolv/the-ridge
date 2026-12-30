@@ -4,18 +4,42 @@ import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeActivityButtonKey,
 
 export type RefugePanelButton =
   | { kind: 'action'; key: RefugeActionKey; label: string; emoji: string }
-  | { kind: 'activity'; key: RefugeActivityButtonKey; view: string; label: string; emoji: string };
+  | { kind: 'activity'; key: RefugeActivityButtonKey; view: string; params?: Record<string, string>; label: string; emoji: string };
+
+export type RefugeSectionPlacement = 'lead' | 'row' | 'universe';
+
+export interface RefugePlacementView {
+  id: RefugeSectionPlacement;
+  label: string;
+  hint: string;
+}
+
+export const REFUGE_PLACEMENTS: readonly RefugePlacementView[] = [
+  { id: 'lead', label: 'Première ligne', hint: 'Les deux accès mis en avant, en couleur.' },
+  { id: 'row', label: 'Lignes de boutons', hint: 'Une ligne par section, sans titre, dans cet ordre.' },
+  { id: 'universe', label: 'Menu « Accéder à un univers… »', hint: 'Chaque univers répond en privé par ses propres boutons.' },
+];
 
 export interface RefugePanelSection {
   id: RefugeSectionId;
   label: string;
+  placement: RefugeSectionPlacement;
+  emoji?: string;
+  blurb?: string;
   buttons: readonly RefugePanelButton[];
 }
 
 const RL_ACTION_KEYS = new Set<RefugeActionKey>(['rl-rank', 'rl-leaderboard', 'rl-tournaments']);
 
 const action = (key: RefugeActionKey, emoji: string, label: string): RefugePanelButton => ({ kind: 'action', key, emoji, label });
-const activity = (key: RefugeActivityButtonKey, view: string, emoji: string, label: string): RefugePanelButton => ({ kind: 'activity', key, view, emoji, label });
+const activity = (key: RefugeActivityButtonKey, view: string, emoji: string, label: string, params?: Record<string, string>): RefugePanelButton => ({
+  kind: 'activity',
+  key,
+  view,
+  ...(params ? { params } : {}),
+  emoji,
+  label,
+});
 
 const OPEN_BRAND_BUTTON: RefugePanelButton = {
   kind: 'activity',
@@ -29,24 +53,63 @@ const OPEN_BRAND_BUTTON: RefugePanelButton = {
 
 export const REFUGE_SECTIONS: readonly RefugePanelSection[] = [
   {
+    id: 'essentials',
+    label: 'En tête',
+    placement: 'lead',
+    buttons: [OPEN_BRAND_BUTTON, action('daily', '🎁', 'Daily')],
+  },
+  {
     id: 'my-space',
     label: 'Mon espace',
-    buttons: [action('profile', '👤', 'Profil'), action('balance', '💰', 'Solde'), action('daily', '🎁', 'Daily')],
+    placement: 'row',
+    buttons: [action('profile', '👤', 'Profil'), action('balance', '💰', 'Solde'), action('roles', '🎭', 'Mes rôles')],
   },
   {
     id: 'progression',
     label: 'Progression',
-    buttons: [action('leaderboard', '🏆', 'Classement'), activity('inventory', 'inventory', '🎒', 'Inventaire'), activity('shop', 'shop', '🛒', 'Boutique')],
+    placement: 'row',
+    buttons: [
+      action('expedition', '🏔️', 'Expédition'),
+      activity('inventory', 'inventory', '🎒', 'Inventaire'),
+      activity('shop', 'shop', '🛒', 'Boutique'),
+      action('leaderboard', '🏆', 'Classement'),
+    ],
   },
   {
     id: 'rocket-league',
     label: 'Rocket League',
-    buttons: [action('rl-rank', '🚗', 'Mon rank'), action('rl-leaderboard', '📊', 'Classement RL'), action('rl-tournaments', '🏅', 'Tournois')],
+    placement: 'universe',
+    emoji: '🚗',
+    blurb: 'Ton rang et le classement du serveur.',
+    buttons: [action('rl-rank', '🚗', 'Mon rang'), action('rl-leaderboard', '📊', 'Classement RL'), action('rl-tournaments', '🏅', 'Tournois')],
   },
   {
     id: 'collection',
-    label: 'Collection & Activity',
-    buttons: [activity('cards', 'collection', '🃏', 'Mes cartes'), activity('boosters', 'packs', '📦', 'Boosters'), OPEN_BRAND_BUTTON],
+    label: 'Ridge TCG',
+    placement: 'universe',
+    emoji: '🃏',
+    blurb: 'Ta collection, tes boosters et l’onglet Ridge TCG.',
+    buttons: [
+      activity('cards', 'tcg', '🗂️', 'Mes cartes', { section: 'album' }),
+      activity('boosters', 'tcg', '📦', 'Boosters', { section: 'boosters' }),
+      activity('tcg', 'tcg', '🃏', 'Ridge TCG'),
+    ],
+  },
+  {
+    id: 'arena',
+    label: 'Arène',
+    placement: 'universe',
+    emoji: '🏟️',
+    blurb: 'Tournois simulés : programme, matchs et palmarès.',
+    buttons: [activity('arena', 'arena', '🏟️', 'Ouvrir l’Arène')],
+  },
+  {
+    id: 'ascension',
+    label: 'Ascension',
+    placement: 'universe',
+    emoji: '🧗',
+    blurb: 'Grimpe les voies et vise les records du serveur.',
+    buttons: [activity('ascension', 'ascension', '🧗', 'Jouer à Ascension')],
   },
 ];
 

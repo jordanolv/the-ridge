@@ -36,9 +36,9 @@ test('carte de rank : membre non lié, désactivé, ou carte prête pour une ré
   h.links.add('alice', 'acc-alice', null);
   const cards = new RlRankCards(h.services);
 
-  assert.deepEqual(await cards.rank(lookup, 'bob'), { status: 'not-linked' });
+  assert.deepEqual(await cards.rank(lookup, 'bob', 'bob'), { status: 'not-linked' });
 
-  const result = await cards.rank(lookup, 'alice');
+  const result = await cards.rank(lookup, 'alice', 'alice');
   assert.equal(result.status, 'ok');
   if (result.status !== 'ok') return;
   assert.equal(result.render(true).components?.length, 1);
@@ -46,17 +46,35 @@ test('carte de rank : membre non lié, désactivé, ou carte prête pour une ré
   assert.match(result.render(false).embeds[0].data.title ?? '', /Alice/);
 
   const disabled = new RlRankCards(rankHarness({ token: null }).services);
-  assert.equal((await disabled.rank(lookup, 'alice')).status, 'unavailable');
-  assert.equal((await disabled.leaderboard()).status, 'unavailable');
+  assert.equal((await disabled.rank(lookup, 'alice', 'alice')).status, 'unavailable');
+  assert.equal((await disabled.leaderboard('alice')).status, 'unavailable');
 });
 
 test('carte du classement RL : rendue sans passer par une commande slash', async () => {
   const h = rankHarness();
   h.prime.player('acc-alice', 'AliceRL', 45, 210, 88, 14);
   h.links.add('alice', 'acc-alice', null);
-  const result = await new RlRankCards(h.services).leaderboard();
+  const result = await new RlRankCards(h.services).leaderboard('alice');
   assert.equal(result.status, 'ok');
-  if (result.status === 'ok') assert.equal(result.render(false).embeds[0].data.title, 'Classement Rocket League du serveur');
+  if (result.status !== 'ok') return;
+  const embed = result.render(false).embeds[0].data;
+  assert.equal(embed.title, 'Classement Rocket League du serveur');
+  assert.match(embed.fields?.find(field => field.value !== 'Personne')?.value ?? '', /^<@alice>\n\*\*[^*]+\*\*\n(Division [IV]+\n)?[\d  ]+ MMR$/, 'rank en gras, division et MMR sur leurs lignes');
+});
+
+test('cartes RL : la DA vient du design de carte de celui qui demande, pas du profil affiché', async () => {
+  const h = rankHarness();
+  h.prime.player('acc-alice', 'AliceRL', 45, 210, 88, 14);
+  h.links.add('alice', 'acc-alice', null);
+  h.looks.set('bob', '2026');
+  const cards = new RlRankCards(h.services);
+  const imageOf = (result: Awaited<ReturnType<RlRankCards['rank']>>) =>
+    result.status === 'ok' ? result.render(false).files[0]?.attachment?.toString() : null;
+
+  assert.equal(imageOf(await cards.rank(lookup, 'alice', 'bob')), 'rank:2026');
+  assert.equal(imageOf(await cards.rank(lookup, 'alice', 'alice')), 'rank:2027');
+  assert.equal(imageOf(await cards.leaderboard('bob')), 'leaderboard:2026');
+  assert.equal(imageOf(await cards.leaderboard('lecture-impossible')), 'leaderboard:2027');
 });
 
 test('tournois suivis : ceux des filtres, plus ceux où des membres sont inscrits', () => {

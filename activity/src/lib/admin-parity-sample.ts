@@ -100,7 +100,7 @@ let arcadeState: AdminArcadeView = {
       '2026-12-20': 'justePrix',
     },
   },
-  bingo: { active: false, nextSpawnAt: new Date(Date.now() + 3 * 3600_000).toISOString(), guessCount: 0 },
+  bingo: { active: false, nextSpawnAt: new Date(Date.now() + 3 * 3600_000).toISOString(), guessCount: 0, cooldownSeconds: 300, maxCooldownSeconds: 3600 },
   justePrix: { active: true, endsAt: new Date(Date.now() + 5 * 3600_000).toISOString(), nextSpawnAt: null, guessCount: 11 },
   avalanche: { active: false, registrationEndsAt: null, playerCount: 0, eliminatedCount: 0 },
   enigme: { active: false, type: null, endsAt: null, nextSpawnAt: null, solverCount: 0, attemptCount: 0 },
@@ -362,6 +362,10 @@ export function previewParityCall(method: AdminMethod, rawPath: string, body?: u
   if (method === 'POST' && path === '/arcade/bingo/spawn') {
     arcadeState.bingo.active = true;
     return { ok: true };
+  }
+  if (method === 'POST' && path === '/arcade/bingo/cooldown') {
+    arcadeState.bingo.cooldownSeconds = Number(payload.seconds);
+    return { ok: true, cooldownSeconds: arcadeState.bingo.cooldownSeconds };
   }
   if (path === '/arcade/bingo/attempts-repair') {
     const applied = method === 'POST' && payload.apply === true;

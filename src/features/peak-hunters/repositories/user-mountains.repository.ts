@@ -4,6 +4,7 @@ import { FRAGMENTS_PER_EXPEDITION } from '../constants/peak-hunters.constants';
 import { commitPackOpeningWith, type CommitPackResult, type RolledPackCard } from '../services/pack-commit';
 import { commitExpeditionWith, type CommitExpeditionResult, type RolledExpeditionCard } from '../services/expedition-commit';
 import { convertStocksOnceWith, STOCK_FIELDS, type StockConversion, type StockCounts } from '../services/stock-conversion';
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 
 export interface MemberStockRow extends StockCounts {
   userId: string;
@@ -17,9 +18,25 @@ export interface UnlockedMountainEntry {
   rarity: MountainRarity;
 }
 
+const STOCK_SNAPSHOT_FIELDS = {
+  'unlockedMountains.mountainId': 1,
+  sentierTickets: 1,
+  falaiseTickets: 1,
+  sommetTickets: 1,
+  sentierPacks: 1,
+  falaisePacks: 1,
+  sommetPacks: 1,
+  fragments: 1,
+} as const;
+
 export class UserMountainsRepository {
   static async getByUserId(userId: string): Promise<IUserMountainsDoc | null> {
     return UserMountainsModel.findOne({ userId });
+  }
+
+  /** Stocks et montagnes possédées, sans les reçus d'ouvertures et de cadeaux qui grossissent à chaque pack. */
+  static async stockSnapshot(userId: string) {
+    return UserMountainsModel.findOne({ userId }, STOCK_SNAPSHOT_FIELDS).lean();
   }
 
   static async getOrCreate(userId: string): Promise<IUserMountainsDoc> {
@@ -128,6 +145,18 @@ export class UserMountainsRepository {
     return { totalUnlocked: doc.unlockedMountains.length };
   }
 
+  /** `true` si la montagne vient d'entrer dans la collection ; un rejeu ou un doublon ne pousse rien. */
+  static async unlockOnce(userId: string, mountainId: string, rarity: MountainRarity, at: Date): Promise<boolean> {
+    await UserMountainsModel.updateOne({ userId }, { $setOnInsert: { userId } }, { upsert: true }).catch(error => {
+      if (!isDuplicateKeyError(error)) throw error;
+    });
+    const res = await UserMountainsModel.updateOne(
+      { userId, 'unlockedMountains.mountainId': { $ne: mountainId } },
+      { $push: { unlockedMountains: { mountainId, unlockedAt: at, rarity } } },
+    );
+    return res.modifiedCount === 1;
+  }
+
   /**
    * Ajoute des fragments. Quand un palier de {@link FRAGMENTS_PER_EXPEDITION} est atteint,
    * retourne le nombre d'expéditions à créditer via `awardExpeditions` (roll de tier côté appelant).
@@ -159,6 +188,10 @@ export class UserMountainsRepository {
     for (const [tier, amount] of Object.entries(packs)) if (amount) inc[`${tier}Packs`] = amount;
     for (const [tier, amount] of Object.entries(tickets)) if (amount) inc[`${tier}Tickets`] = amount;
     await UserMountainsModel.updateOne({ userId, giftReceipts: { $ne: receipt } }, { $inc: inc, $push: { giftReceipts: receipt } });
+  }
+
+  static async hasGiftReceipt(userId: string, receipt: string): Promise<boolean> {
+    return (await UserMountainsModel.exists({ userId, giftReceipts: receipt })) !== null;
   }
 
   static async addExpeditionsToAll(amount: number, tier: ExpeditionTier = 'sentier'): Promise<number> {

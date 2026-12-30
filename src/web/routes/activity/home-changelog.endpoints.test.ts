@@ -56,6 +56,8 @@ test('GET /api/activity/home et /api/activity/changelog exigent requireActivityU
       emptyState: { variant: 'new-member', title: 'Bienvenue', description: 'Début', tips: [] },
       latestVersion: '1.14.1',
       availableViews: ['home', 'discover'],
+      isAdmin: false,
+      tcgEnabled: false,
     } satisfies HomeSummary;
   };
 

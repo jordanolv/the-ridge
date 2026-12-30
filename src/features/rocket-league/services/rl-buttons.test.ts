@@ -11,9 +11,18 @@ import { RL_TOURNAMENT_BUTTON_PREFIX } from '../rocket-league.constants';
 const NOW = 1_797_400_000;
 
 const payloads = new Map<string, unknown>();
+const BOT_AVATAR = 'https://cdn.discordapp.com/avatars/1/bot.png';
 
-function interactionIn(channel: FakeChannel, customId: string, failures: Record<string, unknown> = {}) {
-  const interaction = { customId, user: { id: 'alice' }, channel, deferred: false, replied: false };
+function interactionIn(
+  channel: FakeChannel,
+  customId: string,
+  failures: Record<string, unknown> = {},
+  clicker = 'alice',
+  messageAuthor: string | null = null,
+) {
+  const message = { interactionMetadata: messageAuthor ? { user: { id: messageAuthor } } : null };
+  const client = { user: { displayAvatarURL: () => BOT_AVATAR } };
+  const interaction = { customId, user: { id: clicker }, message, channel, client, deferred: false, replied: false };
   const record = (name: string) => async (payload?: unknown) => {
     channel.events.push(name);
     if (failures[name]) throw failures[name];
@@ -34,6 +43,10 @@ const archivedPost = () => fakeChannel({ id: 'post', type: ChannelType.PublicThr
 
 async function click(channel: FakeChannel, customId: string, h: ReturnType<typeof rlHarness>, failures: Record<string, unknown> = {}) {
   await runRlButton(interactionIn(channel, customId, failures), () => h.services);
+}
+
+async function clickAs(channel: FakeChannel, customId: string, h: ReturnType<typeof rlHarness>, clicker: string, messageAuthor: string | null) {
+  await runRlButton(interactionIn(channel, customId, {}, clicker, messageAuthor), () => h.services);
 }
 
 async function withTournament(secondChanceTime: number | null = NOW + 4500) {
@@ -122,7 +135,40 @@ test('changer de boutique depuis un post archivé le rouvre avant de remplacer l
   const post = archivedPost();
   await click(post, shopButtonId(snapshot.id, 1), h);
   assert.deepEqual(post.events, ['deferUpdate', 'setArchived:false', 'editReply']);
-  assert.deepEqual(h.renderer.renders, [{ snapshotId: snapshot.id, sectionIndex: 1 }]);
+  assert.deepEqual(h.renderer.renders, [{ snapshotId: snapshot.id, sectionIndex: 1, look: '2027' }]);
+});
+
+test('la boutique publiée par le cron reste en DA par défaut quel que soit le design de celui qui pagine', async () => {
+  const h = rlHarness({ nowS: NOW });
+  const snapshot = await h.snapshots.save({
+    day: '2026-12-16', takenAt: NOW, endsAt: null,
+    sections: [{ title: 'Boutique du jour', lines: [] }, { title: 'Vitrine', lines: [] }],
+  });
+  h.looks.set('alice', '2026');
+  const channel = fakeChannel({ id: 'annonces', type: ChannelType.GuildText });
+  await clickAs(channel, shopButtonId(snapshot.id, 1), h, 'alice', null);
+  await clickAs(channel, shopButtonId(snapshot.id, 0), h, 'bob', null);
+
+  assert.deepEqual(h.renderer.renders.map(render => render.look), ['2027', '2027']);
+});
+
+test('une vitrine lancée par un membre garde son design pendant toute la pagination, sans prendre celui des autres', async () => {
+  const h = rlHarness({ nowS: NOW });
+  const snapshot = await h.snapshots.save({
+    day: '2026-12-16', takenAt: NOW, endsAt: null,
+    sections: [{ title: 'Boutique du jour', lines: [] }, { title: 'Vitrine', lines: [] }],
+  });
+  h.looks.set('carla', '2026');
+  const channel = fakeChannel({ id: 'annonces', type: ChannelType.GuildText });
+  await clickAs(channel, shopButtonId(snapshot.id, 1), h, 'alice', 'carla');
+  await clickAs(channel, shopButtonId(snapshot.id, 0), h, 'bob', 'carla');
+  await clickAs(channel, shopButtonId(snapshot.id, 1), h, 'carla', 'carla');
+
+  assert.deepEqual(h.renderer.renders.map(render => render.look), ['2026', '2026']);
+  h.looks.set('alice', '2026');
+  h.looks.delete('carla');
+  await clickAs(channel, shopButtonId(snapshot.id, 0), h, 'alice', 'carla');
+  assert.deepEqual(h.renderer.renders.map(render => render.look), ['2026', '2026', '2027'], 'l’auteur a retiré son design : la vitrine suit, pas celui qui clique');
 });
 
 test('un ancien message de boutique (texte et image en pièce jointe) devient l embed au premier clic', async () => {
@@ -139,7 +185,8 @@ test('un ancien message de boutique (texte et image en pièce jointe) devient l 
   assert.deepEqual(payload.attachments, []);
   assert.equal(payload.embeds[0].data.title, 'Vitrine (2026-12-16)');
   assert.equal(payload.embeds[0].data.image?.url, 'attachment://boutique-rl-2-1.png');
-  assert.deepEqual(payload.files.map((file) => file.name), ['boutique-rl-2-1.png', 'the-ridge.png']);
+  assert.deepEqual(payload.files.map((file) => file.name), ['boutique-rl-2-1.png']);
+  assert.equal(payload.embeds[0].data.thumbnail?.url, BOT_AVATAR);
 });
 
 test('un bouton d une boutique purgée répond en éphémère sans toucher au message', async () => {

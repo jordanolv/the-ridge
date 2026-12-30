@@ -18,6 +18,7 @@ const MOUNTAIN_HEIGHT = 7;
 const MOUNTAIN_INDENT = '    ';
 const JOURNAL_MAX_CHARS = 1800;
 const SURVIVORS_LISTED_MAX = 12;
+const ROSTER_MAX_CHARS = 2000;
 
 export type AvalanchePhase = 'registration' | 'running' | 'finished' | 'cancelled';
 
@@ -160,6 +161,28 @@ export function journalLines(view: AvalanchePanelView): string[] {
   return hidden > 0 ? [`… ${hidden} emporté${hidden > 1 ? 's' : ''} plus tôt`, ...texts] : texts;
 }
 
+const rosterEntry = (p: AvalanchePlayer) => `**${p.num}** <@${p.userId}>`;
+const ROSTER_SEPARATOR = ' · ';
+
+export function rosterOf(view: Pick<AvalanchePanelView, 'players'>): { listed: AvalanchePlayer[]; hidden: number } {
+  const sorted = [...view.players].sort((a, b) => a.num - b.num);
+  const listed: AvalanchePlayer[] = [];
+  let length = 0;
+  for (const player of sorted) {
+    length += rosterEntry(player).length + (listed.length > 0 ? ROSTER_SEPARATOR.length : 0);
+    if (length > ROSTER_MAX_CHARS) break;
+    listed.push(player);
+  }
+  return { listed, hidden: sorted.length - listed.length };
+}
+
+function rosterLine(view: AvalanchePanelView): string[] {
+  const { listed, hidden } = rosterOf(view);
+  if (listed.length === 0) return [];
+  const more = hidden > 0 ? `${ROSTER_SEPARATOR}… et **${hidden}** autre${hidden > 1 ? 's' : ''}` : '';
+  return [`${listed.map(rosterEntry).join(ROSTER_SEPARATOR)}${more}`];
+}
+
 function survivorsLine(survivors: AvalanchePlayer[]): string {
   if (survivors.length > SURVIVORS_LISTED_MAX) return `🧗 Encore **${survivors.length}** grimpeurs en course.`;
   return `🧗 Encore **${survivors.length}** en course : ${survivors.map((s) => `**${s.num}** <@${s.userId}>`).join(' · ')}`;
@@ -185,6 +208,7 @@ function statusText(view: AvalanchePanelView): string {
         `🤝 Les emportés repartent avec **${AVALANCHE_PARTICIPATION_FRAGMENTS}** fragments`,
         '',
         `👥 **${view.players.length}** grimpeur${view.players.length > 1 ? 's' : ''} inscrit${view.players.length > 1 ? 's' : ''}`,
+        ...rosterLine(view),
       ].join('\n');
     case 'cancelled':
       return `🌫️ Pas assez de grimpeurs sur la montagne (**${view.players.length}**)… l'avalanche est reportée. À la prochaine !`;

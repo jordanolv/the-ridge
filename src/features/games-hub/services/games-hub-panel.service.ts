@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ContainerBuilder } from 'discord.js';
-import type { PanelMessages } from '../../../shared/discord/panel-messages';
+import { toComponents, type PanelContent, type PanelFile, type PanelMessages } from '../../../shared/discord/panel-messages';
 import { KeyedQueue } from '../../../shared/utils/keyed-queue';
 import { EMPTY_GAMES_HUB_PANEL, type GamesHubConfig } from '../games-hub.types';
 import type { CleanupReport, GamesHubCleanupService } from './games-hub-cleanup.service';
@@ -11,8 +11,12 @@ export interface GamesHubPanelDeps {
   config: Pick<GamesHubConfigService, 'load' | 'savePanel' | 'guildsWithChannel'>;
   messages: PanelMessages;
   cleanup: Pick<GamesHubCleanupService, 'clean'>;
+  persistentMessages: (guildId: string) => Promise<string[]>;
+  exclusive?: <T>(task: () => Promise<T>) => Promise<T>;
   data: () => Promise<GamesHubPanelData>;
-  render?: (data: GamesHubPanelData) => ContainerBuilder;
+  render?: (data: GamesHubPanelData, banner: PanelFile | null) => ContainerBuilder;
+  banner?: () => PanelFile | null;
+  canAttachFiles?: (guildId: string, channelId: string) => boolean;
 }
 
 export type PanelOutcome = 'created' | 'updated' | 'moved';
@@ -33,6 +37,7 @@ export interface CleanNowResult {
 export type MidnightResult =
   | { outcome: 'not-configured' }
   | { outcome: 'cleaned'; cleanup: CleanupReport; panel: PanelOutcome }
+  | { outcome: 'cleanup-skipped'; error: unknown; panel: PanelSyncOutcome }
   | { outcome: 'refreshed'; panel: PanelSyncOutcome };
 
 export interface PanelSyncFailure {
@@ -46,11 +51,14 @@ export class GamesHubNotConfiguredError extends Error {
   }
 }
 
-const signatureOf = (panel: ContainerBuilder) => createHash('sha1').update(JSON.stringify(panel.toJSON())).digest('hex');
+const signatureOf = (panel: PanelContent) =>
+  createHash('sha1')
+    .update(JSON.stringify(toComponents(panel).map(container => container.toJSON())))
+    .digest('hex');
 
 export class GamesHubPanelService {
   private readonly queue = new KeyedQueue();
-  private readonly render: (data: GamesHubPanelData) => ContainerBuilder;
+  private readonly render: (data: GamesHubPanelData, banner: PanelFile | null) => ContainerBuilder;
 
   constructor(private readonly deps: GamesHubPanelDeps) {
     this.render = deps.render ?? gamesHubPanel;
@@ -75,7 +83,7 @@ export class GamesHubPanelService {
       const config = await this.deps.config.load(guildId);
       const channelId = config.settings.channelId;
       if (!channelId) throw new GamesHubNotConfiguredError();
-      const cleanup = await this.deps.cleanup.clean(channelId, this.protectedIds(config));
+      const cleanup = await this.cleanProtected(channelId, config);
       return { cleanup, panel: await this.publish(await this.deps.config.load(guildId)) };
     });
   }
@@ -86,7 +94,12 @@ export class GamesHubPanelService {
       const channelId = config.settings.channelId;
       if (!channelId) return { outcome: 'not-configured' };
       if (!config.settings.midnightCleanupEnabled) return { outcome: 'refreshed', panel: await this.syncInPlace(config) };
-      const cleanup = await this.deps.cleanup.clean(channelId, this.protectedIds(config));
+      let cleanup: CleanupReport;
+      try {
+        cleanup = await this.cleanProtected(channelId, config);
+      } catch (error) {
+        return { outcome: 'cleanup-skipped', error, panel: await this.syncInPlace(config) };
+      }
       return { outcome: 'cleaned', cleanup, panel: await this.publish(await this.deps.config.load(guildId)) };
     });
   }
@@ -112,14 +125,20 @@ export class GamesHubPanelService {
     };
   }
 
-  private protectedIds({ panel }: GamesHubConfig): string[] {
-    return panel.messageId ? [panel.messageId] : [];
+  private cleanProtected(channelId: string, config: GamesHubConfig): Promise<CleanupReport> {
+    const exclusive = this.deps.exclusive ?? (task => task());
+    return exclusive(async () => this.deps.cleanup.clean(channelId, await this.protectedIds(config)));
+  }
+
+  private async protectedIds({ guildId, panel }: GamesHubConfig): Promise<string[]> {
+    const others = await this.deps.persistentMessages(guildId);
+    return panel.messageId ? [panel.messageId, ...others] : others;
   }
 
   private async publish({ guildId, settings, panel: current }: GamesHubConfig): Promise<PanelOutcome> {
     const channelId = settings.channelId;
     if (!channelId) throw new GamesHubNotConfiguredError();
-    const panel = this.render(await this.deps.data());
+    const panel = await this.panelFor(guildId, channelId);
     const signature = signatureOf(panel);
 
     if (current.messageId && current.channelId === channelId && (await this.deps.messages.edit(channelId, current.messageId, panel))) {
@@ -139,7 +158,7 @@ export class GamesHubPanelService {
 
   private async syncInPlace({ guildId, settings, panel: current }: GamesHubConfig): Promise<PanelSyncOutcome> {
     if (!current.messageId || !current.channelId || current.channelId !== settings.channelId) return 'unchanged';
-    const panel = this.render(await this.deps.data());
+    const panel = await this.panelFor(guildId, current.channelId);
     const signature = signatureOf(panel);
     if (current.signature === signature) return 'unchanged';
     if (await this.deps.messages.edit(current.channelId, current.messageId, panel)) {
@@ -148,5 +167,11 @@ export class GamesHubPanelService {
     }
     await this.deps.config.savePanel(guildId, { ...EMPTY_GAMES_HUB_PANEL });
     return 'cleared';
+  }
+
+  private async panelFor(guildId: string, channelId: string): Promise<PanelContent> {
+    const banner = this.deps.canAttachFiles?.(guildId, channelId) ? (this.deps.banner?.() ?? null) : null;
+    const container = this.render(await this.deps.data(), banner);
+    return banner ? { containers: [container], files: [banner] } : container;
   }
 }

@@ -50,6 +50,8 @@ export interface InventoryTheme {
   owned: boolean;
   equipped: boolean;
   expiresAt: number | null;
+  /** Acheté à vie : ni location, ni expiration. */
+  forever: boolean;
   style: ThemeStyleSummary;
 }
 
@@ -72,6 +74,9 @@ export interface ColorRoleState {
   presets: ColorPresetSummary[];
 }
 
+/** Clé d'un objet du sac (`pack:sentier`, `ticket:falaise`, `theme:<id>`), `null` pour une case vide. */
+export type BagSlot = string | null;
+
 export interface InventorySummary {
   balance: number;
   peakHunters: {
@@ -86,6 +91,7 @@ export interface InventorySummary {
     hasOwnedPaidThemes: boolean;
   };
   colorRole: ColorRoleState;
+  bagLayout: BagSlot[];
 }
 
 export type EquipThemeFailure = 'unknown-theme' | 'not-owned' | 'no-account' | 'not-member';
@@ -105,3 +111,9 @@ export type UpdateColorRoleFailure =
 export type UpdateColorRoleResult =
   | { ok: true; colorRole: ColorRoleState }
   | { ok: false; reason: UpdateColorRoleFailure };
+
+export type SaveBagLayoutFailure = 'invalid-layout' | 'not-member';
+
+export type SaveBagLayoutResult =
+  | { ok: true; bagLayout: BagSlot[] }
+  | { ok: false; reason: SaveBagLayoutFailure };

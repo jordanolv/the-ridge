@@ -182,7 +182,7 @@ export function sampleCollection(userId?: string): CollectionSummary {
   const other = userId !== undefined && SAMPLE_MEMBER.test(userId);
   const me = SAMPLE_HOME.user;
   return {
-    collection: { id: 'peak-hunters', label: 'Peak Hunters' },
+    collection: { id: 'peak-hunters', label: 'Expédition' },
     owner: other ? { id: userId, displayName: 'Emma', self: false } : { id: me.id, displayName: me.displayName, self: true },
     notice: userId !== undefined && !other && userId !== me.id ? 'member-unavailable' : null,
     rarities: Object.entries(RARITY).reverse().map(([id, r]) => ({ id, label: r.rarityLabel, color: r.color })),
@@ -233,7 +233,7 @@ export const SAMPLE_STATS: StatsSummary = {
     board('voice', 'Vocal', 'seconds', 1_480_000),
     board('messages', 'Messages', 'messages', 26100),
     board('streak', 'Série', 'days', 48),
-    board('mountains', 'Peak Hunters', 'mountains', 203),
+    board('mountains', 'Expédition', 'mountains', 203),
   ],
   games: [
     { id: 'shifumi', label: 'Shifumi', emoji: '✊', wins: 34, played: 61 },
@@ -293,6 +293,7 @@ export const SAMPLE_PARTIES: PartiesSummary = {
 export const SAMPLE_HOME: HomeSummary = {
   user: { id: '0', username: 'apercu', displayName: 'Grimpeur' },
   isAdmin: false,
+  tcgEnabled: true,
   profile: {
     level: 42,
     xp: { current: 640, required: 1000 },
@@ -328,17 +329,6 @@ export const SAMPLE_HOME: HomeSummary = {
       badge: 'Récompense',
       targetView: null,
       discordCommand: '/daily',
-    },
-    {
-      id: 'packs',
-      kind: 'packs',
-      category: 'reward',
-      priority: 20,
-      title: '4 packs prêts à ouvrir',
-      subtitle: '2 Sentier · 1 Falaise · 1 Sommet',
-      badge: 'Peak Hunters',
-      targetView: 'packs',
-      actionLabel: 'Ouvrir mes packs',
     },
     {
       id: 'enigme',
@@ -531,6 +521,7 @@ const sampleShopState: ShopSummary = {
       colorPicker: false,
       variants: [],
       activeRental: null,
+      forever: null,
     },
     {
       id: 'pack-falaise',
@@ -546,6 +537,7 @@ const sampleShopState: ShopSummary = {
       colorPicker: false,
       variants: [],
       activeRental: null,
+      forever: null,
     },
     {
       id: 'pack-sommet',
@@ -561,6 +553,7 @@ const sampleShopState: ShopSummary = {
       colorPicker: false,
       variants: [],
       activeRental: null,
+      forever: null,
     },
     {
       id: 'role-color',
@@ -580,12 +573,13 @@ const sampleShopState: ShopSummary = {
         variantLabel: 'Océan',
         expiresAt: Date.now() + 18 * DAY,
       },
+      forever: null,
     },
     {
       id: 'profile-theme',
       category: 'cosmetics',
       label: 'Design de carte',
-      description: 'Un autre design pour ta carte /me, visible par tout le salon.',
+      description: 'Un autre design pour les images de tes commandes (/me, /rl), visible par tout le salon.',
       price: 50,
       durationDays: 30,
       soon: false,
@@ -593,16 +587,31 @@ const sampleShopState: ShopSummary = {
       packCards: null,
       ownedPacks: null,
       colorPicker: false,
-      variants: [
-        { id: 'crepuscule', label: 'Crépuscule', color: '#e67e22' },
-        { id: 'aurore', label: 'Aurore boréale', color: '#1abc9c' },
-      ],
+      variants: [{ id: 'aurore', label: 'Aurore boréale', color: '#1abc9c' }],
       activeRental: null,
+      forever: null,
+    },
+    {
+      id: 'card-theme-2026',
+      category: 'cosmetics',
+      label: 'Design 2026',
+      description: 'Un autre design pour les images de tes commandes (/me, /rl), à toi pour toujours : équipe-le ou retire-le à volonté.',
+      price: 750,
+      durationDays: null,
+      soon: false,
+      packTier: null,
+      packCards: null,
+      ownedPacks: null,
+      colorPicker: false,
+      variants: [],
+      activeRental: null,
+      forever: { themeId: '2026', owned: false },
     },
   ],
   colorPresets: SAMPLE_SHOP_PRESETS,
   packStock: { sentier: 2, falaise: 1, sommet: 1 },
   activeCardTheme: null,
+  packsReplacedByTcg: false,
 };
 
 export function sampleShop(): ShopSummary {
@@ -613,7 +622,8 @@ export function sampleBuyShopItem(input: { itemId: string; variantId?: string; q
   const item = sampleShopState.items.find(candidate => candidate.id === input.itemId);
   if (!item) return { ok: false, reason: 'item' };
   if (item.soon) return { ok: false, reason: 'soon' };
-  const qty = Math.min(sampleShopState.maxQuantity, Math.max(1, Math.trunc(input.quantity ?? 1)));
+  if (item.forever?.owned) return { ok: false, reason: 'owned', wallet: structuredClone(sampleShopState.wallet) };
+  const qty = item.forever ? 1 : Math.min(sampleShopState.maxQuantity, Math.max(1, Math.trunc(input.quantity ?? 1)));
   const total = item.price * qty;
 
   if ((item.colorPicker || item.variants.length > 0) && !input.variantId) {
@@ -644,10 +654,8 @@ export function sampleBuyShopItem(input: { itemId: string; variantId?: string; q
     const base = item.activeRental && item.activeRental.expiresAt > Date.now() ? item.activeRental.expiresAt : Date.now();
     expiresAt = base + item.durationDays * qty * DAY;
     item.activeRental = { variantId: input.variantId ?? null, variantLabel, expiresAt };
-    if (item.id === 'profile-theme' && input.variantId) {
-      sampleShopState.activeCardTheme = input.variantId;
-    }
   }
+  if (item.forever) item.forever.owned = true;
 
   return {
     ok: true,
@@ -660,6 +668,7 @@ export function sampleBuyShopItem(input: { itemId: string; variantId?: string; q
     quantity: qty,
     total,
     expiresAt,
+    forever: item.forever !== null,
     packTier: item.packTier,
     wallet: structuredClone(sampleShopState.wallet),
     packStock: { ...sampleShopState.packStock },

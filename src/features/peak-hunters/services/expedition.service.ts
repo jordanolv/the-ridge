@@ -3,12 +3,16 @@ import {
   EXPEDITION_TIER_CHANCES,
   EXPEDITION_TIER_CONFIG,
   FRAGMENTS_PER_EXPEDITION,
+  PACK_CARDS,
   RARITY_CONFIG,
   rollExpeditionTier,
 } from '../constants/peak-hunters.constants';
 import type { ExpeditionLaunchReceipt } from '../models/user-mountains.model';
 import type { ExpeditionTier, PackOrigin } from '../types/peak-hunters.types';
 import { LogService } from '../../../shared/logs/logs.service';
+import { rc } from '../../../shared/economy/currency';
+import { mintOnce, mintToPlayer } from '../../../shared/economy/wallet';
+import { tcgGateway, type TcgPeakHuntersStock } from '../../../shared/tcg';
 import { MountainService, type CardDraw } from './mountain.service';
 import type { CommitExpeditionResult, RolledExpeditionCard } from './expedition-commit';
 
@@ -17,27 +21,54 @@ export interface ExpeditionAwardResult {
   summary: string;
 }
 
-export async function awardExpeditions(userId: string, count: number): Promise<ExpeditionAwardResult> {
-  const tiers: ExpeditionTier[] = [];
-  for (let i = 0; i < count; i++) {
-    const tier = rollExpeditionTier(EXPEDITION_TIER_CHANCES);
-    tiers.push(tier);
-    await UserMountainsRepository.addExpeditions(userId, 1, tier);
+export interface AwardExpeditionsOptions {
+  tier?: ExpeditionTier;
+  gameWin?: boolean;
+  reason?: string;
+  /** Rend le versement rejouable : monnaie et booster portent ce reçu, et une erreur remonte au lieu d'être avalée. */
+  receipt?: string;
+}
+
+const tcgValue = (stock: TcgPeakHuntersStock) => tcgGateway.peakHuntersValue(stock, PACK_CARDS, FRAGMENTS_PER_EXPEDITION);
+
+async function mintConverted(userId: string, amount: number, reason: string, receipt?: string): Promise<void> {
+  if (amount <= 0) return;
+  if (receipt) return mintOnce(userId, amount, reason, receipt);
+  await mintToPlayer(userId, amount, reason).catch(error => console.error(`[Peak Hunters] versement converti refusé pour ${userId} :`, error));
+}
+
+export async function awardExpeditions(userId: string, count: number, options: AwardExpeditionsOptions = {}): Promise<ExpeditionAwardResult> {
+  const tiers = Array.from({ length: count }, () => options.tier ?? rollExpeditionTier(EXPEDITION_TIER_CHANCES));
+  if (await tcgGateway.peakHuntersRetired()) {
+    const tickets: Partial<Record<ExpeditionTier, number>> = {};
+    for (const tier of tiers) tickets[tier] = (tickets[tier] ?? 0) + 1;
+    const money = tcgValue({ tickets });
+    await mintConverted(userId, money, options.reason ?? 'TCG — récompense convertie en monnaie', options.receipt);
+    const booster = options.gameWin ? await tcgGateway.rollGameBooster(userId, options.receipt && `${options.receipt}:booster`) : false;
+    return { tiers: [], summary: `→ +${money} ${rc()}${booster ? ' · 🎴 +1 booster' : ''}` };
   }
+  for (const tier of tiers) await UserMountainsRepository.addExpeditions(userId, 1, tier);
   return { tiers, summary: tiers.map(t => EXPEDITION_TIER_CONFIG[t].emoji).join('') };
 }
 
 export interface FragmentGainResult {
   newFragments: number;
   expeditionsAwarded: number;
+  tiers: ExpeditionTier[];
   summary: string;
+  converted: boolean;
 }
 
-export async function addFragmentsAndAward(userId: string, amount: number): Promise<FragmentGainResult> {
+export async function addFragmentsAndAward(userId: string, amount: number, receipt?: string): Promise<FragmentGainResult> {
+  if (await tcgGateway.peakHuntersRetired()) {
+    const money = tcgValue({ fragments: amount });
+    await mintConverted(userId, money, 'TCG — participation convertie en monnaie', receipt);
+    return { newFragments: 0, expeditionsAwarded: 0, tiers: [], summary: money > 0 ? `+${money} ${rc()}` : '', converted: true };
+  }
   const { newFragments, expeditionsToAward } = await UserMountainsRepository.addFragments(userId, amount);
-  if (expeditionsToAward <= 0) return { newFragments, expeditionsAwarded: 0, summary: '' };
-  const { summary } = await awardExpeditions(userId, expeditionsToAward);
-  return { newFragments, expeditionsAwarded: expeditionsToAward, summary };
+  if (expeditionsToAward <= 0) return { newFragments, expeditionsAwarded: 0, tiers: [], summary: '', converted: false };
+  const { tiers, summary } = await awardExpeditions(userId, expeditionsToAward);
+  return { newFragments, expeditionsAwarded: expeditionsToAward, tiers, summary, converted: false };
 }
 
 export interface ExpeditionStockSnapshot {

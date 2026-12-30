@@ -12,7 +12,8 @@ import {
   type MessageCreateOptions,
 } from 'discord.js';
 import annoncePhotos from '../slash/annonce-photos';
-import { PHOTO_CALL_BUTTON_ID, PHOTO_CALL_BUTTON_LABEL, PHOTO_CALL_REPLIES, photoCallMessage, publishPhotoCall } from './photo-call';
+import { existsSync } from 'node:fs';
+import { PHOTO_CALL_BANNER_NAME, PHOTO_CALL_BUTTON_ID, PHOTO_CALL_BUTTON_LABEL, PHOTO_CALL_REPLIES, photoCallBanner, photoCallBannerPath, photoCallMessage, publishPhotoCall } from './photo-call';
 
 const OWNER = '111111111111111111';
 const MEMBER = '222222222222222222';
@@ -122,7 +123,7 @@ test('le salon est relu quand il n’est pas en cache', async () => {
   assert.equal(run.sent.length, 1);
 });
 
-test('l’annonce ne mentionne personne et porte un seul bouton « Upload photo » vers Mes photos', () => {
+test('l’annonce ne mentionne personne et porte un seul bouton « 📸 Upload photo » vers Mon profil → Mes photos', () => {
   const message = photoCallMessage(OWNER);
   assert.equal(message.content, undefined);
   assert.deepEqual(message.allowedMentions, { parse: [] });
@@ -135,15 +136,46 @@ test('l’annonce ne mentionne personne et porte un seul bouton « Upload photo 
   assert.equal(button?.label, 'Upload photo');
   assert.equal(button?.custom_id, 'activity:open:photos');
   assert.equal(button?.style, ButtonStyle.Primary);
+  assert.equal((button as { emoji?: { name?: string } }).emoji?.name, '📸');
   assert.equal(PHOTO_CALL_BUTTON_LABEL, 'Upload photo');
 
   const [embed] = (message.embeds ?? []).map(item => ('toJSON' in item ? item.toJSON() : item));
   const text = [embed?.title, embed?.description, ...(embed?.fields ?? []).flatMap(field => [field.name, field.value])].join('\n');
+  assert.equal(embed?.author?.name, 'THE RIDGE · SÉRIE 1');
+  assert.equal(embed?.title, '✨ Ta carte illustrée dans le Ridge TCG');
+  assert.equal(embed?.footer?.text, 'The Ridge · Collection Série 1');
+  assert.deepEqual(embed?.fields?.map(field => field.name), ['📷 Pour un rendu au top', '🔒 100 % privé']);
   assert.match(text, /2 à 3 portraits/);
-  assert.match(text, /Confidentialité/);
-  assert.match(text, new RegExp(`seuls toi et <@${OWNER}>`));
+  assert.match(text, /JPEG, PNG ou WebP · 10 Mo max/);
+  assert.match(text, /Mon profil → Mes photos/);
+  assert.match(text, new RegExp(`Seuls toi et <@${OWNER}>`));
   assert.doesNotMatch(text, /@everyone|@here/);
   assert.ok(JSON.stringify(embed).length < 6000);
+  assert.equal(embed?.image, undefined);
+  assert.deepEqual(message.files, []);
+});
+
+test('la bannière validée est jointe au message et affichée dans l’embed', () => {
+  assert.ok(existsSync(photoCallBannerPath()), 'assets/banners/annonce-photos.jpg manquant');
+  const banner = photoCallBanner();
+  assert.ok(banner && banner.length > 0);
+  const message = photoCallMessage(OWNER, banner);
+  const [embed] = (message.embeds ?? []).map(item => ('toJSON' in item ? item.toJSON() : item));
+  assert.equal(embed?.image?.url, `attachment://${PHOTO_CALL_BANNER_NAME}`);
+  const [file] = (message.files ?? []) as { name?: string; attachment?: unknown }[];
+  assert.equal(file?.name, PHOTO_CALL_BANNER_NAME);
+  assert.equal(file?.attachment, banner);
+});
+
+test('avec Joindre des fichiers, l’annonce part avec sa bannière ; sans, elle part quand même, sans image', async () => {
+  const withFiles = invoke({ appPermissions: new PermissionsBitField([...BOT_CAN_POST.toArray(), 'AttachFiles']) });
+  await publishPhotoCall(withFiles.interaction, owner);
+  assert.equal((withFiles.sent[0]?.files ?? []).length, 1);
+
+  const withoutFiles = invoke();
+  await publishPhotoCall(withoutFiles.interaction, owner);
+  assert.deepEqual(withoutFiles.sent[0]?.files, []);
+  assert.deepEqual(withoutFiles.edits, [PHOTO_CALL_REPLIES.published]);
 });
 
 test('dans un fil ou un salon introuvable, rien n’est publié et le propriétaire est prévenu', async () => {

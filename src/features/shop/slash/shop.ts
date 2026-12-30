@@ -11,10 +11,12 @@ export default {
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const wallet = await ShopService.getWallet(interaction.user.id);
+    const { wallet, ...options } = await ShopService.catalogState(interaction.user.id);
 
     await interaction.editReply({
-      components: [buildCatalogContainer(interaction.user, wallet, SHOP_CATEGORIES[0].id, 1)],
+      components: [
+        buildCatalogContainer(interaction.user, wallet, SHOP_CATEGORIES[0].id, 1, { ...options, canLaunchActivity: !interaction.channel?.isThread() }),
+      ],
       flags: MessageFlags.IsComponentsV2,
     });
   },

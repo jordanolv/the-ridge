@@ -1,5 +1,5 @@
 import { ArrowRightLeft, CheckCircle2 } from 'lucide-react';
-import { TCG_PH_TIERS, type TcgPeakHuntersTier, type TcgTransitionPreview } from '../../../../../src/features/tcg/tcg.types';
+import { TCG_PH_TIERS, type TcgPeakHuntersTier, type TcgTransitionPrerequisites, type TcgTransitionPreview } from '../../../../../src/features/tcg/tcg.types';
 import { formatNumber } from '../../../lib/format';
 import { ActionButton, StatusPill } from '../shared/AdminControls';
 
@@ -16,15 +16,19 @@ function Row({ label, rate, count, money }: { label: string; rate: string; count
   );
 }
 
+function prerequisitesLabel({ activeSets, playableCards, freeChoiceBoosters, ready }: TcgTransitionPrerequisites): string {
+  if (activeSets === 0 || playableCards === 0) return 'Aucune série active avec des cartes';
+  if (!ready) return 'Aucun booster standard en vente : les boosters au choix ne pourraient pas s’ouvrir';
+  return `${activeSets} série(s) active(s) · ${playableCards} carte(s) · ${freeChoiceBoosters} booster(s) au choix`;
+}
+
 export function TcgTransitionPanel({ preview, busy, onActivate }: { preview: TcgTransitionPreview; busy: boolean; onActivate: () => void }) {
   const { rates, prerequisites } = preview;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <StatusPill tone={preview.enabled ? 'ok' : 'off'}>{preview.enabled ? 'TCG activé' : 'Peak Hunters en place'}</StatusPill>
-        <StatusPill tone={prerequisites.ready ? 'ok' : 'warn'}>
-          {prerequisites.ready ? `${prerequisites.activeSets} série(s) active(s) · ${prerequisites.playableCards} carte(s)` : 'Aucune série active avec des cartes'}
-        </StatusPill>
+        <StatusPill tone={prerequisites.ready ? 'ok' : 'warn'}>{prerequisitesLabel(prerequisites)}</StatusPill>
         {preview.transitionDoneAt && <span className="text-xs text-white/55">Bascule faite le {new Date(preview.transitionDoneAt).toLocaleString('fr-FR')}</span>}
       </div>
 

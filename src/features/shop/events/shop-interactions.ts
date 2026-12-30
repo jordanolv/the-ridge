@@ -23,16 +23,22 @@ const failureMessage = (reason: PurchaseFailure): string => ({
   variant: "❌ Choisis une couleur avant d'acheter.",
   funds: '❌ Solde insuffisant — un autre achat est peut-être passé avant celui-ci.',
   grant: '❌ La livraison a échoué, tu as été remboursé. Préviens un admin si ça se reproduit.',
+  owned: "✅ Ce design est déjà à toi, rien n'a été débité : équipe-le dans l'inventaire de l'Activity (🎒).",
 })[reason];
 
 type ShopInteraction = ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction;
 
 async function showCatalog(interaction: ShopInteraction, category?: ShopCategoryId, qty = 1): Promise<void> {
   if (interaction.isModalSubmit() && !interaction.isFromMessage()) return;
-  const wallet = await ShopService.getWallet(interaction.user.id);
+  const { wallet, ...options } = await ShopService.catalogState(interaction.user.id);
 
   await interaction.update({
-    components: [buildCatalogContainer(interaction.user, wallet, category ?? findCategory(undefined).id, clampQuantity(qty))],
+    components: [
+      buildCatalogContainer(interaction.user, wallet, category ?? findCategory(undefined).id, clampQuantity(qty), {
+        ...options,
+        canLaunchActivity: !interaction.channel?.isThread(),
+      }),
+    ],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -47,11 +53,11 @@ async function showItem(
   if (!item) return showCatalog(interaction);
   if (interaction.isModalSubmit() && !interaction.isFromMessage()) return;
 
-  const balance = await ShopService.getBalance(interaction.user.id);
+  const [balance, owned] = await Promise.all([ShopService.getBalance(interaction.user.id), ShopService.ownedCardThemes(interaction.user.id)]);
   const variant = variantId ? findVariant(item, variantId) : undefined;
 
   await interaction.update({
-    components: [buildItemContainer(balance, item, variant, clampQuantity(qty))],
+    components: [buildItemContainer(balance, item, variant, clampQuantity(qty), owned)],
     flags: MessageFlags.IsComponentsV2,
   });
 }

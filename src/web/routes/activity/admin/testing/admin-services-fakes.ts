@@ -90,7 +90,7 @@ export interface FakeAdminServicesOptions {
 export function fakeActivityAdminServices({ tokenConfigured = () => !!process.env.PRIME_API_TOKEN }: FakeAdminServicesOptions = {}): ActivityAdminServices {
   const refugeStore = new MemoryRefugeStore();
   const refugeConfig = new RefugeConfigService(refugeStore, { rocketLeagueChannelId: async () => CHANNEL_RL });
-  const refugePanels = new RefugePanelService({ config: refugeConfig, messages: new FakePanelMessages(), render: refugePanel });
+  const refugePanels = new RefugePanelService({ config: refugeConfig, messages: new FakePanelMessages(), render: settings => refugePanel(settings) });
 
   const giftClaims = new ChristmasGiftClaimService({
     claims: new MemoryChristmasGiftClaims(),
@@ -112,6 +112,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
     config: hubConfig,
     messages: new FakeHubPanelMessages(),
     cleanup: new GamesHubCleanupService(new FakeHubChannel()),
+    persistentMessages: async () => [],
     data: async () => samplePanelData(),
   });
 
@@ -160,7 +161,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
       days: ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'],
       games: { '2026-12-14': 'bingo', '2026-12-15': 'justePrix', '2026-12-16': 'avalanche', '2026-12-17': 'enigme' },
     },
-    bingo: { active: false, nextSpawnAt: null, guessCount: 0 },
+    bingo: { active: false, nextSpawnAt: null, guessCount: 0, cooldownSeconds: 300, maxCooldownSeconds: 3600 },
     justePrix: { active: false, endsAt: null, nextSpawnAt: null, guessCount: 0 },
     avalanche: { active: false, registrationEndsAt: null, playerCount: 0, eliminatedCount: 0 },
     enigme: { active: false, type: null, endsAt: null, nextSpawnAt: null, solverCount: 0, attemptCount: 0 },
@@ -256,6 +257,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         channels: [{ id: CHANNEL_A, name: 'le-refuge' }, { id: CHANNEL_B, name: 'commandes' }],
         forums: [{ id: '444444444444444444', name: 'jeux' }],
         voiceChannels: [{ id: FAKE_VOICE, name: 'Rejoindre' }],
+        categories: [],
         roles: [{ id: FAKE_ROLE, name: 'Rocket' }],
       }),
       createChannel: async (body) => ({ ok: true, channel: { id: '999999999999999999', name: String(body.name ?? 'nouveau') } }),
@@ -282,6 +284,7 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
       config: hubConfig,
       panels: hubPanels,
       channels: async () => [{ id: HUB_CHANNEL, name: 'jeux' }, { id: OTHER_CHANNEL, name: 'general' }],
+      refugeChannelId: async () => CHANNEL_A,
     },
     challenges: () => challenges,
     rocketLeague: {
@@ -369,6 +372,11 @@ export function fakeActivityAdminServices({ tokenConfigured = () => !!process.en
         if (arcade.bingo.active) return { ok: false, status: 409, error: 'Un bingo est déjà en cours' };
         arcade.bingo.active = true;
         return { ok: true, data: { ok: true } };
+      },
+      setBingoCooldown: async (seconds) => {
+        if (!Number.isInteger(seconds) || (seconds as number) < 0) return { ok: false, status: 400, error: 'Temps de recharge invalide' };
+        arcade.bingo.cooldownSeconds = seconds as number;
+        return { ok: true, data: { ok: true, cooldownSeconds: seconds as number } };
       },
       previewBingoAttemptsRepair: async () => ({ applied: false, history: BINGO_HISTORY, fixes: [] }),
       applyBingoAttemptsRepair: async (_confirmed) => ({ applied: true, history: BINGO_HISTORY, fixes: [] }),

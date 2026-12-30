@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BookOpen,
   Cake,
   Coins,
   Compass,
@@ -13,12 +14,13 @@ import {
   Mountain,
   Package,
   PartyPopper,
+  Repeat,
   Sparkles,
   Trophy,
+  type LucideIcon,
 } from 'lucide-react';
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useEffect, type ReactNode } from 'react';
 import type {
-  ExpeditionTierName,
   HomeActionCard,
   HomeActionKind,
   HomeEmptyState,
@@ -29,11 +31,14 @@ import type { ProfileSummary } from '../../../src/features/activity/profile.type
 import { HOME_DISCOVER_SECTION } from '../../../src/features/activity/views/home.view';
 import { PEAK_HUNTERS_VIEW_ID } from '../../../src/features/activity/views/peak-hunters.view';
 import { Avatar } from '../components/Avatar';
+import { ThievesHero } from '../components/thieves/ThievesHero';
 import { WhatsNewBanner } from '../components/home/WhatsNewBanner';
+import { ArenaSpotlight } from '../components/arena/ArenaSpotlight';
 import { ParticipantStack, PartyCover } from '../components/parties/PartyParts';
 import { birthdayKpi, RanksCard, SalaryCard, WeekCard } from '../components/profile/ProfileCards';
 import { RarityProgressList } from '../components/profile/RarityProgressList';
 import { Badge, Card, CardTitle, Kpi, LoadFailure, ProgressBar, Skeleton } from '../components/ui';
+import { useArenaSpotlights } from '../lib/arena-live';
 import { useBranding, useInstanceFeatures } from '../lib/branding';
 import { useHasUnreadChangelog } from '../lib/changelog-seen';
 import { useDaily } from '../lib/daily';
@@ -41,16 +46,26 @@ import { formatNumber, formatPartyDate, greeting, plural } from '../lib/format';
 import { fetchProfile } from '../lib/member-api';
 import type { Session } from '../lib/session';
 import { useResource, type Resource } from '../lib/use-resource';
-import { hasView, VIEWS } from '../views/registry';
+import { STATS_LEADERBOARDS_SECTION, STATS_VIEW_ID, TCG_PEAK_HUNTERS_SECTION, TCG_VIEW_ID } from '../lib/view-redirects';
+import { hasView } from '../views/registry';
 import type { Navigate } from '../views/view';
 
-const TIERS: { id: ExpeditionTierName; label: string; color: string }[] = [
-  { id: 'sentier', label: 'Sentier', color: 'bg-tier-sentier' },
-  { id: 'falaise', label: 'Falaise', color: 'bg-tier-falaise' },
-  { id: 'sommet', label: 'Sommet', color: 'bg-tier-sommet' },
-];
+interface Shortcut {
+  view: string;
+  params: Record<string, string>;
+  label: string;
+  icon: LucideIcon;
+  /** Masqué tant que le Ridge TCG est verrouillé. */
+  tcg?: true;
+}
 
-const SHORTCUT_ORDER = [PEAK_HUNTERS_VIEW_ID, 'shop', 'parties', 'leaderboards', 'stats', 'inventory', 'rocket-league'] as const;
+/** Les cibles profondes seulement : les pages elles-mêmes sont déjà dans la barre ou le menu. */
+const SHORTCUTS: readonly Shortcut[] = [
+  { view: TCG_VIEW_ID, params: { section: 'album' }, label: 'Album TCG', icon: BookOpen, tcg: true },
+  { view: TCG_VIEW_ID, params: { section: 'trades' }, label: 'Échanges', icon: Repeat, tcg: true },
+  { view: STATS_VIEW_ID, params: { section: STATS_LEADERBOARDS_SECTION }, label: 'Classements', icon: Trophy },
+  { view: TCG_VIEW_ID, params: { section: TCG_PEAK_HUNTERS_SECTION }, label: 'Collection Expédition', icon: Mountain },
+];
 
 const ACTION_ICONS: Record<HomeActionKind, ReactNode> = {
   daily: <Gift size={18} />,
@@ -65,29 +80,31 @@ const ACTION_ICONS: Record<HomeActionKind, ReactNode> = {
 };
 
 const CATEGORY_STYLE: Record<HomeActionCard['category'], string> = {
-  reward: 'border-glow-cyan/25 bg-gradient-to-br from-glow-cyan/[0.08] via-white/[0.03] to-transparent',
-  event: 'border-glow-violet/25 bg-gradient-to-br from-glow-violet/[0.09] via-white/[0.03] to-transparent',
-  party: 'border-glow-pink/25 bg-gradient-to-br from-glow-pink/[0.08] via-white/[0.03] to-transparent',
-  setup: 'border-white/10 bg-white/[0.03]',
+  reward: 'border-thieves-line border-l-4 border-l-thieves-sky bg-thieves-rail',
+  event: 'border-thieves-line bg-thieves-rail',
+  party: 'border-thieves-line bg-thieves-rail',
+  setup: 'border-dashed border-thieves-line',
 };
 
 const ICON_ACCENT: Record<HomeActionCard['category'], string> = {
-  reward: 'bg-glow-cyan/15 text-glow-cyan',
-  event: 'bg-glow-violet/15 text-glow-violet',
-  party: 'bg-glow-pink/15 text-glow-pink',
-  setup: 'bg-white/10 text-white/75',
+  reward: 'text-thieves-sky',
+  event: 'text-thieves-sky',
+  party: 'text-thieves-sky',
+  setup: 'text-thieves-muted',
 };
+
+const PRIMARY_BUTTON = 'inline-flex items-center justify-center gap-1.5 border px-3.5 py-2 text-xs transition';
+const COMMAND_CHIP = 'border border-thieves-line bg-thieves-bg px-2.5 py-1 font-mono text-xs font-semibold text-thieves-sky';
+
+const MAX_ACTIONS_BESIDE_HIGHLIGHTS = 2;
 
 const today = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function DailyClaimButton({ label }: { label?: string }) {
-  const { claim, claiming } = useDaily();
+  const { claim, claiming, showInlineClaim } = useDaily();
+  useEffect(showInlineClaim, [showInlineClaim]);
   return (
-    <button
-      onClick={claim}
-      disabled={claiming}
-      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan px-3.5 py-2 text-xs font-semibold text-night-950 transition hover:brightness-110 disabled:opacity-60"
-    >
+    <button onClick={claim} disabled={claiming} data-button="primary" className={`${PRIMARY_BUTTON} disabled:opacity-60`}>
       {claiming ? <Loader2 size={14} className="animate-spin" /> : <Gift size={14} />}
       {label ?? 'Réclamer'}
     </button>
@@ -100,15 +117,15 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
 
   return (
     <article
-      className={`flex min-w-0 flex-col justify-between gap-3 rounded-2xl border p-4 transition hover:border-white/20 ${CATEGORY_STYLE[action.category]}`}
+      className={`flex min-w-0 flex-col justify-between gap-3 border p-4 transition hover:border-thieves-muted ${CATEGORY_STYLE[action.category]}`}
     >
       <div className="flex items-start gap-3">
-        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${ICON_ACCENT[action.category]}`}>
+        <span className={`grid h-10 w-10 shrink-0 place-items-center border border-thieves-line bg-thieves-card ${ICON_ACCENT[action.category]}`}>
           {ACTION_ICONS[action.kind]}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate font-bold leading-snug text-white">{action.title}</h3>
+            <h3 className="font-bold leading-snug text-balance text-white">{action.title}</h3>
             {action.badge && <Badge className="shrink-0 text-[11px] text-white/75">{action.badge}</Badge>}
           </div>
           <p className="mt-1 text-sm leading-relaxed text-white/60">{action.subtitle}</p>
@@ -117,7 +134,7 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         {action.discordCommand ? (
-          <code className="rounded-lg border border-white/10 bg-night-950/60 px-2.5 py-1 text-xs font-semibold text-glow-cyan">
+          <code className={COMMAND_CHIP}>
             {action.discordCommand}
           </code>
         ) : (
@@ -126,14 +143,7 @@ function ActionTile({ action, onNavigate }: { action: HomeActionCard; onNavigate
         {action.kind === 'daily' ? (
           <DailyClaimButton label={action.actionLabel} />
         ) : target && (
-          <button
-            onClick={() => onNavigate(target)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              action.category === 'setup'
-                ? 'border border-white/15 text-white/85 hover:bg-white/10'
-                : 'bg-gradient-to-r from-glow-violet to-glow-cyan text-night-950 hover:brightness-110'
-            }`}
-          >
+          <button onClick={() => onNavigate(target)} data-button={action.category === 'setup' ? 'ghost' : 'primary'} className={PRIMARY_BUTTON}>
             {action.actionLabel ?? 'Ouvrir'}
             <ArrowRight size={14} />
           </button>
@@ -151,7 +161,7 @@ function EmptyStateCard({ emptyState, onNavigate }: { emptyState: HomeEmptyState
           <p className="text-xs font-semibold uppercase tracking-wider text-glow-cyan">
             {emptyState.variant === 'new-member' ? 'Premiers pas' : 'À jour'}
           </p>
-          <h2 className="mt-1 text-xl font-black tracking-tight">{emptyState.title}</h2>
+          <h2 className="thieves-display mt-2 text-3xl leading-none">{emptyState.title}</h2>
           <p className="mt-1 text-sm text-white/65">{emptyState.description}</p>
         </div>
       </div>
@@ -161,22 +171,19 @@ function EmptyStateCard({ emptyState, onNavigate }: { emptyState: HomeEmptyState
           {emptyState.tips.map(tip => {
             const target = hasView(tip.targetView) ? tip.targetView : null;
             return (
-              <div key={tip.id} className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <div key={tip.id} className="flex flex-col justify-between gap-3 border border-thieves-line bg-thieves-rail p-3.5">
                 <div>
                   <p className="font-semibold text-white">{tip.title}</p>
                   <p className="mt-1 text-xs leading-relaxed text-white/60">{tip.detail}</p>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {tip.discordCommand && (
-                    <code className="rounded-md border border-white/10 bg-night-950/60 px-2 py-0.5 text-xs font-semibold text-glow-cyan">
+                    <code className={COMMAND_CHIP}>
                       {tip.discordCommand}
                     </code>
                   )}
                   {target && (
-                    <button
-                      onClick={() => onNavigate(target)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/85 transition hover:bg-white/10"
-                    >
+                    <button onClick={() => onNavigate(target)} data-button="ghost" className={PRIMARY_BUTTON}>
                       {tip.actionLabel ?? 'Ouvrir'}
                       <ArrowRight size={13} />
                     </button>
@@ -195,7 +202,7 @@ function MyProgress({ profile, onRetry, onNavigate }: { profile: Resource<Profil
   return (
     <section aria-labelledby="my-progress" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="my-progress" className="text-lg font-black tracking-tight">
+        <h2 id="my-progress" className="thieves-display text-3xl leading-none">
           Ma progression
         </h2>
         <Badge className="text-white/60">
@@ -231,50 +238,83 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
   const fresh = myProfile.status === 'ready' ? myProfile.data : home;
   const { user } = home;
   const { profile, peakHunters } = fresh;
-  const packCount = TIERS.reduce((total, tier) => total + peakHunters.packs[tier.id], 0);
   const hasUnreadChangelog = useHasUnreadChangelog(home.latestVersion);
   const canOpenPeakHunters = hasView(PEAK_HUNTERS_VIEW_ID, features);
   const canOpenParties = hasView('parties', features);
-  const shortcutViews = SHORTCUT_ORDER.map(id => VIEWS.find(view => view.id === id && hasView(view.id, features))).filter(
-    (view): view is (typeof VIEWS)[number] => Boolean(view),
-  );
+  const shortcuts = SHORTCUTS.filter(shortcut => (!shortcut.tcg || home.tcgEnabled) && hasView(shortcut.view, features));
+  const { spotlights, refresh: refreshArena } = useArenaSpotlights();
+  useEffect(refreshArena, [refreshArena]);
+  const hasActions = home.actions.length > 0;
+  const besideActions = hasActions && spotlights.length > 0 && home.actions.length <= MAX_ACTIONS_BESIDE_HIGHLIGHTS;
+  const highlightCount = 1 + spotlights.length;
+  const highlightGrid = highlightCount > 1 ? (highlightCount % 2 === 0 ? '@2xl:grid-cols-2' : '@2xl:grid-cols-2 @5xl:grid-cols-3') : '';
 
   return (
-    <div className="flex flex-col gap-5">
-      <header className="animate-rise flex flex-wrap items-center gap-4">
-        <div className="animate-float">
-          <Avatar userId={user.id} name={user.displayName} size={64} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm capitalize text-white/55">{today()}</p>
-          <h1 className="truncate text-3xl font-black tracking-tight md:text-4xl">
-            {greeting()}, <span className="text-gradient">{user.displayName}</span>
-          </h1>
-          <p className="truncate text-sm text-white/45">@{user.username}</p>
-        </div>
-      </header>
-
-      <WhatsNewBanner
-        version={home.latestVersion}
-        unread={hasUnreadChangelog}
-        onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
+    <div className="thieves flex flex-col gap-5">
+      <ThievesHero
+        meta={
+          <>
+            <span className="hidden md:inline-flex">
+              <Avatar userId={user.id} name={user.displayName} size={40} />
+            </span>
+            <span className="thieves-kicker capitalize">{today()}</span>
+          </>
+        }
+        title={
+          <>
+            {greeting()}, {user.displayName}
+            <span className="text-thieves-sky">.</span>
+          </>
+        }
+        subtitle={<span className="font-mono">@{user.username}</span>}
       />
 
-      {home.actions.length > 0 && (
-        <Card delay={40}>
-          <CardTitle
-            icon={<Sparkles size={16} />}
-            aside={<Badge className="text-glow-cyan">{plural(home.actions.length, 'action')}</Badge>}
+      {shortcuts.length > 0 && (
+        <nav aria-label="Raccourcis rapides" data-testid="home-shortcuts" className="flex flex-wrap gap-2">
+          {shortcuts.map(({ view, params, label, icon: Icon }) => (
+            <button
+              type="button"
+              key={`${view}:${label}`}
+              onClick={() => onNavigate(view, params)}
+              className="inline-flex shrink-0 items-center gap-2 border border-thieves-line bg-thieves-card px-3.5 py-2 text-sm font-bold text-thieves-cream/85 transition hover:border-thieves-sky hover:text-thieves-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thieves-sky active:scale-[0.97] motion-reduce:active:scale-100"
+            >
+              <Icon size={15} className="text-thieves-sky" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <div className="@container" data-testid="home-top">
+        <div className={`grid grid-cols-1 gap-4 ${besideActions ? '@4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]' : ''}`}>
+          <div
+            data-testid="home-highlights"
+            className={`grid min-w-0 auto-rows-fr gap-4 ${besideActions ? '@2xl:grid-cols-2 @4xl:grid-cols-1' : highlightGrid}`}
           >
-            Quoi faire maintenant
-          </CardTitle>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {home.actions.map(action => (
-              <ActionTile key={action.id} action={action} onNavigate={onNavigate} />
+            <WhatsNewBanner
+              className={highlightCount % 2 === 1 && highlightCount > 1 ? '@2xl:@max-5xl:col-span-2' : ''}
+              version={home.latestVersion}
+              unread={hasUnreadChangelog}
+              onOpen={() => onNavigate(HOME_VIEW_ID, { section: HOME_DISCOVER_SECTION })}
+            />
+            {spotlights.map(spotlight => (
+              <ArenaSpotlight key={spotlight.discipline.id} spotlight={spotlight} onNavigate={onNavigate} />
             ))}
           </div>
-        </Card>
-      )}
+          {hasActions && (
+            <Card delay={40} className="@container/actions min-w-0">
+              <CardTitle icon={<Sparkles size={16} />} aside={<Badge className="text-glow-cyan">{plural(home.actions.length, 'action')}</Badge>}>
+                Quoi faire maintenant
+              </CardTitle>
+              <div className={`grid grid-cols-1 gap-3 ${home.actions.length > 1 ? '@xl/actions:grid-cols-2' : ''}`} data-testid="home-actions">
+                {home.actions.map(action => (
+                  <ActionTile key={action.id} action={action} onNavigate={onNavigate} />
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+      </div>
 
       {home.emptyState && <EmptyStateCard emptyState={home.emptyState} onNavigate={onNavigate} />}
 
@@ -298,7 +338,7 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
             value={String(profile.level)}
             detail={
               <div className="mt-1 flex flex-col gap-1.5">
-                <ProgressBar value={profile.xp.current} max={profile.xp.required} className="from-amber-400 to-yellow-200" />
+                <ProgressBar value={profile.xp.current} max={profile.xp.required} className="from-thieves-sky to-thieves-sky" />
                 <span>
                   {formatNumber(profile.xp.current)} / {formatNumber(profile.xp.required)} XP
                 </span>
@@ -322,37 +362,11 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
 
       {profile && <MyProgress profile={myProfile} onRetry={reloadProfile} onNavigate={onNavigate} />}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card delay={300} className="flex flex-col">
-          <CardTitle icon={<Package size={16} />} aside={packCount > 0 && <Badge className="text-glow-cyan">{packCount} à ouvrir</Badge>}>
-            Packs
-          </CardTitle>
-          <div className="flex flex-1 flex-col gap-3">
-            {TIERS.map(tier => (
-              <div key={tier.id} className="flex items-center gap-3 rounded-xl bg-white/[0.03] px-3 py-2.5">
-                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${tier.color}`} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{tier.label}</p>
-                  <p className="truncate text-xs text-white/45">{plural(peakHunters.expeditions[tier.id], 'expédition')} en attente</p>
-                </div>
-                <p className="text-right">
-                  <span className="text-2xl font-black">{peakHunters.packs[tier.id]}</span>
-                  <span className="ml-1 text-xs text-white/45">{peakHunters.packs[tier.id] > 1 ? 'packs' : 'pack'}</span>
-                </p>
-              </div>
-            ))}
-          </div>
-          {canOpenPeakHunters && (
-            <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'packs' })} className="mt-4 rounded-xl bg-gradient-to-r from-glow-violet to-glow-cyan py-2.5 font-semibold text-night-950 transition hover:brightness-110">
-              Ouvrir mes packs
-            </button>
-          )}
-        </Card>
-
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card delay={360} className="flex flex-col">
           <CardTitle icon={<Mountain size={16} />}>Collection</CardTitle>
           <div className="flex items-baseline gap-2">
-            <span className="text-5xl font-black tracking-tight">{peakHunters.owned}</span>
+            <span className="thieves-display inline-block text-6xl leading-none">{peakHunters.owned}</span>
             <span className="text-white/50">/ {peakHunters.total} sommets</span>
           </div>
           <div className="mt-3">
@@ -362,15 +376,8 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
             <RarityProgressList rarities={peakHunters.byRarity} />
           </div>
           <div className="mt-auto pt-5">
-            <div className="mb-1.5 flex justify-between text-sm text-white/55">
-              <span>Fragments</span>
-              <span className="font-semibold text-white/80">
-                {peakHunters.fragments} / {peakHunters.fragmentsPerExpedition}
-              </span>
-            </div>
-            <ProgressBar value={peakHunters.fragments} max={peakHunters.fragmentsPerExpedition} className="from-emerald-300 to-glow-cyan" />
             {canOpenPeakHunters && (
-              <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })} className="mt-4 w-full rounded-xl border border-white/15 py-2.5 text-sm font-semibold text-white/80 transition hover:bg-white/5">
+              <button onClick={() => onNavigate(PEAK_HUNTERS_VIEW_ID, { section: 'collection' })} data-button="ghost" className={`${PRIMARY_BUTTON} mt-4 w-full py-2.5`}>
                 Explorer la collection
               </button>
             )}
@@ -400,33 +407,13 @@ export function Home({ session, home, onNavigate }: { session: Session; home: Ho
             </div>
           )}
           {canOpenParties && (
-            <button onClick={() => onNavigate('parties')} className="mt-4 rounded-xl border border-white/15 py-2.5 font-semibold text-white/80 transition hover:bg-white/5">
+            <button onClick={() => onNavigate('parties')} data-button="ghost" className={`${PRIMARY_BUTTON} mt-4 py-2.5`}>
               Voir les soirées
             </button>
           )}
         </Card>
       </div>
 
-      {shortcutViews.length > 0 && (
-        <Card delay={460}>
-          <CardTitle icon={<Compass size={16} />}>Raccourcis rapides</CardTitle>
-          <div className="flex flex-wrap gap-2">
-            {shortcutViews.map(view => {
-              const Icon = view.icon;
-              return (
-                <button
-                  key={view.id}
-                  onClick={() => onNavigate(view.id)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-white/80 transition hover:border-white/25 hover:bg-white/10 hover:text-white"
-                >
-                  <Icon size={15} className="text-glow-cyan" />
-                  <span>{view.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-      )}
     </div>
   );
 }

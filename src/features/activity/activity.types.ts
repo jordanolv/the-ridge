@@ -87,6 +87,7 @@ export interface HomeSummary {
   user: ActivityUser;
   /** Vérifié côté serveur à chaque chargement ; ne sert qu'à afficher l'onglet Admin, chaque route admin revérifie. */
   isAdmin: boolean;
+  tcgEnabled: boolean;
   profile: {
     level: number;
     xp: { current: number; required: number };
@@ -416,6 +417,8 @@ export interface ShopItemInfo {
   colorPicker: boolean;
   variants: ShopVariantInfo[];
   activeRental: ShopRentalInfo | null;
+  /** Design de carte vendu à vie : un seul achat, `owned` une fois acheté. */
+  forever: { themeId: string; owned: boolean } | null;
 }
 
 export interface ShopPackBudget {
@@ -440,9 +443,10 @@ export interface ShopSummary {
   colorPresets: ShopVariantInfo[];
   packStock: Record<ExpeditionTierName, number>;
   activeCardTheme: string | null;
+  packsReplacedByTcg: boolean;
 }
 
-export type ShopBuyFailureReason = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy';
+export type ShopBuyFailureReason = 'closed' | 'soon' | 'item' | 'variant' | 'limit' | 'funds' | 'grant' | 'busy' | 'owned';
 
 export type ShopBuyResult =
   | {
@@ -456,6 +460,7 @@ export type ShopBuyResult =
       quantity: number;
       total: number;
       expiresAt: number | null;
+      forever: boolean;
       packTier: ExpeditionTierName | null;
       wallet: ShopWalletInfo;
       packStock: Record<ExpeditionTierName, number>;

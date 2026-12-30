@@ -14,6 +14,11 @@ export class BetRepository {
     });
   }
 
+  static async unsettledMessageIds(): Promise<string[]> {
+    const bets = await BetModel.find({ status: { $in: ['open', 'locked'] } }, { messageId: 1 }).lean();
+    return bets.map(bet => bet.messageId);
+  }
+
   static async findById(id: string): Promise<IBet | null> {
     return BetModel.findById(id);
   }

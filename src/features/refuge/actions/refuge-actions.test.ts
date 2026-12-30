@@ -14,11 +14,11 @@ import {
   type User,
 } from 'discord.js';
 import { refugeActionButtonId } from '../refuge-action-id';
-import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig } from '../refuge.types';
+import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig, type RefugeSettings } from '../refuge.types';
 import { FAILED_MESSAGE, RefugeActionRegistry } from '../services/refuge-action.registry';
 import { contextualEchoRows } from '../services/refuge-contextual-buttons';
 import { ACTIVITY_CHANNEL, echoHarness, GUILD, REFUGE_CHANNEL, enableAllActions, refugeConfigWith, RL_CHANNEL, setEcho, type EchoHarness } from '../testing/refuge-echo-fakes';
-import { balanceText } from './balance.action';
+import { BALANCE_BANNER_NAME, balanceText } from './balance.action';
 import { dailyEchoPlan } from './daily.action';
 import { registerRefugeActions } from './index';
 import { NO_PROFILE_MESSAGE } from './profile.action';
@@ -78,11 +78,21 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
   return {
     profile: async () => ({ reply: { files: [picture()], components: [tabsRow()] }, share: { files: [picture()] } }),
     balance: async () => ({ money: 1234, level: 5, xp: { current: 40, required: 200 }, daily: { canClaim: true, nextAvailableAt: null }, streak: 3 }),
-    claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder().setTitle('🎁 Récompense Quotidienne')] }, streak: 3, specialReward: false, streakAnnounced: false }),
+    balanceBanner: async money => Buffer.from(`jpeg ${money}`),
+    claimDaily: async () => ({
+      status: 'claimed',
+      reply: { components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('# 🎁 Daily récupéré'))], files: [picture()], componentsV2: true },
+      share: { components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('# 🎁 Daily récupéré'))], componentsV2: true },
+      streak: 3,
+      specialReward: false,
+      streakAnnounced: false,
+    }),
     leaderboard: async () => ({ reply: { components: [container('Classement — Tu es #2')], componentsV2: true }, share: { components: [container('Classement — <@u1> est #2')], componentsV2: true } }),
     rlRank: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Ranks')] }, share: { embeds: [new EmbedBuilder().setTitle('Ranks')] } }),
     rlLeaderboard: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Classement RL')] }, share: { embeds: [new EmbedBuilder().setTitle('Classement RL')] } }),
     rlTournaments: async () => ({ embeds: [new EmbedBuilder().setTitle('🏅 Prochains tournois Rocket League')] }),
+    roles: async () => ({ status: 'ok', card: container('🎭 Mes rôles'), failures: [] }),
+    expedition: async () => ({ card: { components: [container('🏔️ Expédition')], componentsV2: true }, expiresAfterMs: null }),
     ...overrides,
   };
 }
@@ -93,12 +103,14 @@ interface Harness extends EchoHarness {
   errors: unknown[];
 }
 
-function harness(options: { sources?: Partial<RefugeActionSources>; config?: RefugeConfig; contextual?: boolean } = {}): Harness {
+function harness(
+  options: { sources?: Partial<RefugeActionSources>; config?: RefugeConfig; contextual?: boolean; schedule?: (task: () => void, ms: number) => void } = {},
+): Harness {
   const echo = echoHarness(options.contextual ? { components: contextualEchoRows } : {});
   const config = options.config ?? refugeConfigWith();
   const registry = new RefugeActionRegistry<FakeButton>();
   const errors: unknown[] = [];
-  registerRefugeActions(registry, fakeSources(options.sources), { config: async () => config, echo: echo.echo });
+  registerRefugeActions(registry, fakeSources(options.sources), { config: async () => config, echo: echo.echo, schedule: options.schedule });
   const deps = {
     rule: async (_guildId: string, key: RefugeActionKey) => config.settings.actions[key],
     onError: async (error: unknown) => {
@@ -118,7 +130,7 @@ function harness(options: { sources?: Partial<RefugeActionSources>; config?: Ref
   };
 }
 
-test('les 7 actions du Refuge sont branchées et répondent en éphémère', async () => {
+test('toutes les actions du Refuge sont branchées et répondent en éphémère', async () => {
   const h = harness({ config: refugeConfigWith(enableAllActions) });
   for (const key of REFUGE_ACTION_KEYS) {
     const interaction = await h.click(key);
@@ -142,6 +154,46 @@ test('profil : carte privée avec ses onglets, écho public de la seule image da
   assert.equal(echo.message.content, '👤 <@u1> présente son profil');
   assert.deepEqual(echo.message.components, []);
   assert.equal((echo.message.files as unknown[]).length, 1);
+});
+
+test('mes rôles : menu privé en Components V2, jamais d écho même réglé sur toujours', async () => {
+  const config = refugeConfigWith(enableAllActions);
+  config.settings.actions.roles.publicEcho = 'always';
+  const h = harness({ config });
+  const [reply, ...rest] = (await h.click('roles')).edits();
+  assert.equal(reply.flags, MessageFlags.IsComponentsV2);
+  assert.equal((reply.components as ContainerBuilder[])[0].toJSON().components.length, 1);
+  assert.deepEqual(rest, []);
+  assert.equal(h.publisher.sent.length, 0);
+
+  const refused = harness({ config, sources: { roles: async () => ({ status: 'refused', message: '🚫 non' }) } });
+  assert.equal((await refused.click('roles')).edits()[0].content, '🚫 non');
+});
+
+test('expédition : réponse privée sans écho, le suivi s’efface après son délai et le choix reste', async () => {
+  const config = refugeConfigWith(enableAllActions);
+  config.settings.actions.expedition.publicEcho = 'always';
+  const timers: { task: () => void; ms: number }[] = [];
+  const schedule = (task: () => void, ms: number) => {
+    timers.push({ task, ms });
+  };
+  const tracking = harness({
+    config,
+    schedule,
+    sources: { expedition: async () => ({ card: { components: [container('⏳ Expédition Sentier en cours')], componentsV2: true }, expiresAfterMs: 10_000 }) },
+  });
+  const interaction = await tracking.click('expedition');
+  assert.equal(interaction.edits()[0].flags, MessageFlags.IsComponentsV2);
+  assert.equal(tracking.publisher.sent.length, 0);
+  assert.deepEqual(timers.map(timer => timer.ms), [10_000]);
+  assert.equal(interaction.calls.some(call => call.via === 'delete'), false);
+  timers[0].task();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(interaction.calls.at(-1)?.via, 'delete');
+
+  timers.length = 0;
+  await harness({ config, schedule }).click('expedition');
+  assert.deepEqual(timers, [], 'le choix des catégories ne s’efface pas');
 });
 
 test('profil absent : message clair, pas d écho', async () => {
@@ -173,11 +225,76 @@ test('classement (Components V2) : la mention du partage s ajoute en bas de la r
 
 test('solde, tournois et daily ordinaire restent privés avec les échos par défaut', async () => {
   const h = harness({ config: refugeConfigWith(enableAllActions) });
-  const balance = await h.click('balance');
-  assert.match(String(balance.edits()[0].content), /1\s234/);
+  await h.click('balance');
   await h.click('rl-tournaments');
   await h.click('daily');
   assert.equal(h.publisher.sent.length, 0);
+});
+
+type Json = { type: number; content?: string; custom_id?: string; items?: { media: { url: string }; description?: string }[]; components?: Json[] };
+
+function balanceReply(interaction: FakeButton) {
+  const [reply] = interaction.edits();
+  const [container] = (reply.components as ContainerBuilder[]).map(component => component.toJSON() as unknown as Json);
+  const blocks = container.components ?? [];
+  return {
+    reply,
+    files: (reply.files as AttachmentBuilder[] | undefined) ?? [],
+    gallery: blocks.find(block => block.items),
+    text: blocks.filter(block => block.content).map(block => block.content).join('\n'),
+    buttons: blocks.flatMap(block => block.components ?? []).map(button => button.custom_id),
+  };
+}
+
+test('solde : carte privée avec la bannière du vrai montant et le bouton Boutique', async () => {
+  const h = harness();
+  const interaction = await h.click('balance');
+  assert.deepEqual(interaction.calls[0], { via: 'defer', payload: { flags: MessageFlags.Ephemeral } });
+  const { reply, files, gallery, text, buttons } = balanceReply(interaction);
+  assert.equal(reply.flags, MessageFlags.IsComponentsV2);
+  assert.deepEqual(files.map(file => [file.name, String(file.attachment)]), [[BALANCE_BANNER_NAME, 'jpeg 1234']]);
+  assert.deepEqual(gallery?.items, [{ media: { url: `attachment://${BALANCE_BANNER_NAME}` }, description: 'Mon solde : 1 234 RC' }]);
+  assert.match(text, /Niveau \*\*5\*\*/);
+  assert.doesNotMatch(text, /💰/);
+  assert.deepEqual(buttons, ['activity:open:shop']);
+  assert.equal(h.publisher.sent.length, 0);
+});
+
+test('solde : chaque clic relit le solde et redessine son montant', async () => {
+  let money = 10;
+  const drawn: number[] = [];
+  const h = harness({
+    sources: {
+      balance: async () => ({ money, level: 1, xp: { current: 0, required: 100 }, daily: { canClaim: false, nextAvailableAt: null }, streak: 0 }),
+      balanceBanner: async amount => {
+        drawn.push(amount);
+        return Buffer.from('jpeg');
+      },
+    },
+  });
+  await h.click('balance');
+  money = 1_250;
+  const second = await h.click('balance');
+  assert.deepEqual(drawn, [10, 1_250]);
+  assert.equal(balanceReply(second).gallery?.items?.[0].description, 'Mon solde : 1 250 RC');
+});
+
+test('solde : rendu en échec, le montant part en texte et la Boutique reste', async () => {
+  const h = harness({ sources: { balanceBanner: async () => null } });
+  const { files, gallery, text, buttons } = balanceReply(await h.click('balance'));
+  assert.deepEqual(files, []);
+  assert.equal(gallery, undefined);
+  assert.match(text, /💰 \*\*1\s234\*\*/);
+  assert.deepEqual(buttons, ['activity:open:shop']);
+});
+
+test('solde : pas de bouton Boutique si le dashboard l a retiré ou dans un fil', async () => {
+  const hidden = harness({ config: refugeConfigWith(settings => void (settings.activityButtons.shop = false)) });
+  assert.deepEqual(balanceReply(await hidden.click('balance')).buttons, []);
+
+  const inThread = harness();
+  const interaction = await inThread.click('balance', 'u1', REFUGE_CHANNEL, button => Object.assign(button, { channel: { isThread: () => true } }));
+  assert.deepEqual(balanceReply(interaction).buttons, []);
 });
 
 test('solde : publié si le dashboard l active', async () => {
@@ -241,17 +358,18 @@ test('daily déjà réclamé : temps restant en privé, aucun écho même en alw
   assert.equal(h.publisher.sent.length, 0);
 });
 
-test('daily réclamé : récompense et série actuelle en privé', async () => {
+test('daily réclamé : la carte du daily, série comprise, en privé', async () => {
   const h = harness();
   const interaction = await h.click('daily');
   const [reply] = interaction.edits();
-  assert.equal(reply.content, '🔥 Série actuelle : **3 jours**');
-  assert.equal((reply.embeds as unknown[]).length, 1);
+  assert.equal(reply.flags, MessageFlags.IsComponentsV2);
+  assert.equal((reply.components as unknown[]).length, 1);
+  assert.equal(reply.content, undefined);
 });
 
 test('daily sur palier : écho public si la Vie du serveur ne l a pas annoncé', async () => {
   const claimed = (streakAnnounced: boolean) => ({
-    claimDaily: async () => ({ status: 'claimed' as const, card: { embeds: [new EmbedBuilder()] }, streak: 7, specialReward: false, streakAnnounced }),
+    claimDaily: async () => ({ status: 'claimed' as const, reply: { embeds: [new EmbedBuilder()] }, share: { embeds: [new EmbedBuilder()] }, streak: 7, specialReward: false, streakAnnounced }),
   });
   const alone = harness({ sources: claimed(false) });
   await alone.click('daily');
@@ -269,7 +387,7 @@ test('daily sur palier : écho public si la Vie du serveur ne l a pas annoncé',
 });
 
 test('daily avec une montagne légendaire : compte comme un jalon', async () => {
-  const h = harness({ sources: { claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder()] }, streak: 2, specialReward: true, streakAnnounced: false }) } });
+  const h = harness({ sources: { claimDaily: async () => ({ status: 'claimed', reply: { embeds: [new EmbedBuilder()] }, share: { embeds: [new EmbedBuilder()] }, streak: 2, specialReward: true, streakAnnounced: false }) } });
   await h.click('daily');
   assert.equal(h.publisher.sent[0]?.message.content, '🌟 <@u1> décroche une montagne légendaire avec son daily !');
 });
@@ -277,7 +395,9 @@ test('daily avec une montagne légendaire : compte comme un jalon', async () => 
 test('daily en always hors palier : écho ordinaire', async () => {
   const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'daily', 'always')) });
   await h.click('daily');
-  assert.equal(h.publisher.sent[0]?.message.content, '🎁 <@u1> a récupéré son daily');
+  const [headline] = (h.publisher.sent[0]?.message.components ?? []) as TextDisplayBuilder[];
+  assert.equal(headline.toJSON().content, '🎁 <@u1> a récupéré son daily');
+  assert.equal(h.publisher.sent[0]?.message.flags, MessageFlags.IsComponentsV2);
 });
 
 test('tournois : publiés dans le salon RL si le dashboard l active', async () => {
@@ -312,6 +432,49 @@ test('écho public : les boutons contextualisés suivent la carte, selon le dash
   const off = harness({ contextual: true, config: refugeConfigWith(settings => { settings.contextualButtonsEnabled = false; }) });
   await off.click('rl-rank');
   assert.deepEqual(off.publisher.in(RL_CHANNEL)[0].message.components, []);
+});
+
+test('écho du daily : carte sans bannière jointe, boutons du daily selon le dashboard et le salon', async () => {
+  const always = (patch: (settings: RefugeSettings) => void = () => {}) =>
+    refugeConfigWith(settings => {
+      setEcho(settings, 'daily', 'always');
+      patch(settings);
+    });
+  const rowsOf = (components: unknown) => ((components ?? []) as unknown[]).filter((c): c is ActionRowBuilder<ButtonBuilder> => c instanceof ActionRowBuilder);
+
+  const on = harness({ contextual: true, config: always() });
+  await on.click('daily');
+  const [post] = on.publisher.in(ACTIVITY_CHANNEL);
+  assert.equal(post.message.files, undefined);
+  assert.deepEqual(buttonIdsOf(rowsOf(post.message.components)), ['activity:open:home', 'activity:open:inventory', 'activity:open:shop']);
+
+  const noShop = harness({ contextual: true, config: always(settings => { settings.activityButtons.shop = false; }) });
+  await noShop.click('daily');
+  assert.deepEqual(buttonIdsOf(rowsOf(noShop.publisher.in(ACTIVITY_CHANNEL)[0].message.components)), ['activity:open:home', 'activity:open:inventory']);
+
+  const off = harness({ contextual: true, config: always(settings => { settings.contextualButtonsEnabled = false; }) });
+  await off.click('daily');
+  assert.deepEqual(rowsOf(off.publisher.in(ACTIVITY_CHANNEL)[0].message.components), []);
+
+  const thread = harness({ contextual: true, config: always() });
+  thread.publisher.threads.add(ACTIVITY_CHANNEL);
+  await thread.click('daily');
+  assert.deepEqual(rowsOf(thread.publisher.in(ACTIVITY_CHANNEL)[0].message.components), []);
+});
+
+test('daily : la source reçoit les réglages du Refuge pour choisir les boutons de la carte privée', async () => {
+  const seen: { inThread: boolean; contextual: boolean }[] = [];
+  const h = harness({
+    config: refugeConfigWith(settings => { settings.contextualButtonsEnabled = false; }),
+    sources: {
+      claimDaily: async (requester, settings) => {
+        seen.push({ inThread: requester.inThread, contextual: settings.contextualButtonsEnabled });
+        return { status: 'refused', message: 'déjà fait' };
+      },
+    },
+  });
+  await h.click('daily');
+  assert.deepEqual(seen, [{ inThread: false, contextual: false }]);
 });
 
 test('clic dans le salon de l écho : publication publique seule, sans carte privée en double', async () => {

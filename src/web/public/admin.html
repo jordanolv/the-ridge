@@ -351,7 +351,7 @@
       <div id="hubStatus" class="muted" style="margin-top:12px"></div>
       <div class="grid2" style="margin-top:14px">
         <label class="muted">Salon des jeux (vide = forum)<select id="hubChannel" class="cfg"></select></label>
-        <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hubCleanup" style="width:auto"> Nettoyage automatique à minuit (le panneau est toujours conservé)</label>
+        <label class="muted" style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hubCleanup" style="width:auto"> Nettoyage automatique à minuit (panneaux permanents et messages épinglés toujours conservés)</label>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
         <button class="success" onclick="saveHub()">💾 Enregistrer</button>
@@ -741,12 +741,10 @@
       <p class="muted" id="rfStatusText" style="margin-top:8px"></p>
       <div class="grid2">
         <label class="muted">Salon du panneau (salon ou fil)<select id="rfPanelChannel" class="cfg"></select></label>
-        <label class="muted">Titre<input id="rfTitle" maxlength="80"></label>
       </div>
-      <label class="muted" style="margin-top:12px">Description<textarea id="rfDescription" rows="3" maxlength="1000"></textarea></label>
-      <div class="muted" style="margin-top:14px">Sections et boutons affichés (5 lignes de 5 boutons au plus, imposé par Discord)</div>
+      <div class="muted" style="margin-top:14px">Sections et boutons affichés (5 lignes au plus, menu des univers compris, et 5 boutons par ligne : imposé par Discord)</div>
       <div id="rfSections"></div>
-      <p class="muted" style="margin-top:10px">Les boutons <span class="rf-tag">Activity</span> ouvrent directement la page correspondante du camp de base. Les autres répondent en privé au membre.</p>
+      <p class="muted" style="margin-top:10px">Les boutons <span class="rf-tag">Activity</span> ouvrent directement la page correspondante du camp de base. Les autres répondent en privé au membre, comme le menu des univers.</p>
       <div class="rf-actions" style="margin-top:14px">
         <button onclick="saveRefuge()">Enregistrer</button>
         <button class="success" id="rfPublishBtn" onclick="publishRefuge()">Publier le panneau</button>
@@ -762,6 +760,7 @@
       <div class="grid2" id="rfTargets"></div>
       <div style="overflow-x:auto"><table id="rfEchoTable" style="margin-top:14px"></table></div>
       <label class="muted check" style="margin-top:14px"><input type="checkbox" id="rfContextual"> Boutons « faire pareil en 1 clic » sous les publications publiques</label>
+      <label class="muted check" style="margin-top:8px"><input type="checkbox" id="rfAscensionRecords"> Bloc « Records Ascension » sous le panneau (podium de chaque voie, mis à jour à chaque nouveau record)</label>
     </div>
     <div class="card">
       <div class="row">
@@ -1279,7 +1278,7 @@ function hubApply(data) {
         'Salon : <b>' + channel(data.config.channelId) + '</b>',
         p.published ? 'Panneau publié dans <b>' + channel(p.channelId) + '</b>' : '⚠️ panneau pas encore publié',
         data.config.midnightCleanupEnabled ? '🧹 nettoyage à minuit' : 'nettoyage à minuit désactivé',
-      ].join(' · ');
+      ].join(' · ') + (data.channelWarning ? '<br>⚠️ ' + esc(data.channelWarning) : '');
 }
 async function loadHub() { hubApply(await api('/api/games-hub/config')); }
 async function saveHub() {
@@ -1570,30 +1569,34 @@ function rfChannelOptions(current, emptyLabel) {
 function rfButtonEnabled(b) {
   return b.kind === 'action' ? rfDraft.actions[b.key].enabled : rfDraft.activityButtons[b.key];
 }
-function rfVisibleSectionIndices() {
-  return rfDraft.sections.flatMap((s, i) => (rf.catalog.sections.some((x) => x.id === s.id) ? [i] : []));
+function rfPlacementIndices(placement) {
+  return rfDraft.sections.flatMap((s, i) => (rf.catalog.sections.some((x) => x.id === s.id && x.placement === placement) ? [i] : []));
 }
 function rfRenderSections() {
-  const visible = rfVisibleSectionIndices();
-  const lastPos = visible.length - 1;
-  $('rfSections').innerHTML = visible.map((sectionIndex, visiblePos) => {
-    const s = rfDraft.sections[sectionIndex];
-    const section = rf.catalog.sections.find((x) => x.id === s.id);
-    if (!section) return '';
-    const buttons = section.buttons.map((b) => `
-      <label class="muted check"><input type="checkbox" data-rf-kind="${b.kind}" data-rf-key="${b.key}" ${rfButtonEnabled(b) ? 'checked' : ''}>
-        ${esc(b.emoji)} ${esc(b.label)} ${b.kind === 'activity' ? '<span class="rf-tag">Activity</span>' : ''}</label>`).join('');
-    return `
-      <div class="rf-section ${s.enabled ? '' : 'off'}">
-        <div class="row">
-          <label class="check"><input type="checkbox" data-rf-section="${s.id}" ${s.enabled ? 'checked' : ''} onchange="rfReadPanelInputs(); rfRenderSections()"> <strong>${esc(section.label)}</strong></label>
+  $('rfSections').innerHTML = rf.catalog.placements.map((placement) => {
+    const indices = rfPlacementIndices(placement.id);
+    if (!indices.length) return '';
+    const lastPos = indices.length - 1;
+    const sections = indices.map((sectionIndex, pos) => {
+      const s = rfDraft.sections[sectionIndex];
+      const section = rf.catalog.sections.find((x) => x.id === s.id);
+      const buttons = section.buttons.map((b) => `
+        <label class="muted check"><input type="checkbox" data-rf-kind="${b.kind}" data-rf-key="${b.key}" ${rfButtonEnabled(b) ? 'checked' : ''}>
+          ${esc(b.emoji)} ${esc(b.label)} ${b.kind === 'activity' ? '<span class="rf-tag">Activity</span>' : ''}</label>`).join('');
+      const order = lastPos === 0 ? '' : `
           <div class="rf-order">
-            <button class="ghost mini" title="Monter" onclick="rfMoveSection(${visiblePos}, -1)" ${visiblePos === 0 ? 'disabled' : ''}>↑</button>
-            <button class="ghost mini" title="Descendre" onclick="rfMoveSection(${visiblePos}, 1)" ${visiblePos === lastPos ? 'disabled' : ''}>↓</button>
+            <button class="ghost mini" title="Monter" onclick="rfMoveSection('${placement.id}', ${pos}, -1)" ${pos === 0 ? 'disabled' : ''}>↑</button>
+            <button class="ghost mini" title="Descendre" onclick="rfMoveSection('${placement.id}', ${pos}, 1)" ${pos === lastPos ? 'disabled' : ''}>↓</button>
+          </div>`;
+      return `
+        <div class="rf-section ${s.enabled ? '' : 'off'}">
+          <div class="row">
+            <label class="check"><input type="checkbox" data-rf-section="${s.id}" ${s.enabled ? 'checked' : ''} onchange="rfReadPanelInputs(); rfRenderSections()"> <strong>${esc(section.emoji ? section.emoji + ' ' : '')}${esc(section.label)}</strong></label>${order}
           </div>
-        </div>
-        <div class="rf-buttons">${buttons}</div>
-      </div>`;
+          <div class="rf-buttons">${buttons}</div>
+        </div>`;
+    }).join('');
+    return `<div style="margin-top:12px"><strong>${esc(placement.label)}</strong><div class="muted">${esc(placement.hint)}</div>${sections}</div>`;
   }).join('');
 }
 function rfReadPanelInputs() {
@@ -1606,11 +1609,11 @@ function rfReadPanelInputs() {
     else rfDraft.activityButtons[el.dataset.rfKey] = el.checked;
   });
 }
-function rfMoveSection(visiblePos, delta) {
+function rfMoveSection(placement, pos, delta) {
   rfReadPanelInputs();
-  const visible = rfVisibleSectionIndices();
-  const fromIndex = visible[visiblePos];
-  const toIndex = visible[visiblePos + delta];
+  const indices = rfPlacementIndices(placement);
+  const fromIndex = indices[pos];
+  const toIndex = indices[pos + delta];
   if (fromIndex === undefined || toIndex === undefined) return;
   const sections = rfDraft.sections;
   [sections[fromIndex], sections[toIndex]] = [sections[toIndex], sections[fromIndex]];
@@ -1647,8 +1650,6 @@ function rfApply(data) {
   rfDraft = structuredClone(data.config);
   const c = data.config;
   $('rfPanelChannel').innerHTML = rfChannelOptions(c.panelChannelId, '— aucun —');
-  $('rfTitle').value = c.title;
-  $('rfDescription').value = c.description;
   rfRenderSections();
   const visibleTargets = RF_TARGETS.filter(([key]) => INSTANCE_FEATURES.rocketLeague || key !== 'rocketLeagueChannelId');
   $('rfTargets').innerHTML = visibleTargets.map(([key, label]) => {
@@ -1666,6 +1667,7 @@ function rfApply(data) {
     </tr>`;
   }).join('');
   $('rfContextual').checked = c.contextualButtonsEnabled;
+  $('rfAscensionRecords').checked = c.ascensionRecordsEnabled;
   $('rfHlEnabled').checked = c.highlights.enabled;
   $('rfHlRlRankUp').checked = c.highlights.rlRankUpEnabled;
   if ($('rfHlRlRankUpWrap')) $('rfHlRlRankUpWrap').classList.toggle('hidden', !INSTANCE_FEATURES.rocketLeague);
@@ -1697,12 +1699,11 @@ function rfCollect() {
     };
   }
   const patch = {
-    title: $('rfTitle').value,
-    description: $('rfDescription').value,
     sections: rfDraft.sections,
     activityButtons: rfDraft.activityButtons,
     actions,
     contextualButtonsEnabled: $('rfContextual').checked,
+    ascensionRecordsEnabled: $('rfAscensionRecords').checked,
     highlights: {
       enabled: $('rfHlEnabled').checked,
       rlRankUpEnabled: $('rfHlRlRankUp').checked,

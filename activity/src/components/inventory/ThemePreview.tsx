@@ -50,10 +50,12 @@ export function ThemePreview({
   session,
   theme,
   user,
+  revision = 0,
 }: {
   session: Session;
   theme: InventoryTheme;
   user: ActivityUser;
+  revision?: number;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(session.mode === 'discord');
@@ -94,7 +96,7 @@ export function ThemePreview({
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [session, theme.id]);
+  }, [session, theme.id, revision]);
 
   if (session.mode !== 'discord' || failed) {
     return <SampleCardMockup theme={theme} user={user} />;

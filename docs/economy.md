@@ -204,6 +204,11 @@ n'appartient à personne).
 
 ## 6. Les primes (gains de jeux)
 
+Après la bascule vers le TCG ([`tcg.md`](tcg.md) § Bascule), la part Peak Hunters d'une prime
+(expéditions, packs, fragments) est versée en monnaie au barème de la bascule, flow `mint` : c'est une
+création nette en plus des montants ci-dessous, à surveiller sur la page Économie. Les boosters
+gagnés (lundi, vocal, chance aux jeux) ne passent pas par la monnaie.
+
 Les gains d'événements — bingo, avalanche, juste-prix, énigme, raids — sont des
 **primes hors salaire**, plafonnées à **10–20 % d'une paie hebdomadaire médiane**,
 soit **~25 à 50 RC**.
@@ -222,6 +227,12 @@ Podium Rocket League du lundi : **30 / 20 / 10** pour la montée de MMR et le ta
 vérifié côté serveur). **Une seule récompense par membre et par semaine**, la plus haute, et
 **150 RC au plus par semaine pour tout le serveur** (`PODIUM_WEEKLY_BUDGET`, appliqué au
 versement quelle que soit la grille réglée). Voir [`rocket-league.md`](rocket-league.md).
+
+Arène (tournois simulés, Rocket League en premier) : **une édition récompensée par semaine au plus,
+toutes disciplines confondues** (une édition à 0 récompense passe toujours). **50 / 30 / 15** pour le
+champion, le finaliste, le 3e et le 4e, réglables de 0 à **50** par place et **150 au
+total par édition** (plafonds vérifiés côté serveur). Les bots ne touchent rien. Voir
+[`arena.md`](arena.md) et [`kickoff.md`](kickoff.md).
 
 Au-delà, elles recréent l'émission incontrôlée que le salaire vient d'éliminer.
 

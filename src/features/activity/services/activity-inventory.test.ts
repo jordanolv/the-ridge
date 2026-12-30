@@ -5,6 +5,7 @@ import {
   claimActivityDaily,
   equipInventoryTheme,
   renderInventoryThemePreview,
+  saveInventoryBagLayout,
   updateInventoryColorRole,
 } from './activity-inventory';
 import { COLOR_ROLE_ITEM_ID, FAKE_PNG, PROFILE_THEME_ITEM_ID, fakeInventoryFixture } from '../testing/inventory-fakes';
@@ -80,7 +81,7 @@ test('équiper un thème possédé met à jour profil.cardTheme immédiatement ;
   assert.deepEqual(unknown, { ok: false, reason: 'unknown-theme' });
 });
 
-test('équiper un thème : si la location expire ou change pendant l’écriture, profil.cardTheme est rétabli', async () => {
+test('équiper un thème : si la location expire ou change pendant l’écriture, la carte repasse au design gratuit', async () => {
   const expiresAt = new Date('2026-06-09T10:00:00Z');
   const expired = fakeInventoryFixture({
     accounts: {
@@ -104,7 +105,7 @@ test('équiper un thème : si la location expire ou change pendant l’écriture
 
   const replacedResult = await equipInventoryTheme('alice', 'crepuscule', replaced.deps);
   assert.deepEqual(replacedResult, { ok: false, reason: 'not-owned' });
-  assert.equal(replaced.accounts.get('alice')?.cardTheme, 'aurore');
+  assert.equal(replaced.accounts.get('alice')?.cardTheme, null);
 });
 
 test('l’aperçu /me n’est rendu que pour un thème possédé ou le thème classique', async () => {
@@ -228,4 +229,89 @@ test('claimActivityDaily refuse un ancien membre et évite tout double gain sur 
   assert.equal([a, b].filter(r => r.ok).length, 1);
   assert.equal(member.accounts.get('alice')?.money, 106);
   assert.deepEqual(member.economyLogs, [{ userId: 'alice', money: 6 }]);
+});
+
+test('un design acheté à vie s’équipe, se retire et se rééquipe sans location, et l’inventaire le montre sans échéance', async () => {
+  const { accounts, deps } = fakeInventoryFixture({
+    accounts: {
+      alice: { money: 0, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: null, ownedCardThemes: ['crepuscule'] },
+    },
+  });
+
+  const summary = await buildInventorySummary('alice', deps);
+  const crepuscule = summary.themes.items.find(theme => theme.id === 'crepuscule');
+  assert.deepEqual({ owned: crepuscule?.owned, forever: crepuscule?.forever, expiresAt: crepuscule?.expiresAt }, { owned: true, forever: true, expiresAt: null });
+  assert.equal(summary.themes.activeId, 'classique');
+  assert.equal(summary.themes.items.find(theme => theme.id === 'aurore')?.owned, false);
+
+  assert.deepEqual(await equipInventoryTheme('alice', 'crepuscule', deps), { ok: true, activeThemeId: 'crepuscule' });
+  assert.equal(accounts.get('alice')?.cardTheme, 'crepuscule');
+  assert.deepEqual(await equipInventoryTheme('alice', 'classique', deps), { ok: true, activeThemeId: 'classique' });
+  assert.equal(accounts.get('alice')?.cardTheme, null);
+  assert.deepEqual(await equipInventoryTheme('alice', 'crepuscule', deps), { ok: true, activeThemeId: 'crepuscule' });
+  assert.equal((await renderInventoryThemePreview(ALICE, 'crepuscule', deps)).ok, true);
+  assert.deepEqual(await equipInventoryTheme('alice', 'aurore', deps), { ok: false, reason: 'not-owned' });
+  assert.equal(accounts.get('alice')?.money, 0, 'rééquiper ne coûte rien');
+});
+
+test('un design acheté à vie reste équipé quand une location change ou expire pendant l’écriture', async () => {
+  const expiresAt = new Date('2026-06-09T10:00:00Z');
+  for (const option of [{ expireThemeDuringWrite: true }, { replaceThemeDuringWrite: 'aurore' }]) {
+    const { accounts, deps } = fakeInventoryFixture({
+      accounts: {
+        alice: { money: 0, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: null, ownedCardThemes: ['crepuscule'] },
+      },
+      rentals: [{ userId: 'alice', itemId: PROFILE_THEME_ITEM_ID, variantId: 'crepuscule', expiresAt }],
+      ...option,
+    });
+
+    assert.deepEqual(await equipInventoryTheme('alice', 'crepuscule', deps), { ok: true, activeThemeId: 'crepuscule' });
+    assert.equal(accounts.get('alice')?.cardTheme, 'crepuscule');
+  }
+});
+
+const BAG_ACCOUNT = { money: 0, exp: 0, totalDailies: 0, dailyStreak: 0, lastDailyClaimDate: null, cardTheme: null };
+
+test('la disposition du sac est enregistrée par membre et relue avec l’inventaire', async () => {
+  const { bagLayouts, deps } = fakeInventoryFixture({ accounts: { alice: { ...BAG_ACCOUNT }, bob: { ...BAG_ACCOUNT } } });
+
+  assert.deepEqual((await buildInventorySummary('alice', deps)).bagLayout, []);
+
+  const saved = await saveInventoryBagLayout('alice', [null, 'theme:aurore', null, 'pack:sentier', null, null], deps);
+  assert.deepEqual(saved, { ok: true, bagLayout: [null, 'theme:aurore', null, 'pack:sentier'] });
+  assert.deepEqual((await buildInventorySummary('alice', deps)).bagLayout, [null, 'theme:aurore', null, 'pack:sentier']);
+  assert.deepEqual((await buildInventorySummary('bob', deps)).bagLayout, []);
+  assert.equal(bagLayouts.has('bob'), false);
+});
+
+test('une disposition illisible, dupliquée ou trop longue est refusée sans rien écraser', async () => {
+  const { bagLayouts, deps } = fakeInventoryFixture({ accounts: { alice: { ...BAG_ACCOUNT } } });
+  await saveInventoryBagLayout('alice', ['ticket:falaise'], deps);
+
+  for (const input of [
+    undefined,
+    'pack:sentier',
+    ['pack:sentier', 'pack:sentier'],
+    ['pack:everest'],
+    ['currency'],
+    ['color-role'],
+    [42],
+    ['theme:../../etc'],
+    Array.from({ length: 201 }, () => null),
+  ]) {
+    assert.deepEqual(await saveInventoryBagLayout('alice', input, deps), { ok: false, reason: 'invalid-layout' }, JSON.stringify(input));
+  }
+  assert.deepEqual(bagLayouts.get('alice'), ['ticket:falaise']);
+});
+
+test('seul un membre du serveur peut ranger son sac', async () => {
+  const { bagLayouts, deps } = fakeInventoryFixture({ accounts: { alice: { ...BAG_ACCOUNT } }, members: [] });
+  assert.deepEqual(await saveInventoryBagLayout('alice', ['pack:sentier'], deps), { ok: false, reason: 'not-member' });
+  assert.equal(bagLayouts.has('alice'), false);
+});
+
+test('une disposition stockée corrompue est ignorée à la lecture', async () => {
+  const { bagLayouts, deps } = fakeInventoryFixture({ accounts: { alice: { ...BAG_ACCOUNT } } });
+  bagLayouts.set('alice', ['pack:sentier', 'pack:sentier']);
+  assert.deepEqual((await buildInventorySummary('alice', deps)).bagLayout, []);
 });

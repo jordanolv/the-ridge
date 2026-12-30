@@ -1,0 +1,181 @@
+import {
+  KICKOFF_CAR_BODIES,
+  KICKOFF_DECALS,
+  KICKOFF_GAME_SECONDS,
+  KICKOFF_STATS,
+  type KickoffCar,
+  type KickoffCarBody,
+  type KickoffDecal,
+  type KickoffGameSeconds,
+  type KickoffHitbox,
+  type KickoffProfile,
+  type KickoffSettings,
+  type KickoffStat,
+  type KickoffStats,
+} from './rocket-league.types';
+
+export const STAT_BUDGET = 30;
+export const STAT_MIN = 1;
+export const STAT_MAX = 10;
+
+export const STAT_LABELS: Record<KickoffStat, { label: string; emoji: string; hint: string }> = {
+  shooting: { label: 'Tir', emoji: '🎯', hint: 'Cadre et puissance des frappes au sol' },
+  aerial: { label: 'Aérienne', emoji: '🪂', hint: 'Frappes en l’air, plus dures à arrêter' },
+  demo: { label: 'Bump / Démo', emoji: '💥', hint: 'Démolir l’adversaire pour ouvrir le but' },
+  defense: { label: 'Défense', emoji: '🧱', hint: 'Arrêts, dégagements et interceptions' },
+  speed: { label: 'Vitesse / Kickoff', emoji: '⚡', hint: 'Kickoffs gagnés, échappe aux démos' },
+};
+
+export interface KickoffArchetype {
+  id: string;
+  label: string;
+  emoji: string;
+  pitch: string;
+  stats: KickoffStats;
+}
+
+export const ARCHETYPES: readonly KickoffArchetype[] = [
+  { id: 'buteur', label: 'Buteur', emoji: '🎯', pitch: 'Frappe dès qu’il voit le cadre.', stats: { shooting: 10, aerial: 4, demo: 3, defense: 5, speed: 8 } },
+  { id: 'voltigeur', label: 'Voltigeur', emoji: '🪂', pitch: 'Vit au plafond, finit en l’air.', stats: { shooting: 4, aerial: 10, demo: 3, defense: 5, speed: 8 } },
+  { id: 'demolisseur', label: 'Démolisseur', emoji: '💥', pitch: 'Fait le vide avant de marquer.', stats: { shooting: 5, aerial: 3, demo: 10, defense: 5, speed: 7 } },
+  { id: 'muraille', label: 'Muraille', emoji: '🧱', pitch: 'Rien ne passe, tout repart en contre.', stats: { shooting: 5, aerial: 4, demo: 5, defense: 10, speed: 6 } },
+  { id: 'polyvalent', label: 'Polyvalent', emoji: '⚖️', pitch: 'Aucun point faible, aucun excès.', stats: { shooting: 6, aerial: 6, demo: 6, defense: 6, speed: 6 } },
+];
+
+export const CAR_BODIES: Record<KickoffCarBody, { label: string; hitbox: KickoffHitbox; pitch: string }> = {
+  octane: { label: 'Octane', hitbox: 'octane', pitch: 'Polyvalente, nez rond et haut' },
+  fennec: { label: 'Fennec', hitbox: 'octane', pitch: 'Gabarit Octane, lignes carrées' },
+  dominus: { label: 'Dominus', hitbox: 'dominus', pitch: 'Longue et basse, frappe fort' },
+  plank: { label: 'Plank', hitbox: 'plank', pitch: 'Très plate et large, faite pour bumper' },
+  breakout: { label: 'Breakout', hitbox: 'breakout', pitch: 'Fine et pointue, rapide' },
+  hybrid: { label: 'Hybrid', hitbox: 'hybrid', pitch: 'Entre Octane et Dominus, à l’aise en l’air' },
+  merc: { label: 'Merc', hitbox: 'merc', pitch: 'Haute et massive, un mur devant le but' },
+};
+
+export const HITBOX_LABELS: Record<KickoffHitbox, string> = {
+  octane: 'Gabarit Octane',
+  dominus: 'Gabarit Dominus',
+  plank: 'Gabarit Plank',
+  breakout: 'Gabarit Breakout',
+  hybrid: 'Gabarit Hybrid',
+  merc: 'Gabarit Merc',
+};
+
+export const HITBOX_TRAITS: Record<KickoffHitbox, Partial<Record<KickoffStat, number>>> = {
+  octane: {},
+  dominus: { shooting: 0.5, defense: -0.5 },
+  plank: { demo: 0.5, aerial: -0.5 },
+  breakout: { speed: 0.5, defense: -0.5 },
+  hybrid: { aerial: 0.5, demo: -0.5 },
+  merc: { defense: 0.5, speed: -0.5 },
+};
+
+export function effectiveStats(stats: KickoffStats, body: KickoffCarBody | undefined): KickoffStats {
+  const hitbox = body ? CAR_BODIES[body]?.hitbox : undefined;
+  const traits = hitbox ? HITBOX_TRAITS[hitbox] : {};
+  const result = { ...stats };
+  for (const stat of KICKOFF_STATS) result[stat] += traits[stat] ?? 0;
+  return result;
+}
+
+export const DECALS: Record<KickoffDecal, string> = {
+  none: 'Unie',
+  stripes: 'Bandes',
+  flames: 'Flammes',
+  checker: 'Damier',
+  number: 'Numéro',
+  wave: 'Vague',
+};
+
+const LEGACY_BODIES: Record<string, KickoffCarBody> = { fleche: 'dominus', bloc: 'fennec', raie: 'plank', chamois: 'merc' };
+
+export function withCarDefaults(car: Omit<KickoffCar, 'decal'> & { body: string; decal?: string }): KickoffCar {
+  const body = KICKOFF_CAR_BODIES.includes(car.body as KickoffCarBody) ? (car.body as KickoffCarBody) : (LEGACY_BODIES[car.body] ?? 'octane');
+  const decal = KICKOFF_DECALS.includes(car.decal as KickoffDecal) ? (car.decal as KickoffDecal) : 'none';
+  return { body, primary: car.primary, accent: car.accent, decal };
+}
+
+export const CAR_COLORS: readonly string[] = [
+  '#38bdf8',
+  '#22d3ee',
+  '#34d399',
+  '#a3e635',
+  '#facc15',
+  '#fb923c',
+  '#f87171',
+  '#f472b6',
+  '#c084fc',
+  '#818cf8',
+  '#f8fafc',
+  '#1e293b',
+];
+
+export const DEFAULT_CAR: KickoffCar = { body: 'octane', primary: '#38bdf8', accent: '#f8fafc', decal: 'stripes' };
+
+export function statTotal(stats: KickoffStats): number {
+  return KICKOFF_STATS.reduce((sum, stat) => sum + stats[stat], 0);
+}
+
+export function dominantStat(stats: KickoffStats): KickoffStat {
+  return KICKOFF_STATS.reduce((best, stat) => (stats[stat] > stats[best] ? stat : best), KICKOFF_STATS[0]);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+export function parseStats(raw: unknown): KickoffStats | null {
+  if (!isRecord(raw)) return null;
+  const stats = {} as KickoffStats;
+  for (const stat of KICKOFF_STATS) {
+    const value = raw[stat];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < STAT_MIN || value > STAT_MAX) return null;
+    stats[stat] = value;
+  }
+  return statTotal(stats) === STAT_BUDGET ? stats : null;
+}
+
+export function parseCar(raw: unknown): KickoffCar | null {
+  if (!isRecord(raw)) return null;
+  const { body, primary, accent, decal = 'none' } = raw;
+  if (typeof body !== 'string' || !KICKOFF_CAR_BODIES.includes(body as KickoffCarBody)) return null;
+  if (typeof primary !== 'string' || !CAR_COLORS.includes(primary)) return null;
+  if (typeof accent !== 'string' || !CAR_COLORS.includes(accent)) return null;
+  if (typeof decal !== 'string' || !KICKOFF_DECALS.includes(decal as KickoffDecal)) return null;
+  return { body: body as KickoffCarBody, primary, accent, decal: decal as KickoffDecal };
+}
+
+export function parseProfileInput(raw: unknown): KickoffProfile | null {
+  if (!isRecord(raw)) return null;
+  const stats = parseStats(raw.stats);
+  const car = parseCar(raw.car);
+  return stats && car ? { stats, car } : null;
+}
+
+export const LEGACY_GAME_SECONDS: KickoffGameSeconds = 300;
+export const DEFAULT_SETTINGS: KickoffSettings = { gameSeconds: 150 };
+
+export const gameLengthLabel = (seconds: number) => {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest ? `${minutes} min ${rest}` : `${minutes} min`;
+};
+
+export function parseGameSeconds(raw: unknown): KickoffGameSeconds | null {
+  return KICKOFF_GAME_SECONDS.includes(raw as KickoffGameSeconds) ? (raw as KickoffGameSeconds) : null;
+}
+
+export function parseSettings(raw: unknown): KickoffSettings | null {
+  if (!isRecord(raw)) return null;
+  const gameSeconds = parseGameSeconds(raw.gameSeconds);
+  return gameSeconds ? { gameSeconds } : null;
+}
+
+export function readSettings(stored: unknown): KickoffSettings {
+  return { gameSeconds: (isRecord(stored) ? parseGameSeconds(stored.gameSeconds) : null) ?? LEGACY_GAME_SECONDS };
+}
+
+export function readProfile(stored: unknown): KickoffProfile {
+  const raw = isRecord(stored) ? stored : {};
+  return { stats: raw.stats as KickoffStats, car: withCarDefaults((raw.car ?? DEFAULT_CAR) as KickoffCar) };
+}

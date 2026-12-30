@@ -1,6 +1,9 @@
 export interface GamesHubSettings {
   channelId: string | null;
   midnightCleanupEnabled: boolean;
+  dynamicNameEnabled: boolean;
+  idleName: string;
+  nameTemplate: string;
 }
 
 export interface GamesHubPanelState {
@@ -9,15 +12,29 @@ export interface GamesHubPanelState {
   signature: string | null;
 }
 
+export interface GamesHubNameState {
+  channelId: string | null;
+  originalName: string | null;
+}
+
 export interface GamesHubConfig {
   guildId: string;
   settings: GamesHubSettings;
   panel: GamesHubPanelState;
+  names: GamesHubNameState;
 }
 
-export const DEFAULT_GAMES_HUB_SETTINGS: GamesHubSettings = { channelId: null, midnightCleanupEnabled: true };
+export const DEFAULT_GAMES_HUB_SETTINGS: GamesHubSettings = {
+  channelId: null,
+  midnightCleanupEnabled: true,
+  dynamicNameEnabled: true,
+  idleName: '',
+  nameTemplate: '🕹️・{jeu}-{progression}',
+};
 
 export const EMPTY_GAMES_HUB_PANEL: GamesHubPanelState = { channelId: null, messageId: null, signature: null };
+
+export const EMPTY_GAMES_HUB_NAMES: GamesHubNameState = { channelId: null, originalName: null };
 
 export type HubGame = 'bingo' | 'justePrix' | 'avalanche' | 'enigme';
 
@@ -79,4 +96,21 @@ export interface HubQuizState {
   postHour: number;
   revealHour: number;
   lastRevealed: RevealedQuiz | null;
+}
+
+export type HubLiveGame =
+  | { game: 'bingo'; played: number; total: number }
+  | { game: 'avalanche'; phase: 'registration'; players: number }
+  | { game: 'avalanche'; phase: 'elimination'; survivors: number; players: number }
+  | { game: 'justePrix'; players: number }
+  | { game: 'enigme'; solvers: number };
+
+export interface HubUpcomingGame {
+  game: HubGame;
+  at: Date;
+}
+
+export interface HubActivity {
+  live: HubLiveGame[];
+  upcoming: HubUpcomingGame[];
 }

@@ -245,7 +245,51 @@ boutons, le fond flouté et le test de rendu suivent tout seuls.
   Pseudo et montants rétrécissent (`textFit`), jamais tronqués.
 - Le flou sous les panneaux est cuit une fois par thème × onglet (`engine/backdrop.ts`),
   préparé au démarrage (`ready`) : un `backdrop-filter` direct doublerait le temps de rendu.
-- Aperçu sans bot : `node -r @swc-node/register scripts/preview-card.ts [onglet|all] [thème]`.
+- Le design (`theme`) est celui de **qui demande** la carte (`viewerTheme`), pas du profil affiché. Un thème peut
+  changer de moteur de rendu (`"look"` dans `<id>.json`) : le design `2026` rend l'ancienne DA par
+  `looks/2026/` (une mise en page par onglet, même `load`). Nouvel onglet = sa mise en page 2026 aussi, sinon
+  repli sur le thème par défaut (`classique`, affiché « 2027 »). Un achat n'équipe rien : on équipe depuis
+  l'inventaire de l'Activity. Le 2026 se vend à vie (`profil.ownedCardThemes`, prix dans
+  `PERMANENT_CARD_THEME_PRICES`), les autres designs se louent. Règles dans `docs/shop.md`.
+- Aperçu sans bot : `npm run preview:images -- --only me [--theme <id>]` (voir § Images générées).
+
+## Images générées (`src/shared/visual-identity/`)
+
+`/me`, `/rl rank`, `/rl classement`, le podium RL et la boutique RL suivent la DA des bannières : papier
+crème, encre bleu nuit `#16212F`, un seul bleu `#4DB2F0`, titres et chiffres en Anton (`assets/fonts/`, licence OFL),
+texte courant en Roboto, libellés en mono capitales espacées précédés d'une barre oblique bleue (DejaVu Sans Mono,
+licence dans `assets/fonts/`). Le module partagé fournit les briques : `palette.ts` (dont `inkOn` et `over`), `fonts.ts`,
+`nodes.ts` (`slashLabel` « / LIBELLÉ », `mono`, `tag` étiquette inclinée, `stuck` bord net et ombre décalée, `display`),
+`marks.ts` (soulignement au feutre `feltUnderline`, sommet détouré `summitSticker`, papier `paperTexture`, logo recolorable de
+`assets/visual-identity/`).
+
+- Maquettes de référence de la DA « nuit » : `/me` (cartes-profil/me.jpg) et le rang. Pseudo géant penché suivi du point
+  bleu et souligné au feutre (`giantName`), pavés de chiffres à filet bleu à gauche (`statTile`), cadres fins teintés
+  d'encre (`panel`), jauges inclinées, sommet détouré collé au bord inférieur. Les cartes RL reprennent le papier
+  (`paperTexture`) et un en-tête façon bannière : libellé « / », titre géant suivi du point bleu, portrait carré pour
+  `/rl rank`, sommet dont la base passe sous le premier panneau.
+- Takumi ne borne pas le dégradé de fond d'un bloc sans coin arrondi (il déborde sur la carte) : `borderRadius: 1`
+  sur les panneaux RL, couleurs pré-mélangées (`over`) plutôt que dégradé sur ceux de `/me`.
+- Codes des bannières encore employés : étiquette bleue inclinée au-dessus des grands titres (`tag`, comme « DE LA
+  SEMAINE »), grands titres et chiffres en condensée penchée (`display` + `SLANT`), valeur clé surlignée en bleu
+  (`highlight`). Cercles et flèches au feutre viennent du sommet détouré, plus d'un tracé généré.
+- Anton n'a ni emoji ni CJK : `display` retombe sur Roboto pour ces glyphes, les étiquettes retirent les emojis.
+- Les thèmes de `/me` restent des images de fond : l'encre des panneaux vient de `panelColor` (`engine/tone.ts`),
+  donc un design acheté foncé passe en texte crème. Le thème `classique` est le papier crème granuleux à fumées grises
+  et bleues de la DA (`assets/cards/classique.jpg`), panneaux transparents (`panelOpacity` 0) : seules les zones
+  ouvertes (`openPanel`) d'un design acheté prennent un fond pour rester lisibles. Le grain porte le PNG à ~0,9 Mo.
+- Les visuels produits gardent leurs couleurs : badges de rank, raretés RL et Peak Hunters, art des objets.
+- Les images RL demandées par un membre (`/rl rank`, `/rl classement`, boutons du Refuge) prennent la DA de son design
+  équipé (`memberCardLook`, `src/shared/card-theme/`) ; sans demandeur (podium, boutique du cron), DA par défaut. Une
+  vitrine de la boutique, message partagé, garde la DA de l'auteur du message (`interactionMetadata`, aucun pour le
+  cron), jamais celle de qui pagine. Le cache de la boutique est rangé par DA.
+- Hors périmètre : Peak Hunters (canvas : carte, bandeau de pack, révélation), cartes TCG, panneaux du Refuge.
+- Aperçu sans bot ni base, données fictives réutilisables (`tabs/samples.ts`, `rocket-league/testing/`) :
+
+```bash
+npm run preview:images                              # tout, scénarios standard, long et vide → tmp/previews
+npm run preview:images -- --only me,boutique --scenario long --theme sombre --repeat 5
+```
 
 ## Activity Discord (`activity/`)
 
@@ -260,7 +304,9 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   serveur) → `authenticate`. Les appels suivants envoient le jeton Discord en Bearer ;
   `ActivityAuthService.identify` le vérifie (cache 10 min).
 - Tout passe par ce domaine, images comprises (`/api/activity/avatar/:id`,
-  `/api/activity/brand/:asset`) : la CSP d'une Activity bloque les autres domaines.
+  `/api/activity/brand/logo|avatar`) : la CSP d'une Activity bloque les autres domaines. Le logo est la montagne de
+  l'identité (`mountainMark` en crème), l'avatar celui du bot. Partout ailleurs aussi, le logo est cette montagne (en
+  blanc dans les images de la DA `2026`) ou l'avatar du bot (vignette de la boutique RL) : l'ancien « R » n'existe plus.
 - Le contrat d'API est `src/features/activity/activity.types.ts`, importé tel quel par le front.
 - Rien n'est figé au build : l'Activity lit son client id via `/api/activity/config`,
   la même image sert staging et prod.
@@ -282,13 +328,25 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   les boutons déjà publiés, le Refuge et les annonces de packs les emploient toujours. Ne pas les
   remplacer par `peak-hunters?section=` dans ces messages : le Refuge dédoublonne les boutons
   Activity par vue en ignorant la query, « Ouvrir un booster » et « Ma collection » fusionneraient.
-- **Accueil** : Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
+- **Menu** : Peak Hunters est le sous-onglet `tcg?section=peak-hunters&tab=<section>` de Ridge TCG, Classements
+  le sous-onglet `stats?section=leaderboards&board=<id>` de Stats & classements. Les vues `peak-hunters` et
+  `leaderboards` restent déclarées (boutons, alias, panneau) mais sont `menu: false` côté front, et
+  `redirectTarget` (`activity/src/lib/view-redirects.ts`) y renvoie chaque lien. Idem pour l'ancien onglet
+  `rocket-league?section=kickoff`, renvoyé vers `arena`.
+- **Accueil** : en-tête Thieves (date, « Bonsoir, pseudo. » géant, sommet détouré), raccourcis rapides, puis Nouveautés
+  et Arène (si une édition est annoncée ou en cours) empilés à côté de Quoi faire maintenant tant qu'il y a au plus deux
+  actions, sinon en ligne au-dessus (requêtes `@container`, cartes d'une même ligne à hauteur égale, testé par
+  `e2e/kickoff.mjs`). La pastille Daily de la barre du haut s'efface tant qu'un bouton du daily est à l'écran
+  (`showInlineClaim` de `lib/daily.tsx`).
+  Profil et Nouveautés n'ont plus d'onglet, ce sont des `aliases` de `home` (boutons déjà
   publiés). `profile` ouvre l'Accueil, `profile?user=<id>` la fiche publique du membre (`home?user=<id>`,
   `GET /api/activity/members/:id/profile` : ni solde, ni salaire, ni anniversaire ; mêmes règles de serveur
   que la collection d'un autre membre), `discover` la sous-page `home?section=discover` avec « Retour à l'accueil ».
 - **Sous-onglets** : la page n'est remontée que quand la vue change, jamais pour un paramètre (`section`,
   `user`…). Une barre de sous-onglets reste donc fixe ; seul le conteneur du contenu porte une `key` et
-  `animate-fade-in`. Une page qui lit un paramètre doit suivre ses changements sans compter sur un remontage.
+  `animate-fade-in`, sauf sur Stats. Un panneau collant reste opaque, jamais de `backdrop-filter` : au survol, son flou
+  laisse une bande claire sur les cartes en verre (`e2e/home-glass.mjs`, garde `lib/sticky-glass.test.ts`). Une page qui lit un paramètre doit suivre ses changements
+  sans compter sur un remontage.
 - **Lancement contextuel** : un bouton `activity:open:<vue>[?param=valeur]` (panneau, ou tout
   message qui en pose un via `launchButtonId`) enregistre la vue pour *ce membre dans ce salon*
   (`LaunchIntentStore`, en mémoire, 2 min) puis répond `LAUNCH_ACTIVITY` — en toute première
@@ -359,6 +417,28 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
     dupliquer dans une route.
   - **Ajouter une sous-section** = un fichier `activity/src/components/admin/sections/<id>.section.tsx`
     (`defineAdminSection`), la coque `pages/Admin.tsx` suit seule. Aperçu : `?view=admin&as=admin`.
+  - Habillage Thieves partagé (voir § DA Thieves de l'Activity), plus la feuille et les onglets propres à l'admin
+    (`components/admin/admin-thieves.css`).
+
+- **DA Thieves de l'Activity** (bleu nuit, maquettes `nuit/dashboard-admin` du directeur artistique) : fond `#101A27`
+  uni et grain léger sur tout l'écran (`Backdrop`, `ScreenGrain`), barre latérale et barre du bas opaques (rail
+  `#0A121C`, entrée active en marqueur bleu), Accueil et Admin. Tout passe par la portée `.thieves`
+  (`src/styles/thieves.css`) : elle redéfinit les variables Tailwind (blanc → crème, violet/cyan/rose → bleu ciel,
+  rayons à 0), rend `.glass` opaque et vise les attributs `data-ui` (`ui.tsx`, `Avatar`, `Logo`), `data-button`
+  (`primary` | `ghost`) et `data-pill`. Jetons Tailwind `thieves-*` dans `index.css`, en-tête commun `ThievesHero`.
+  Les autres pages gardent leurs cartes en verre, sans flou : sur le fond uni il n'apporte rien, et au survol d'un
+  bouton Chromium ne redessine qu'une bande de la carte floutée (bande rose sous « Acheter », `e2e/home-glass.mjs`).
+  `glass-blur` est réservé aux panneaux posés sur une scène (Ascension, théâtre des packs) ou une surcouche
+  (`lib/glass-cards.test.ts`). Les visuels produits (thèmes achetés, paliers, raretés) gardent leurs couleurs.
+- **Curseurs** : règle de base dans `index.css` (main sur boutons, onglets, options, cases et sélecteurs actifs,
+  interdiction sur les désactivés, saisie intacte) ; une classe `cursor-*` posée à la main garde la main
+  (`cursor-wait` d'un bouton occupé). Vérifié par `e2e/cursors.mjs`.
+- **Inventaire** : le sac se range au glisser-déposer (souris ; appui long au doigt, un glissé rapide fait défiler ;
+  Alt + flèches au clavier), un clic ouvre toujours la fiche. Disposition par membre dans `activity_inventory_layouts`
+  (`POST /api/activity/inventory/layout`, clés `pack:` / `ticket:` / `theme:` validées par `inventory-bag.ts`) :
+  elle ne range que des clés, les objets viennent toujours des stocks, donc rien ne se perd ni ne se duplique. Le design
+  équipé quitte le sac ; déposé sur sa case un design s'équipe (l'ancien reprend la place), retiré vers une case libre
+  il remet le thème standard. Règles pures dans `components/inventory/bag-moves.ts`, E2E `e2e/inventory-drag.mjs`.
 
 ```bash
 npm run dev   # bot + serveur web (3001) + Vite (5173, proxy /api → 3001) + tunnel
@@ -393,6 +473,13 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   `config.channels.commandes`, salon des annonces RL, salon des packs Activity, `config.channels.challenges`.
 - Boutons : Activity via `activityLaunchButtonId` (même customId que `launchButtonId`),
   actions Discord en `refuge:action:<clé>`. Sans handler, le clic répond « Action bientôt disponible ».
+- **Disposition** (`refuge-panel.catalog.ts`, maquette `refuge-hybride-3e`) : ni titre ni description, accent bleu
+  `SKY`. Chaque section a un emplacement : `lead` (🚀 Ouvrir en bleu, 🎁 Daily en vert), `row` (Profil · Solde ·
+  Mes rôles, puis Inventaire · Boutique · Classement, sans titre) ou `universe` : une entrée du menu
+  `refuge:universe` « Accéder à un univers… » (Rocket League, Ridge TCG, Arène, Ascension), qui répond en éphémère
+  par une carte avec les boutons de l'univers (`refuge-universe.*`). L'ordre des `sections` ne joue qu'à
+  l'intérieur d'un emplacement ; une section absente d'une liste enregistrée y est insérée à sa place par défaut,
+  interrupteurs conservés. 5 lignes au plus, menu compris.
 - **« Le Refuge déclenche en éphémère, les salons racontent en public. »** Une action (`actions/`,
   catalogue dans `actions/index.ts`) rend `{ reply, echo? }` ; le runner répond en éphémère puis confie
   l'écho à `RefugeEchoService`. Les données viennent de `RefugeActionSources`, branché sur les services
@@ -407,10 +494,33 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   `src/shared/refuge/refuge-contextual-buttons.ts`, sous `/rl rank`, `/rl classement`, le podium et la boutique RL.
   Rien si `contextualButtonsEnabled` est coupé ; jamais de doublon (une vue d'Activity déjà ouverte par un bouton
   métier compte), pas d'Activity dans un fil, rien au-delà de 5 lignes. Les boutons métier restent intacts.
+  Le jeu `daily` choisit aussi les boutons de la carte du daily (`src/shared/refuge/refuge-daily-card.ts`, `/daily`
+  compris) ; la Boutique n'y figure que si le panneau la propose (`activityButtons.shop`).
 - Clic sur une action dans le salon où partirait son écho : l'écho public suffit, la réponse éphémère est retirée ;
   sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
+- **Solde** (`balance.action.ts`) : carte éphémère, bannière 3:1 de la maquette validée (`assets/refuge/solde.jpg`, montant
+  effacé) où le vrai solde est dessiné à chaque clic, puis bouton 🛒 Boutique (absent dans un fil ou si le dashboard l'a retiré
+  du panneau). Dessin en Canvas Skia (`services/balance-banner.*`), pas en Takumi : son encodeur JPEG coûtait trois fois plus
+  au clic. Fond décodé au démarrage, image gardée par montant (jamais périmée), corps réduit pour tenir avant la montagne.
+  Encre `#09152A` et bleu `#0981F3` relevés sur la maquette, plus sombres que la palette ; groupes de milliers dessinés
+  séparément, l'espace d'Anton étant bien plus large que l'écart de la maquette.
+  Rendu en échec : solde en texte, avertissement journalisé une fois. Aperçu : `npm run preview:images -- --only solde`.
+- **Mes rôles** (`roles/`, action `roles`, jamais d'écho) : carte éphémère, un menu multisélection par catégorie
+  (Notifications = `gamesPingRoles`, Gaming = rôles `chat_gaming_items` si la feature est active, Groupes de jeu =
+  `GROUP_ROLE_*`), choix actuels précochés, 25 rôles par page. Liste déclarée par `src/shared/refuge/refuge-self-roles.source.ts`
+  et recalculée à chaque interaction : serveur `GUILD_ID` seulement, jamais @everyone, un rôle géré, un rôle qui donne plus
+  que @everyone, un rôle hors de portée du bot ni un rôle gagné ou acheté (rôles d'activité, ranks RL, couleurs de la
+  boutique, validateurs de challenges). Chaque menu porte l'empreinte des rôles affichés : liste changée = rien n'est appliqué.
+  Seuls les rôles du menu soumis bougent, un par un (`roles.add(id)` : PUT/DELETE, jamais un tableau qui réécrirait toute la
+  liste), sur un membre relu et une interaction à la fois par membre. Prendre un rôle gaming ajoute au fil du jeu, comme la réaction 🔔.
 - `daily` : quand `claimDailyWith` rend un `streakHighlight` `published` ou `duplicate`, la Vie du
   serveur a déjà annoncé le palier : le Refuge ne publie rien, même en `always`.
+- **Scène du panneau** (au-dessus des boutons) : bannière `refuge` (voir § Bannières), **Topo du jour** (`src/shared/refuge/refuge-day-program*.ts` : jeu du midi, quiz,
+  soirées des salons ouverts à `@everyone`, ni réponse ni gagnant), condensé sur une ligne : en cours d'abord, puis
+  les prochains rendez-vous en heures de Paris (« 13 h », « 21 h 30 »), 4 au plus, le passé retiré.
+  Pas de bloc vocal : Discord affiche déjà qui est en vocal, l'ancienne Veillée a été retirée. Chaque bloc illisible est
+  retiré seul et journalisé. `refugePanelRefresh` réédite en place, une fois par minute au plus :
+  `games-hub:activity:changed`, records Ascension, `RefugePanelCron` (5 min) ; rendu identique = aucun appel Discord.
 - Publication sérialisée par serveur : jamais deux messages. Au démarrage, un panneau dont le
   rendu a changé est édité en place ; supprimé à la main, il est oublié, pas reposté.
 
@@ -447,14 +557,40 @@ place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/ap
 - **Notifications** : une carte éphémère avec Oui / Non par jeu (`games-hub:notif:<jeu>:on|off`), éditée en place ;
   les rôles viennent de `gamesPingRoles` (`src/shared/games/games-notification-roles.ts`). Rôle absent : boutons
   désactivés ; refus Discord (*Gérer les rôles*, hiérarchie) : message clair et avertissement journalisé. Données via `src/shared/games/games-hub-sources.ts`.
+- **Réponses éphémères** (`src/shared/discord/ephemeral-outcome.ts`) : une issue définitive (énigme trouvée ou
+  dernier essai, coup aléatoire du bingo, réponse au quiz) remplace la question éphémère, puis s'efface après 10 s,
+  30 s pour le quiz dont la confirmation garde 🚩 Signaler (toujours proposé ensuite par « Réponses du quiz »). Une
+  tentative encore jouable reste à l'écran ; un bouton d'un message public reçoit une réponse éphémère neuve, seule
+  effacée. Deux clics simultanés : celui qui a écrit en base (`claimAnswer`, `claimAttempt`) garde l'écran.
 - **Anti-spoiler** : « Réponses du quiz » ne lit que le dernier quiz archivé à la révélation
   (`quiz_config.lastRevealed*`), jamais `activeQuestions`. « Gagnants » écarte tout résultat d'un jeu en cours.
 - **Minuit** : `GamesMidnightCron` (`src/shared/cron/games-midnight.cron.ts`) enchaîne nettoyage du salon
   puis `planDay` de chaque jeu, l'un après l'autre : le nettoyage ne peut pas effacer un message du jour.
-  Supprime tout sauf le panneau (protégé par id) et les épinglés : `bulkDelete` par 100 sous 14 jours,
-  unitaire au-delà ; 404 ignoré, permission ou salon manquant = arrêt journalisé, jamais d'exception.
+  Supprime tout sauf le panneau, les épinglés et les messages permanents des autres features (liste unique :
+  `src/shared/games/games-hub-protected-messages.ts`, à compléter pour tout nouveau message permanent) :
+  `bulkDelete` par 100 sous 14 jours, unitaire au-delà ; 404 ignoré, permission ou salon manquant = arrêt
+  journalisé, jamais d'exception. Liste illisible : rien n'est supprimé, le panneau est seulement rafraîchi.
+  Un message permanent s'envoie et s'enregistre sous `withPersistentMessagesLock` (récap du lundi, `/bet`) :
+  le nettoyage ne peut pas le lister entre les deux.
   Puis le panneau est réédité (ou reposté en haut du salon vide). Interrupteur coupé : simple rafraîchissement.
-- Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon.
+- **Nom dynamique** (`dynamicNameEnabled`, `nameTemplate`, `idleName`) : le salon prend le jeu du midi en
+  cours ou à venir (`🕹️・bingo-12-sur-100`, `🕹️・énigme-à-12h`), sinon son nom d'origine (ou `idleName`
+  s'il est rempli). Pas le quiz : il tourne en même temps que les autres jeux. État lu par
+  `src/shared/games/games-hub-activity.ts` chaque minute et sur `signalHubActivityChanged()` (début/fin de
+  partie, à appeler depuis tout nouveau jeu du midi).
+  - Discord limite à ~2 renommages / 10 min par salon. `ChannelRenameQueue` (`src/shared/discord/`) ne
+    garde que le dernier nom et compte les renommages sur 10 min glissantes : la progression ne part que si
+    les 2 places sont libres (au plus toutes les 10 min), un changement de jeu ou de phase dès qu'il en
+    reste 1. 429 : attente du `retry_after` sans rien bloquer (REST dédié en `rejectOnRateLimit`). Autre
+    erreur (403 sans *Gérer le salon*, 404) : un avertissement, puis un essai par heure ou au prochain
+    changement de réglages.
+  - Le nom d'origine est mémorisé avant le premier renommage (`originalChannelName`) et rendu quand on
+    coupe l'option ou change de salon, `/jeux-panneau` compris : `GamesHubConfigService.onSettingsChanged`
+    voit tous les appelants.
+  - Noms normalisés comme Discord (minuscules, espaces et « / » → `-`, caractères de contrôle et bidi
+    retirés) pour ne jamais renommer en boucle.
+- Le bot a besoin de *Voir*, *Envoyer*, *Gérer les messages* et *Lire l'historique* dans le salon, plus
+  *Gérer le salon* pour le nom dynamique.
 
 ## Signalements du Quiz (`src/features/quiz/`)
 
@@ -520,14 +656,80 @@ la maintenance du panneau ne le voit jamais. Publié ou retiré depuis ⚙️ Ad
 - Annonce publique dans le salon d'activité du Refuge (jamais le salon du panneau), une seule fois
   (`announcedAt`) ; un échec d'envoi est journalisé sans toucher au cadeau.
 
+## Ascension (`src/features/ascension/`)
+
+Jeu d'escalade plein écran dans l'Activity (vue `ascension`, `fullscreen` dans `defineView` :
+l'Activity masque sa navigation, « Quitter » ramène à l'accueil). Lancement direct par
+`?view=ascension` (aussi lu dans Discord quand le serveur n'a pas de vue à ouvrir). Front dans
+`activity/src/game/ascension/`, chargé à la demande (~30 Ko gzip) : menus en React, rendu en
+Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
+
+- `game/` est le moteur, pur et déterministe, partagé tel quel par le front et le serveur :
+  voie générée depuis une graine (`level.ts` : prises, vires et relais, cheminées, surplombs,
+  traversées, écarts à franchir en jeté, paliers forêt → roche → glace → arête), grimpeur
+  (`climber.ts`) au pas fixe de 1/120 s, rafales (`wind.ts`, fonction de la graine et du pas).
+- **Une touche par prise** (`keys.ts`) : chaque prise et chaque vire porte une des quatre touches
+  physiques `KeyW` `KeyA` `KeyS` `KeyD` (affichées Z Q S D en AZERTY, W A S D en QWERTY, flèches
+  en doublon), tirée à part de la géométrie et différente de celle des voisines tant qu'il en reste
+  une ; les prises d'après un écart prennent Espace (jeté, portée 136 px). Une
+  frappe attrape la prise allumée pour cette touche (`reach.ts` : portée 80 px, une seule par touche,
+  la plus haute ; depuis une vire on la longe d'abord ; opérations exactes seulement, ni racine ni
+  trigo, pour que Node et le navigateur choisissent pareil). Mauvaise touche : glissade sur place,
+  jamais de chute (0,3 s sans réponse, combo remis à zéro, pénalité au chrono de 1 s au pied à
+  1,3 s au sommet, +0,5 s dans une rafale : `slipPenaltySteps` dans `pace.ts`). Une frappe dans les
+  12 derniers pas d'un mouvement est jouée à l'arrivée, avant elle est ignorée.
+- Combo (`pace.ts`) : une bonne touche dans la fenêtre (1 s au pied, 0,45 s au sommet) depuis
+  l'arrivée le fait monter ; tous les 5, un palier retire 50 ms de plus au chrono à chaque prise
+  (×4 au plus). Plus haut, fenêtre plus courte et glissade plus chère.
+  Disposition clavier : `navigator.keyboard.getLayoutMap()` si l'iframe l'accorde, sinon la langue,
+  corrigée à la première frappe (`event.key` de `KeyW`) ; forçable dans les options.
+- Pas de jauge d'effort ni de chute : le type de prise, les surplombs et les cheminées sont
+  visuels, les rafales ne font que renchérir la glissade, les relais ne servent qu'à ancrer la corde.
+  Sans chute, une prise sans sortie bloquerait le joueur pour de bon : le générateur retire celles
+  d'où le sommet n'est plus accessible (`route.ts`, `withoutDeadEnds`), et un test parcourt en largeur
+  chaque voie avec le vrai moteur (`findStrandedStates`) — trouver une ascension ne prouve pas l'absence d'impasse.
+- `game/autopilot.ts` cherche une suite d'entrées jusqu'au sommet en jouant le vrai moteur : les
+  tests prouvent ainsi que chaque montagne se grimpe et que son journal est accepté ; l'aperçu
+  de dev (Vite) s'en sert pour les captures (`?view=ascension&autoplay=12&course=meleze`). Il sort un
+  journal valide : **jamais dans le bundle de prod**. `run/autoplay.ts` ne le charge que sous
+  `import.meta.env.DEV`, et `vite.config.ts` fait échouer le build s'il y entre quand même.
+  **Changer une constante du moteur ou un `shape` de `courses.ts` peut rendre une voie
+  infranchissable** : `npm test` le dit, et les records existants ne sont plus comparables :
+  monter `RANKING_VERSION` (`courses.ts`), les records sont rangés sous `rankingKey` (`<id>@v<version>`),
+  les anciens restent en base hors classement. Les liens `?course=<id>` ne changent pas.
+- Le client n'envoie jamais son temps : il enregistre la touche frappée à chaque pas de simulation
+  (`game/input-log.ts`, compressée en plages ; une frappe dure un pas, jamais la même touche deux pas
+  de suite) et le serveur **rejoue la course** avec le même moteur (`game/replay.ts`). Temps officiel
+  = nombre de pas × 1/120 s, moins le bonus des combos, plus la pénalité des glissades, tous deux
+  recalculés par le rejeu, donc pauses exclues.
+  Refus (`services/run-verdict.ts`) : journal illisible (dont une touche tenue plusieurs pas) ou
+  > 30 min de jeu, journal plus long que le temps écoulé côté serveur (+2 s, vérifié *avant* le
+  rejeu pour borner le CPU, ~0,5 s au pire), sommet pas atteint pile au dernier pas.
+- Routes (`/api/activity/ascension/*`, membres de `GUILD_ID`, `no-store`) : `menu` (montagnes,
+  record et rang du joueur, personnage), `character` (choix gardé dans `ascension_profiles`),
+  `start` (ticket à usage unique, en mémoire, 2 h), `finish`, `leaderboard?course=`. `finish` se renvoie
+  sans risque (`run-settlements.ts`) : même verdict pendant 15 min, et ticket rendu si le jugement plante ;
+  le front réessaie seul puis propose « Renvoyer ». Meilleur temps
+  par membre et par montagne dans `ascension_records`, avec le personnage du record. Aucune
+  récompense en argent.
+- Personnages (`characters.ts`) purement cosmétiques : le classement reste équitable.
+- `?view=ascension&course=<id>` lance directement cette montagne. Pendant une course, un bouton Activity
+  cliqué dans Discord passe par `guardLeave` (`ViewContext`) : le jeu se met en pause et demande
+  confirmation avant de quitter. Le plein écran garde `PackTheater` monté ; un pack ouvert ailleurs met la course en pause.
+- Le contrat d'API est `src/features/ascension/ascension.types.ts`.
+- Nouvelle montagne = une entrée dans `game/courses.ts` (id, graine, `shape`) : les records sont
+  rangés par `rankingKey(course)` dans le champ `courseId`. E2E navigateur : `activity/e2e/ascension.mjs` (workflow
+  `e2e-ascension.yml`, captures en artefact).
+
 ## Mes photos (`src/features/member-photos/`)
 
-Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour de futures cartes TCG
+Section *Mes photos* de **Mon profil** (vue Activity `me`, `section=photos`, alias `photos` gardé pour les boutons publiés) :
+chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour de futures cartes TCG
 à son image, les voit, et peut tout supprimer. **Exploitation, stockage et sauvegarde dans
 [`docs/member-photos.md`](docs/member-photos.md).**
 
 - Privées : `GET /api/activity/photos/:slot/file` ne sert que ses propres photos (`no-store`, `nosniff`, CSP `sandbox`).
-  Seul `OWNER_DISCORD_ID` (Jordan) voit l'onglet *Validation* et les routes `/api/activity/photos/review/*` ; non
+  Seul `OWNER_DISCORD_ID` (Jordan) voit le sous-onglet *Validation* de Mon profil (`section=review`) et les routes `/api/activity/photos/review/*` ; non
   configuré, personne. Aucun admin Discord n'y a accès.
 - Fichiers sur disque dans `PHOTOS_DIR/<pseudo>__<ID Discord>/<uuid>.jpg` (0600), jamais dans Mongo ni sous une route
   publique ; la fiche `member_photos` ne garde que les références. Le pseudo (nom Discord normalisé) n'est qu'une
@@ -539,22 +741,62 @@ Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacemen
   le premier « <s » est « <svg » (« Invalid SVG image »). Fichier rejeté = 415 « illisible » ; décodeur lent, tué ou
   absent = 503. Chaque refus est journalisé avec la forme du fichier, sans donnée du membre (`photo-diagnostics.ts`).
 - Remplacer une photo monte la révision et annule la validation ; une décision exige génération (tirée à la création de
-  la fiche) et révision affichées. « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
+  la fiche) et révision affichées. La route de validation ne sert que la version demandée (`?v=`), et Valider / Refuser
+  attendent que toutes les photos de la révision affichée soient à l'écran (`reviewReadiness`). « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
   membre) ; `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
 - Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
 - `/annonce-photos` (`OWNER_DISCORD_ID` seulement, refus privé sinon) publie dans le salon courant l'appel aux portraits,
-  sans mention, avec le bouton **Upload photo** (`activity:open:photos`) qui ouvre *Mes photos* pour qui clique.
+  sans mention, embed illustré par `assets/banners/annonce-photos.jpg` (joint si le bot a *Joindre des fichiers*, sinon
+  sans image ; illustration 16:9, hors des dix bannières DA), avec le bouton **📸 Upload photo** (`activity:open:photos`)
+  qui ouvre *Mon profil → Mes photos* pour qui clique. Aperçu dans ⚙️ Admin → *Aperçus Discord*.
+
+## Mon profil (vue Activity `me`)
+
+Ouvert en cliquant sur son pseudo / avatar (barre latérale, barre du haut sur mobile), hors du menu (`menu: false`) et du
+panneau. Sous-onglets `section=bio|photos|accounts|review` : bio `/me` éditée par `POST /api/activity/me/bio` (même règle que
+la modale `/profil`, `normalizeBio`) avec l'aperçu de la carte du design équipé, *Mes photos*, *Comptes & perso* (compte Epic
+lié via `src/shared/rocket-league/rl-member-link.ts`, design et rôle coloré lus dans l'inventaire, lien vers l'Inventaire),
+*Validation* pour le propriétaire seulement. Données : `GET /api/activity/me` (`my-profile.types.ts`) + routes existantes.
 
 ## TCG (`src/features/tcg/`)
 
 Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans
 [`docs/tcg.md`](docs/tcg.md).** Atelier dans ⚙️ Admin → TCG (`/api/activity/admin/tcg/*`) : séries,
 cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis par
-`GET /api/tcg/assets/:id`. Peak Hunters reste actif tant que `tcg_config.enabled` est `false` ; la
-bascule passe par `src/shared/peak-hunters/` (`memberStocks`, `convertStocksOnce`) et `mintOnce`.
-Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
+`GET /api/tcg/assets/:id`. La bascule passe par `src/shared/peak-hunters/` (`memberStocks`,
+`convertStocksOnce`) et `mintOnce` ; elle marque d'abord `transitionStartedAt`, qui coupe Peak Hunters.
+**Toute nouvelle source de packs, expéditions ou fragments Peak Hunters doit vérifier
+`tcgGateway.peakHuntersRetired()` (`src/shared/tcg/`)** et convertir sa part en monnaie, sinon elle crédite
+un stock que plus personne ne peut dépenser.
+Tant que `tcg_config.enabled` est faux (défaut, prod), l'onglet 🃏 Ridge TCG n'affiche que l'encart « Ridge TCG · Bientôt
+disponible » (raccourci vers *Mon profil → Mes photos*) et le sous-onglet Expédition, sans appeler aucune route joueur TCG ;
+aperçu hors Discord : `?view=tcg&tcg=soon`. Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
+Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idempotents par `requestId`
+(`/api/activity/tcg/*`, onglet 🃏 Ridge TCG ouvert à tous, Peak Hunters en sous-onglet), reprises et annonces dans #📡・activité par
+`TcgBoostersCron` toutes les 5 s. Gains (booster du lundi, fragments vocaux, jeux, recyclage des doubles)
+réglés dans l'atelier, via `src/shared/tcg/` pour les autres features. Échanges asynchrones (`tcg_trades`) :
+cartes offertes réservées, règlement par reçus `tcg-trade:<id>:*` dans l'inventaire, jamais de transaction
+multi-documents ; tout ce qui retire des cartes d'un inventaire doit respecter `tcgReservedCards`.
+Générateur d'illustrations (⚙️ Admin → TCG, `page=illustrations`, `/api/activity/admin/tcg/illustrations/*`) : Gemini
+Batch API côté serveur (`GEMINI_API_KEY`, `TCG_ILLUSTRATION_PROVIDER=simulated` en dev), photos de membres avec
+consentement dans des collections privées (`tcg_illustration_*`, jamais `tcg_assets`), coût confirmé avant chaque
+lot, association à une carte sans changer le statut de la série. Règles dans `docs/tcg.md` § Générateur d'illustrations.
+
+## Expédition (`src/features/expedition/`)
+
+Remplace Peak Hunters côté membres, seul nom affiché. **Règles, valeurs proposées et invariants dans
+[`docs/expedition.md`](docs/expedition.md).** Refuge → 🏔️ Expédition → catégorie (deux clics), une seule
+expédition active par membre (index unique sur `activeKey` dans `expedition_runs`), tirage figé au départ, retour
+automatique par `ExpeditionCron` (collection via `peakHuntersGateway.unlockMountain`, fragments et boosters TCG via
+`tcgGateway.creditExpeditionReward`, reçu `expedition:<runId>`), annonce dans le salon d'activité avec la seule
+mention du joueur. Réglages dans ⚙️ Admin → Expédition (`/api/activity/admin/expedition`). Tarifs débités au départ
+seulement si `EXPEDITION_TEST_DEBIT=true` (bot de test, jamais en prod) : emplacement pris avant le débit, reçus
+`expedition:<runId>:depart|annule` exclusifs, reprise par `reconcilePayments`.
 
 ## Peak Hunters (montagnes)
+
+Retiré : `tcgGateway.peakHuntersRetired()` rend toujours `true`, slash commands supprimées, boutons des anciens
+messages renvoyés vers Expédition (`services/retired-reply.ts`). Les stocks restent intacts jusqu'à la bascule TCG.
 
 Dossier `src/features/peak-hunters/` — la feature s'appelait `mountain`, les customId
 ont gardé le préfixe `mountain:` (ex: `mountain:home`). Ne pas les renommer sans migration.
@@ -638,12 +880,59 @@ Annonce des tournois en jeu (Europe, PC), un seul message à T-30 retiré au dé
   créneau est réservée en BDD avant l'appel, jamais de rattrapage hors de sa demi-heure.
 - Les services reçoivent leurs dépendances (`rl.services.ts`) ; `testing/rl-fakes.ts` fournit
   les doubles en mémoire.
-- La boutique est une image Takumi aux couleurs des cartes `/me`, avec un bouton par vitrine
+- La boutique est une image Takumi dans l'identité visuelle des images générées, avec un bouton par vitrine
   (`rl:shop:<instantané>:<section>`, relu en BDD : ils survivent aux redémarrages) et un repli
   en embeds si le rendu échoue.
 - Annonces et boutique vont dans un salon texte ou dans un **post de forum** (on stocke l'id du
   fil). `RlChannelDirectory` (`rl-channels.ts`) vérifie les permissions, désarchive le post avant
   chaque envoi et chaque clic de bouton, refuse un id de forum ; le dashboard liste et crée les posts.
+
+## Arène (tournois simulés)
+
+Dossier `src/features/arena/` : socle commun (éditions, formats à phases, salon Discord par édition,
+récompenses, palmarès) et une discipline par jeu dans `modules/<id>/`, nommée d'après le jeu
+(`rocket-league`, l'ex-Kickoff 1v1 ; alias `kickoff` en base, collections `kickoff_*` inchangées).
+**Lire [`docs/arena.md`](docs/arena.md) avant d'y toucher, et [`docs/kickoff.md`](docs/kickoff.md) pour
+Rocket League** : moteurs et formats déterministes gardés par des tests, anti-spoiler fait par l'API,
+récompenses par `ArenaPrizeGranter`, une édition récompensée par semaine toutes disciplines confondues.
+Activity : page `arena` (entrée du menu dès qu'une édition est annoncée ou en cours, pleine largeur, une
+discipline par `discipline=`) ; les anciens boutons `rocket-league?section=kickoff&…` y sont redirigés côté
+front. Anti-spoiler actif par défaut ; le réactiver remasque toute l'édition, matchs vus compris (`docs/kickoff.md`) ;
+admin : section *Arène* (discipline + constructeur de formats). Une catégorie Discord par édition
+(`arena-channel.service.ts`, `📢・infos` en lecture seule + `💬・discussion`) : programme avant chaque journée,
+un message de replays par journée (une affiche, « Replay » et « Résultat » par match, ce dernier éphémère, jamais d'édition
+publique au clic ; ni code de match ni BO), scores édités en place 24 h après, palmarès une fois tout public, repli sur le salon des annonces.
+Les éditions déjà sur un salon unique le gardent. Une édition terminée ou annulée se supprime depuis l'admin :
+suppression logique en base, salons dédiés et catégorie vide effacés, repris par le cron en cas d'échec. Détails dans
+`docs/arena.md` § Discord.
+
+## Bannières (`assets/banners/`, `src/shared/discord/banners.ts`)
+
+Dix JPEG 1200×360 validés par la direction artistique, copiés tels quels : ne pas les retoucher ni en ajouter
+sans elle. `daily` est rendu dans le même gabarit par `scripts/render-daily-banner.ts` (papier, étiquette bleue,
+titre Anton, sommet) : relancer le script plutôt que retoucher le JPEG. Chacun n'apparaît qu'à un endroit, en tête du message :
+
+| Bannière | Où |
+|---|---|
+| `refuge` | panneau du Refuge |
+| `patchnotes` | premier message de `/patchnote` |
+| `jeux` | panneau du salon des jeux |
+| `champions` | premier bloc du récap du lundi |
+| `arene` | palmarès d'une édition de l'Arène, rien d'autre |
+| `daily` | carte du daily (`/daily` et bouton Daily du Refuge) ; jamais sur la version courte « déjà récupéré » ni sur l'écho public |
+| `bienvenue`, `reglement`, `roles`, `gaming` | `/send-embeds` : embed image séparé avant la section (`bannerId` dans `infos.json`) |
+
+- Jointes au message (`attachment://<id>-<empreinte>.jpg`, galerie de médias en tête du conteneur) : l'empreinte change
+  avec l'image, donc la signature des panneaux, qui sont alors réédités.
+- Une édition renvoie le fichier, Discord remplace la pièce jointe au lieu d'en cumuler.
+- Sans *Joindre des fichiers* (`src/shared/discord/attach-files.ts`), ou image illisible (journalisé une fois), le
+  message part sans bannière, jamais en échec.
+- **Aperçus** : ⚙️ Admin → *Aperçus Discord* rend chaque message à bannière (et la journée de l'Arène), bureau et mobile, sans rien publier.
+  `src/web/admin/discord-previews/` les construit avec les vrais modèles et des données d'exemple
+  (`GET /api/activity/admin/discord-previews`, pièces jointes sous `…/:id/attachments/:nom`, admin seulement).
+  Nouvel aperçu, image générée comprise = un fichier `previews/<id>.preview.ts` (`defineDiscordPreview`, fichiers
+  rendus dans `files`) et une ligne dans `index.ts`. Hors Discord, l'Activity lit `activity/src/lib/discord-previews-sample.json` :
+  `npm run preview:discord-sample` après un changement de modèle, un test le vérifie. E2E : `activity/e2e/discord-previews.mjs`.
 
 ## Système de patchnotes
 

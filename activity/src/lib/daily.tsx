@@ -19,8 +19,10 @@ interface DailyContextValue {
   claimedThisSession: number;
   available: boolean;
   claiming: boolean;
+  inlineClaimShown: boolean;
   notice: DailyNotice | null;
   claim: () => void;
+  showInlineClaim: () => () => void;
   open: () => void;
   dismiss: () => void;
 }
@@ -51,6 +53,7 @@ export function DailyProvider({ session, onClaimed, children }: { session: Sessi
   const [claiming, setClaiming] = useState(false);
   const [notice, setNotice] = useState<DailyNotice | null>(null);
   const [claimedThisSession, setClaimedThisSession] = useState(0);
+  const [inlineClaims, setInlineClaims] = useState(0);
   const inFlight = useRef(false);
 
   useEffect(() => {
@@ -103,10 +106,15 @@ export function DailyProvider({ session, onClaimed, children }: { session: Sessi
   }, [status, available, claim]);
 
   const dismiss = useCallback(() => setNotice(null), []);
+  const showInlineClaim = useCallback(() => {
+    setInlineClaims(count => count + 1);
+    return () => setInlineClaims(count => count - 1);
+  }, []);
+  const inlineClaimShown = inlineClaims > 0;
 
   const value = useMemo<DailyContextValue>(
-    () => ({ status, claimedThisSession, available, claiming, notice, claim: () => void claim(), open, dismiss }),
-    [status, claimedThisSession, available, claiming, notice, claim, open, dismiss],
+    () => ({ status, claimedThisSession, available, claiming, inlineClaimShown, notice, claim: () => void claim(), open, dismiss, showInlineClaim }),
+    [status, claimedThisSession, available, claiming, inlineClaimShown, notice, claim, open, dismiss, showInlineClaim],
   );
 
   return <DailyContext.Provider value={value}>{children}</DailyContext.Provider>;

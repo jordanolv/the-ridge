@@ -1,7 +1,8 @@
-import { ArrowRightLeft, FolderPlus, Layers, Plus, Sparkles } from 'lucide-react';
+import { ArrowRightLeft, FolderPlus, Layers, Package, Paintbrush, Plus, Sparkles, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   TCG_SET_STATUS_LABELS,
+  tcgSetCounts,
   type TcgCardView,
   type TcgSetInput,
   type TcgSetView,
@@ -11,11 +12,13 @@ import {
 import { errorText } from '../../../lib/admin-sections-api';
 import type { Session } from '../../../lib/session';
 import { tcgAdminApi } from '../../../lib/tcg-admin-api';
-import { tcgCardFace, tcgCardOverlay, tcgCardSet } from '../../../lib/tcg-display';
+import { tcgCardFace, tcgCardLook, tcgCardSet } from '../../../lib/tcg-display';
 import { TcgCard } from '../../tcg/TcgCard';
 import { Card, CardTitle, LoadFailure, Skeleton } from '../../ui';
 import { ActionButton, NoticeBanner, StatusPill, useNotice } from '../shared/AdminControls';
 import { ConfirmDialog, type ConfirmState } from '../shared/AdminDialogs';
+import { TcgBoostersPanel } from './TcgBoostersPanel';
+import { TcgTradeLogPanel } from './TcgTradeLogPanel';
 import { TcgCardEditor } from './TcgCardEditor';
 import { TcgOverlaysPanel } from './TcgOverlaysPanel';
 import { TcgSetForm } from './TcgSetForm';
@@ -25,7 +28,7 @@ const STATUS_TONES = { draft: 'warn', active: 'ok', archived: 'off' } as const;
 
 type Editing = { kind: 'card'; card: TcgCardView | null } | null;
 
-export function TcgWorkshop({ session }: { session: Session }) {
+export function TcgWorkshop({ session, onOpenStyles, onOpenIllustrations }: { session: Session; onOpenStyles: () => void; onOpenIllustrations: () => void }) {
   const api = useMemo(() => tcgAdminApi(session), [session]);
   const { notice, notify, clear } = useNotice();
   const [workshop, setWorkshop] = useState<TcgWorkshopView | null>(null);
@@ -79,7 +82,7 @@ export function TcgWorkshop({ session }: { session: Session }) {
   if (status === 'error' || !workshop || !transition) return <LoadFailure onRetry={() => void load()} />;
 
   const set = workshop.sets.find(candidate => candidate.id === setId) ?? null;
-  const shownSet: TcgSetView | null = set ? { ...set, cardCount: cards.length } : null;
+  const shownSet: TcgSetView | null = set ? { ...set, ...tcgSetCounts(cards) } : null;
   const nextNumber = cards.reduce((max, card) => Math.max(max, card.number), 0) + 1;
 
   const refresh = async () => {
@@ -134,6 +137,22 @@ export function TcgWorkshop({ session }: { session: Session }) {
         try {
           await run();
           await refresh();
+        } catch (error) {
+          notify('error', errorText(error));
+        }
+      },
+    });
+  };
+
+  const requestDeleteBooster = (title: string, run: () => Promise<void>) => {
+    setConfirm({
+      title: `Supprimer « ${title} » ?`,
+      message: 'Le brouillon disparaît. Un booster déjà mis en vente se retire au lieu d’être supprimé.',
+      confirmLabel: 'Supprimer',
+      tone: 'danger',
+      onConfirm: async () => {
+        try {
+          await run();
         } catch (error) {
           notify('error', errorText(error));
         }
@@ -203,6 +222,7 @@ export function TcgWorkshop({ session }: { session: Session }) {
                 api={api}
                 set={shownSet}
                 config={workshop.config}
+                styles={workshop.styles}
                 card={editing.card}
                 nextNumber={nextNumber}
                 notify={notify}
@@ -222,13 +242,66 @@ export function TcgWorkshop({ session }: { session: Session }) {
             <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] justify-items-center gap-4">
               {cards.map(card => (
                 <button key={card.id} type="button" onClick={() => setEditing({ kind: 'card', card })} className="w-full max-w-[168px] rounded-[4.2%] text-left focus-visible:outline-2 focus-visible:outline-glow-cyan">
-                  <TcgCard card={tcgCardFace(card)} set={tcgCardSet(shownSet)} overlay={tcgCardOverlay(card, shownSet, workshop.config)} size="sm" />
+                  <TcgCard card={tcgCardFace(card)} set={tcgCardSet(shownSet)} {...tcgCardLook(card, shownSet, workshop.config, workshop.styles)} size="sm" />
                 </button>
               ))}
             </div>
           )}
         </Card>
       )}
+
+      <Card delay={90}>
+        <CardTitle
+          icon={<Wand2 size={16} />}
+          aside={
+            <ActionButton size="sm" icon={<Wand2 size={13} />} onClick={onOpenIllustrations}>
+              Ouvrir le générateur
+            </ActionButton>
+          }
+        >
+          Générateur d’illustrations
+        </CardTitle>
+        <p className="text-sm text-white/60">
+          Peint les membres qui ont donné leur accord dans le style montagne de The Ridge, en lot pilote ou en série, avec le coût estimé avant chaque lancement.
+        </p>
+      </Card>
+
+      <Card delay={100}>
+        <CardTitle icon={<Package size={16} />}>Boosters et boutique</CardTitle>
+        <TcgBoostersPanel
+          api={api}
+          sets={workshop.sets}
+          config={workshop.config}
+          notify={notify}
+          onConfigSaved={config => setWorkshop(current => (current ? { ...current, config } : current))}
+          onRequestDelete={requestDeleteBooster}
+        />
+      </Card>
+
+      <Card delay={105}>
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold text-white/85">Journal des échanges (dont tentatives bloquées par les garde-fous)</summary>
+          <div className="mt-3">
+            <TcgTradeLogPanel load={api.tradeLog} />
+          </div>
+        </details>
+      </Card>
+
+      <Card delay={110}>
+        <CardTitle
+          icon={<Paintbrush size={16} />}
+          aside={
+            <ActionButton size="sm" icon={<Paintbrush size={13} />} onClick={onOpenStyles}>
+              Ouvrir l’éditeur
+            </ActionButton>
+          }
+        >
+          Overlays CSS
+        </CardTitle>
+        <p className="text-sm text-white/60">
+          Dessine le cadre en CSS, avec l’aperçu de la vraie carte à chaque frappe. {workshop.styles.length ? `${workshop.styles.length} style(s) enregistré(s).` : 'Aucun style enregistré pour l’instant.'}
+        </p>
+      </Card>
 
       <Card delay={120}>
         <details>

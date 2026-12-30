@@ -50,6 +50,7 @@ import {
   setupGameForum,
   spawnAvalanche,
   spawnBingo,
+  setBingoCooldown,
   spawnEnigme,
   spawnJustePrix,
   toggleAllArcade,
@@ -87,6 +88,12 @@ import { quizReportsRouteDeps, type QuizReportsRouteDeps } from '../../quiz-repo
 import type { TcgCatalogService } from '../../../../features/tcg/services/tcg-catalog.service';
 import type { TcgTransitionService } from '../../../../features/tcg/services/tcg-transition.service';
 import { tcgCatalog, tcgTransition } from '../../../../features/tcg/services/tcg.runtime';
+import type { TcgBoosterCatalogService } from '../../../../features/tcg/services/tcg-booster-catalog.service';
+import { tcgBoosterCatalog } from '../../../../features/tcg/services/tcg-boosters.runtime';
+import { tcgTradeLog } from '../../../../features/tcg/services/tcg-trades.runtime';
+import type { TcgIllustrationStudioService } from '../../../../features/tcg/services/tcg-illustration-studio.service';
+import { tcgIllustrationStudio } from '../../../../features/tcg/services/tcg-illustration.runtime';
+import type { TcgTradeLogEntry } from '../../../../features/tcg/tcg.types';
 
 export interface GuildAdminDeps {
   meta: () => GuildMeta | null;
@@ -112,6 +119,7 @@ export interface GamesAdminDeps {
   regenerateSchedule: () => Promise<void>;
   previewRecap: () => Promise<void>;
   spawnBingo: () => Promise<AdminResult>;
+  setBingoCooldown: (seconds: unknown) => Promise<AdminResult<{ ok: true; cooldownSeconds: number }>>;
   previewBingoAttemptsRepair: () => Promise<AdminBingoAttemptsRepairView>;
   applyBingoAttemptsRepair: (confirmed: { userId: string; before: number }[]) => Promise<AdminBingoAttemptsRepairView>;
   spawnJustePrix: () => Promise<AdminResult>;
@@ -158,8 +166,11 @@ export interface SettingsAdminDeps {
 
 export interface TcgAdminDeps {
   guildId: () => string | null;
-  catalog: Pick<TcgCatalogService, 'workshop' | 'setCards' | 'createSet' | 'updateSet' | 'createCard' | 'updateCard' | 'deleteCard' | 'uploadImage' | 'saveOverlay'>;
+  catalog: Pick<TcgCatalogService, 'workshop' | 'setCards' | 'createSet' | 'updateSet' | 'createCard' | 'updateCard' | 'deleteCard' | 'uploadImage' | 'saveOverlay' | 'saveStyle'>;
   transition: Pick<TcgTransitionService, 'preview' | 'activate'>;
+  boosters: Pick<TcgBoosterCatalogService, 'list' | 'create' | 'update' | 'remove' | 'updateConfig'>;
+  tradeLog: (guildId: string) => Promise<TcgTradeLogEntry[]>;
+  illustrations: TcgIllustrationStudioService;
 }
 
 export interface ActivityAdminServices {
@@ -204,6 +215,7 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       regenerateSchedule: () => regenerateArcadeSchedule(client),
       previewRecap: () => previewWeeklyRecap(client),
       spawnBingo: () => spawnBingo(client),
+      setBingoCooldown,
       previewBingoAttemptsRepair: () => previewBingoAttemptsRepair(client),
       applyBingoAttemptsRepair: (confirmed) => applyBingoAttemptsRepair(client, confirmed),
       spawnJustePrix: () => spawnJustePrix(client),
@@ -245,6 +257,6 @@ export function activityAdminServices(client: BotClient): ActivityAdminServices 
       addJoinChannel: (channelId) => addVoiceJoinChannel(client, channelId),
       removeJoinChannel: removeVoiceJoinChannel,
     },
-    tcg: { guildId: () => process.env.GUILD_ID ?? null, catalog: tcgCatalog(), transition: tcgTransition(client) },
+    tcg: { guildId: () => process.env.GUILD_ID ?? null, catalog: tcgCatalog(), transition: tcgTransition(client), boosters: tcgBoosterCatalog(), tradeLog: tcgTradeLog(client), illustrations: tcgIllustrationStudio() },
   };
 }

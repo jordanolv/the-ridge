@@ -12,9 +12,10 @@ import {
   type TcgRarity,
   type TcgSetView,
 } from '../../../../../src/features/tcg/tcg.types';
+import type { TcgStyleView } from '../../../../../src/features/tcg/tcg-style';
 import { errorText } from '../../../lib/admin-sections-api';
 import type { TcgAdminApi } from '../../../lib/tcg-admin-api';
-import { tcgCardOverlay, tcgCardSet, tcgImageUrl } from '../../../lib/tcg-display';
+import { tcgCardLook, tcgCardSet, tcgImageUrl } from '../../../lib/tcg-display';
 import { TcgCard } from '../../tcg/TcgCard';
 import { ActionButton, CheckRow, Field, Input, Select, Textarea, type NoticeTone } from '../shared/AdminControls';
 import { TcgImageDrop } from './TcgImageDrop';
@@ -97,6 +98,7 @@ export function TcgCardEditor({
   api,
   set,
   config,
+  styles,
   card,
   nextNumber,
   notify,
@@ -108,6 +110,7 @@ export function TcgCardEditor({
   api: TcgAdminApi;
   set: TcgSetView;
   config: TcgConfigView;
+  styles: TcgStyleView[];
   card: TcgCardView | null;
   nextNumber: number;
   notify: (tone: NoticeTone, text: string) => void;
@@ -305,7 +308,7 @@ export function TcgCardEditor({
       </div>
       <div className="order-first flex min-w-0 flex-col items-center gap-2 lg:order-none lg:sticky lg:top-4 lg:self-start">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-white/45">Aperçu en direct</span>
-        <TcgCard card={live} set={tcgCardSet(set)} overlay={tcgCardOverlay(live, set, config)} size="lg" />
+        <TcgCard card={live} set={tcgCardSet(set)} {...tcgCardLook({ ...live, setId: set.id }, set, config, styles)} size="lg" />
       </div>
     </div>
   );

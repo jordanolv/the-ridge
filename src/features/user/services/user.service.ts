@@ -1,14 +1,42 @@
 import { User as DiscordUser, Guild } from 'discord.js';
 import UserModel, { IUser } from '../models/user.model';
 import { ArcadeGameName } from '../../arcade/types/arcade.types';
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 import { toParisDayYMD, parisMidnightUTC } from '../../../shared/time/day-split';
 import { LogService } from '../../../shared/logs/logs.service';
 import { MoneyFlow } from '../../../shared/logs/bot-log.model';
+
+const HOME_SNAPSHOT_FIELDS = {
+  'profil.lvl': 1,
+  'profil.exp': 1,
+  'profil.money': 1,
+  'profil.cardTheme': 1,
+  'stats.lastDailyClaimDate': 1,
+  'stats.dailyStreak': 1,
+  'stats.activityPoints': 1,
+  'stats.lastWeekActivityPoints': 1,
+  'stats.totalMsg': 1,
+  'stats.voiceTime': 1,
+  'stats.partyParticipated': 1,
+  'stats.totalDailies': 1,
+  'stats.quiz.totalAnswered': 1,
+  'stats.arcade': 1,
+} as const;
 
 export class UserService {
 
   static async getUserByDiscordId(discordId: string) {
     return UserModel.findOne({ discordId });
+  }
+
+  /** Les historiques par jour grossissent sans fin : l'Accueil n'hydrate que ce qu'il affiche. */
+  static async homeSnapshot(discordId: string) {
+    return UserModel.findOne({ discordId }, HOME_SNAPSHOT_FIELDS).lean();
+  }
+
+  static async cardThemeOf(discordId: string): Promise<string | null> {
+    const user = await UserModel.findOne({ discordId }, { 'profil.cardTheme': 1 }).lean();
+    return user?.profil?.cardTheme ?? null;
   }
 
   static async getUsers() {
@@ -23,6 +51,12 @@ export class UserService {
       stats: { totalMsg: 0, voiceTime: 0, voiceHistory: [] },
       infos: { registeredAt: new Date(), updatedAt: new Date() }
     });
+  }
+
+  static async updateBio(discordId: string, bio: string | null): Promise<boolean> {
+    const update = bio ? { $set: { bio } } : { $unset: { bio: 1 } };
+    const res = await UserModel.updateOne({ discordId }, update);
+    return res.matchedCount > 0;
   }
 
   static async updateUser(discordId: string, updates: any) {
@@ -92,6 +126,34 @@ export class UserService {
     return false;
   }
 
+  static async debitOnce(discordId: string, amount: number, receipt: string): Promise<'debited' | 'already' | 'funds'> {
+    const res = await UserModel.updateOne(
+      { discordId, 'profil.money': { $gte: amount }, debitReceipts: { $ne: receipt } },
+      { $inc: { 'profil.money': -amount }, $push: { debitReceipts: receipt } },
+    );
+    if (res.matchedCount === 1) return 'debited';
+    if (await UserModel.exists({ discordId, debitReceipts: receipt })) return 'already';
+    return 'funds';
+  }
+
+  /** Comme `debitOnce`, mais refusé si `voidReceipt` est déjà posé : débit et annulation s'excluent dans le même document. */
+  static async debitUnlessVoided(discordId: string, amount: number, receipt: string, voidReceipt: string): Promise<'debited' | 'voided' | 'funds'> {
+    const res = await UserModel.updateOne(
+      { discordId, 'profil.money': { $gte: amount }, debitReceipts: { $nin: [receipt, voidReceipt] } },
+      { $inc: { 'profil.money': -amount }, $push: { debitReceipts: receipt } },
+    );
+    if (res.matchedCount === 1) return 'debited';
+    const receipts = (await UserModel.findOne({ discordId }, { debitReceipts: 1 }).lean())?.debitReceipts ?? [];
+    if (receipts.includes(receipt)) return 'debited';
+    return receipts.includes(voidReceipt) ? 'voided' : 'funds';
+  }
+
+  /** Pose `voidReceipt` si `receipt` n'est pas déjà là : un débit arrivé après ne passe plus. `paid` si le débit l'a précédé. */
+  static async voidDebit(discordId: string, receipt: string, voidReceipt: string): Promise<'paid' | 'voided'> {
+    await UserModel.updateOne({ discordId, debitReceipts: { $nin: [receipt, voidReceipt] } }, { $push: { debitReceipts: voidReceipt } });
+    return (await UserModel.exists({ discordId, debitReceipts: receipt })) ? 'paid' : 'voided';
+  }
+
   /** Débite seulement si le solde suffit, en une écriture : deux débits simultanés ne passent pas tous les deux. */
   static async tryDebit(discordId: string, amount: number): Promise<boolean> {
     const res = await UserModel.updateOne(
@@ -99,6 +161,24 @@ export class UserService {
       { $inc: { 'profil.money': -amount } },
     );
     return res.modifiedCount === 1;
+  }
+
+  static async buyCardThemeForever(discordId: string, themeId: string, amount: number, receipt: string): Promise<'bought' | 'owned' | 'funds'> {
+    const res = await UserModel.updateOne(
+      { discordId, 'profil.money': { $gte: amount }, 'profil.ownedCardThemes': { $ne: themeId } },
+      { $inc: { 'profil.money': -amount }, $addToSet: { 'profil.ownedCardThemes': themeId, debitReceipts: receipt } },
+    );
+    if (res.modifiedCount === 1) return 'bought';
+    return (await this.ownedCardThemes(discordId)).includes(themeId) ? 'owned' : 'funds';
+  }
+
+  static async ownedCardThemes(discordId: string): Promise<string[]> {
+    const user = await UserModel.findOne({ discordId }, { 'profil.ownedCardThemes': 1 }).lean();
+    return user?.profil?.ownedCardThemes ?? [];
+  }
+
+  static async hasDebitReceipt(discordId: string, receipt: string): Promise<boolean> {
+    return (await UserModel.exists({ discordId, debitReceipts: receipt })) !== null;
   }
 
   static async getUserMoney(discordId: string): Promise<number> {
@@ -112,6 +192,22 @@ export class UserService {
       { $inc: { [`stats.arcade.${gameName}.wins`]: 1 } },
       { new: true, upsert: true }
     );
+  }
+
+  /** Crée le compte s'il manque, comme `recordArcadeWin`, pour qu'un versement rejouable ne soit jamais refusé. */
+  static async ensureAccount(discordId: string): Promise<void> {
+    await UserModel.updateOne({ discordId }, { $setOnInsert: { discordId } }, { upsert: true }).catch(error => {
+      if (!isDuplicateKeyError(error)) throw error;
+    });
+  }
+
+  static async recordArcadeWinOnce(discordId: string, gameName: ArcadeGameName, xp: number, receipt: string): Promise<boolean> {
+    await this.ensureAccount(discordId);
+    const res = await UserModel.updateOne(
+      { discordId, arcadeReceipts: { $ne: receipt } },
+      { $inc: { [`stats.arcade.${gameName}.wins`]: 1, ...(xp > 0 ? { 'profil.exp': xp } : {}) }, $push: { arcadeReceipts: { $each: [receipt], $slice: -200 } } },
+    );
+    return res.modifiedCount === 1;
   }
 
   static async recordArcadeAttempt(discordId: string, gameName: ArcadeGameName) {

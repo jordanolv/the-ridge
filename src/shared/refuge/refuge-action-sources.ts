@@ -1,5 +1,7 @@
 import { BotClient } from '../../bot/client';
 import type { RefugeActionSources, RlCards } from '../../features/refuge/actions/refuge-action.sources';
+import { expeditionEntryCard } from '../../features/expedition/services/expedition-cards';
+import { expeditionCardDeps } from '../../features/expedition/services/expedition.runtime';
 import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
 import { RlTournamentRepository } from '../../features/rocket-league/repositories/rl-tournament.repository';
 import { RlRankCards, type RlCardResult } from '../../features/rocket-league/services/rl-rank.replies';
@@ -8,11 +10,13 @@ import { rlRankServices } from '../../features/rocket-league/services/rl.runtime
 import { isFollowedTournament } from '../../features/rocket-league/services/schedule.rules';
 import { buildLeaderboardContainer } from '../../features/stats/services/leaderboard.view';
 import { DailyService } from '../../features/user/services/daily.service';
-import { dailyRefusalMessage, dailyRewardEmbed } from '../../features/user/services/daily.view';
+import { dailyRefusalMessage, dailyRewardCard, nextStreakMilestone } from '../../features/user/services/daily.view';
 import { buildTabMessage, resolveTarget } from '../../features/user/services/me-ui.service';
 import { DEFAULT_TAB } from '../../features/user/services/profile-card/tabs';
 import { UserService } from '../../features/user/services/user.service';
 import { xpProgress } from '../../features/user/services/xp-progress';
+import { discordFiles } from '../discord/banners';
+import { dailyCardContextOf } from './refuge-daily-card';
 
 const GENERAL_LEADERBOARD = 'messages';
 const TOURNAMENTS_FETCHED = 20;
@@ -24,7 +28,12 @@ function toRlCards(result: RlCardResult, inThread: boolean): RlCards {
 
 const rlCards = () => new RlRankCards(rlRankServices());
 
-export const refugeActionSources: RefugeActionSources = {
+export const refugeActionSources: Omit<RefugeActionSources, 'roles' | 'balanceBanner'> = {
+  async expedition({ guild, user }) {
+    const { components, expiresAfterMs } = await expeditionEntryCard(expeditionCardDeps(), guild.id, user.id);
+    return { card: { components, componentsV2: true }, expiresAfterMs };
+  },
+
   async profile({ guild, user }) {
     const target = await resolveTarget(guild, user.id);
     if (!target) return null;
@@ -46,12 +55,17 @@ export const refugeActionSources: RefugeActionSources = {
     };
   },
 
-  async claimDaily({ user }) {
+  async claimDaily({ user, inThread }, settings) {
     const result = await DailyService.claim(user.id, user.displayName);
     if ('reason' in result) return { status: 'refused', message: dailyRefusalMessage(result) };
+    const { streakMilestones, buttons } = dailyCardContextOf(settings, inThread);
+    const nextMilestone = nextStreakMilestone(streakMilestones, result.status.streak);
+    const card = dailyRewardCard(result, { nextMilestone, buttons });
+    const share = dailyRewardCard(result, { nextMilestone, banner: null });
     return {
       status: 'claimed',
-      card: { embeds: [dailyRewardEmbed(result, user.displayAvatarURL())] },
+      reply: { components: [card.container], files: discordFiles(card.files), componentsV2: true },
+      share: { components: [share.container], componentsV2: true },
       streak: result.status.streak,
       specialReward: Boolean(result.mountain && !result.mountain.isDuplicate && result.mountain.rarity === 'legendary'),
       streakAnnounced: result.streakHighlight?.status === 'published' || result.streakHighlight?.status === 'duplicate',
@@ -68,11 +82,11 @@ export const refugeActionSources: RefugeActionSources = {
   },
 
   async rlRank({ guild, user, inThread }) {
-    return toRlCards(await rlCards().rank({ guild, client: guild.client }, user.id), inThread);
+    return toRlCards(await rlCards().rank({ guild, client: guild.client }, user.id, user.id), inThread);
   },
 
-  async rlLeaderboard({ inThread }) {
-    return toRlCards(await rlCards().leaderboard(), inThread);
+  async rlLeaderboard({ user, inThread }) {
+    return toRlCards(await rlCards().leaderboard(user.id), inThread);
   },
 
   async rlTournaments({ guild }) {

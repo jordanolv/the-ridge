@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PACK_WEEKLY_BUDGET, findItem } from '../catalog';
-import { executeShopPurchase, type ShopPurchaseDeps } from './shop-purchase';
+import { PACK_WEEKLY_BUDGET, findItem, permanentThemeItemId } from '../catalog';
+import { executeShopPurchase, shopReceipt, type ShopPurchaseDeps } from './shop-purchase';
 import type { NewShopPurchase, ShopPurchaseRecord, ShopPurchaseStore } from '../repositories/shop-purchase.repository';
 
 function harness(options: {
@@ -15,7 +15,9 @@ function harness(options: {
   throwReserveBudget?: boolean;
   throwTryDebit?: boolean;
   throwCanGrant?: boolean;
+  failBurnCount?: number;
 } = {}) {
+  let remainingBurnFailures = options.failBurnCount ?? 0;
   let balance = options.balance ?? 200;
   let packSpent = options.packSpent ?? 0;
   let remainingCompleteFailures = options.failCompleteCount ?? 0;
@@ -23,6 +25,8 @@ function harness(options: {
   const grants: { userId: string; itemId: string; variantId?: string; qty: number }[] = [];
   const burns: { userId: string; amount: number; reason: string; requestId?: string }[] = [];
   const rentals = new Map<string, { variantId?: string; expiresAt: Date }>();
+  const ownedForever = new Set<string>();
+  const debitReceipts = new Set<string>();
   const now = new Date('2026-12-18T12:00:00Z');
 
   const key = (userId: string, requestId: string) => `${userId}:${requestId}`;
@@ -85,6 +89,15 @@ function harness(options: {
     async refund(_userId, amount) {
       balance += amount;
     },
+    async buyCardThemeForever(userId, themeId, amount, receipt) {
+      await new Promise(resolve => setTimeout(resolve, 1));
+      if (ownedForever.has(`${userId}:${themeId}`)) return 'owned';
+      if (balance < amount) return 'funds';
+      balance -= amount;
+      ownedForever.add(`${userId}:${themeId}`);
+      debitReceipts.add(`${userId}:${receipt}`);
+      return 'bought';
+    },
     canGrant:
       options.canGrant === undefined && !options.throwCanGrant
         ? undefined
@@ -105,9 +118,16 @@ function harness(options: {
       return expiresAt;
     },
     async logBurn(userId, amount, reason, requestId) {
+      await new Promise(resolve => setTimeout(resolve, 1));
+      if (remainingBurnFailures > 0) {
+        remainingBurnFailures--;
+        throw new Error('journal économie indisponible');
+      }
+      if (requestId && burns.some(burn => burn.userId === userId && burn.requestId === requestId)) return;
       burns.push({ userId, amount, reason, requestId });
     },
     async findCommitted(userId, requestId, item) {
+      if (item.cardTheme) return debitReceipts.has(`${userId}:${shopReceipt(requestId)}`) ? { expiresAt: null } : null;
       const burned = burns.some(b => b.userId === userId && b.requestId === requestId);
       if (!burned) return null;
       if (!item.durationDays) return { expiresAt: null };
@@ -124,10 +144,13 @@ function harness(options: {
 
   return {
     deps,
+    store,
+    debitReceipts,
     records,
     grants,
     burns,
     rentals,
+    ownedForever,
     balance: () => balance,
     packSpent: () => packSpent,
   };
@@ -356,4 +379,143 @@ test('erreur transitoire avant livraison (reservePackBudget / tryDebit / canGran
   assert.deepEqual(firstCanGrant, { ok: false, reason: 'grant' });
   assert.equal(canGrantFail.records.get('alice:pre-delivery-cangrant-01')?.state, 'failed');
   assert.equal(canGrantFail.balance(), 100);
+});
+
+const DESIGN_2026 = findItem(permanentThemeItemId('2026'))!;
+
+test('design 2026 à vie : 749 RC ne suffisent pas, rien n’est débité ni acquis', async () => {
+  const h = harness({ balance: 749 });
+  const result = await executeShopPurchase(h.deps, { userId: 'alice', item: DESIGN_2026, requestId: 'design-749' });
+
+  assert.deepEqual(result.ok ? null : result.reason, 'funds');
+  assert.equal(h.balance(), 749);
+  assert.equal(h.ownedForever.size, 0);
+  assert.deepEqual(h.burns, []);
+});
+
+test('design 2026 à vie : 750 RC débités et brûlés une fois, sans location ni expiration, rejeu sans second débit', async () => {
+  const h = harness({ balance: 750 });
+  const input = { userId: 'alice', item: DESIGN_2026, requestId: 'design-750' };
+
+  const result = await executeShopPurchase(h.deps, input);
+  const replay = await executeShopPurchase(h.deps, input);
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.total, 750);
+  assert.equal(result.expiresAt, undefined);
+  assert.equal(replay.ok && replay.replayed, true);
+  assert.equal(h.balance(), 0);
+  assert.deepEqual([...h.ownedForever], ['alice:2026']);
+  assert.equal(h.rentals.size, 0, 'aucune location créée');
+  assert.deepEqual(h.grants, [], 'le droit est écrit avec le débit, pas par une livraison à part');
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-750]);
+});
+
+test('design 2026 à vie : deux achats simultanés avec des clés différentes ne débitent qu’une fois', async () => {
+  const h = harness({ balance: 2000 });
+  const [first, second] = await Promise.all([
+    executeShopPurchase(h.deps, { userId: 'alice', item: DESIGN_2026, requestId: 'design-a' }),
+    executeShopPurchase(h.deps, { userId: 'alice', item: DESIGN_2026, requestId: 'design-b' }),
+  ]);
+
+  assert.deepEqual([first.ok, second.ok].sort(), [false, true]);
+  const refused = first.ok ? second : first;
+  assert.deepEqual(refused.ok ? null : refused.reason, 'owned');
+  assert.equal(h.balance(), 1250);
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-750]);
+});
+
+test('design 2026 à vie : déjà acquis, un nouvel achat est refusé sans débit et la quantité est ignorée', async () => {
+  const h = harness({ balance: 3000 });
+  const first = await executeShopPurchase(h.deps, { userId: 'alice', item: DESIGN_2026, quantity: 4, requestId: 'design-x4' });
+  const again = await executeShopPurchase(h.deps, { userId: 'alice', item: DESIGN_2026, requestId: 'design-encore' });
+
+  assert.equal(first.ok && first.total, 750);
+  assert.deepEqual(again.ok ? null : again.reason, 'owned');
+  assert.equal(again.ok ? null : h.records.get('alice:design-encore')?.failureReason, 'owned');
+  assert.equal(h.balance(), 2250);
+});
+
+test('location de design : 50 RC pour 30 jours, inchangée par la vente à vie', async () => {
+  const h = harness({ balance: 120 });
+  const item = findItem('profile-theme')!;
+  const rental = { ...item, soon: false, variants: [{ id: 'aurore', label: 'Aurore', color: 0x1abc9c, emoji: '🪪' }] };
+  const result = await executeShopPurchase(h.deps, { userId: 'alice', item: rental, variantId: 'aurore', requestId: 'location-aurore' });
+
+  assert.equal(result.ok && result.total, 50);
+  assert.equal(result.ok && result.expiresAt?.toISOString(), '2027-01-17T12:00:00.000Z');
+  assert.equal(h.ownedForever.size, 0);
+});
+
+async function crashAfterLifetimeDebit(h: ReturnType<typeof harness>, requestId: string) {
+  await h.store.reserve({ userId: 'alice', requestId, itemId: DESIGN_2026.id, variantId: null, quantity: 1, total: 750, createdAt: new Date() });
+  assert.equal(await h.deps.buyCardThemeForever!('alice', DESIGN_2026.cardTheme!, 750, shopReceipt(requestId)), 'bought');
+}
+
+test('design 2026 à vie : crash entre le débit et le journal, le renvoi écrit le burn une fois sans nouveau débit', async () => {
+  const h = harness({ balance: 750 });
+  await crashAfterLifetimeDebit(h, 'design-crash');
+
+  const replay = await executeShopPurchase(h.deps, { userId: 'alice', item: DESIGN_2026, requestId: 'design-crash' });
+
+  assert.equal(replay.ok && replay.replayed, true);
+  assert.equal(h.records.get('alice:design-crash')?.state, 'completed');
+  assert.equal(h.balance(), 0);
+  assert.deepEqual([...h.ownedForever], ['alice:2026']);
+  assert.deepEqual(h.grants, []);
+  assert.deepEqual(h.burns, [{ userId: 'alice', amount: -750, reason: `Boutique — ${DESIGN_2026.label}`, requestId: 'design-crash' }]);
+});
+
+test('design 2026 à vie : renvois répétés, en série puis simultanés, après un crash : un seul burn', async () => {
+  const h = harness({ balance: 900 });
+  await crashAfterLifetimeDebit(h, 'design-replays');
+  const input = { userId: 'alice', item: DESIGN_2026, requestId: 'design-replays' };
+
+  for (let i = 0; i < 3; i++) assert.equal((await executeShopPurchase(h.deps, input)).ok, true);
+  const concurrent = await Promise.all(Array.from({ length: 5 }, () => executeShopPurchase(h.deps, input)));
+
+  assert.ok(concurrent.every(result => result.ok && result.replayed));
+  assert.equal(h.balance(), 150);
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-750]);
+});
+
+test('design 2026 à vie : renvois simultanés pendant le crash, avant toute reprise : un seul burn', async () => {
+  const h = harness({ balance: 750 });
+  await crashAfterLifetimeDebit(h, 'design-race');
+  const input = { userId: 'alice', item: DESIGN_2026, requestId: 'design-race' };
+
+  const results = await Promise.all(Array.from({ length: 4 }, () => executeShopPurchase(h.deps, input)));
+
+  assert.ok(results.every(result => result.ok));
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-750]);
+  assert.equal(h.balance(), 0);
+});
+
+test('design 2026 à vie : journal indisponible au premier passage, l’achat reste à réconcilier et le renvoi écrit le burn', async () => {
+  const h = harness({ balance: 750, failBurnCount: 1 });
+  const input = { userId: 'alice', item: DESIGN_2026, requestId: 'design-burn-down' };
+
+  const first = await executeShopPurchase(h.deps, input);
+  assert.equal(first.ok && !first.replayed, true);
+  assert.equal(h.records.get('alice:design-burn-down')?.state, 'pending', 'sans burn écrit, l’achat n’est pas clos');
+  assert.deepEqual(h.burns, []);
+
+  const replay = await executeShopPurchase(h.deps, input);
+  assert.equal(replay.ok && replay.replayed, true);
+  assert.equal(h.records.get('alice:design-burn-down')?.state, 'completed');
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-750]);
+  assert.equal(h.balance(), 0);
+});
+
+test('design 2026 à vie : double clic avec la même clé pendant l’achat : un débit, un burn', async () => {
+  const h = harness({ balance: 2000 });
+  const input = { userId: 'alice', item: DESIGN_2026, requestId: 'design-double' };
+
+  const results = await Promise.all([executeShopPurchase(h.deps, input), executeShopPurchase(h.deps, input)]);
+
+  assert.ok(results.every(result => result.ok));
+  assert.equal(h.balance(), 1250);
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-750]);
+  assert.equal(h.records.get('alice:design-double')?.state, 'completed');
 });

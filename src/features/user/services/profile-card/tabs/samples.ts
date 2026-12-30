@@ -7,7 +7,7 @@ import type { ProfileData } from './profile.tab';
 
 /**
  * Données d'exemple de chaque onglet, sans base ni Discord : de quoi tester le rendu
- * et prévisualiser un thème (`scripts/preview-card.ts`).
+ * et prévisualiser un thème (`npm run preview:images`).
  */
 const wave = (length: number, scale: number) => Array.from({ length }, (_, i) => Math.max(0, Math.round(scale * (0.55 + 0.45 * Math.sin(i / 2.3)))));
 
@@ -136,3 +136,127 @@ export const SAMPLES: Record<string, unknown> = {
   'peak-hunters': peakHunters,
   inventaire: inventory,
 };
+
+const LONG_NAME = 'Le_Plus_Long_Pseudo_Du_Refuge_42';
+const zeros = (length: number) => Array.from({ length }, () => 0);
+const noScore = { wins: 0, losses: 0, attempts: 0 };
+
+/** Tout déborde : pseudo de 32 caractères, bio pleine, rôles en pagaille, gros chiffres. */
+const LONG: Record<string, unknown> = {
+  profil: {
+    ...profile,
+    pseudo: LONG_NAME,
+    bio: 'Grimpeur du dimanche, vocal tous les soirs, chasseur de sommets légendaires et collectionneur de RidgeCoins depuis la toute première saison',
+    ridgecoin: '12 345 678',
+    level: '187',
+    messages: '1 234 567',
+    voice: '12 345h',
+    roles: [
+      'Podium', 'Campeur', 'Explorateur des cimes', 'Membre', 'Rocket League', 'Notifications Bingo', 'Champion de l’Arène',
+      'Veilleur du Refuge', 'Quiz', 'Soirées jeux', 'Ascension', 'Peak Hunter légendaire', 'Booster', 'Anniversaire',
+    ].map((name, i) => ({ name, color: ['#e67e22', '#f1c40f', '#4DB2F0', '#95a5a6', '#9b59b6', '#000000'][i % 6] })),
+    mountains: { unlocked: 289, total: 289 },
+    xp: { current: 98_765, required: 100_000, percent: 0.98 },
+  } satisfies ProfileData,
+  activite: {
+    ...activity,
+    messages: wave(30, 1900),
+    voice: wave(30, 52_000),
+    totalMessages: 1_234_567,
+    totalVoice: 44_444_000,
+    streak: 1234,
+    weeklyPoints: 9_876_543,
+    lastWeekPoints: 8_765_432,
+    balance: Array.from({ length: 30 }, (_, i) => 12_000_000 + i * 11_111),
+    players: 12_345,
+    ranks: activity.ranks.map(r => ({ ...r, rank: r.rank * 1000 })),
+    salary: { points: 9_876_543, rank: 1, qualified: 4000, estimate: 123_456 },
+  } satisfies ActivityData,
+  jeux: {
+    duels: { shifumi: { wins: 12_345, losses: 6789, attempts: 0 }, puissance4: { wins: 999, losses: 1, attempts: 0 }, morpion: { wins: 0, losses: 0, attempts: 0 }, battle: { wins: 54_321, losses: 98_765, attempts: 0 } },
+    servers: Object.fromEntries(Object.entries(games.servers).map(([key, s]) => [key, { ...s, wins: s.wins * 1234, attempts: s.attempts * 1234 }])) as GamesData['servers'],
+    quiz: { correct: 123_456, answered: 234_567, streak: 365, bestStreak: 1024, weekly: 777 },
+  } satisfies GamesData,
+  'peak-hunters': {
+    ...peakHunters,
+    owned: 289,
+    showcase: peakHunters.showcase.map(t => ({ ...t, label: `${t.label} — face nord, voie normale` })),
+    ranking: {
+      rank: 1,
+      players: 4321,
+      rows: [
+        { rank: 1, name: LONG_NAME, value: '289', highlighted: true },
+        { rank: 2, name: 'alpiniste_du_dimanche_et_du_lundi', value: '288', highlighted: false },
+        { rank: 3, name: 'sherpa', value: '287', highlighted: false },
+      ],
+    },
+    tiers: peakHunters.tiers.map(t => ({ ...t, tickets: t.tickets * 1111, packs: t.packs * 999, opened: t.opened * 100 })),
+    fragments: 19,
+  } satisfies PeakHuntersData,
+  inventaire: {
+    ...inventory,
+    tiers: inventory.tiers.map(t => ({ ...t, packs: t.packs * 1234 + 7, tickets: t.tickets * 999 })),
+    rentals: [
+      ...inventory.rentals,
+      { emoji: '🎨', label: 'Rôle coloré dégradé du soir', variant: 'Coucher de soleil sur la Meije et les Écrins', swatch: '#4DB2F0', expiresAt: '31/12/2026', daysLeft: 1 },
+      { emoji: '🪪', label: 'Design de carte', variant: 'Aurore boréale', swatch: null, expiresAt: '05/01/2027', daysLeft: 6 },
+      { emoji: '🎨', label: 'Rôle coloré', variant: '#123456', swatch: '#123456', expiresAt: '06/01/2027', daysLeft: 7 },
+      { emoji: '🎨', label: 'Rôle coloré', variant: '#654321', swatch: '#654321', expiresAt: '07/01/2027', daysLeft: 8 },
+    ],
+  } satisfies InventoryData,
+};
+
+/** Compte tout neuf : rien à afficher, aucune donnée facultative. */
+const EMPTY: Record<string, unknown> = {
+  profil: {
+    ...profile,
+    pseudo: 'nouveau',
+    bio: 'Aucune bio définie.',
+    ridgecoin: '0',
+    level: '0',
+    messages: '0',
+    voice: '0s',
+    birthday: '-',
+    joinedAt: '-',
+    roles: [],
+    voiceFortnight: days14.map(date => ({ date, total: 0 })),
+    mountains: { unlocked: 0, total: 289 },
+    xp: { current: 0, required: 100, percent: 0 },
+  } satisfies ProfileData,
+  activite: {
+    ...activity,
+    messages: zeros(30),
+    voice: zeros(30),
+    totalMessages: 0,
+    totalVoice: 0,
+    streak: 0,
+    weeklyPoints: 0,
+    lastWeekPoints: 0,
+    balance: zeros(30),
+    players: 1,
+    ranks: activity.ranks.map(r => ({ ...r, rank: 1, detail: r.detail === undefined ? undefined : '0 soirée' })),
+    salary: null,
+  } satisfies ActivityData,
+  jeux: {
+    duels: { shifumi: noScore, puissance4: noScore, morpion: noScore, battle: noScore },
+    servers: Object.fromEntries(Object.keys(games.servers).map(key => [key, { ...noScore, lastWin: null }])) as GamesData['servers'],
+    quiz: { correct: 0, answered: 0, streak: 0, bestStreak: 0, weekly: 0 },
+  } satisfies GamesData,
+  'peak-hunters': {
+    ...peakHunters,
+    owned: 0,
+    byRarity: peakHunters.byRarity.map(r => ({ ...r, owned: 0 })),
+    showcase: [],
+    ranking: { rank: null, players: 57, rows: [] },
+    tiers: peakHunters.tiers.map(t => ({ ...t, tickets: 0, packs: 0, opened: 0 })),
+    fragments: 0,
+  } satisfies PeakHuntersData,
+  inventaire: {
+    tiers: inventory.tiers.map(t => ({ ...t, packs: 0, tickets: 0 })),
+    fragments: 0,
+    rentals: [],
+  } satisfies InventoryData,
+};
+
+export const SAMPLE_SCENARIOS = { standard: SAMPLES, long: LONG, vide: EMPTY } as const;
+export type SampleScenario = keyof typeof SAMPLE_SCENARIOS;

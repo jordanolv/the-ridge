@@ -1,6 +1,7 @@
 import type { ChallengeConfig, ChallengeRecord, ProofRecord } from '../../../src/features/challenges/challenge.types';
-import { REFUGE_SECTIONS } from '../../../src/features/refuge/refuge-panel.catalog';
+import { REFUGE_PLACEMENTS, REFUGE_SECTIONS } from '../../../src/features/refuge/refuge-panel.catalog';
 import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeSettings } from '../../../src/features/refuge/refuge.types';
+import { DEFAULT_GAMES_HUB_SETTINGS, type GamesHubSettings } from '../../../src/features/games-hub/games-hub.types';
 import type {
   ChallengeDetailsView,
   ChallengeListView,
@@ -42,6 +43,10 @@ const guildMeta: GuildMeta = {
   ],
   forums: [{ id: FORUM_RL, name: '🚗・rocket-league' }],
   voiceChannels: [{ id: '400000000000000001', name: 'Camp de base' }],
+  categories: [
+    { id: '500000000000000001', name: 'Jeux' },
+    { id: '500000000000000002', name: 'Archives' },
+  ],
   roles: [
     { id: ROLE_RL, name: 'Rocket League' },
     { id: ROLE_MOD, name: 'Validateur' },
@@ -65,10 +70,8 @@ let refugeConfig: RefugeSettings = {
   rocketLeagueChannelId: CH_RL_THREAD,
   collectionChannelId: null,
   challengesChannelId: null,
-  title: '🧭 Le Refuge — Camp de base',
-  description: 'Accède à ton profil, ton daily, tes stats Rocket League et au camp de base en un clic.',
   sections: REFUGE_SECTIONS.map(section => ({ id: section.id, enabled: true })),
-  activityButtons: { inventory: true, shop: true, cards: true, boosters: true, home: true },
+  activityButtons: { inventory: true, shop: true, cards: true, boosters: true, home: true, tcg: true, arena: true, ascension: true },
   actions: Object.fromEntries(
     REFUGE_ACTION_KEYS.map(key => [
       key,
@@ -76,6 +79,7 @@ let refugeConfig: RefugeSettings = {
     ]),
   ) as Record<RefugeActionKey, { enabled: boolean; publicEcho: 'off' | 'always' | 'milestone_only'; cooldownSeconds: number }>,
   contextualButtonsEnabled: true,
+  ascensionRecordsEnabled: true,
   highlights: {
     enabled: true,
     rlRankUpEnabled: true,
@@ -115,14 +119,15 @@ function refugeSnapshot(): RefugeAdminSnapshot {
     },
     channels: refugeChannels,
     catalog: {
+      placements: REFUGE_PLACEMENTS,
       sections: REFUGE_SECTIONS,
       actions: REFUGE_ACTION_KEYS,
-      limits: { maxRows: 5, maxButtonsPerRow: 5, titleMaxLength: 80, descriptionMaxLength: 1000, maxCooldownSeconds: 86400, maxMilestones: 20 },
+      limits: { maxRows: 5, maxButtonsPerRow: 5, maxCooldownSeconds: 86400, maxMilestones: 20 },
     },
   };
 }
 
-let hubConfig = { channelId: CH_GAMES as string | null, midnightCleanupEnabled: true };
+let hubConfig: GamesHubSettings = { ...DEFAULT_GAMES_HUB_SETTINGS, channelId: CH_GAMES };
 let hubPanel = { published: true, channelId: CH_GAMES as string | null, messageId: '920000000000000001' as string | null };
 
 function gamesHubSnapshot(): GamesHubAdminSnapshot {
@@ -130,6 +135,7 @@ function gamesHubSnapshot(): GamesHubAdminSnapshot {
     config: { ...hubConfig },
     panel: { configuredChannelId: hubConfig.channelId, ...hubPanel },
     channels: guildMeta.channels,
+    channelWarning: null,
   };
 }
 
@@ -502,10 +508,7 @@ export async function previewAdminCall(method: AdminMethod, path: string, body?:
 
   if (method === 'GET' && path === '/games-hub/config') return gamesHubSnapshot();
   if (method === 'PUT' && path === '/games-hub/config') {
-    hubConfig = {
-      channelId: (payload.channelId as string | null) ?? null,
-      midnightCleanupEnabled: Boolean(payload.midnightCleanupEnabled),
-    };
+    hubConfig = { ...hubConfig, ...(payload as Partial<GamesHubSettings>), channelId: (payload.channelId as string | null) ?? null };
     return { ...gamesHubSnapshot(), panelSync: { outcome: hubConfig.channelId && hubPanel.published ? 'updated' : 'none' } };
   }
   if (method === 'POST' && path === '/games-hub/panel/publish') {

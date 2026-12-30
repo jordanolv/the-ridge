@@ -26,7 +26,7 @@ export function createPeakHuntersCollection(
 ): CollectionProvider<CollectionMountain> {
   return {
     id: 'peak-hunters',
-    label: 'Peak Hunters',
+    label: 'Expédition',
     rarities: () => gateway.rarities().map(({ id, label, color }) => ({ id, label, color: hexColor(color) })),
     async items(userId) {
       const entries = await gateway.userCollection(userId);

@@ -1,3 +1,4 @@
+import { DEFAULT_CARD_LOOK, type CardLook } from '../../../shared/visual-identity/card-look';
 import {
   PrimeApi,
   PrimePaint,
@@ -260,13 +261,13 @@ export class FakeSnapshots implements RlShopSnapshotStore {
 }
 
 export class FakeRenderer implements ShopRenderer {
-  renders: { snapshotId: string; sectionIndex: number }[] = [];
+  renders: { snapshotId: string; sectionIndex: number; look: CardLook }[] = [];
   fail = false;
 
-  async render(snapshot: ShopSnapshot, sectionIndex: number) {
-    this.renders.push({ snapshotId: snapshot.id, sectionIndex });
+  async render(snapshot: ShopSnapshot, sectionIndex: number, _nowS: number, look: CardLook = DEFAULT_CARD_LOOK) {
+    this.renders.push({ snapshotId: snapshot.id, sectionIndex, look });
     if (this.fail) throw new Error('rendu impossible');
-    return [Buffer.from(`png-${snapshot.id}-${sectionIndex}`)];
+    return [Buffer.from(look === DEFAULT_CARD_LOOK ? `png-${snapshot.id}-${sectionIndex}` : `png-${snapshot.id}-${sectionIndex}-${look}`)];
   }
 }
 
@@ -315,6 +316,7 @@ export interface RlHarness {
   renderer: FakeRenderer;
   logs: { level: string; title: string; message: string }[];
   clock: { nowS: number };
+  looks: Map<string, CardLook>;
 }
 
 interface HarnessOptions {
@@ -322,6 +324,7 @@ interface HarnessOptions {
   settings?: Partial<RlSettings>;
   nowS?: number;
   snapshots?: FakeSnapshots;
+  cardLook?: (userId: string) => Promise<CardLook>;
 }
 
 export function rlHarness(options: HarnessOptions = {}): RlHarness {
@@ -334,6 +337,7 @@ export function rlHarness(options: HarnessOptions = {}): RlHarness {
   const renderer = new FakeRenderer();
   const logs: RlHarness['logs'] = [];
   const clock = { nowS: options.nowS ?? 1_797_400_000 };
+  const looks = new Map<string, CardLook>();
   const log: RlLogger = (level, title, message) => { logs.push({ level, title, message }); };
   const services = createRlServices({
     token: options.token === undefined ? 'test-token' : options.token,
@@ -346,8 +350,9 @@ export function rlHarness(options: HarnessOptions = {}): RlHarness {
     discord,
     log,
     now: () => new Date(clock.nowS * 1000),
+    cardLook: options.cardLook ?? (async (userId) => looks.get(userId) ?? DEFAULT_CARD_LOOK),
   });
-  return { services, config, tournaments, testTournaments, discord, prime, snapshots, renderer, logs, clock };
+  return { services, config, tournaments, testTournaments, discord, prime, snapshots, renderer, logs, clock, looks };
 }
 
 export function anotherInstance(h: RlHarness): RlServices {

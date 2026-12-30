@@ -1,0 +1,58 @@
+.admin-thieves {
+  position: relative;
+  isolation: isolate;
+  min-height: 100%;
+  padding: 1.25rem 1rem 2rem;
+  background: var(--thieves-bg);
+  border: 1px solid var(--thieves-line);
+}
+
+@media (width >= 48rem) {
+  .admin-thieves {
+    padding: 1.75rem 2rem 2.5rem;
+  }
+}
+
+.admin-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--thieves-rail);
+  border: 1px solid var(--thieves-line);
+}
+
+@media (width >= 48rem) {
+  .admin-tabs {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+.admin-tab {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.8rem;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--thieves-muted);
+  transition: color 0.15s;
+}
+
+.admin-tab:hover {
+  color: var(--thieves-cream);
+}
+
+.admin-tab[aria-current='page'] {
+  background: var(--thieves-sky);
+  color: var(--thieves-rail);
+  clip-path: var(--thieves-marker);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-tab {
+    transition: none;
+  }
+}

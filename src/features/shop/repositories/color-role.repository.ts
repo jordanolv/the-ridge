@@ -6,6 +6,10 @@ export class ColorRoleRepository {
     return doc?.roleId;
   }
 
+  static async roleIds(): Promise<string[]> {
+    return ColorRoleModel.distinct('roleId');
+  }
+
   static async save(userId: string, roleId: string): Promise<void> {
     await ColorRoleModel.updateOne({ userId }, { $set: { roleId } }, { upsert: true });
   }

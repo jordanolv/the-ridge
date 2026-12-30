@@ -13,6 +13,7 @@ import {
 } from '../rocket-league.types';
 import { DEFAULT_SHOP_POST_TIME, PRODUCTS_PER_REQUEST, SHOP_RENDER_CACHE_S, SHOP_RETRY_DELAY_S } from '../rocket-league.constants';
 import { toParisDayYMD } from '../../../shared/time/day-split';
+import { DEFAULT_CARD_LOOK, type CardLook } from '../../../shared/visual-identity/card-look';
 import { describePrimeError } from './prime.client';
 import {
   activeItems,
@@ -36,6 +37,7 @@ export interface ShopServiceDeps {
   discord: RlDiscordGateway;
   log: RlLogger;
   now: () => Date;
+  cardLook?: (userId: string) => Promise<CardLook>;
 }
 
 type PublishOutcome = 'published' | 'empty' | 'failed';
@@ -74,10 +76,16 @@ export class RlShopService {
     return this.publish(prime, settings.shopChannelId);
   }
 
-  async view(snapshotId: string, sectionIndex: number): Promise<ShopView | null> {
+  /** `requesterId` : celui qui clique une vitrine, dont le design de carte habille l'image. */
+  async view(snapshotId: string, sectionIndex: number, requesterId?: string): Promise<ShopView | null> {
     const snapshot = await this.deps.snapshots.find(snapshotId);
     if (!snapshot?.sections[sectionIndex]) return null;
-    return this.render(snapshot, sectionIndex);
+    return this.render(snapshot, sectionIndex, await this.lookOf(requesterId));
+  }
+
+  private async lookOf(requesterId?: string): Promise<CardLook> {
+    if (!requesterId || !this.deps.cardLook) return DEFAULT_CARD_LOOK;
+    return this.deps.cardLook(requesterId).catch(() => DEFAULT_CARD_LOOK);
   }
 
   async itemImage(snapshotId: string, sectionIndex: number, itemIndex: number): Promise<Buffer | null> {
@@ -119,14 +127,14 @@ export class RlShopService {
     });
   }
 
-  private async render(snapshot: ShopSnapshot, sectionIndex: number): Promise<ShopView> {
+  private async render(snapshot: ShopSnapshot, sectionIndex: number, look: CardLook = DEFAULT_CARD_LOOK): Promise<ShopView> {
     const nowS = Math.floor(this.deps.now().getTime() / 1000);
-    const key = `${snapshot.id}:${sectionIndex}`;
+    const key = `${snapshot.id}:${sectionIndex}:${look}`;
     const cached = this.rendered.get(key);
     if (cached && cached.expiresAt > nowS) return { snapshot, sectionIndex, images: cached.images };
 
     try {
-      const images = await this.deps.renderer.render(snapshot, sectionIndex, nowS);
+      const images = await this.deps.renderer.render(snapshot, sectionIndex, nowS, look);
       this.remember(key, images, nowS);
       return { snapshot, sectionIndex, images };
     } catch (error) {

@@ -10,6 +10,11 @@ import { RocketLeagueCronManager } from '../../features/rocket-league/cron';
 import { ActivityCronManager } from '../../features/activity/cron';
 import { HighlightsCronManager } from '../../features/highlights/cron';
 import { ChristmasGiftCronManager } from '../../features/christmas-gift/cron';
+import { ArenaCronManager } from '../../features/arena/cron';
+import { TcgCronManager } from '../../features/tcg/cron';
+import { ExpeditionCronManager } from '../../features/expedition/cron';
+import { GamesHubCronManager } from '../../features/games-hub/cron';
+import { RefugeCronManager } from '../../features/refuge/cron';
 import { MemberPhotosCronManager } from '../../features/member-photos/cron';
 import { BaseCronManager, IStartStoppable } from './base-cron-manager';
 import { BotClient } from '../../bot/client';
@@ -45,9 +50,14 @@ export class CronManager extends BaseCronManager {
             this.rocketLeagueCronManager = new RocketLeagueCronManager(client);
             this.addCron(this.rocketLeagueCronManager);
         }
+        this.addCron(new ArenaCronManager(client));
         this.addCron(new ActivityCronManager(client));
         this.addCron(new HighlightsCronManager(client));
         this.addCron(new ChristmasGiftCronManager(client));
+        this.addCron(new TcgCronManager(client));
+        this.addCron(new ExpeditionCronManager(client));
+        this.addCron(new GamesHubCronManager(client));
+        this.addCron(new RefugeCronManager(client));
         this.addCron(new MemberPhotosCronManager(client));
     }
 

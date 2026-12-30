@@ -1,20 +1,22 @@
 import { Events, type Client } from 'discord.js';
+import { BotEventBus } from '../../../shared/events/bot-event-bus';
 import { LogService } from '../../../shared/logs/logs.service';
-import { refugePanels } from '../services/refuge.runtime';
-
-const warn = (message: string) => LogService.warning(message, { feature: 'refuge', title: 'Panneau du Refuge' });
+import { warmUpBalanceBanner } from '../services/balance-banner.renderer';
+import { refugePanelRefresh, syncRefugePanels } from '../services/refuge-panel.refresh';
+import { watchAscensionRecords } from '../services/refuge-records.watcher';
+import { watchGamesProgram } from '../services/refuge-scene.watcher';
 
 export default {
   name: Events.ClientReady,
   once: true,
 
   async execute(client: Client) {
-    try {
-      for (const { guildId, error } of await refugePanels(client).syncPublishedPanels()) {
-        await warn(`Panneau du Refuge non synchronisé sur le serveur ${guildId} : ${(error as Error).message}`);
-      }
-    } catch (error) {
-      await warn(`Panneaux du Refuge non synchronisés : ${(error as Error).message}`);
-    }
+    warmUpBalanceBanner().catch(error =>
+      LogService.warning(`Préparation de la bannière du solde échouée : ${(error as Error).message}`, { feature: 'refuge', title: 'Solde' }).catch(() => undefined),
+    );
+    const refresh = refugePanelRefresh(client);
+    watchAscensionRecords(BotEventBus, refresh);
+    watchGamesProgram(BotEventBus, refresh);
+    await syncRefugePanels(client);
   },
 };

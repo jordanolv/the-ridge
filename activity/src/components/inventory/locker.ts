@@ -1,5 +1,5 @@
 import type { ExpeditionTierName } from '../../../../src/features/activity/activity.types';
-import type { ColorRoleState, InventorySummary, InventoryTheme } from '../../../../src/features/activity/inventory.types';
+import type { BagSlot, ColorRoleState, InventorySummary, InventoryTheme } from '../../../../src/features/activity/inventory.types';
 
 export const TIER_ORDER: readonly ExpeditionTierName[] = ['sentier', 'falaise', 'sommet'];
 
@@ -23,7 +23,7 @@ export type LockerItem =
   | { key: string; kind: 'theme'; theme: InventoryTheme }
   | { key: 'color-role'; kind: 'color-role'; colorRole: ColorRoleState }
   | { key: 'currency'; kind: 'currency'; balance: number }
-  | { key: 'fragments'; kind: 'fragments'; fragments: number; perTicket: number };
+  | { key: 'fragments'; kind: 'fragments'; fragments: number };
 
 const BAG_COLUMNS = { mobile: 4, desktop: 5 } as const;
 const SLOTS_FILLING_BOTH_GRIDS = BAG_COLUMNS.mobile * BAG_COLUMNS.desktop;
@@ -39,9 +39,42 @@ export function bagItems(summary: InventorySummary): LockerItem[] {
       count: expeditions[tier],
     })),
     ...summary.themes.items
-      .filter(theme => theme.owned && !theme.isDefault)
-      .map(theme => ({ key: `theme:${theme.id}`, kind: 'theme' as const, theme })),
+      .filter(theme => theme.owned && !theme.isDefault && theme.id !== summary.themes.activeId)
+      .map(bagTheme),
   ];
+}
+
+export function bagTheme(theme: InventoryTheme): LockerItem {
+  return { key: `theme:${theme.id}`, kind: 'theme', theme: { ...theme, equipped: false } };
+}
+
+export type BagCell = LockerItem | null;
+
+export function arrangeBag(items: readonly LockerItem[], layout: readonly BagSlot[]): BagCell[] {
+  const byKey = new Map(items.map(item => [item.key, item]));
+  const cells: BagCell[] = [];
+  const placed = new Set<string>();
+  layout.forEach((key, index) => {
+    const item = key ? byKey.get(key) : undefined;
+    if (!item || placed.has(item.key)) return;
+    cells[index] = item;
+    placed.add(item.key);
+  });
+  let free = 0;
+  for (const item of items) {
+    if (placed.has(item.key)) continue;
+    while (cells[free]) free++;
+    cells[free] = item;
+    placed.add(item.key);
+  }
+  const capacity = bagCapacity(Math.max(items.length, cells.length));
+  return Array.from({ length: capacity }, (_, index) => cells[index] ?? null);
+}
+
+export function layoutOf(cells: readonly BagCell[]): BagSlot[] {
+  const layout = cells.map(cell => cell?.key ?? null);
+  while (layout.length > 0 && layout[layout.length - 1] === null) layout.pop();
+  return layout;
 }
 
 export function bagCapacity(itemCount: number): number {
@@ -59,12 +92,7 @@ export function lockerItems(summary: InventorySummary): LockerItem[] {
     ...(theme ? [{ key: EQUIPPED_THEME_KEY, kind: 'theme' as const, theme }] : []),
     { key: 'color-role', kind: 'color-role', colorRole: summary.colorRole },
     { key: 'currency', kind: 'currency', balance: summary.balance },
-    {
-      key: 'fragments',
-      kind: 'fragments',
-      fragments: summary.peakHunters.fragments,
-      perTicket: summary.peakHunters.fragmentsPerExpedition,
-    },
+    ...(summary.peakHunters.fragments > 0 ? [{ key: 'fragments' as const, kind: 'fragments' as const, fragments: summary.peakHunters.fragments }] : []),
     ...bagItems(summary),
   ];
 }

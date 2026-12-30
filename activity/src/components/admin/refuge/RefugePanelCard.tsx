@@ -1,10 +1,10 @@
 import { ArrowDown, ArrowUp, Compass, RefreshCw, Save, Send, Trash2 } from 'lucide-react';
-import type { RefugePanelButton } from '../../../../../src/features/refuge/refuge-panel.catalog';
+import type { RefugePanelButton, RefugeSectionPlacement } from '../../../../../src/features/refuge/refuge-panel.catalog';
 import type { RefugeActionKey, RefugeActivityButtonKey, RefugeSectionId, RefugeSettings } from '../../../../../src/features/refuge/refuge.types';
 import type { RefugeAdminSnapshot, RefugeChannelOption } from '../../../../../src/web/admin/admin-sections.types';
 import { Card, CardTitle } from '../../ui';
 import { useBranding } from '../../../lib/branding';
-import { ActionButton, CheckRow, Field, Input, Select, StatusPill, Textarea } from '../shared/AdminControls';
+import { ActionButton, CheckRow, Field, Select, StatusPill } from '../shared/AdminControls';
 
 export function refugeChannelLabel(channels: RefugeChannelOption[], id: string | null): string {
   if (!id) return '';
@@ -85,13 +85,14 @@ export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPub
     }));
   };
 
-  const visibleSectionIndices = draft.sections.flatMap((entry, index) =>
-    catalog.sections.some(item => item.id === entry.id) ? [index] : [],
-  );
+  const placementOf = (id: RefugeSectionId) => catalog.sections.find(item => item.id === id)?.placement;
 
-  const moveSection = (visiblePos: number, delta: -1 | 1) => {
-    const fromIndex = visibleSectionIndices[visiblePos];
-    const toIndex = visibleSectionIndices[visiblePos + delta];
+  const placementIndices = (placement: RefugeSectionPlacement) =>
+    draft.sections.flatMap((entry, index) => (placementOf(entry.id) === placement ? [index] : []));
+
+  const moveSection = (indices: readonly number[], position: number, delta: -1 | 1) => {
+    const fromIndex = indices[position];
+    const toIndex = indices[position + delta];
     if (fromIndex === undefined || toIndex === undefined) return;
     onChange(current => {
       const next = [...current.sections];
@@ -132,93 +133,98 @@ export function RefugePanelCard({ snapshot, draft, busy, onChange, onSave, onPub
             <RefugeChannelOptions channels={channels} current={draft.panelChannelId} emptyLabel="— aucun —" />
           </Select>
         </Field>
-
-        <Field label="Titre">
-          <Input
-            value={draft.title}
-            maxLength={catalog.limits.titleMaxLength}
-            onChange={event => onChange(current => ({ ...current, title: event.target.value }))}
-          />
-        </Field>
-      </div>
-
-      <div className="mt-3">
-        <Field label="Description">
-          <Textarea
-            rows={3}
-            value={draft.description}
-            maxLength={catalog.limits.descriptionMaxLength}
-            onChange={event => onChange(current => ({ ...current, description: event.target.value }))}
-          />
-        </Field>
       </div>
 
       <div className="mt-4">
         <p className="text-xs font-medium text-white/60">
-          Sections et boutons affichés ({catalog.limits.maxRows} lignes de {catalog.limits.maxButtonsPerRow} boutons au plus, imposé par Discord)
+          Sections et boutons affichés ({catalog.limits.maxRows} lignes au plus, menu des univers compris, et {catalog.limits.maxButtonsPerRow} boutons par ligne : imposé par Discord)
         </p>
-        <div className="mt-2.5 flex flex-col gap-2.5">
-          {visibleSectionIndices.map((sectionIndex, visiblePos) => {
-            const entry = draft.sections[sectionIndex];
-            const spec = catalog.sections.find(item => item.id === entry.id);
-            if (!spec) return null;
+        <div className="mt-2.5 flex flex-col gap-4">
+          {catalog.placements.map(placement => {
+            const indices = placementIndices(placement.id);
+            if (!indices.length) return null;
             return (
-              <div
-                key={entry.id}
-                className={`rounded-xl border border-white/10 bg-white/[0.03] p-3 transition ${entry.enabled ? '' : 'opacity-55'}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <CheckRow checked={entry.enabled} onChange={checked => toggleSection(entry.id, checked)}>
-                    <span className="font-semibold text-white">{spec.label}</span>
-                  </CheckRow>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={visiblePos === 0}
-                      onClick={() => moveSection(visiblePos, -1)}
-                      aria-label={`Monter ${spec.label}`}
-                      className="rounded-lg border border-white/10 p-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
-                    >
-                      <ArrowUp size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={visiblePos === visibleSectionIndices.length - 1}
-                      onClick={() => moveSection(visiblePos, 1)}
-                      aria-label={`Descendre ${spec.label}`}
-                      className="rounded-lg border border-white/10 p-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
-                    >
-                      <ArrowDown size={13} />
-                    </button>
-                  </div>
-                </div>
-                <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-2">
-                  {spec.buttons.map(button => (
-                    <CheckRow
-                      key={`${button.kind}-${button.key}`}
-                      checked={isButtonEnabled(button)}
-                      onChange={checked => toggleButton(button, checked)}
-                    >
-                      <span className="inline-flex flex-wrap items-center gap-1.5">
-                        <span>
-                          {button.emoji} {button.label}
-                        </span>
-                        {button.kind === 'activity' && (
-                          <span className="rounded-md border border-glow-violet/30 bg-glow-violet/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-200">
-                            Activity
-                          </span>
-                        )}
-                      </span>
-                    </CheckRow>
-                  ))}
+              <div key={placement.id}>
+                <p className="text-xs font-semibold uppercase tracking-wide text-white/75">{placement.label}</p>
+                <p className="mt-0.5 text-xs text-white/45">{placement.hint}</p>
+                <div className="mt-2 flex flex-col gap-2.5">
+                  {indices.map((sectionIndex, position) => {
+                    const entry = draft.sections[sectionIndex];
+                    const spec = catalog.sections.find(item => item.id === entry.id);
+                    if (!spec) return null;
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`rounded-xl border border-white/10 bg-white/[0.03] p-3 transition ${entry.enabled ? '' : 'opacity-55'}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <CheckRow checked={entry.enabled} onChange={checked => toggleSection(entry.id, checked)}>
+                            <span className="font-semibold text-white">
+                              {spec.emoji ? `${spec.emoji} ` : ''}
+                              {spec.label}
+                            </span>
+                          </CheckRow>
+                          {indices.length > 1 && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={position === 0}
+                                onClick={() => moveSection(indices, position, -1)}
+                                aria-label={`Monter ${spec.label}`}
+                                className="rounded-lg border border-white/10 p-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
+                              >
+                                <ArrowUp size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={position === indices.length - 1}
+                                onClick={() => moveSection(indices, position, 1)}
+                                aria-label={`Descendre ${spec.label}`}
+                                className="rounded-lg border border-white/10 p-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
+                              >
+                                <ArrowDown size={13} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-2">
+                          {spec.buttons.map(button => (
+                            <CheckRow
+                              key={`${button.kind}-${button.key}`}
+                              checked={isButtonEnabled(button)}
+                              onChange={checked => toggleButton(button, checked)}
+                            >
+                              <span className="inline-flex flex-wrap items-center gap-1.5">
+                                <span>
+                                  {button.emoji} {button.label}
+                                </span>
+                                {button.kind === 'activity' && (
+                                  <span className="rounded-md border border-glow-violet/30 bg-glow-violet/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-200">
+                                    Activity
+                                  </span>
+                                )}
+                              </span>
+                            </CheckRow>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );
           })}
         </div>
         <p className="mt-2.5 text-xs text-white/50">
-          Les boutons <span className="font-semibold text-violet-200">Activity</span> ouvrent directement la page correspondante du camp de base. Les autres répondent en privé au membre.
+          Les boutons <span className="font-semibold text-violet-200">Activity</span> ouvrent directement la page correspondante du camp de base. Les autres répondent en privé au membre, comme le menu des univers.
         </p>
+      </div>
+
+      <div className="mt-4 border-t border-white/10 pt-3">
+        <CheckRow checked={draft.ascensionRecordsEnabled} onChange={checked => onChange(current => ({ ...current, ascensionRecordsEnabled: checked }))}>
+          🧗 Bloc « Records Ascension » sous le panneau
+        </CheckRow>
+        <p className="mt-1.5 text-xs text-white/50">Record absolu et podium de chaque voie, mis à jour tout seul quand un nouveau chrono entre dans le top.</p>
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">

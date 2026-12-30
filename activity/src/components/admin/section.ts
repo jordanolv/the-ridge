@@ -8,10 +8,12 @@ export interface AdminSectionContext {
   session: Session;
   home: HomeSummary;
   navigate: Navigate;
+  page?: string;
 }
 
 export interface AdminSection {
   id: string;
+  aliases?: readonly string[];
   label: string;
   description: string;
   icon: LucideIcon;

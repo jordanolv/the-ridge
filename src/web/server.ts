@@ -13,6 +13,9 @@ import { ActivityLiveService } from '../features/activity/services/activity-live
 import fs from 'fs';
 import { BotClient } from '../bot/client';
 import { isActivityHost } from '../shared/config/features';
+import { jsonErrorHandler } from './middleware/json-error-handler';
+import { brandActivityIndex } from './activity-index';
+import { getBranding } from '../shared/config/branding';
 
 export function startWebServer(client: BotClient): void {
   const port = parseInt(process.env.WEB_PORT ?? '3001', 10);
@@ -32,9 +35,10 @@ export function startWebServer(client: BotClient): void {
 
   const activityDist = path.join(process.cwd(), 'activity', 'dist');
   const hasActivity = fs.existsSync(activityDist);
+  const activityIndex = hasActivity ? brandActivityIndex(fs.readFileSync(path.join(activityDist, 'index.html'), 'utf8'), getBranding().brandName) : null;
   if (hasActivity) app.use(express.static(activityDist, { index: false }));
   app.get('/', (req, res) => {
-    if (hasActivity && isActivityHost(req.hostname)) res.sendFile(path.join(activityDist, 'index.html'));
+    if (activityIndex && isActivityHost(req.hostname)) res.type('html').send(activityIndex);
     else res.redirect('/admin');
   });
 
@@ -46,6 +50,8 @@ export function startWebServer(client: BotClient): void {
   app.get('/admin', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin.html'));
   });
+
+  app.use(jsonErrorHandler);
 
   const server = app.listen(port, () => {
     console.log(

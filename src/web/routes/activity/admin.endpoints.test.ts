@@ -5,6 +5,7 @@ import express, { Router } from 'express';
 import UserModel from '../../../features/user/models/user.model';
 import BotLogModel from '../../../shared/logs/bot-log.model';
 import { CONFIGURED_ADMIN, fakeActivityClient, GUILD, realFetch, STRANGER, stubDiscordIdentity } from '../../../features/activity/testing/activity-fakes';
+import { bannerFile } from '../../../shared/discord/banners';
 import { mountActivityAdmin } from './admin.endpoints';
 import { ACTIVITY_ADMIN_PREFIX, registerActivityAdminEndpoints } from './admin/activity-admin-endpoints';
 import { fakeActivityAdminServices } from './admin/testing/admin-services-fakes';
@@ -61,11 +62,12 @@ async function server() {
   const listening = app.listen(0);
   await new Promise(resolve => listening.once('listening', resolve));
   const base = `http://127.0.0.1:${(listening.address() as AddressInfo).port}`;
+  const raw = (path: string, token: string) => realFetch(`${base}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   const call = async (method: string, path: string, token?: string) => {
     const response = await realFetch(`${base}${path}`, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} });
     return { status: response.status, cache: response.headers.get('cache-control'), body: await response.json().catch(() => null) };
   };
-  return { call, close: () => listening.close() };
+  return { call, raw, close: () => listening.close() };
 }
 
 test('l’espace admin de l’Activity sert au moins la vue d’ensemble et les logs', () => {
@@ -184,6 +186,27 @@ test('cadeau de Noël : routes admin protégées, statut puis publication et ret
     const removed = await call('DELETE', '/api/activity/admin/christmas-gift', 'jeton-ada');
     assert.equal(removed.body.removed, true);
     assert.equal(removed.body.message.published, false);
+  } finally {
+    close();
+  }
+});
+
+test('aperçus Discord : les messages à bannière, la journée de l’Arène et leurs pièces jointes, servies à l’admin seulement', async () => {
+  const { call, raw, close } = await server();
+  try {
+    const response = await call('GET', '/api/activity/admin/discord-previews', 'jeton-ada');
+    assert.equal(response.status, 200);
+    assert.equal(response.cache, 'no-store');
+    const previews = response.body.previews as { id: string; messages: { attachments: { name: string; url: string }[] }[] }[];
+    assert.deepEqual(previews.map(preview => preview.id), ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming', 'annonce-photos', 'daily', 'aide']);
+
+    const [attachment] = previews[0].messages[0].attachments;
+    const image = await raw(attachment.url, 'jeton-ada');
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/jpeg');
+    assert.equal(Buffer.from(await image.arrayBuffer()).length, bannerFile('refuge').data.length);
+    assert.equal((await raw(attachment.url, 'jeton-bob')).status, 403);
+    assert.equal((await raw('/api/activity/admin/discord-previews/refuge/attachments/inconnue.jpg', 'jeton-ada')).status, 404);
   } finally {
     close();
   }

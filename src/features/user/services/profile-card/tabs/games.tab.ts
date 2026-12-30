@@ -3,16 +3,19 @@ import type { ResultGame } from '../../../../arcade/results/models/game-result.m
 import { card } from '../components/card';
 import { MUTED, SHRINK_TO_FIT, SOFT, titledPanel, type Child } from '../components/panel';
 import { meter } from '../components/progress-bar';
+import { display } from '../../../../../shared/visual-identity/nodes';
 import { box, text, type CardNode } from '../engine/elements';
 import { formatDate, formatNumber } from '../engine/format';
 import { rect, type Rect } from '../engine/geometry';
 import type { ThemeStyle } from '../engine/themes';
 import { defineTab } from './tab';
 
+export type { ResultGame };
+
 const COLUMN_WIDTH = 344;
 const column = (i: number) => 28 + i * (COLUMN_WIDTH + 22);
 
-const PANELS = {
+export const PANELS = {
   duels: [0, 1, 2, 3].map(i => rect(column(i), 28, COLUMN_WIDTH, 200)),
   servers: [0, 1, 2, 3].map(i => rect(column(i), 250, COLUMN_WIDTH, 200)),
   quiz: rect(28, 472, 710, 400),
@@ -21,21 +24,21 @@ const PANELS = {
 
 const LAYOUT = { id: 'jeux', panels: [...PANELS.duels, ...PANELS.servers, PANELS.quiz, PANELS.record] };
 
-const DUELS = [
+export const DUELS = [
   { key: 'shifumi', title: '✊ Shifumi' },
   { key: 'puissance4', title: '🔴 Puissance 4' },
   { key: 'morpion', title: '⭕ Morpion' },
   { key: 'battle', title: '⚔️ Battle' },
 ] as const;
 
-const SERVER_GAMES: { key: ResultGame; title: string; wins: string; attempts: string }[] = [
+export const SERVER_GAMES: { key: ResultGame; title: string; wins: string; attempts: string }[] = [
   { key: 'bingo', title: '🎯 Bingo', wins: 'victoires', attempts: 'coups joués' },
   { key: 'justePrix', title: '💰 Juste Prix', wins: 'victoires', attempts: 'manches jouées' },
   { key: 'avalanche', title: '🏔️ Avalanche', wins: 'victoires', attempts: 'parties jouées' },
   { key: 'enigme', title: '🧩 Énigme', wins: 'podiums en or', attempts: 'énigmes tentées' },
 ];
 
-interface Score {
+export interface Score {
   wins: number;
   losses: number;
   attempts: number;
@@ -48,21 +51,21 @@ export interface GamesData {
 }
 
 const score = (stats?: Partial<Score>): Score => ({ wins: stats?.wins ?? 0, losses: stats?.losses ?? 0, attempts: stats?.attempts ?? 0 });
-const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+export const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 function headline(value: string, label: string): CardNode {
   return box(
     { alignItems: 'baseline', gap: 10 },
-    text({ fontSize: 46, fontWeight: 900, color: 'white', ...SHRINK_TO_FIT }, value),
-    text({ fontSize: 18, color: MUTED }, label),
+    text({ ...display(54, { lineHeight: 1.05 }), ...SHRINK_TO_FIT }, value),
+    text({ fontSize: 18, ...MUTED, whiteSpace: 'nowrap' }, label),
   );
 }
 
 function detail(label: string, value: string): CardNode {
   return box(
     { justifyContent: 'space-between', fontSize: 17 },
-    text({ color: MUTED }, label),
-    text({ color: SOFT, fontWeight: 700 }, value),
+    text(MUTED, label),
+    text({ ...SOFT, fontWeight: 700 }, value),
   );
 }
 
@@ -75,7 +78,7 @@ function duelPanel(r: Rect, theme: ThemeStyle, title: string, s: Score): CardNod
     headline(formatNumber(s.wins), s.wins > 1 ? 'victoires' : 'victoire'),
     box(
       { flexDirection: 'column', gap: 8, marginTop: 'auto' },
-      box({ alignItems: 'center', gap: 12 }, meter(played > 0 ? s.wins / played : 0, theme.accent), text({ fontSize: 17, fontWeight: 700, color: SOFT }, `${percent(s.wins, played)} %`)),
+      box({ alignItems: 'center', gap: 12 }, meter(played > 0 ? s.wins / played : 0, theme.accent), text({ ...display(20), whiteSpace: 'nowrap' }, `${percent(s.wins, played)} %`)),
       detail('Défaites', formatNumber(s.losses)),
     ),
   );
@@ -150,7 +153,7 @@ export const gamesTab = defineTab<GamesData>({
         box(
           { flexDirection: 'column', justifyContent: 'space-around', flexGrow: 1 },
           headline(formatNumber(quiz.correct), quiz.correct > 1 ? 'bonnes réponses' : 'bonne réponse'),
-          box({ alignItems: 'center', gap: 12 }, meter(quiz.answered > 0 ? quiz.correct / quiz.answered : 0, style.accent, 14), text({ fontSize: 18, fontWeight: 700, color: SOFT }, `${percent(quiz.correct, quiz.answered)} % de réussite`)),
+          box({ alignItems: 'center', gap: 12 }, meter(quiz.answered > 0 ? quiz.correct / quiz.answered : 0, style.accent, 14), text({ ...display(22), whiteSpace: 'nowrap' }, `${percent(quiz.correct, quiz.answered)} % de réussite`)),
           detail('Questions répondues', formatNumber(quiz.answered)),
           detail('Bonnes réponses cette semaine', formatNumber(quiz.weekly)),
           detail('Série en cours', formatNumber(quiz.streak)),

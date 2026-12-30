@@ -1,20 +1,25 @@
-import path from 'path';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
+import type { User } from 'discord.js';
 import { BotClient } from '../../bot/client';
 import { ActivityAuthService } from '../../features/activity/services/activity-auth.service';
 import type { ActivityConfig } from '../../features/activity/activity.types';
 import { getBranding } from '../../shared/config/branding';
 import { getInstanceFeatures } from '../../shared/config/features';
-import { defaultTheme } from '../../features/user/services/profile-card/engine/themes';
+import { CREAM } from '../../shared/visual-identity/palette';
+import { mountainMark } from '../../shared/visual-identity/marks';
 import { fetchImage } from '../../features/user/services/profile-card/engine/remote-image';
 import { registerActivityEndpoints } from './activity/activity-endpoints';
 
 const MAPBOX_PROXY = '/api/activity/mapbox/';
 
-const BRAND_ASSETS: Record<string, () => string> = {
-  logo: () => path.join(process.cwd(), 'assets/profile-card/logo.png'),
-  background: () => defaultTheme().background,
-};
+async function sendAvatar(res: Response, user: User | null): Promise<void> {
+  const image = user ? await fetchImage(user.displayAvatarURL({ extension: 'png', size: 256 })) : null;
+  if (!image) {
+    res.sendStatus(404);
+    return;
+  }
+  res.set('Cache-Control', 'public, max-age=600').type('png').send(image);
+}
 
 /**
  * API de l'Activity Discord. Tout passe par ce domaine, y compris les images : la CSP
@@ -43,23 +48,14 @@ export default function activityRoute(client: BotClient): Router {
     res.json({ access_token: accessToken });
   });
 
-  router.get('/api/activity/brand/:asset', (req, res) => {
-    const file = BRAND_ASSETS[req.params.asset];
-    if (!file) {
-      res.sendStatus(404);
-      return;
-    }
-    res.set('Cache-Control', 'public, max-age=3600').sendFile(file());
+  router.get('/api/activity/brand/logo', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600').type('svg').send(mountainMark(CREAM));
   });
 
+  router.get('/api/activity/brand/avatar', (_req, res) => sendAvatar(res, client.user));
+
   router.get('/api/activity/avatar/:userId', async (req, res) => {
-    const user = await client.users.fetch(req.params.userId).catch(() => null);
-    const image = user ? await fetchImage(user.displayAvatarURL({ extension: 'png', size: 256 })) : null;
-    if (!image) {
-      res.sendStatus(404);
-      return;
-    }
-    res.set('Cache-Control', 'public, max-age=600').type('png').send(image);
+    sendAvatar(res, await client.users.fetch(req.params.userId).catch(() => null));
   });
 
   registerActivityEndpoints(router, { client });

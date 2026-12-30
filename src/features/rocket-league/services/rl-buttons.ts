@@ -4,7 +4,7 @@ import { RegistrationAction } from './rl-tournament.service';
 import { tournamentComponents } from './rl-views';
 import { parseShopButtonId, shopMessage } from './rl-shop.views';
 import { reopenArchivedThread } from './rl-channels';
-import { shopLogo } from './rl-shop.logo';
+import { shopThumbnail } from './rl-shop.logo';
 import { RlServices } from './rl.services';
 import { describeError } from '../../../shared/utils/describe-error';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
@@ -44,14 +44,14 @@ export async function handleShopButton(interaction: ButtonInteraction, services:
   const target = parseShopButtonId(interaction.customId);
   if (!target) return;
   await interaction.deferUpdate();
-  const view = await services.shop.view(target.snapshotId, target.sectionIndex);
+  const view = await services.shop.view(target.snapshotId, target.sectionIndex, interaction.message?.interactionMetadata?.user.id);
   if (!view) {
     await interaction.followUp({ content: 'Cette boutique n\'est plus disponible.', flags: MessageFlags.Ephemeral });
     return;
   }
   await reopenArchivedThread(interaction.channel);
   const inThread = interaction.channel?.isThread() ?? false;
-  const message = shopMessage(view, await shopLogo(), { includeActivityButton: !inThread });
+  const message = shopMessage(view, shopThumbnail(interaction.client), { includeActivityButton: !inThread });
   await interaction.editReply({
     content: null,
     ...message,

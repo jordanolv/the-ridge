@@ -1,4 +1,5 @@
 import GameResultModel, { GameResult, ResultGame } from '../models/game-result.model';
+import { isDuplicateKeyError } from '../../../../shared/utils/mongo';
 
 export interface Champion {
   userId: string;
@@ -9,6 +10,12 @@ export interface Champion {
 export class GameResultRepository {
   static async record(game: ResultGame, userId: string, rank = 1, details: GameResult['details'] = {}): Promise<void> {
     await GameResultModel.create({ game, userId, rank, details });
+  }
+
+  static async recordOnce(game: ResultGame, userId: string, ref: string, rank = 1, details: GameResult['details'] = {}): Promise<void> {
+    await GameResultModel.create({ game, userId, rank, details, ref }).catch(error => {
+      if (!isDuplicateKeyError(error)) throw error;
+    });
   }
 
   /** Victoires (rang 1) par joueur sur une période, triées. */

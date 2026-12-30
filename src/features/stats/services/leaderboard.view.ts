@@ -35,7 +35,7 @@ const TYPE_CONFIG: Record<LeaderboardType, TypeConfig> = {
   arcade:    { label: 'Arcade',        emoji: '🎮', color: 0x2ecc71, format: v => `${v} victoire${v > 1 ? 's' : ''}` },
   streak:    { label: 'Streak',        emoji: '🔥', color: 0xe74c3c, format: v => `${v} jour${v > 1 ? 's' : ''}` },
   parties:   { label: 'Soirées',       emoji: '🎉', color: 0xf39c12, format: v => `${v} soirée${v > 1 ? 's' : ''}` },
-  mountains: { label: 'Peak Hunters',  emoji: '🏔️', color: 0x1e8d73, format: v => `${v} montagne${v > 1 ? 's' : ''}` },
+  mountains: { label: 'Expédition',    emoji: '🏔️', color: 0x1e8d73, format: v => `${v} montagne${v > 1 ? 's' : ''}` },
 };
 
 function getArcadeWins(user: any): number {

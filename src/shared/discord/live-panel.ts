@@ -1,7 +1,6 @@
-import type { ContainerBuilder } from 'discord.js';
-import type { PanelMessages } from './panel-messages';
+import type { PanelContent, PanelMessages } from './panel-messages';
 
-export type PanelRender = () => Promise<ContainerBuilder | null>;
+export type PanelRender = () => Promise<PanelContent | null>;
 
 export interface LivePanelDeps {
   messages: Pick<PanelMessages, 'post' | 'edit'>;

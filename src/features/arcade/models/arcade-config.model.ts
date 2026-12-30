@@ -3,6 +3,10 @@ import { prop } from '@typegoose/typegoose';
 class ArcadeGameStats {
   @prop({ default: 0 })
   totalGames!: number;
+
+  /** Parties déjà comptées par `incrementTotalGamesOnce` (les plus récentes). */
+  @prop({ type: () => [String], default: undefined })
+  receipts?: string[];
 }
 
 class GameConfig {
@@ -11,6 +15,11 @@ class GameConfig {
 
   @prop({ type: () => ArcadeGameStats, default: () => ({ totalGames: 0 }) })
   stats!: ArcadeGameStats;
+}
+
+class BingoGameConfig extends GameConfig {
+  @prop()
+  cooldownSeconds?: number;
 }
 
 export class ArcadeConfig {
@@ -26,8 +35,8 @@ export class ArcadeConfig {
   @prop({ type: () => GameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
   battle!: GameConfig;
 
-  @prop({ type: () => GameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
-  bingo!: GameConfig;
+  @prop({ type: () => BingoGameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
+  bingo!: BingoGameConfig;
 
   @prop({ type: () => GameConfig, default: () => ({ enabled: true, stats: { totalGames: 0 } }) })
   justePrix!: GameConfig;

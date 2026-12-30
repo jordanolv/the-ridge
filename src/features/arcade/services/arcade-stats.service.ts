@@ -60,6 +60,15 @@ export class ArcadeStatsService {
     );
   }
 
+  static async incrementTotalGamesOnce(gameName: ArcadeGameName, receipt: string): Promise<void> {
+    const stats = `features.arcade.${gameName}.stats`;
+    await AppConfigModel.updateOne({}, { $inc: { [`${stats}.totalGames`]: 0 } }, { upsert: true });
+    await AppConfigModel.updateOne(
+      { [`${stats}.receipts`]: { $ne: receipt } },
+      { $inc: { [`${stats}.totalGames`]: 1 }, $push: { [`${stats}.receipts`]: { $each: [receipt], $slice: -50 } } },
+    );
+  }
+
   /** Incrément atomique du compteur global de parties (crée le chemin s'il manque) */
   static async incrementTotalGames(gameName: ArcadeGameName): Promise<void> {
     await AppConfigModel.updateOne(

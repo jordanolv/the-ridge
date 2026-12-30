@@ -8,6 +8,7 @@ import type { BotClient } from '../../../bot/client';
 import { CONFIGURED_ADMIN, fakeActivityClient, GUILD, realFetch, STRANGER, stubDiscordIdentity } from '../../../features/activity/testing/activity-fakes';
 import { CHANNEL_A } from '../../../features/refuge/testing/refuge-fakes';
 import { HUB_CHANNEL } from '../../../features/games-hub/testing/games-hub-fakes';
+import { DEFAULT_GAMES_HUB_SETTINGS } from '../../../features/games-hub/games-hub.types';
 import refugeRoute from '../refuge.route';
 import { mountActivityAdmin } from './admin.endpoints';
 import type { ActivityAdminServices } from './admin/activity-admin-services';
@@ -144,11 +145,11 @@ test('le Refuge de l’Activity sert exactement la même logique que le dashboar
   assert.equal(web.status, 200);
   assert.deepEqual(activity.body, web.body);
 
-  const saved = await asAdmin('PUT', '/api/activity/admin/refuge/config', { panelChannelId: CHANNEL_A, title: 'Le Refuge du camp' });
+  const saved = await asAdmin('PUT', '/api/activity/admin/refuge/config', { panelChannelId: CHANNEL_A, contextualButtonsEnabled: false });
   assert.equal(saved.status, 200);
-  assert.equal(saved.body.config.title, 'Le Refuge du camp');
+  assert.equal(saved.body.config.contextualButtonsEnabled, false);
   assert.deepEqual(saved.body.panelSync, { outcome: 'none' });
-  assert.equal((await call('GET', '/api/refuge/config', webToken)).body.config.title, 'Le Refuge du camp');
+  assert.equal((await call('GET', '/api/refuge/config', webToken)).body.config.contextualButtonsEnabled, false);
 
   const unknownChannel = await asAdmin('PUT', '/api/activity/admin/refuge/config', { panelChannelId: '999999999999999990' });
   assert.equal(unknownChannel.status, 400);
@@ -170,7 +171,7 @@ test('Salon Jeux : choix du salon, publication du panneau et nettoyage immédiat
 
   const saved = await asAdmin('PUT', '/api/activity/admin/games-hub/config', { channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
   assert.equal(saved.status, 200);
-  assert.deepEqual(saved.body.config, { channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
+  assert.deepEqual(saved.body.config, { ...DEFAULT_GAMES_HUB_SETTINGS, channelId: HUB_CHANNEL, midnightCleanupEnabled: false });
 
   const published = await asAdmin('POST', '/api/activity/admin/games-hub/panel/publish');
   assert.equal(published.body.outcome, 'created');

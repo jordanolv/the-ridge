@@ -1,5 +1,6 @@
 import { refugeConfig } from '../../features/refuge/services/refuge.runtime';
 import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeHighlights } from '../../features/refuge/refuge.types';
+import { dailyCardContextOf, type DailyCardContext } from './refuge-daily-card';
 
 export type { RefugeActionKey, RefugeHighlights };
 
@@ -23,4 +24,9 @@ export async function loadRefugeHighlightSettings(guildId: string): Promise<Refu
     activityChannelId: channels.activityChannelId.channelId,
     rocketLeagueChannelId: channels.rocketLeagueChannelId.channelId,
   };
+}
+
+export async function dailyCardContext(guildId: string | null, inThread: boolean): Promise<DailyCardContext> {
+  const settings = guildId ? await refugeConfig.load(guildId).then(config => config.settings, () => null) : null;
+  return dailyCardContextOf(settings, inThread);
 }

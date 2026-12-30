@@ -163,6 +163,8 @@ export interface PeakHuntersGateway {
   totalMountains(): number;
   mountainById(id: string): PeakHuntersMountain | undefined;
   userCollection(userId: string): Promise<PeakHuntersCollectionEntry[]>;
+  /** `true` si la montagne entre dans la collection, `false` si elle y était déjà : un rejeu ne pousse rien. */
+  unlockMountain(userId: string, mountainId: string, at: Date): Promise<boolean>;
   packStock(userId: string): Promise<PeakHuntersPackStock>;
   grantPacks(userId: string, tier: ExpeditionTier, quantity: number): Promise<void>;
   /** Packs et expéditions offerts, crédités une seule fois par reçu, sans le journal d'achat de la boutique. */

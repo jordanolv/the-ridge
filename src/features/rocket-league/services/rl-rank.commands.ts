@@ -18,7 +18,7 @@ export class RlRankCommands {
       return;
     }
     await interaction.deferReply();
-    const result = await this.cards.rank(interaction, target.id);
+    const result = await this.cards.rank(interaction, target.id, interaction.user.id);
     if (result.status === 'not-linked') {
       await interaction.editReply(self
         ? 'Tu n\'as pas encore lié ton compte Epic : `/rl lier pseudo:<ton pseudo Epic>`.'
@@ -34,7 +34,7 @@ export class RlRankCommands {
       return;
     }
     await interaction.deferReply();
-    await this.answer(interaction, await this.cards.leaderboard(), 'rl-leaderboard');
+    await this.answer(interaction, await this.cards.leaderboard(interaction.user.id), 'rl-leaderboard');
   }
 
   private async answer(interaction: ChatInputCommandInteraction, result: RlCardResult, publication: ContextualPublication): Promise<void> {

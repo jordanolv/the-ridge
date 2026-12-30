@@ -1,47 +1,27 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { Renderer, type Node } from '@takumi-rs/core';
+import { getBranding } from '../../../shared/config/branding';
+import { BODY_FONT, ridgeFontFiles } from '../../../shared/visual-identity/fonts';
+import { mountainMark, paperTexture, summitSticker, SUMMIT_STICKER_RATIO } from '../../../shared/visual-identity/marks';
+import { box, display, image, ONE_LINE, SLANT, slashLabel, tag, text, type CardNode, type Child, type Style } from '../../../shared/visual-identity/nodes';
+import { CREAM, INK, over, PAPER, rgba, SKY } from '../../../shared/visual-identity/palette';
 
-export type Style = Record<string, string | number>;
+export { box, display, image, ONE_LINE, rgba, SLANT, tag, text, type CardNode, type Style };
 
-export type CardNode =
-  | { type: 'container'; style: Style; children: CardNode[] }
-  | { type: 'text'; text: string; style: Style }
-  | { type: 'image'; src: Buffer | string; style: Style };
+export const TEXT = INK;
+export const SOFT = rgba(INK, 0.78);
+export const MUTED = rgba(INK, 0.56);
+export const RIDGE_ACCENT = SKY;
+export const STAGE = '#17181C';
+export const FRAME = rgba(INK, 0.3);
 
-export const box = (style: Style, ...children: (CardNode | null | false)[]): CardNode => ({
-  type: 'container',
-  style: { display: 'flex', ...style },
-  children: children.filter((child): child is CardNode => Boolean(child)),
-});
-export const text = (style: Style, content: string): CardNode => ({ type: 'text', text: content, style });
-export const image = (src: Buffer | string, style: Style): CardNode => ({ type: 'image', src, style });
-
-export const FONT_FAMILY = 'Roboto';
-export const RIDGE_SKY = 'linear-gradient(135deg, #a9d8f5 0%, #d4e7f5 50%, #9fc9ec 100%)';
-export const RIDGE_PANEL = 'rgba(52, 59, 71, 0.6)';
-export const RIDGE_ART = 'rgba(30, 40, 55, 0.45)';
-export const RIDGE_BORDER = '1.5px solid rgba(255, 255, 255, 0.18)';
-export const RIDGE_BLUR = 'blur(14px)';
-export const RIDGE_ACCENT = '#55CCFC';
-export const TEXT = '#ffffff';
-export const SOFT = 'rgba(255, 255, 255, 0.85)';
-export const MUTED = 'rgba(255, 255, 255, 0.55)';
-export const ONE_LINE: Style = { whiteSpace: 'nowrap', textFit: 'shrink' };
-export const RADIUS = 12;
-
-export function rgba(hex: string, alpha: number): string {
-  const value = parseInt(hex.replace('#', ''), 16);
-  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
-}
-
-export const panel: Style = { borderRadius: RADIUS, backgroundColor: RIDGE_PANEL, border: RIDGE_BORDER, backdropFilter: RIDGE_BLUR };
+/** Sans coin arrondi, Takumi ne borne pas le dégradé de fond d'un panneau : 1 px suffit à le découper. */
+export const panel: Style = { backgroundColor: over(INK, 0.04, '#F7F0E4', 0.9), border: `1px solid ${FRAME}`, borderRadius: 1 };
 
 export function coin(size: number): CardNode {
   return box(
     {
-      width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
-      backgroundImage: 'linear-gradient(135deg, #ffe08a 0%, #f2b233 100%)', border: '2px solid #b77d12',
+      width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+      backgroundImage: 'linear-gradient(135deg, #ffe08a 0%, #f2b233 100%)', border: `2px solid ${INK}`,
     },
     box({ width: size * 0.45, height: size * 0.45, borderRadius: size, border: '2px solid rgba(120, 70, 0, 0.55)' }),
   );
@@ -49,39 +29,76 @@ export function coin(size: number): CardNode {
 
 export function chip(label: string, background: string, color: string, fontSize = 14): CardNode {
   return box(
-    { padding: '5px 10px', borderRadius: 8, backgroundColor: background },
-    text({ fontSize, fontWeight: 900, color, letterSpacing: 1 }, label),
+    { padding: '3px 10px', backgroundColor: background, transform: SLANT },
+    text({ ...display(fontSize), color, letterSpacing: 1, whiteSpace: 'nowrap' }, label.toLocaleUpperCase('fr-FR')),
   );
 }
 
-export function sceneNode(width: number, height: number, background: string | null, content: CardNode): CardNode {
+export function highlight(label: string, fontSize: number, maxWidth: number): CardNode {
   return box(
-    { position: 'relative', width, height, fontFamily: FONT_FAMILY, backgroundImage: RIDGE_SKY },
-    background ? image(background, { position: 'absolute', left: 0, top: 0, width, height, objectFit: 'cover' }) : null,
+    { backgroundColor: SKY, padding: '0 8px', maxWidth, transform: 'rotate(-1.5deg)' },
+    text({ ...display(fontSize), color: INK, ...ONE_LINE, maxWidth: maxWidth - 16 }, label),
+  );
+}
+
+export const HEADER_HEIGHT = 184;
+const STICKER_HEIGHT = HEADER_HEIGHT + 36;
+const STICKER_WIDTH = Math.round(STICKER_HEIGHT * SUMMIT_STICKER_RATIO);
+const EMBLEM_SIZE = 112;
+
+export function emblemSquare(content: CardNode, size = EMBLEM_SIZE): CardNode {
+  return box(
+    { width: size, height: size, flexShrink: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderLeft: `4px solid ${SKY}`, backgroundColor: rgba(INK, 0.12) },
     content,
   );
 }
 
-const FONTS = [
-  { weight: 400, file: 'Roboto-Regular.ttf' },
-  { weight: 700, file: 'Roboto-Bold.ttf' },
-  { weight: 900, file: 'Roboto-Black.ttf' },
-] as const;
+export function header(kicker: string, title: string, subtitle: string, emblem: CardNode | null, width: number): CardNode {
+  const textWidth = width - STICKER_WIDTH * 0.72 - (emblem ? EMBLEM_SIZE + 26 : 0);
+  return box(
+    { position: 'relative', height: HEADER_HEIGHT, alignItems: 'center', gap: 26, flexShrink: 0 },
+    image(summitSticker(), { position: 'absolute', right: -40, bottom: -32, width: STICKER_WIDTH, height: STICKER_HEIGHT }),
+    emblem && emblemSquare(emblem),
+    box(
+      { flexDirection: 'column', minWidth: 0, maxWidth: textWidth, gap: 4 },
+      slashLabel(kicker, { size: 18, color: MUTED }),
+      box(
+        { alignItems: 'flex-end', transform: SLANT, maxWidth: textWidth, paddingLeft: 6 },
+        text({ ...display(88, { lineHeight: 1.02 }), color: INK, ...ONE_LINE, flexShrink: 1, minWidth: 0 }, title.toLocaleUpperCase('fr-FR')),
+        text({ ...display(88, { lineHeight: 1.02 }), color: SKY, flexShrink: 0 }, '.'),
+      ),
+      subtitle ? text({ fontSize: 22, color: SOFT, ...ONE_LINE, maxWidth: textWidth }, subtitle) : null,
+    ),
+  );
+}
 
-export const BACKGROUND_SRC = 'ridge:background';
+export function footer(left: Child): CardNode {
+  return box(
+    { height: 76, alignItems: 'center', justifyContent: 'space-between', padding: '0 28px', backgroundColor: INK, color: CREAM, flexShrink: 0, gap: 20 },
+    box({ alignItems: 'center', minWidth: 0, flexShrink: 1 }, left ?? null),
+    box(
+      { alignItems: 'center', gap: 12, flexShrink: 0 },
+      image(mountainMark(CREAM), { width: 52, height: 27 }),
+      text({ ...display(24), letterSpacing: 1.5 }, getBranding().brandName.toLocaleUpperCase('fr-FR')),
+    ),
+  );
+}
 
-const asset = (...parts: string[]) => path.join(process.cwd(), 'assets', ...parts);
+export function sceneNode(width: number, height: number, content: CardNode): CardNode {
+  return box(
+    { position: 'relative', width, height, fontFamily: BODY_FONT, color: INK, backgroundColor: PAPER, overflow: 'hidden' },
+    image(paperTexture(), { position: 'absolute', left: 0, top: 0, width, height, objectFit: 'cover' }),
+    content,
+  );
+}
 
 async function createRenderer(): Promise<Renderer> {
   const renderer = new Renderer();
-  for (const font of FONTS) {
-    await renderer.registerFont({ name: FONT_FAMILY, weight: font.weight, data: await readFile(asset('fonts', font.file)) });
-  }
+  for (const font of ridgeFontFiles()) await renderer.registerFont(font);
   return renderer;
 }
 
 let renderer: Promise<Renderer> | null = null;
-let background: Promise<Buffer | null> | null = null;
 
 export function ridgeRenderer(): Promise<Renderer> {
   if (!renderer) {
@@ -91,14 +108,8 @@ export function ridgeRenderer(): Promise<Renderer> {
   return renderer;
 }
 
-export function ridgeBackground(): Promise<Buffer | null> {
-  background ??= readFile(asset('cards', 'classique.svg')).catch(() => null);
-  return background;
-}
-
-export async function renderCard(build: (background: string | null) => CardNode, width: number, height: number): Promise<Buffer> {
-  const [instance, sky] = await Promise.all([ridgeRenderer(), ridgeBackground()]);
-  const images = sky ? [{ src: BACKGROUND_SRC, data: sky }] : [];
-  const png = await instance.render(build(sky ? BACKGROUND_SRC : null) as Node, { width, height, format: 'png', images });
+export async function renderCard(node: CardNode, width: number, height: number): Promise<Buffer> {
+  const instance = await ridgeRenderer();
+  const png = await instance.render(node as Node, { width, height, format: 'png' });
   return Buffer.from(png);
 }

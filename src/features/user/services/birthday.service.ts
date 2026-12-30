@@ -10,7 +10,7 @@ import {
 } from 'discord.js';
 import { toZonedTime } from 'date-fns-tz';
 import UserModel from '../models/user.model';
-import { UserMountainsRepository } from '../../peak-hunters/repositories/user-mountains.repository';
+import { awardExpeditions } from '../../peak-hunters/services/expedition.service';
 import { LogService } from '../../../shared/logs/logs.service';
 import { rc } from '../../../shared/economy/currency';
 import { getBranding } from '../../../shared/config/branding';
@@ -35,12 +35,14 @@ export async function sendBirthdayAnnouncement(
 
   const moneyGift = BIRTHDAY_MONEY_GIFT;
 
-  await Promise.all([
-    UserModel.updateOne({ discordId }, { $inc: { 'profil.money': moneyGift } }),
-    UserMountainsRepository.addExpeditions(discordId, BIRTHDAY_EXPEDITIONS),
-  ]);
+  await UserModel.updateOne({ discordId }, { $inc: { 'profil.money': moneyGift } });
+  const expeditions = await awardExpeditions(discordId, BIRTHDAY_EXPEDITIONS, { tier: 'sentier', reason: 'Cadeau anniversaire — expéditions converties' });
+  const expeditionsLine =
+    expeditions.tiers.length > 0
+      ? `🗺️ **+${BIRTHDAY_EXPEDITIONS} expéditions** pour découvrir des montagnes`
+      : `🗺️ ${BIRTHDAY_EXPEDITIONS} expéditions converties ${expeditions.summary}`;
   await LogService.economy(discordId, moneyGift, 'Cadeau anniversaire', 'Birthday');
-  await LogService.info(`<@${discordId}> a reçu **${BIRTHDAY_EXPEDITIONS} expéditions** 🗺️ pour son anniversaire 🎂`, { feature: 'Birthday', title: '🗺️ Expéditions gagnées' });
+  await LogService.info(`<@${discordId}> a reçu ${expeditionsLine} pour son anniversaire 🎂`, { feature: 'Birthday', title: '🗺️ Expéditions gagnées' });
 
   const container = new ContainerBuilder()
     .setAccentColor(0xdac1ff)
@@ -67,7 +69,7 @@ export async function sendBirthdayAnnouncement(
         [
           '### 🎁 Cadeaux du jour',
           `-# **+${moneyGift}** ${rc()} ajoutés à ton solde`,
-          `-# 🗺️ **+${BIRTHDAY_EXPEDITIONS} expéditions** pour découvrir des montagnes`,
+          `-# ${expeditionsLine}`,
         ].join('\n')
       ),
     );

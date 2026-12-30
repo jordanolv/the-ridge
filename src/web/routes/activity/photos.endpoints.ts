@@ -61,7 +61,7 @@ export const photosEndpoints = (serviceFor: (client: BotClient) => MemberPhotosS
         res.status(403).json({ error: 'Réservé à la personne chargée de la validation' });
         return;
       }
-      sendPhoto(res, await photos.reviewFile(me(res), userParam(req), req.params.slot));
+      sendPhoto(res, await photos.reviewFile(me(res), userParam(req), req.params.slot, req.query.v));
     });
     router.post(`${BASE}/review/:userId/decision`, ...guard, async (req, res) => send(res, await photos.decide(me(res), userParam(req), req.body)));
 

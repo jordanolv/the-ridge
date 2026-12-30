@@ -1,4 +1,7 @@
-import { box, text, type CardNode } from '../engine/elements';
+import { display, SLANT } from '../../../../../shared/visual-identity/nodes';
+import { INK, MEDALS } from '../../../../../shared/visual-identity/palette';
+import { box, rgba, text, type CardNode } from '../engine/elements';
+import { formatNumber } from '../engine/format';
 import { sanitizeText, truncateToWidth } from '../engine/text';
 import { MUTED, SOFT } from './panel';
 
@@ -9,7 +12,13 @@ export interface RankingRow {
   highlighted: boolean;
 }
 
-const MEDALS: Record<number, string> = { 1: '#f1c40f', 2: '#bdc3c7', 3: '#cd7f32' };
+function place(rank: number): CardNode {
+  const medal = MEDALS[rank - 1];
+  return box(
+    { width: 44, height: 28, flexShrink: 0, alignItems: 'center', justifyContent: 'center', transform: SLANT, ...(medal ? { backgroundColor: medal } : {}) },
+    text({ ...display(17), ...(medal ? { color: INK } : MUTED) }, `#${rank}`),
+  );
+}
 
 export function ranking(rows: RankingRow[], width: number, accent: string): CardNode {
   const nameWidth = width - 190;
@@ -22,13 +31,12 @@ export function ranking(rows: RankingRow[], width: number, accent: string): Card
           height: 40,
           padding: '0 14px',
           gap: 14,
-          borderRadius: 10,
-          backgroundColor: row.highlighted ? `${accent}33` : 'rgba(255,255,255,0.04)',
-          border: row.highlighted ? `1.5px solid ${accent}` : '1.5px solid transparent',
+          backgroundColor: row.highlighted ? rgba(accent, 0.22) : 'transparent',
+          borderLeft: `4px solid ${row.highlighted ? accent : 'transparent'}`,
         },
-        text({ width: 56, fontSize: 18, fontWeight: 900, color: MEDALS[row.rank] ?? MUTED }, `#${row.rank}`),
-        text({ flexGrow: 1, fontSize: 18, fontWeight: row.highlighted ? 700 : 400, color: SOFT, whiteSpace: 'nowrap' }, truncateToWidth(sanitizeText(row.name), nameWidth, 18, row.highlighted ? 700 : 400)),
-        text({ fontSize: 18, fontWeight: 700, color: 'white' }, row.value),
+        place(row.rank),
+        text({ flexGrow: 1, fontSize: 18, fontWeight: row.highlighted ? 700 : 400, ...SOFT, whiteSpace: 'nowrap' }, truncateToWidth(sanitizeText(row.name), nameWidth, 18, row.highlighted ? 700 : 400)),
+        text({ ...display(21) }, row.value),
       ),
     ),
   );
@@ -38,12 +46,12 @@ export function ranking(rows: RankingRow[], width: number, accent: string): Card
 export function rankLine(label: string, rank: number | null, total: number, detail?: string): CardNode {
   return box(
     { alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
-    text({ fontSize: 19, color: SOFT }, label),
+    text({ fontSize: 19, ...SOFT }, label),
     box(
       { alignItems: 'baseline', gap: 8 },
-      detail !== undefined && text({ fontSize: 16, color: MUTED }, detail),
-      text({ fontSize: 22, fontWeight: 900, color: 'white' }, rank === null ? '—' : `#${rank}`),
-      text({ fontSize: 16, color: MUTED }, `/ ${total}`),
+      detail !== undefined && text({ fontSize: 16, ...MUTED }, detail),
+      text({ ...display(26) }, rank === null ? '—' : `#${formatNumber(rank)}`),
+      text({ fontSize: 16, ...MUTED }, `/ ${formatNumber(total)}`),
     ),
   );
 }

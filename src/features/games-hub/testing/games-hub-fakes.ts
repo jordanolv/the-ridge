@@ -1,6 +1,14 @@
-import { DiscordAPIError, RESTJSONErrorCodes, type ContainerBuilder } from 'discord.js';
-import type { PanelMessages } from '../../../shared/discord/panel-messages';
-import { EMPTY_GAMES_HUB_PANEL, type GamesHubConfig, type GamesHubPanelState, type GamesHubSettings } from '../games-hub.types';
+import { DiscordAPIError, RESTJSONErrorCodes } from 'discord.js';
+import { toComponents, toFiles, type PanelContent, type PanelMessages } from '../../../shared/discord/panel-messages';
+import {
+  DEFAULT_GAMES_HUB_SETTINGS,
+  EMPTY_GAMES_HUB_NAMES,
+  EMPTY_GAMES_HUB_PANEL,
+  type GamesHubConfig,
+  type GamesHubNameState,
+  type GamesHubPanelState,
+  type GamesHubSettings,
+} from '../games-hub.types';
 import type { HubChannelMessages, HubMessage } from '../services/games-hub-cleanup.service';
 import type { GamesHubConfigStore } from '../services/games-hub-config.service';
 import type { GamesHubPanelData } from '../services/games-hub-panel.view';
@@ -24,13 +32,22 @@ export class MemoryGamesHubStore implements GamesHubConfigStore {
   }
 
   async saveSettings(guildId: string, settings: GamesHubSettings) {
-    const doc = this.docs.get(guildId) ?? { guildId, settings, panel: { ...EMPTY_GAMES_HUB_PANEL } };
+    const doc = this.docs.get(guildId) ?? this.empty(guildId);
     this.docs.set(guildId, { ...doc, settings: { ...settings } });
   }
 
   async savePanel(guildId: string, panel: GamesHubPanelState) {
-    const doc = this.docs.get(guildId) ?? { guildId, settings: { channelId: null, midnightCleanupEnabled: true }, panel };
+    const doc = this.docs.get(guildId) ?? this.empty(guildId);
     this.docs.set(guildId, { ...doc, panel: { ...panel } });
+  }
+
+  async saveNames(guildId: string, names: GamesHubNameState) {
+    const doc = this.docs.get(guildId) ?? this.empty(guildId);
+    this.docs.set(guildId, { ...doc, names: { ...names } });
+  }
+
+  private empty(guildId: string): GamesHubConfig {
+    return { guildId, settings: { ...DEFAULT_GAMES_HUB_SETTINGS }, panel: { ...EMPTY_GAMES_HUB_PANEL }, names: { ...EMPTY_GAMES_HUB_NAMES } };
   }
 
   async guildsWithChannel() {
@@ -38,23 +55,28 @@ export class MemoryGamesHubStore implements GamesHubConfigStore {
   }
 }
 
+const bodyOf = (panel: PanelContent) => JSON.stringify(toComponents(panel).map(container => container.toJSON()));
+const fileNames = (panel: PanelContent) => toFiles(panel).map(file => file.name);
+
 export class FakePanelMessages implements PanelMessages {
-  readonly messages = new Map<string, { channelId: string; body: string }>();
+  readonly messages = new Map<string, { channelId: string; body: string; files: string[] }>();
   readonly log: string[] = [];
   private ids = 0;
 
-  async post(channelId: string, panel: ContainerBuilder) {
+  async post(channelId: string, panel: PanelContent) {
     const id = String(900_000 + ++this.ids);
-    this.messages.set(id, { channelId, body: JSON.stringify(panel.toJSON()) });
+    this.messages.set(id, { channelId, body: bodyOf(panel), files: fileNames(panel) });
     this.log.push(`post:${channelId}`);
     return id;
   }
 
-  async edit(channelId: string, messageId: string, panel: ContainerBuilder) {
+  async edit(channelId: string, messageId: string, panel: PanelContent) {
     this.log.push(`edit:${channelId}`);
     const message = this.messages.get(messageId);
     if (!message || message.channelId !== channelId) return false;
-    message.body = JSON.stringify(panel.toJSON());
+    message.body = bodyOf(panel);
+    const files = fileNames(panel);
+    if (files.length) message.files = files;
     return true;
   }
 

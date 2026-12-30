@@ -140,7 +140,10 @@ test('isolation par compte : chacun ne télécharge que ses photos, servies en p
     assert.equal((await call('GET', '/0/file', 'p-bob')).status, 404);
     assert.equal((await call('GET', '', 'p-bob')).body.status, 'empty');
     assert.equal((await call('GET', `/review/${ALICE}/files/0`, 'p-bob')).status, 403);
-    assert.equal((await call('GET', `/review/${ALICE}/files/0`, 'p-jordan')).status, 200);
+    const version = uploaded.body.slots[0].photo.version;
+    assert.equal((await call('GET', `/review/${ALICE}/files/0?v=${version}`, 'p-jordan')).status, 200);
+    assert.equal((await call('GET', `/review/${ALICE}/files/0?v=perimee`, 'p-jordan')).status, 404, 'une version périmée n’est jamais servie');
+    assert.equal((await call('GET', `/review/${ALICE}/files/0`, 'p-jordan')).status, 404);
 
     const small = await call('PUT', '/1', 'p-alice', samplePhoto(500, 500));
     assert.equal(small.status, 422);

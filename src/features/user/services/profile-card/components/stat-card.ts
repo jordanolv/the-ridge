@@ -1,31 +1,39 @@
-import { iconSrc, type IconName } from '../engine/assets';
-import { box, image, text, type CardNode } from '../engine/elements';
+import { display, SLANT } from '../../../../../shared/visual-identity/nodes';
+import { text, type CardNode } from '../engine/elements';
 import type { Rect } from '../engine/geometry';
 import type { ThemeStyle } from '../engine/themes';
-import { MUTED, panel, SHRINK_TO_FIT } from './panel';
+import { MUTED, panelTitle, SHRINK_TO_FIT, tilePanel } from './panel';
 
-export function statCard(rect: Rect, theme: ThemeStyle, icon: IconName, label: string, value: string, valueSize: number): CardNode {
-  return panel(
+const figure = (size: number, color?: string) => ({
+  ...display(size, { lineHeight: 1.05 }),
+  transform: SLANT,
+  ...SHRINK_TO_FIT,
+  ...(color ? { color } : {}),
+});
+
+export interface StatTileOptions {
+  valueSize?: number;
+  highlight?: boolean;
+}
+
+export function statTile(rect: Rect, theme: ThemeStyle, title: string, value: string, { valueSize = 46, highlight = false }: StatTileOptions = {}): CardNode {
+  return tilePanel(
     rect,
     theme,
-    { alignItems: 'center', padding: '0 20px 0 36px', gap: 20 },
-    box({ width: 50, flexShrink: 0, justifyContent: 'center' }, image(iconSrc(icon), { maxWidth: 50, maxHeight: 50 })),
-    box(
-      { flexDirection: 'column', minWidth: 0, flexGrow: 1 },
-      text({ fontSize: 21, color: 'white' }, label),
-      text({ fontSize: valueSize, fontWeight: 900, color: 'white', ...SHRINK_TO_FIT }, value),
-    ),
+    { flexDirection: 'column', justifyContent: 'center', padding: '0 18px 4px 20px', gap: 6 },
+    panelTitle(title, theme, 13),
+    text({ ...figure(valueSize, highlight ? theme.accent : undefined), paddingLeft: 4 }, value.toLocaleUpperCase('fr-FR')),
   );
 }
 
 /** Chiffre clé : libellé discret, grande valeur, précision en dessous. */
-export function kpi(rect: Rect, theme: ThemeStyle, label: string, value: string, detail?: string): CardNode {
-  return panel(
+export function kpi(rect: Rect, theme: ThemeStyle, title: string, value: string, detail?: string): CardNode {
+  return tilePanel(
     rect,
     theme,
-    { flexDirection: 'column', justifyContent: 'center', padding: '0 26px', gap: 4 },
-    text({ fontSize: 19, color: MUTED }, label),
-    text({ fontSize: 40, fontWeight: 900, color: 'white', ...SHRINK_TO_FIT }, value),
-    detail !== undefined && text({ fontSize: 17, color: MUTED, ...SHRINK_TO_FIT }, detail),
+    { flexDirection: 'column', justifyContent: 'center', padding: '0 24px 0 22px', gap: 4 },
+    panelTitle(title, theme, 14),
+    text({ ...figure(48), paddingLeft: 4 }, value),
+    detail !== undefined && text({ fontSize: 17, ...MUTED, ...SHRINK_TO_FIT }, detail),
   );
 }

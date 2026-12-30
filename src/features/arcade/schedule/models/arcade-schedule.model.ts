@@ -16,6 +16,10 @@ export class ArcadeSchedule {
 
   @prop()
   announceChannelId?: string;
+
+  /** Récap hebdo du lundi, qui affiche le planning de la semaine. */
+  @prop()
+  recapMessageId?: string;
 }
 
 const ArcadeScheduleModel = getModelForClass(ArcadeSchedule, {

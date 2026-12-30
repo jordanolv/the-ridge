@@ -20,6 +20,7 @@ export interface FakeInventoryAccount {
   dailyStreak: number;
   lastDailyClaimDate: Date | null;
   cardTheme: string | null;
+  ownedCardThemes?: string[];
   packs?: { sentier: number; falaise: number; sommet: number };
   expeditions?: { sentier: number; falaise: number; sommet: number };
   fragments?: number;
@@ -35,20 +36,23 @@ export interface FakeRental {
 export const FAKE_THEMES: ProfileTheme[] = [
   {
     id: 'classique',
-    label: 'Classique',
+    label: '2027',
     background: '/fake/classique.svg',
+    look: '2027',
     style: { panelColor: '#1e2837', panelOpacity: 0.55, blur: 14, accent: '#6EA9C3' },
   },
   {
     id: 'crepuscule',
     label: 'Crépuscule',
     background: '/fake/crepuscule.png',
+    look: '2027',
     style: { panelColor: '#2b1d3a', panelOpacity: 0.5, blur: 14, accent: '#f5a623' },
   },
   {
     id: 'aurore',
     label: 'Aurore',
     background: '/fake/aurore.png',
+    look: '2027',
     style: { panelColor: '#162c32', panelOpacity: 0.52, blur: 14, accent: '#36e0be' },
   },
 ];
@@ -77,6 +81,7 @@ export function fakeInventoryFixture(options: {
   const appliedRoles: { userId: string; variant: ShopVariant }[] = [];
   const revokedRoles: string[] = [];
   const previewCalls: { userId: string; themeId: string }[] = [];
+  const bagLayouts = new Map<string, (string | null)[]>();
 
   const dailyDeps: DailyClaimDeps = {
     now: () => nowRef.current,
@@ -223,6 +228,9 @@ export function fakeInventoryFixture(options: {
       const account = accounts.get(userId);
       return account ? { hasAccount: true, cardTheme: account.cardTheme } : { hasAccount: false, cardTheme: null };
     },
+    async readOwnedCardThemes(userId) {
+      return accounts.get(userId)?.ownedCardThemes ?? [];
+    },
     async writeCardTheme(userId, themeId) {
       const account = accounts.get(userId);
       if (!account) return false;
@@ -267,9 +275,15 @@ export function fakeInventoryFixture(options: {
     async revokeColorRole(userId) {
       revokedRoles.push(userId);
     },
+    async readBagLayout(userId) {
+      return [...(bagLayouts.get(userId) ?? [])];
+    },
+    async writeBagLayout(userId, slots) {
+      bagLayouts.set(userId, [...slots]);
+    },
   };
 
-  return { nowRef, accounts, rentals, members, economyLogs, appliedRoles, revokedRoles, previewCalls, deps };
+  return { nowRef, accounts, rentals, members, economyLogs, appliedRoles, revokedRoles, previewCalls, bagLayouts, deps };
 }
 
 export { COLOR_ROLE_ITEM_ID, PROFILE_THEME_ITEM_ID };

@@ -49,7 +49,7 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
   const views = activityViews();
   assert.deepEqual(
     views.map(view => view.id),
-    ['home', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'inventory', 'photos', 'rocket-league'],
+    ['home', 'inventory', 'arena', 'tcg', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'ascension', 'me', 'rocket-league'],
   );
   const pagesDir = path.resolve(__dirname, '../../../activity/src/views');
   for (const view of allActivityViews()) {
@@ -109,11 +109,11 @@ test('le panneau /panneau-activite n’affiche jamais de bouton Admin, même si 
 
 const PEAK_HUNTERS = (params: Record<string, string>) => ({ view: 'peak-hunters', params });
 
-test('Packs, Expéditions et Collection ne forment plus qu’un onglet Peak Hunters', () => {
+test('Packs, Expéditions et Collection ne forment plus qu’un onglet Expédition', () => {
   const views = activityViews();
   for (const legacy of ['packs', 'expeditions', 'collection']) assert.ok(!views.some(view => view.id === legacy), `vue ${legacy} encore déclarée`);
   const peakHunters = views.find(view => view.id === 'peak-hunters');
-  assert.equal(peakHunters?.label, 'Peak Hunters');
+  assert.equal(peakHunters?.label, 'Expédition');
   assert.equal(peakHunters?.emoji, '🏔️');
   assert.deepEqual(
     JSON.stringify(activityPanel(views).toJSON()).match(/activity:open:[\w-]+/g)?.filter(id => /packs|expeditions|collection|peak-hunters/.test(id)),
@@ -206,8 +206,12 @@ test('un lien vers Nouveautés ouvre la sous-page de l’Accueil', () => {
   assert.deepEqual(normalizeLaunchTarget({ view: 'home', params: { section: 'discover' } }, views), HOME({ section: 'discover' }));
 });
 
-test('Mes photos s’ouvre depuis le menu mais n’ajoute aucun bouton au panneau déjà publié', () => {
-  assert.ok(activityViews().some(view => view.id === 'photos'));
+test('Mon profil n’ajoute aucun bouton au panneau déjà publié, et « photos » y ouvre Mes photos', () => {
+  const views = activityViews();
+  assert.ok(views.some(view => view.id === 'me'));
+  assert.deepEqual(parseLaunchButtonId('activity:open:photos', views), { view: 'me', params: { section: 'photos' } });
+  assert.deepEqual(normalizeLaunchTarget({ view: 'me' }, views), { view: 'me', params: {} });
   const json = JSON.stringify(activityPanel(allActivityViews()).toJSON());
   assert.ok(!json.includes('activity:open:photos'));
+  assert.ok(!json.includes('activity:open:me'));
 });

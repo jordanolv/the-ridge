@@ -9,6 +9,7 @@ import {
   listThemes,
   readMemberBalance,
   readMemberCardTheme,
+  readMemberOwnedCardThemes,
   readMemberDailyStatus,
   readMemberRentals,
   readMemberStock,
@@ -19,6 +20,7 @@ import {
   updateMemberRentalVariant,
   writeMemberCardTheme,
 } from '../../../shared/inventory/member-inventory';
+import { ActivityInventoryLayoutRepository } from '../repositories/activity-inventory-layout.repository';
 import type { ActivityInventoryDeps } from './activity-inventory';
 
 export function inventoryDeps(client: BotClient): ActivityInventoryDeps {
@@ -51,6 +53,7 @@ export function inventoryDeps(client: BotClient): ActivityInventoryDeps {
     updateRentalVariant: (userId, itemId, variantId, now) => updateMemberRentalVariant(userId, itemId, variantId, now),
     readBalance: userId => readMemberBalance(userId),
     readCardTheme: userId => readMemberCardTheme(userId),
+    readOwnedCardThemes: userId => readMemberOwnedCardThemes(userId),
     writeCardTheme: (userId, themeId) => writeMemberCardTheme(userId, themeId),
     replaceCardThemeIf: (userId, expectedThemeId, nextThemeId) => replaceMemberCardThemeIf(userId, expectedThemeId, nextThemeId),
     listThemes,
@@ -73,5 +76,7 @@ export function inventoryDeps(client: BotClient): ActivityInventoryDeps {
       const member = await fetchMember(userId);
       await revokeMemberColorRole(target, userId, member);
     },
+    readBagLayout: userId => ActivityInventoryLayoutRepository.read(userId),
+    writeBagLayout: (userId, slots) => ActivityInventoryLayoutRepository.write(userId, slots),
   };
 }

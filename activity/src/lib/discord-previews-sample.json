@@ -1,0 +1,1490 @@
+{
+  "now": "2026-12-28T11:00:00.000Z",
+  "mentions": {
+    "users": {
+      "410000000000000001": "Lyra",
+      "410000000000000002": "Sherpa_Max",
+      "410000000000000003": "Névé",
+      "410000000000000004": "Cordée"
+    },
+    "channels": {
+      "420000000000000001": "🕹️・jeux",
+      "420000000000000002": "🧭・le-refuge"
+    },
+    "roles": {}
+  },
+  "previews": [
+    {
+      "id": "refuge",
+      "label": "Le Refuge",
+      "location": "Salon du panneau du Refuge",
+      "trigger": "Panneau permanent, édité en place",
+      "banner": "refuge",
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 12,
+                  "items": [
+                    {
+                      "media": {
+                        "url": "attachment://refuge-daeca2fa94.jpg"
+                      },
+                      "description": "Le Refuge : sommet enneigé et tracé d’ascension"
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "### 📍 Topo du jour\n🟢 **Bingo** en cours　·　**13 h**　Quiz du jour　·　**20 h**　Soirée Among Us"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🚀",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:home",
+                      "label": "Ouvrir The Ridge",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🎁",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:daily",
+                      "label": "Daily",
+                      "style": 3
+                    }
+                  ]
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "👤",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:profile",
+                      "label": "Profil",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "💰",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:balance",
+                      "label": "Solde",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🎭",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:roles",
+                      "label": "Mes rôles",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🏔️",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:expedition",
+                      "label": "Expédition",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🎒",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:inventory",
+                      "label": "Inventaire",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🛒",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:shop",
+                      "label": "Boutique",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🏆",
+                        "animated": false
+                      },
+                      "custom_id": "refuge:action:leaderboard",
+                      "label": "Classement",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 3,
+                      "custom_id": "refuge:universe",
+                      "placeholder": "Accéder à un univers…",
+                      "options": [
+                        {
+                          "emoji": {
+                            "name": "🚗",
+                            "animated": false
+                          },
+                          "value": "rocket-league",
+                          "label": "Rocket League",
+                          "description": "Ton rang et le classement du serveur."
+                        },
+                        {
+                          "emoji": {
+                            "name": "🃏",
+                            "animated": false
+                          },
+                          "value": "collection",
+                          "label": "Ridge TCG",
+                          "description": "Ta collection, tes boosters et l’onglet Ridge TCG."
+                        },
+                        {
+                          "emoji": {
+                            "name": "🏟️",
+                            "animated": false
+                          },
+                          "value": "arena",
+                          "label": "Arène",
+                          "description": "Tournois simulés : programme, matchs et palmarès."
+                        },
+                        {
+                          "emoji": {
+                            "name": "🧗",
+                            "animated": false
+                          },
+                          "value": "ascension",
+                          "label": "Ascension",
+                          "description": "Grimpe les voies et vise les records du serveur."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": 17,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "## 🧗 Records Ascension\n-# 👑 record absolu de chaque voie, suivi du podium."
+                },
+                {
+                  "type": 14,
+                  "divider": false,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "**⛰️ Le Mélèze** · Facile\n👑 **Lyra** · Guide — `1:12.40` · <t:1798362000:R>\n🥈 **Sherpa\\_Max** · Alpiniste — `1:15.02`"
+                },
+                {
+                  "type": 14,
+                  "divider": false,
+                  "spacing": 1
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🧗",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:ascension",
+                      "label": "Jouer à Ascension",
+                      "style": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": [
+            {
+              "name": "refuge-daeca2fa94.jpg",
+              "url": "sample:refuge-daeca2fa94.jpg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patchnotes",
+      "label": "Patchnote",
+      "location": "Salon où la commande est lancée",
+      "trigger": "/patchnote, dernier patchnote publié",
+      "banner": "patchnotes",
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5793266,
+              "components": [
+                {
+                  "type": 12,
+                  "items": [
+                    {
+                      "media": {
+                        "url": "attachment://patchnotes-72db6ac104.jpg"
+                      },
+                      "description": "Patchnotes : les nouveautés du bot"
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "# 📋 Patchnote  `v2.0.0`"
+                },
+                {
+                  "type": 14,
+                  "divider": true
+                },
+                {
+                  "type": 10,
+                  "content": "📅 <t:1798650000:D>  ·  🕐 <t:1798650000:t>"
+                }
+              ]
+            },
+            {
+              "type": 17,
+              "accent_color": 3066993,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "### ✅ Nouveautés"
+                },
+                {
+                  "type": 14,
+                  "divider": true
+                },
+                {
+                  "type": 10,
+                  "content": "**🚗 Arène Rocket League**\n- Des **tournois Rocket League simulés** sur le serveur : groupes, rondes suisses, élimination simple ou double\n- Une **catégorie Discord dédiée** par édition, avec un **programme lisible** et **un message de replays par journée**\n- Les **replays en 3D alpine (720p)** se regardent directement dans l’Activity\n- **Anti-spoiler** : les scores sont masqués par défaut, révélables en privé à la demande, puis affichés publiquement 24 h plus tard"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🧗 Ascension**\n- Nouveau **jeu d’escalade chronométré** plein écran dans l’Activity : 3 montagnes et ton personnage mémorisé\n- Prises au clavier `ZQSD`/`WASD`, **jeté** à `Espace`, glissades et combos — une erreur ajoute du temps au chrono\n- Un **classement dédié** et un bloc **Records Ascension** dans Le Refuge"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🧭 Expédition**\n- **Expédition remplace Peak Hunters** : départs directement depuis **Le Refuge** et annonce au retour\n- Toutes les **collections de montagnes existantes sont conservées**"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**👤 Mon profil**\n- Clique sur **ton pseudo** dans l’Activity pour éditer ta **bio `/me`**, gérer tes **photos privées** et retrouver tes infos perso au même endroit"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🖼️ Design de carte 2026**\n- Nouveau **design permanent** disponible dans la **Boutique**, conservé à vie dans ton inventaire\n- Il s’applique sur tes cartes `/me` et `/rl`"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🃏 Ridge TCG — Bientôt disponible**\n- Les **cartes à collectionner à l’image des membres** arrivent très vite\n- Tu peux déjà déposer tes portraits dans **Mon profil → Mes photos** pour faire partie de la **première série**"
+                }
+              ]
+            },
+            {
+              "type": 17,
+              "accent_color": 3447003,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "### 🔄 Updates"
+                },
+                {
+                  "type": 14,
+                  "divider": true
+                },
+                {
+                  "type": 10,
+                  "content": "**🎨 Nouvelle identité visuelle**\n- Refonte graphique **bleu nuit / alpine** sur toute l’Activity, les bannières Discord et les images `/me` et `/rl`, plus lisibles sur mobile\n- **Inventaire en glisser-déposer** pour ranger et équiper thèmes et rôles colorés"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🏕️ Le Refuge revisité**\n- Panneau condensé (**Chalet** & **Topo du jour**) mis à jour sur place\n- **Bannière de solde** avec accès à la **Boutique**\n- Bouton **Mes rôles** en libre-service et menu **« Accéder à un univers… »**"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🎲 Jeux Discord plus propres et fluides**\n- Le nom du salon `#jeux` change selon le **jeu en cours** et sa progression\n- **Bingo** en tableau unique mis à jour en direct, avec le bouton **🎲 Aléatoire** en un clic et les messages de saisie effacés automatiquement\n- **Avalanche** : chaque grimpeur est numéroté et les participations sont supprimées automatiquement\n- Les **confirmations éphémères** remplacent la question puis disparaissent toutes seules"
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": [
+            {
+              "name": "patchnotes-72db6ac104.jpg",
+              "url": "sample:patchnotes-72db6ac104.jpg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jeux",
+      "label": "Salon des jeux",
+      "location": "Salon unique des jeux",
+      "trigger": "Panneau permanent, réédité à minuit",
+      "banner": "jeux",
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 16032353,
+              "components": [
+                {
+                  "type": 12,
+                  "items": [
+                    {
+                      "media": {
+                        "url": "attachment://jeux-c27f572144.jpg"
+                      },
+                      "description": "Les jeux du Refuge"
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "## 🕹️ Les Jeux du Refuge\n-# Un jeu chaque midi et le Quiz du jour · le salon repart à zéro chaque nuit à minuit"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "### ⭐ Aujourd’hui\n🎯 Bingo · 12h\n❓ Quiz du jour · 13h, réponses à 22h"
+                },
+                {
+                  "type": 14,
+                  "divider": false,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "### 📅 Programme de la semaine\n▶️ **Lundi — aujourd'hui** · 🎯 Bingo · 12h\n**Mardi** · 💰 Juste Prix · 12h\n**Mercredi** · 🏔️ L'Avalanche · inscriptions jusqu'à 13h\n**Jeudi** · 🧩 Énigme · 12h\n**Vendredi** · 🎯 Bingo · 12h\n**Samedi** · *repos*\n**Dimanche** · *repos*"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🏆",
+                        "animated": false
+                      },
+                      "custom_id": "games-hub:winners",
+                      "label": "Gagnants",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "❓",
+                        "animated": false
+                      },
+                      "custom_id": "games-hub:quiz",
+                      "label": "Réponses du quiz",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "📖",
+                        "animated": false
+                      },
+                      "custom_id": "games-hub:faq",
+                      "label": "FAQ / Règles",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🔔",
+                        "animated": false
+                      },
+                      "custom_id": "games-hub:notifications",
+                      "label": "Notifications",
+                      "style": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": [
+            {
+              "name": "jeux-c27f572144.jpg",
+              "url": "sample:jeux-c27f572144.jpg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "champions",
+      "label": "Récap du lundi",
+      "location": "Salon des annonces des jeux",
+      "trigger": "Chaque lundi à minuit",
+      "banner": "champions",
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 14336511,
+              "components": [
+                {
+                  "type": 12,
+                  "items": [
+                    {
+                      "media": {
+                        "url": "attachment://champions-012b048b6c.jpg"
+                      },
+                      "description": "Les champions de la semaine"
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "# 🗞️ La semaine passée sur The Ridge\n-# Du 21 décembre au 27 décembre"
+                },
+                {
+                  "type": 14,
+                  "divider": true
+                },
+                {
+                  "type": 10,
+                  "content": "## 🏆 Activité de la semaine\n🥇 <@410000000000000001> — **48 210** pts\n🥈 <@410000000000000002> — **39 870** pts\n🥉 <@410000000000000003> — **21 400** pts\n-# Voc et messages confondus · les rôles d'activité viennent d'être mis à jour"
+                },
+                {
+                  "type": 14,
+                  "divider": true
+                },
+                {
+                  "type": 10,
+                  "content": "## 🎮 Champions des jeux\n🥇 <@410000000000000002> — **3** victoires · 🎯🎯🧩\n🥈 <@410000000000000004> — **2** victoires · 💰🏔️\n-# 5 parties remportées cette semaine"
+                }
+              ]
+            },
+            {
+              "type": 17,
+              "accent_color": 16032353,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "# 📅 La semaine qui arrive\n-# Du 28 décembre au 3 janvier"
+                },
+                {
+                  "type": 14,
+                  "divider": true
+                },
+                {
+                  "type": 10,
+                  "content": "**Lundi**  ·  **🎯 Bingo**  ·  12h\n**Mardi**  ·  **🧩 Énigme**  ·  12h\n**Mercredi**  ·  **💰 Juste Prix**  ·  12h\n**Jeudi**  ·  **🏔️ L'Avalanche**  ·  inscriptions jusqu'à 13h\n**Vendredi**  ·  **🎯 Bingo**  ·  12h\n**Samedi**  ·  *repos*\n**Dimanche**  ·  *repos*"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "-# Un jeu par jour, rendez-vous dans <#420000000000000001> · bonne semaine ! 🎉"
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": [
+            {
+              "name": "champions-012b048b6c.jpg",
+              "url": "sample:champions-012b048b6c.jpg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arene",
+      "label": "Palmarès de l’Arène",
+      "location": "Salon infos de l’édition (ou salon des annonces)",
+      "trigger": "Fin d’édition, une fois tous les résultats publics",
+      "banner": "arene",
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 16347926,
+              "components": [
+                {
+                  "type": 12,
+                  "items": [
+                    {
+                      "media": {
+                        "url": "attachment://arene-007ff3582e.jpg"
+                      },
+                      "description": "Palmarès de l’Arène"
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "## 🏆 Palmarès de l’édition #12\n\n🥇 **Champion : <@410000000000000001>** · +50 💰\n🥈 Finaliste : <@410000000000000002> · +30 💰\n🥉 3e et 4e : 🤖 Yéti · <@410000000000000004> · +15 💰\n\nLes récompenses sont versées en 💰 RidgeCoins.\n\nHall of Fame, meilleurs buteurs et rois des démos dans l’Activity."
+                },
+                {
+                  "type": 14
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu&match=r1m0",
+                      "label": "Revoir la finale",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🗂️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&tab=tableau",
+                      "label": "Tableau",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🏅",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&tab=classements",
+                      "label": "Classements",
+                      "style": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": [
+            {
+              "name": "arene-007ff3582e.jpg",
+              "url": "sample:arene-007ff3582e.jpg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arene-journee",
+      "label": "Journée de l’Arène",
+      "location": "Salon infos de l’édition (ou salon des annonces)",
+      "trigger": "Fin de journée : replays du jour, programme du lendemain, scores publics 24 h plus tard",
+      "banner": null,
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 16347926,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "## ⚔️ Ligue · Journée 2\n-# 🚗 Rocket League · Édition #4\n📅 <t:1798488000:f> · En 1 manche"
+                },
+                {
+                  "type": 14
+                },
+                {
+                  "type": 10,
+                  "content": "🤖 Dahu Furtif contre <@410000000000000001>"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu-journee&match=lg1m0",
+                      "label": "Replay",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🔒",
+                        "animated": false
+                      },
+                      "custom_id": "arena:reveal:apercu-journee:lg1m0",
+                      "label": "Résultat",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "🤖 Grand Couloir contre 🤖 Lynx des Cimes"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu-journee&match=lg1m1",
+                      "label": "Replay",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🔒",
+                        "animated": false
+                      },
+                      "custom_id": "arena:reveal:apercu-journee:lg1m1",
+                      "label": "Résultat",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "<@410000000000000002> contre 🤖 Tempête Blanche"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu-journee&match=lg1m2",
+                      "label": "Replay",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🔒",
+                        "animated": false
+                      },
+                      "custom_id": "arena:reveal:apercu-journee:lg1m2",
+                      "label": "Résultat",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "<@410000000000000003> contre <@410000000000000004>"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu-journee&match=lg1m3",
+                      "label": "Replay",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🔒",
+                        "animated": false
+                      },
+                      "custom_id": "arena:reveal:apercu-journee:lg1m3",
+                      "label": "Résultat",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "-# 🔒 Scores publics <t:1798574400:R>. « Résultat » te montre un score avant, à toi seul."
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        },
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 16347926,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "## 📅 Programme du <t:1798574400:D>\n-# 🚗 Rocket League · Édition #4 · En 1 manche\n\n### ⏰ <t:1798574400:t> · Ligue · Journée 3\n<@410000000000000001> contre 🤖 Lynx des Cimes\n🤖 Dahu Furtif contre 🤖 Tempête Blanche\n🤖 Grand Couloir contre <@410000000000000004>\n<@410000000000000002> contre <@410000000000000003>\n\n-# Les replays sortent en fin de journée, les résultats deviennent publics 24 h plus tard."
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        },
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 16347926,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "## ⚔️ Ligue · Journée 2\n-# 🚗 Rocket League · Édition #4\n📅 <t:1798488000:f> · En 1 manche"
+                },
+                {
+                  "type": 14
+                },
+                {
+                  "type": 10,
+                  "content": "🤖 Dahu Furtif **0 – 2** <@410000000000000001>\n-# 🏆 Vainqueur : <@410000000000000001>"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu-journee&match=lg1m0",
+                      "label": "Replay",
+                      "style": 1
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "🤖 Grand Couloir **3 – 2** 🤖 Lynx des Cimes\n-# 🏆 Vainqueur : 🤖 Grand Couloir"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu-journee&match=lg1m1",
+                      "label": "Replay",
+                      "style": 1
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "<@410000000000000002> **2 – 4** 🤖 Tempête Blanche\n-# 🏆 Vainqueur : 🤖 Tempête Blanche"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu-journee&match=lg1m2",
+                      "label": "Replay",
+                      "style": 1
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "<@410000000000000003> **3 – 2** <@410000000000000004> (prol.)\n-# 🏆 Vainqueur : <@410000000000000003>"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "▶️",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:rocket-league?section=kickoff&edition=apercu-journee&match=lg1m3",
+                      "label": "Replay",
+                      "style": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "id": "bienvenue",
+      "label": "/send-embeds · Bienvenue",
+      "location": "Salon où la commande est lancée",
+      "trigger": "/send-embeds (infos.json)",
+      "banner": "bienvenue",
+      "messages": [
+        {
+          "componentsV2": false,
+          "components": [],
+          "embeds": [
+            {
+              "image": {
+                "url": "attachment://bienvenue-928de8b29a.jpg"
+              },
+              "color": 9098228
+            }
+          ],
+          "attachments": [
+            {
+              "name": "bienvenue-928de8b29a.jpg",
+              "url": "sample:bienvenue-928de8b29a.jpg"
+            }
+          ]
+        },
+        {
+          "componentsV2": false,
+          "components": [],
+          "embeds": [
+            {
+              "title": "🌄 The Ridge",
+              "description": "Bienvenue dans notre communauté gaming ! Ici on joue, on chill et on partage des bons moments entre potes.\n\nInstalle-toi confortablement, lis les infos ci-dessous et profite de l'aventure avec nous 🚀.",
+              "color": 9098228
+            }
+          ],
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "id": "reglement",
+      "label": "/send-embeds · Règlement",
+      "location": "Salon où la commande est lancée",
+      "trigger": "/send-embeds (infos.json)",
+      "banner": "reglement",
+      "messages": [
+        {
+          "componentsV2": false,
+          "components": [],
+          "embeds": [
+            {
+              "image": {
+                "url": "attachment://reglement-d0faf814c2.jpg"
+              },
+              "color": 9098228
+            }
+          ],
+          "attachments": [
+            {
+              "name": "reglement-d0faf814c2.jpg",
+              "url": "sample:reglement-d0faf814c2.jpg"
+            }
+          ]
+        },
+        {
+          "componentsV2": false,
+          "components": [],
+          "embeds": [
+            {
+              "title": "📜 Règlement",
+              "description": "✔️ Reste respectueux et bienveillant envers tout le monde.\n\n🚫 Pas de spam, flood ou pub sauvage.\n\n🎤 Le vocal est fait pour rigoler, mais garde une bonne ambiance.\n\n🛡️ Suis les indications des modérateurs si besoin.\n\n👉 Bref : fun + respect = tout le monde passe un bon moment ✨",
+              "color": 9098228
+            }
+          ],
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "id": "roles",
+      "label": "/send-embeds · Rôles",
+      "location": "Salon où la commande est lancée",
+      "trigger": "/send-embeds (infos.json)",
+      "banner": "roles",
+      "messages": [
+        {
+          "componentsV2": false,
+          "components": [],
+          "embeds": [
+            {
+              "image": {
+                "url": "attachment://roles-2345d065e4.jpg"
+              },
+              "color": 9098228
+            }
+          ],
+          "attachments": [
+            {
+              "name": "roles-2345d065e4.jpg",
+              "url": "sample:roles-2345d065e4.jpg"
+            }
+          ]
+        },
+        {
+          "componentsV2": false,
+          "components": [],
+          "embeds": [
+            {
+              "title": "🏷️ Les rôles du serveur",
+              "description": "**Boosters** - Nos héros ! Ils nous aident vraiment en boostant le serveur.\n\n**Vocaux actifs** - Ceux qui passent beaucoup de temps en vocal dans le mois. Respect pour votre présence !\n\n**Membres actifs** - La communauté active du serveur.\n\n❓ **Nouveaux** - Ceux qu'on ne connaît pas encore...",
+              "color": 9098228
+            }
+          ],
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "id": "gaming",
+      "label": "/send-embeds · Coin gaming",
+      "location": "Salon où la commande est lancée",
+      "trigger": "/send-embeds (infos.json)",
+      "banner": "gaming",
+      "messages": [
+        {
+          "componentsV2": false,
+          "components": [],
+          "embeds": [
+            {
+              "image": {
+                "url": "attachment://gaming-5b74a15a5f.jpg"
+              },
+              "color": 9098228
+            }
+          ],
+          "attachments": [
+            {
+              "name": "gaming-5b74a15a5f.jpg",
+              "url": "sample:gaming-5b74a15a5f.jpg"
+            }
+          ]
+        },
+        {
+          "componentsV2": false,
+          "components": [],
+          "embeds": [
+            {
+              "title": "🎮 Coin Gaming",
+              "description": "Chaque jeu a son propre post dans le forum gaming.\n\n🔔 Clique sur la cloche d'un post pour recevoir les notifs du jeu qui t'intéresse.\n\n👉 Comme ça, tu suis uniquement ce qui t'intéresse sans être spammé par le reste.",
+              "color": 9098228
+            }
+          ],
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "id": "annonce-photos",
+      "label": "Annonce des portraits TCG",
+      "location": "Salon où la commande est lancée",
+      "trigger": "/annonce-photos (propriétaire du bot)",
+      "banner": null,
+      "messages": [
+        {
+          "componentsV2": false,
+          "components": [
+            {
+              "type": 1,
+              "components": [
+                {
+                  "type": 2,
+                  "emoji": {
+                    "name": "📸",
+                    "animated": false
+                  },
+                  "custom_id": "activity:open:photos",
+                  "label": "Upload photo",
+                  "style": 1
+                }
+              ]
+            }
+          ],
+          "embeds": [
+            {
+              "color": 5092080,
+              "author": {
+                "name": "THE RIDGE · SÉRIE 1"
+              },
+              "title": "✨ Ta carte illustrée dans le Ridge TCG",
+              "description": "La prochaine grosse mise à jour du bot arrive, et avec elle le **Ridge TCG** : des cartes à collectionner où vos portraits sont **revisités en illustration par IA** dans l’univers alpin du serveur. 🏔️\n\nTu veux ta carte dès la première série ? Clique sur **📸 Upload photo** ci-dessous pour envoyer **2 à 3 portraits** depuis l’Activity.",
+              "fields": [
+                {
+                  "name": "📷 Pour un rendu au top",
+                  "value": "• Toi seul(e) sur la photo, visage bien visible\n• Nette et bien éclairée, sans filtre\n• **Peu importe le décor ou la tenue** : tout est recréé en illustration par l’IA !\n• JPEG, PNG ou WebP · 10 Mo max"
+                },
+                {
+                  "name": "🔒 100 % privé",
+                  "value": "Seuls toi et <@410000000000000001> voyez tes photos pour la validation. Rien n’est publié sur Discord et tu peux tout supprimer à tout moment dans *Mon profil → Mes photos*."
+                }
+              ],
+              "footer": {
+                "text": "The Ridge · Collection Série 1"
+              },
+              "image": {
+                "url": "attachment://annonce-photos.jpg"
+              }
+            }
+          ],
+          "attachments": [
+            {
+              "name": "annonce-photos.jpg",
+              "url": "sample:annonce-photos.jpg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "daily",
+      "label": "Daily",
+      "location": "Salon où /daily est lancée, ou en privé depuis le Refuge",
+      "trigger": "/daily, ou le bouton Daily du Refuge (déjà récupéré : version courte, visible par lui seul)",
+      "banner": "daily",
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 12,
+                  "items": [
+                    {
+                      "media": {
+                        "url": "attachment://daily-69dde8aaf3.jpg"
+                      },
+                      "description": "Daily : ta récompense du jour au sommet"
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "# 🎁 Daily récupéré\n-# Série de 5 jours · prochain daily <t:1798466400:R>"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "## +8 💰  ·  +55 XP  ·  🔥 5\n-# monnaie  ·  expérience  ·  jours d’affilée"
+                },
+                {
+                  "type": 10,
+                  "content": "🗺️ +1 expédition 🥾"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "*Lyra a glissé sur une peau de banane en plein refuge et s’est relevée avec une poignée de pièces.*\n\nEncore 2 jours pour le palier **7 jours** : la Vie du serveur l’annoncera."
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🚀",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:home",
+                      "label": "Ouvrir The Ridge",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🎒",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:inventory",
+                      "label": "Inventaire",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🛒",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:shop",
+                      "label": "Boutique",
+                      "style": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": [
+            {
+              "name": "daily-69dde8aaf3.jpg",
+              "url": "sample:daily-69dde8aaf3.jpg"
+            }
+          ]
+        },
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "### ⏰ Daily déjà récupéré\n-# Série de 5 jours · prochain daily <t:1798466400:R>"
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "id": "aide",
+      "label": "Aide",
+      "location": "Réponse visible par le seul membre qui lance /help",
+      "trigger": "/help, puis le menu pour détailler une catégorie",
+      "banner": null,
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "-# GUIDE\n## Tout passe par le Refuge\nUn clic dans <#420000000000000002> : daily, profil, solde, rôles, Expédition. Le reste vit dans l’Activity The Ridge."
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🧭",
+                        "animated": false
+                      },
+                      "style": 5,
+                      "url": "https://discord.com/channels/400000000000000001/420000000000000002",
+                      "label": "Aller au Refuge"
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🚀",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:home",
+                      "label": "Ouvrir The Ridge",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "### 👤 Mon profil\n`/me` `/profil` `/daily` `/leaderboard` `/shop`\n### 🎮 Défis entre membres\n`/morpion` `/puissance4` `/shifumi` `/battle` `/impostor`\n### 🤝 Jouer ensemble\n`/group` `/group-notifs` `/rl`"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 3,
+                      "custom_id": "help:category",
+                      "placeholder": "Détail d’une catégorie…",
+                      "options": [
+                        {
+                          "label": "Vue d’ensemble",
+                          "value": "overview",
+                          "default": true,
+                          "emoji": {
+                            "name": "📖",
+                            "animated": false
+                          }
+                        },
+                        {
+                          "label": "Mon profil",
+                          "value": "profile",
+                          "description": "Ton profil, ta récompense du jour, les classements et la boutique",
+                          "emoji": {
+                            "name": "👤",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Défis entre membres",
+                          "value": "challenges",
+                          "description": "Affronte un autre membre dans un mini-jeu",
+                          "emoji": {
+                            "name": "🎮",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Jouer ensemble",
+                          "value": "together",
+                          "description": "Trouve des coéquipiers et suis les groupes de tes jeux",
+                          "emoji": {
+                            "name": "🤝",
+                            "animated": false
+                          },
+                          "default": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        },
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "-# GUIDE\n## Tout passe par le Refuge\nUn clic dans <#420000000000000002> : daily, profil, solde, rôles, Expédition. Le reste vit dans l’Activity The Ridge."
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🧭",
+                        "animated": false
+                      },
+                      "style": 5,
+                      "url": "https://discord.com/channels/400000000000000001/420000000000000002",
+                      "label": "Aller au Refuge"
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🚀",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:home",
+                      "label": "Ouvrir The Ridge",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "### 🎮 Défis entre membres\nAffronte un autre membre dans un mini-jeu\n\n**/morpion** · Une partie de Morpion contre un autre membre\n-# `/morpion adversaire:@user`\n**/puissance4** · Une partie de Puissance 4 contre un autre membre\n-# `/puissance4 adversaire:@user`\n**/shifumi** · Pierre-Feuille-Ciseaux contre un autre membre\n-# `/shifumi adversaire:@user`\n**/battle** · Un combat de stats contre un autre membre\n-# `/battle adversaire:@user`\n**/impostor** · Lance une partie de l’imposteur entre membres"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 3,
+                      "custom_id": "help:category",
+                      "placeholder": "Détail d’une catégorie…",
+                      "options": [
+                        {
+                          "label": "Vue d’ensemble",
+                          "value": "overview",
+                          "default": false,
+                          "emoji": {
+                            "name": "📖",
+                            "animated": false
+                          }
+                        },
+                        {
+                          "label": "Mon profil",
+                          "value": "profile",
+                          "description": "Ton profil, ta récompense du jour, les classements et la boutique",
+                          "emoji": {
+                            "name": "👤",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Défis entre membres",
+                          "value": "challenges",
+                          "description": "Affronte un autre membre dans un mini-jeu",
+                          "emoji": {
+                            "name": "🎮",
+                            "animated": false
+                          },
+                          "default": true
+                        },
+                        {
+                          "label": "Jouer ensemble",
+                          "value": "together",
+                          "description": "Trouve des coéquipiers et suis les groupes de tes jeux",
+                          "emoji": {
+                            "name": "🤝",
+                            "animated": false
+                          },
+                          "default": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        }
+      ]
+    }
+  ]
+}

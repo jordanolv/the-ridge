@@ -8,6 +8,7 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from 'discord.js';
+import { BIO_MAX_LENGTH, normalizeBio } from '../../../shared/user/profile-bio';
 import { UserService } from '../services/user.service';
 import { formatDate } from '../../../shared/utils/date-format';
 import { getGuildId } from '../../../shared/guild';
@@ -78,7 +79,7 @@ export default {
       .setLabel('Bio')
       .setStyle(TextInputStyle.Paragraph)
       .setRequired(false)
-      .setMaxLength(500);
+      .setMaxLength(BIO_MAX_LENGTH);
 
     if (user.bio) {
       bioInput.setValue(user.bio);
@@ -143,7 +144,8 @@ export default {
       }
     }
 
-    user.bio = bioRaw.length > 0 ? bioRaw : undefined;
+    const bio = normalizeBio(bioRaw);
+    user.bio = bio.ok && bio.bio ? bio.bio : undefined;
     user.infos = user.infos || { registeredAt: new Date(), updatedAt: new Date() };
     user.infos.birthDate = user.infos.birthDate ?? birthDate ?? undefined;
     user.infos.updatedAt = new Date();

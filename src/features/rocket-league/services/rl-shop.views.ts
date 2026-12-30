@@ -8,7 +8,6 @@ import { DAILY_SECTION_TITLE } from './shop.rules';
 import { displayName, kindLabel, priceText, rarityEmoji, rarityLabel } from './shop.labels';
 
 const SHOP_COLOR = Number.parseInt(DEFAULT_COLOR.slice(1), 16);
-const LOGO_FILE = 'the-ridge.png';
 const footerText = () => `${getBranding().brandName} · Boutique Rocket League`;
 const MAX_FIELDS = 25;
 const MAX_EMBEDS = 10;
@@ -104,13 +103,13 @@ const embedChars = (embed: APIEmbed) =>
 
 const imageName = (sectionIndex: number, page: number) => `boutique-rl-${sectionIndex + 1}-${page + 1}.png`;
 
-function headerEmbed(view: ShopView, section: ShopSection, withLogo: boolean): EmbedBuilder {
+function headerEmbed(view: ShopView, section: ShopSection, thumbnailUrl: string | null): EmbedBuilder {
   const range = priceRange(section.lines);
   const embed = new EmbedBuilder()
     .setColor(SHOP_COLOR)
     .setTitle(`${section.title} (${view.snapshot.day})`.slice(0, 256))
     .addFields([...(range ? [{ name: 'Fourchette de prix', value: range, inline: true }] : []), ...expirationFields(section)]);
-  if (withLogo) embed.setThumbnail(`attachment://${LOGO_FILE}`);
+  if (thumbnailUrl) embed.setThumbnail(thumbnailUrl);
   return embed;
 }
 
@@ -148,11 +147,11 @@ export interface ShopMessage {
 
 export function shopMessage(
   view: ShopView,
-  logo: Buffer | null,
+  thumbnailUrl: string | null,
   options: { includeActivityButton?: boolean } = {},
 ): ShopMessage {
   const section = view.snapshot.sections[view.sectionIndex];
-  const header = headerEmbed(view, section, logo !== null);
+  const header = headerEmbed(view, section, thumbnailUrl);
   const { embeds, hidden } = view.images
     ? { embeds: imageEmbeds(header, view.images, view.sectionIndex), hidden: 0 }
     : textEmbeds(header, section);
@@ -164,7 +163,7 @@ export function shopMessage(
     .setDescription(`${section.title} — ${section.lines.length} objet(s)`.slice(0, 1024)));
   return {
     embeds,
-    files: [...pages, ...(logo ? [new AttachmentBuilder(logo, { name: LOGO_FILE })] : [])],
+    files: pages,
     components: shopButtons(view, options),
   };
 }

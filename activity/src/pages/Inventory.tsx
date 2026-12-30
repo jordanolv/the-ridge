@@ -1,15 +1,18 @@
 import { Lock } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import type { ActivityUser } from '../../../src/features/activity/activity.types';
-import type { ColorRoleState, InventorySummary } from '../../../src/features/activity/inventory.types';
+import type { BagSlot, ColorRoleState, InventorySummary } from '../../../src/features/activity/inventory.types';
+import { canDragFrom, planDrop, sameSpot, type DragSpot, type DropPlan, type EquippedTheme } from '../components/inventory/bag-moves';
+import { EQUIP_FAILURES, LAYOUT_FAILURES } from '../components/inventory/equip-messages';
 import { ItemSheet } from '../components/inventory/ItemSheet';
 import { itemVisual } from '../components/inventory/item-visuals';
-import { EQUIPPED_THEME_KEY, bagCapacity, bagItems, lockerItems, type LockerItem } from '../components/inventory/locker';
-import { EmptySlot, Slot } from '../components/inventory/Slot';
+import { EQUIPPED_THEME_KEY, arrangeBag, bagItems, equippedTheme, layoutOf, lockerItems, type LockerItem } from '../components/inventory/locker';
+import { EmptySlot, Slot, SlotGhost, type DropHint } from '../components/inventory/Slot';
+import { spotAttribute, useBagDrag, type BagDrag } from '../components/inventory/use-bag-drag';
 import { Badge, LoadFailure, PageHeader, Skeleton } from '../components/ui';
 import { useBranding } from '../lib/branding';
 import { useDaily } from '../lib/daily';
-import { fetchInventory } from '../lib/inventory-api';
+import { equipTheme, fetchInventory, saveBagLayout } from '../lib/inventory-api';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
 import type { Navigate } from '../views/view';
@@ -26,7 +29,37 @@ function Zone({ title, aside, children, className = '' }: { title: string; aside
   );
 }
 
-function LockerSlot({ item, selectedKey, onSelect }: { item: LockerItem; selectedKey: string | null; onSelect: (key: string) => void }) {
+type Notice = { kind: 'ok' | 'error'; text: string };
+type SlotProps = ComponentProps<typeof Slot>;
+
+const MOVE_KEYS: Record<string, (columns: number) => number> = {
+  ArrowLeft: () => -1,
+  ArrowRight: () => 1,
+  ArrowUp: columns => -columns,
+  ArrowDown: columns => columns,
+};
+
+function gridColumns(grid: HTMLElement | null): number {
+  return grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 1;
+}
+
+function LockerSlot({
+  item,
+  selectedKey,
+  onSelect,
+  drop,
+  dragProps,
+  onKeyDown,
+  keyShortcuts,
+}: {
+  item: LockerItem;
+  selectedKey: string | null;
+  onSelect: (key: string) => void;
+  drop?: DropHint;
+  dragProps?: SlotProps['dragProps'];
+  onKeyDown?: SlotProps['onKeyDown'];
+  keyShortcuts?: string;
+}) {
   const branding = useBranding();
   const visual = itemVisual(item, branding);
   return (
@@ -40,6 +73,25 @@ function LockerSlot({ item, selectedKey, onSelect }: { item: LockerItem; selecte
       meter={visual.meter}
       selected={selectedKey === item.key}
       onSelect={() => onSelect(item.key)}
+      drop={drop}
+      dragProps={dragProps}
+      onKeyDown={onKeyDown}
+      keyShortcuts={keyShortcuts}
+    />
+  );
+}
+
+function DragGhost({ item, drag }: { item: LockerItem; drag: BagDrag }) {
+  const branding = useBranding();
+  const visual = itemVisual(item, branding);
+  return (
+    <SlotGhost
+      tint={visual.tint}
+      art={visual.art}
+      width={drag.width}
+      height={drag.height}
+      x={drag.x - drag.grabX}
+      y={drag.y - drag.grabY}
     />
   );
 }
@@ -51,6 +103,7 @@ function Locker({
   onNavigate,
   onThemeEquipped,
   onColorRoleUpdated,
+  onBagLayoutChanged,
 }: {
   data: InventorySummary;
   session: Session;
@@ -58,19 +111,130 @@ function Locker({
   onNavigate: Navigate;
   onThemeEquipped: (activeId: string) => void;
   onColorRoleUpdated: (next: ColorRoleState) => void;
+  onBagLayoutChanged: (layout: BagSlot[]) => void;
 }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const bagGrid = useRef<HTMLDivElement>(null);
   const items = useMemo(() => lockerItems(data), [data]);
   const byKey = useMemo(() => new Map(items.map(item => [item.key, item])), [items]);
   const bag = useMemo(() => bagItems(data), [data]);
+  const cells = useMemo(() => arrangeBag(bag, data.bagLayout), [bag, data.bagLayout]);
   const defaultThemeId = data.themes.items.find(theme => theme.isDefault)?.id ?? data.themes.activeId;
+  const equipped: EquippedTheme = useMemo(() => ({ theme: equippedTheme(data), defaultThemeId }), [data, defaultThemeId]);
   const selected = selectedKey ? byKey.get(selectedKey) ?? null : null;
   const close = useCallback(() => setSelectedKey(null), []);
 
-  const slot = (key: string) => {
+  const focusSpot = (spot: DragSpot) =>
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`button[data-bag-spot="${spotAttribute(spot)}"]`)?.focus());
+
+  const pendingSaves = useRef<Promise<unknown>>(Promise.resolve());
+  const lastSave = useRef(0);
+
+  function saveLayout(layout: BagSlot[]): Promise<string | null> {
+    const ticket = ++lastSave.current;
+    const saved = pendingSaves.current.then(async () => {
+      try {
+        const result = await saveBagLayout(session, layout);
+        if (!result.ok) return LAYOUT_FAILURES[result.reason];
+        if (ticket === lastSave.current) onBagLayoutChanged(result.bagLayout);
+        return null;
+      } catch {
+        return 'Impossible d’enregistrer le rangement pour le moment.';
+      }
+    });
+    pendingSaves.current = saved;
+    return saved;
+  }
+
+  async function apply(plan: DropPlan, focusAfter?: DragSpot) {
+    if (plan.kind === 'none' || busy) return;
+    if (plan.kind === 'refuse') {
+      setNotice({ kind: 'error', text: plan.message });
+      return;
+    }
+    const before = data.bagLayout;
+    const next = layoutOf(plan.cells);
+    setBusy(true);
+    setNotice(null);
+    try {
+      if (plan.kind === 'arrange') {
+        onBagLayoutChanged(next);
+        const failure = await saveLayout(next);
+        if (failure) {
+          onBagLayoutChanged(before);
+          setNotice({ kind: 'error', text: `${failure} Ton sac n’a pas bougé.` });
+        } else {
+          setNotice({ kind: 'ok', text: 'Sac rangé.' });
+        }
+        return;
+      }
+
+      const result = await equipTheme(session, plan.themeId);
+      if (!result.ok) {
+        setNotice({ kind: 'error', text: EQUIP_FAILURES[result.reason] });
+        return;
+      }
+      onThemeEquipped(result.activeThemeId);
+      onBagLayoutChanged(next);
+      const failure = await saveLayout(next);
+      setNotice(failure ? { kind: 'error', text: `${plan.message} Le rangement du sac n’a pas été enregistré.` } : { kind: 'ok', text: plan.message });
+    } catch {
+      setNotice({ kind: 'error', text: 'Impossible de changer le thème pour le moment.' });
+    } finally {
+      setBusy(false);
+      if (focusAfter) focusSpot(focusAfter);
+    }
+  }
+
+  const equippedFromSheet = (activeId: string) => {
+    const index = cells.findIndex(cell => cell?.kind === 'theme' && cell.theme.id === activeId);
+    const plan = index >= 0 ? planDrop(cells, equipped, { zone: 'bag', index }, { zone: 'equipped-theme' }) : null;
+    onThemeEquipped(activeId);
+    setSelectedKey(current => (current === `theme:${activeId}` ? EQUIPPED_THEME_KEY : current));
+    if (plan?.kind !== 'equip') return;
+    const next = layoutOf(plan.cells);
+    onBagLayoutChanged(next);
+    setBusy(true);
+    void saveLayout(next)
+      .then(failure => failure && setNotice({ kind: 'error', text: `${failure} L’ancien design a repris une case libre.` }))
+      .finally(() => setBusy(false));
+  };
+
+  const { drag, sourceProps, targetProps } = useBagDrag({
+    enabled: !busy,
+    canDrag: source => canDragFrom(cells, equipped, source),
+    onDrop: (source, target) => void apply(planDrop(cells, equipped, source, target)),
+  });
+
+  const hintFor = (spot: DragSpot): DropHint => {
+    if (!drag) return null;
+    if (sameSpot(drag.source, spot)) return 'source';
+    if (!drag.over || !sameSpot(drag.over, spot)) return null;
+    const plan = planDrop(cells, equipped, drag.source, spot);
+    return plan.kind === 'refuse' ? 'refuse' : plan.kind === 'none' ? null : 'accept';
+  };
+
+  const moveWithKeys = (index: number) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    const step = MOVE_KEYS[event.key];
+    if (!event.altKey || !step) return;
+    event.preventDefault();
+    const target = index + step(gridColumns(bagGrid.current));
+    if (target < 0 || target >= cells.length) return;
+    const spot: DragSpot = { zone: 'bag', index: target };
+    void apply(planDrop(cells, equipped, { zone: 'bag', index }, spot), spot);
+  };
+
+  const fixedSlot = (key: string) => {
     const item = byKey.get(key);
     return item ? <LockerSlot item={item} selectedKey={selectedKey} onSelect={setSelectedKey} /> : <EmptySlot />;
   };
+
+  const themeSpot: DragSpot = { zone: 'equipped-theme' };
+  const themeItem = byKey.get(EQUIPPED_THEME_KEY);
+  const draggedItem = drag ? (drag.source.zone === 'bag' ? cells[drag.source.index] : themeItem) : null;
+  const filled = cells.filter(Boolean).length;
 
   return (
     <>
@@ -78,14 +242,24 @@ function Locker({
         <div className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-1 md:gap-4">
           <Zone title="Équipé">
             <div className="grid grid-cols-2 gap-1.5 md:gap-2">
-              {slot(EQUIPPED_THEME_KEY)}
-              {slot('color-role')}
+              {themeItem ? (
+                <LockerSlot
+                  item={themeItem}
+                  selectedKey={selectedKey}
+                  onSelect={setSelectedKey}
+                  drop={hintFor(themeSpot)}
+                  dragProps={sourceProps(themeSpot)}
+                />
+              ) : (
+                <EmptySlot drop={hintFor(themeSpot)} dropProps={targetProps(themeSpot)} />
+              )}
+              {fixedSlot('color-role')}
             </div>
           </Zone>
           <Zone title="Pochette">
             <div className="grid grid-cols-2 gap-1.5 md:gap-2">
-              {slot('currency')}
-              {slot('fragments')}
+              {fixedSlot('currency')}
+              {fixedSlot('fragments')}
             </div>
           </Zone>
         </div>
@@ -95,20 +269,40 @@ function Locker({
           className="md:order-first"
           aside={
             <span className="text-xs font-bold tabular-nums text-white/40">
-              {bag.length}/{bagCapacity(bag.length)}
+              {filled}/{cells.length}
             </span>
           }
         >
-          <div className="grid grid-cols-4 gap-1.5 md:grid-cols-5 md:gap-2">
-            {bag.map(item => (
-              <LockerSlot key={item.key} item={item} selectedKey={selectedKey} onSelect={setSelectedKey} />
-            ))}
-            {Array.from({ length: bagCapacity(bag.length) - bag.length }, (_, index) => (
-              <EmptySlot key={index} />
-            ))}
+          <div ref={bagGrid} aria-busy={busy} className="grid grid-cols-4 gap-1.5 md:grid-cols-5 md:gap-2">
+            {cells.map((item, index) => {
+              const spot: DragSpot = { zone: 'bag', index };
+              return item ? (
+                <LockerSlot
+                  key={item.key}
+                  item={item}
+                  selectedKey={selectedKey}
+                  onSelect={setSelectedKey}
+                  drop={hintFor(spot)}
+                  dragProps={sourceProps(spot)}
+                  onKeyDown={moveWithKeys(index)}
+                  keyShortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
+                />
+              ) : (
+                <EmptySlot key={`vide-${index}`} drop={hintFor(spot)} dropProps={targetProps(spot)} />
+              );
+            })}
           </div>
+          <p
+            data-bag-notice
+            role={notice?.kind === 'error' ? 'alert' : 'status'}
+            className={`min-h-4 px-0.5 text-[11px] leading-4 ${notice?.kind === 'error' ? 'text-rose-300' : notice ? 'text-emerald-300' : 'text-white/40'}`}
+          >
+            {notice?.text ?? 'Glisse un objet pour le ranger ou l’équiper · Alt + flèches au clavier'}
+          </p>
         </Zone>
       </div>
+
+      {drag && draggedItem && <DragGhost item={draggedItem} drag={drag} />}
 
       {selected && (
         <ItemSheet
@@ -118,7 +312,7 @@ function Locker({
           defaultThemeId={defaultThemeId}
           onClose={close}
           onNavigate={onNavigate}
-          onThemeEquipped={onThemeEquipped}
+          onThemeEquipped={equippedFromSheet}
           onColorRoleUpdated={onColorRoleUpdated}
         />
       )}
@@ -158,6 +352,10 @@ function InventoryContent({
     setData(current => ({ ...current, colorRole }));
   }, []);
 
+  const handleBagLayoutChanged = useCallback((bagLayout: BagSlot[]) => {
+    setData(current => ({ ...current, bagLayout }));
+  }, []);
+
   return (
     <Locker
       data={data}
@@ -166,6 +364,7 @@ function InventoryContent({
       onNavigate={onNavigate}
       onThemeEquipped={handleThemeEquipped}
       onColorRoleUpdated={handleColorRoleUpdated}
+      onBagLayoutChanged={handleBagLayoutChanged}
     />
   );
 }

@@ -1,4 +1,5 @@
 import AvalancheStateModel, { IAvalancheStateDoc } from '../models/avalanche-state.model';
+import type { NumberClaim } from '../services/avalanche-registration';
 
 export class AvalancheRepository {
   static async get(): Promise<IAvalancheStateDoc | null> {
@@ -33,8 +34,24 @@ export class AvalancheRepository {
     await doc.save();
   }
 
-  static async setPlayer(userId: string, num: number): Promise<void> {
-    await AvalancheStateModel.updateOne({}, { $set: { [`players.${userId}`]: num } });
+  static async claimNumber(threadId: string, userId: string, num: number): Promise<NumberClaim> {
+    const open = { activeThreadId: threadId, registrationEndsAt: { $gt: new Date() }, 'eliminationTimes.0': { $exists: false } };
+    const numbersOfOthers = {
+      $map: {
+        input: { $filter: { input: { $objectToArray: { $ifNull: ['$players', {}] } }, as: 'p', cond: { $ne: ['$$p.k', userId] } } },
+        as: 'p',
+        in: '$$p.v',
+      },
+    };
+    const before = await AvalancheStateModel.findOneAndUpdate(
+      { ...open, $expr: { $not: [{ $in: [num, numbersOfOthers] }] } },
+      { $set: { [`players.${userId}`]: num } },
+      { new: false, projection: { players: 1 } },
+    ).lean();
+    if (before) return { status: 'claimed', previous: before.players?.[userId] ?? null };
+
+    const stillOpen = await AvalancheStateModel.exists(open);
+    return stillOpen ? { status: 'taken' } : { status: 'closed' };
   }
 
   static async setMessageId(messageId: string): Promise<void> {

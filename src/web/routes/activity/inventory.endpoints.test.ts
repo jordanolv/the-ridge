@@ -86,6 +86,8 @@ test('toutes les routes inventaire et daily exigent un jeton Discord valide (401
     assert.equal((await post('/api/activity/daily/claim', null)).status, 401);
     assert.equal((await post('/api/activity/inventory/theme', null, { themeId: 'classique' })).status, 401);
     assert.equal((await post('/api/activity/inventory/color-role', null, { primary: '#ff8800' })).status, 401);
+    assert.equal((await post('/api/activity/inventory/layout', null, { slots: ['pack:sentier'] })).status, 401);
+    assert.equal(fixture.bagLayouts.size, 0);
     assert.deepEqual(fixture.economyLogs, []);
     assert.deepEqual(fixture.appliedRoles, []);
   } finally {
@@ -167,6 +169,28 @@ test('aperçu /me et validation des payloads', async () => {
     assert.equal((await post('/api/activity/inventory/theme', 'jeton-alice', {})).status, 400);
     assert.equal((await post('/api/activity/inventory/color-role', 'jeton-alice', {})).status, 400);
     assert.equal((await post('/api/activity/inventory/color-role', 'jeton-alice', { primary: '#ff8800', secondary: 123 })).status, 400);
+  } finally {
+    close();
+  }
+});
+
+test('la disposition du sac est propre à chaque membre et survit au rechargement de l’inventaire', async () => {
+  const { fixture, get, post, close } = await server();
+  try {
+    const saved = await post('/api/activity/inventory/layout', 'jeton-alice', { slots: [null, 'pack:falaise', 'pack:sentier'] });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.cacheControl, 'private, no-store');
+    assert.deepEqual(saved.body, { ok: true, bagLayout: [null, 'pack:falaise', 'pack:sentier'] });
+
+    const bobTry = await post('/api/activity/inventory/layout', 'jeton-bob', { userId: 'alice', slots: ['pack:sommet'] });
+    assert.deepEqual(bobTry.body, { ok: true, bagLayout: ['pack:sommet'] });
+
+    assert.deepEqual((await get('/api/activity/inventory', 'jeton-alice')).body.bagLayout, [null, 'pack:falaise', 'pack:sentier']);
+    assert.deepEqual((await get('/api/activity/inventory', 'jeton-bob')).body.bagLayout, ['pack:sommet']);
+
+    const invalid = await post('/api/activity/inventory/layout', 'jeton-alice', { slots: ['pack:falaise', 'pack:falaise'] });
+    assert.deepEqual(invalid.body, { ok: false, reason: 'invalid-layout' });
+    assert.deepEqual(fixture.bagLayouts.get('alice'), [null, 'pack:falaise', 'pack:sentier']);
   } finally {
     close();
   }
