@@ -1,0 +1,148 @@
+.summit-loader {
+  --summit-loop: 2.8s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.summit-loader__art {
+  width: min(18rem, 68vw);
+  height: auto;
+  overflow: visible;
+  margin-bottom: 0.9rem;
+}
+
+.summit-loader__edge {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 7;
+  stroke-linejoin: round;
+}
+
+.summit-loader__paper {
+  fill: var(--thieves-cream);
+}
+
+.summit-loader__rock {
+  fill: #16212f;
+  opacity: 0.9;
+}
+
+.summit-loader__snow {
+  fill: #fff;
+  opacity: 0.7;
+}
+
+.summit-loader__trail,
+.summit-loader__ring {
+  fill: none;
+  stroke: var(--thieves-sky);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 2;
+  animation-duration: var(--summit-loop);
+  animation-iteration-count: infinite;
+}
+
+.summit-loader__trail {
+  stroke-width: 4;
+  animation-name: summit-trail;
+  animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+}
+
+.summit-loader__ring {
+  stroke-width: 2.6;
+  animation-name: summit-ring;
+  animation-timing-function: ease-out;
+}
+
+.summit-loader__arrow {
+  stroke-width: 2.2;
+  opacity: 0.85;
+}
+
+.summit-loader__summit {
+  fill: var(--thieves-sky);
+  stroke: #fff;
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: summit-reach var(--summit-loop) ease-out infinite;
+}
+
+.summit-loader__title {
+  font-size: clamp(2.1rem, 9vw, 3rem);
+  line-height: 1;
+  color: var(--thieves-cream);
+}
+
+.summit-loader__dot {
+  color: var(--thieves-sky);
+}
+
+.summit-loader__status {
+  margin-top: 0.4rem;
+}
+
+.summit-loader__ellipsis > span {
+  animation: summit-ellipsis 1.2s steps(1, end) infinite;
+}
+
+.summit-loader__ellipsis > span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.summit-loader__ellipsis > span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes summit-trail {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  55% { stroke-dashoffset: 0; }
+  88% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes summit-ring {
+  0%, 52% { stroke-dashoffset: 1; opacity: 1; }
+  74% { stroke-dashoffset: 0; }
+  88% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes summit-reach {
+  0%, 50% { transform: scale(0.5); opacity: 0.45; }
+  58% { transform: scale(1.35); opacity: 1; }
+  66%, 88% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.5); opacity: 0.45; }
+}
+
+@keyframes summit-ellipsis {
+  0% { opacity: 0.2; }
+  40% { opacity: 1; }
+}
+
+@keyframes summit-breathe {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summit-loader__trail,
+  .summit-loader__summit,
+  .summit-loader__ellipsis > span {
+    animation: none;
+  }
+
+  .summit-loader__trail,
+  .summit-loader__ring {
+    stroke-dashoffset: 0;
+  }
+
+  .summit-loader__ring {
+    animation: summit-breathe 1.4s ease-in-out infinite alternate;
+  }
+}

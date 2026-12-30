@@ -161,6 +161,7 @@
 
 .thieves .glass,
 .thieves .glass-blur,
+.thieves .glass-solid,
 .thieves .glass-frame {
   background: var(--thieves-card);
   border: 1px solid var(--thieves-line);

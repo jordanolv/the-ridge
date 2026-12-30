@@ -8,6 +8,11 @@ export interface SectionTab<T extends string> {
   badgeLabel?: string;
 }
 
+export const sectionTabClass = (selected: boolean) =>
+  `flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-sm font-semibold transition md:px-5 ${
+    selected ? 'bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]' : 'text-white/55 hover:bg-white/5 hover:text-white'
+  }`;
+
 export function SectionTabs<T extends string>({ label, tabs, active, onSelect }: { label: string; tabs: readonly SectionTab<T>[]; active: T; onSelect: (id: T) => void }) {
   const crowded = tabs.length > 2;
   return (
@@ -25,9 +30,7 @@ export function SectionTabs<T extends string>({ label, tabs, active, onSelect }:
             role="tab"
             aria-selected={selected}
             onClick={() => onSelect(tab.id)}
-            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-sm font-semibold transition md:px-5 ${
-              selected ? 'bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]' : 'text-white/55 hover:bg-white/5 hover:text-white'
-            }`}
+            className={sectionTabClass(selected)}
           >
             <span aria-hidden className={crowded ? 'max-sm:hidden' : undefined}>
               {tab.emoji}
