@@ -719,12 +719,13 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
 
 ## Mes photos (`src/features/member-photos/`)
 
-Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour de futures cartes TCG
+Section *Mes photos* de **Mon profil** (vue Activity `me`, `section=photos`, alias `photos` gardé pour les boutons publiés) :
+chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour de futures cartes TCG
 à son image, les voit, et peut tout supprimer. **Exploitation, stockage et sauvegarde dans
 [`docs/member-photos.md`](docs/member-photos.md).**
 
 - Privées : `GET /api/activity/photos/:slot/file` ne sert que ses propres photos (`no-store`, `nosniff`, CSP `sandbox`).
-  Seul `OWNER_DISCORD_ID` (Jordan) voit l'onglet *Validation* et les routes `/api/activity/photos/review/*` ; non
+  Seul `OWNER_DISCORD_ID` (Jordan) voit le sous-onglet *Validation* de Mon profil (`section=review`) et les routes `/api/activity/photos/review/*` ; non
   configuré, personne. Aucun admin Discord n'y a accès.
 - Fichiers sur disque dans `PHOTOS_DIR/<pseudo>__<ID Discord>/<uuid>.jpg` (0600), jamais dans Mongo ni sous une route
   publique ; la fiche `member_photos` ne garde que les références. Le pseudo (nom Discord normalisé) n'est qu'une
@@ -740,7 +741,17 @@ Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacemen
   membre) ; `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
 - Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
 - `/annonce-photos` (`OWNER_DISCORD_ID` seulement, refus privé sinon) publie dans le salon courant l'appel aux portraits,
-  sans mention, avec le bouton **Upload photo** (`activity:open:photos`) qui ouvre *Mes photos* pour qui clique.
+  sans mention, embed illustré par `assets/banners/annonce-photos.jpg` (joint si le bot a *Joindre des fichiers*, sinon
+  sans image ; illustration 16:9, hors des neuf bannières DA), avec le bouton **📸 Upload photo** (`activity:open:photos`)
+  qui ouvre *Mon profil → Mes photos* pour qui clique. Aperçu dans ⚙️ Admin → *Aperçus Discord*.
+
+## Mon profil (vue Activity `me`)
+
+Ouvert en cliquant sur son pseudo / avatar (barre latérale, barre du haut sur mobile), hors du menu (`menu: false`) et du
+panneau. Sous-onglets `section=bio|photos|accounts|review` : bio `/me` éditée par `POST /api/activity/me/bio` (même règle que
+la modale `/profil`, `normalizeBio`) avec l'aperçu de la carte du design équipé, *Mes photos*, *Comptes & perso* (compte Epic
+lié via `src/shared/rocket-league/rl-member-link.ts`, design et rôle coloré lus dans l'inventaire, lien vers l'Inventaire),
+*Validation* pour le propriétaire seulement. Données : `GET /api/activity/me` (`my-profile.types.ts`) + routes existantes.
 
 ## TCG (`src/features/tcg/`)
 
@@ -752,7 +763,9 @@ cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis p
 **Toute nouvelle source de packs, expéditions ou fragments Peak Hunters doit vérifier
 `tcgGateway.peakHuntersRetired()` (`src/shared/tcg/`)** et convertir sa part en monnaie, sinon elle crédite
 un stock que plus personne ne peut dépenser.
-Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
+Tant que `tcg_config.enabled` est faux (défaut, prod), l'onglet 🃏 Ridge TCG n'affiche que l'encart « Ridge TCG · Bientôt
+disponible » (raccourci vers *Mon profil → Mes photos*) et le sous-onglet Expédition, sans appeler aucune route joueur TCG ;
+aperçu hors Discord : `?view=tcg&tcg=soon`. Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
 Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idempotents par `requestId`
 (`/api/activity/tcg/*`, onglet 🃏 Ridge TCG ouvert à tous, Peak Hunters en sous-onglet), reprises et annonces dans #📡・activité par
 `TcgBoostersCron` toutes les 5 s. Gains (booster du lundi, fragments vocaux, jeux, recyclage des doubles)
