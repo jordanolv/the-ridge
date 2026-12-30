@@ -79,7 +79,13 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
     profile: async () => ({ reply: { files: [picture()], components: [tabsRow()] }, share: { files: [picture()] } }),
     balance: async () => ({ money: 1234, level: 5, xp: { current: 40, required: 200 }, daily: { canClaim: true, nextAvailableAt: null }, streak: 3 }),
     balanceBanner: async money => Buffer.from(`jpeg ${money}`),
-    claimDaily: async () => ({ status: 'claimed', card: { embeds: [new EmbedBuilder().setTitle('🎁 Récompense Quotidienne')] }, streak: 3, specialReward: false, streakAnnounced: false }),
+    claimDaily: async () => ({
+      status: 'claimed',
+      card: { components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('# 🎁 Daily récupéré'))], componentsV2: true },
+      streak: 3,
+      specialReward: false,
+      streakAnnounced: false,
+    }),
     leaderboard: async () => ({ reply: { components: [container('Classement — Tu es #2')], componentsV2: true }, share: { components: [container('Classement — <@u1> est #2')], componentsV2: true } }),
     rlRank: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Ranks')] }, share: { embeds: [new EmbedBuilder().setTitle('Ranks')] } }),
     rlLeaderboard: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Classement RL')] }, share: { embeds: [new EmbedBuilder().setTitle('Classement RL')] } }),
@@ -351,12 +357,13 @@ test('daily déjà réclamé : temps restant en privé, aucun écho même en alw
   assert.equal(h.publisher.sent.length, 0);
 });
 
-test('daily réclamé : récompense et série actuelle en privé', async () => {
+test('daily réclamé : la carte du daily, série comprise, en privé', async () => {
   const h = harness();
   const interaction = await h.click('daily');
   const [reply] = interaction.edits();
-  assert.equal(reply.content, '🔥 Série actuelle : **3 jours**');
-  assert.equal((reply.embeds as unknown[]).length, 1);
+  assert.equal(reply.flags, MessageFlags.IsComponentsV2);
+  assert.equal((reply.components as unknown[]).length, 1);
+  assert.equal(reply.content, undefined);
 });
 
 test('daily sur palier : écho public si la Vie du serveur ne l a pas annoncé', async () => {
@@ -387,7 +394,9 @@ test('daily avec une montagne légendaire : compte comme un jalon', async () => 
 test('daily en always hors palier : écho ordinaire', async () => {
   const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'daily', 'always')) });
   await h.click('daily');
-  assert.equal(h.publisher.sent[0]?.message.content, '🎁 <@u1> a récupéré son daily');
+  const [headline] = (h.publisher.sent[0]?.message.components ?? []) as TextDisplayBuilder[];
+  assert.equal(headline.toJSON().content, '🎁 <@u1> a récupéré son daily');
+  assert.equal(h.publisher.sent[0]?.message.flags, MessageFlags.IsComponentsV2);
 });
 
 test('tournois : publiés dans le salon RL si le dashboard l active', async () => {

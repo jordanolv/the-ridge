@@ -8,7 +8,8 @@
       "410000000000000004": "Cordée"
     },
     "channels": {
-      "420000000000000001": "🕹️・jeux"
+      "420000000000000001": "🕹️・jeux",
+      "420000000000000002": "🧭・le-refuge"
     },
     "roles": {}
   },
@@ -1143,6 +1144,329 @@
               "url": "sample:annonce-photos.jpg"
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "daily",
+      "label": "Daily",
+      "location": "Salon où /daily est lancée, ou en privé depuis le Refuge",
+      "trigger": "/daily, ou le bouton Daily du Refuge (déjà récupéré : version courte, visible par lui seul)",
+      "banner": null,
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "# 🎁 Daily récupéré\n-# Série de 5 jours · prochain daily <t:1798466400:R>"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "## +8 💰  ·  +55 XP  ·  🔥 5\n-# monnaie  ·  expérience  ·  jours d’affilée"
+                },
+                {
+                  "type": 10,
+                  "content": "🗺️ +1 expédition 🥾"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "*Lyra a glissé sur une peau de banane en plein refuge et s’est relevée avec une poignée de pièces.*\n\nEncore 2 jours pour le palier **7 jours** : la Vie du serveur l’annoncera."
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🚀",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:home",
+                      "label": "Ouvrir The Ridge",
+                      "style": 1
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🎒",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:inventory",
+                      "label": "Inventaire",
+                      "style": 2
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🛒",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:shop",
+                      "label": "Boutique",
+                      "style": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        },
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "### ⏰ Daily déjà récupéré\n-# Série de 5 jours · prochain daily <t:1798466400:R>"
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "id": "aide",
+      "label": "Aide",
+      "location": "Réponse visible par le seul membre qui lance /help",
+      "trigger": "/help, puis le menu pour détailler une catégorie",
+      "banner": null,
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "-# GUIDE\n## Tout passe par le Refuge\nUn clic dans <#420000000000000002> : daily, profil, solde, rôles, Expédition. Le reste vit dans l’Activity The Ridge."
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🧭",
+                        "animated": false
+                      },
+                      "style": 5,
+                      "url": "https://discord.com/channels/400000000000000001/420000000000000002",
+                      "label": "Aller au Refuge"
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🚀",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:home",
+                      "label": "Ouvrir The Ridge",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "### 👤 Mon profil\n`/me` `/profil` `/daily` `/leaderboard` `/shop`\n### 🎮 Défis entre membres\n`/morpion` `/puissance4` `/shifumi` `/battle` `/impostor`\n### 🤝 Jouer ensemble\n`/group` `/group-notifs` `/rl`"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 3,
+                      "custom_id": "help:category",
+                      "placeholder": "Détail d’une catégorie…",
+                      "options": [
+                        {
+                          "label": "Vue d’ensemble",
+                          "value": "overview",
+                          "default": true,
+                          "emoji": {
+                            "name": "📖",
+                            "animated": false
+                          }
+                        },
+                        {
+                          "label": "Mon profil",
+                          "value": "profile",
+                          "description": "Ton profil, ta récompense du jour, les classements et la boutique",
+                          "emoji": {
+                            "name": "👤",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Défis entre membres",
+                          "value": "challenges",
+                          "description": "Affronte un autre membre dans un mini-jeu",
+                          "emoji": {
+                            "name": "🎮",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Jouer ensemble",
+                          "value": "together",
+                          "description": "Trouve des coéquipiers et suis les groupes de tes jeux",
+                          "emoji": {
+                            "name": "🤝",
+                            "animated": false
+                          },
+                          "default": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        },
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "-# GUIDE\n## Tout passe par le Refuge\nUn clic dans <#420000000000000002> : daily, profil, solde, rôles, Expédition. Le reste vit dans l’Activity The Ridge."
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🧭",
+                        "animated": false
+                      },
+                      "style": 5,
+                      "url": "https://discord.com/channels/400000000000000001/420000000000000002",
+                      "label": "Aller au Refuge"
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "🚀",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:home",
+                      "label": "Ouvrir The Ridge",
+                      "style": 2
+                    }
+                  ]
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "### 🎮 Défis entre membres\nAffronte un autre membre dans un mini-jeu\n\n**/morpion** · Une partie de Morpion contre un autre membre\n-# `/morpion adversaire:@user`\n**/puissance4** · Une partie de Puissance 4 contre un autre membre\n-# `/puissance4 adversaire:@user`\n**/shifumi** · Pierre-Feuille-Ciseaux contre un autre membre\n-# `/shifumi adversaire:@user`\n**/battle** · Un combat de stats contre un autre membre\n-# `/battle adversaire:@user`\n**/impostor** · Lance une partie de l’imposteur entre membres"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 3,
+                      "custom_id": "help:category",
+                      "placeholder": "Détail d’une catégorie…",
+                      "options": [
+                        {
+                          "label": "Vue d’ensemble",
+                          "value": "overview",
+                          "default": false,
+                          "emoji": {
+                            "name": "📖",
+                            "animated": false
+                          }
+                        },
+                        {
+                          "label": "Mon profil",
+                          "value": "profile",
+                          "description": "Ton profil, ta récompense du jour, les classements et la boutique",
+                          "emoji": {
+                            "name": "👤",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Défis entre membres",
+                          "value": "challenges",
+                          "description": "Affronte un autre membre dans un mini-jeu",
+                          "emoji": {
+                            "name": "🎮",
+                            "animated": false
+                          },
+                          "default": true
+                        },
+                        {
+                          "label": "Jouer ensemble",
+                          "value": "together",
+                          "description": "Trouve des coéquipiers et suis les groupes de tes jeux",
+                          "emoji": {
+                            "name": "🤝",
+                            "animated": false
+                          },
+                          "default": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
         }
       ]
     }

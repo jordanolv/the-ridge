@@ -24,3 +24,11 @@ export async function loadRefugeHighlightSettings(guildId: string): Promise<Refu
     rocketLeagueChannelId: channels.rocketLeagueChannelId.channelId,
   };
 }
+
+/** Paliers que la Vie du serveur annoncera ; aucun quand les annonces de série sont coupées ou la config illisible. */
+export async function announcedDailyStreakMilestones(guildId: string | null): Promise<number[]> {
+  if (!guildId) return [];
+  const settings = await refugeConfig.load(guildId).then(config => config.settings, () => null);
+  const highlights = settings?.highlights;
+  return highlights?.enabled && highlights.dailyStreakEnabled ? highlights.dailyStreakMilestones : [];
+}

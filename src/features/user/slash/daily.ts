@@ -1,24 +1,31 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction, MessageFlags } from 'discord.js';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 import { BotClient } from '../../../bot/client';
+import { announcedDailyStreakMilestones } from '../../../shared/refuge/refuge-highlights.gateway';
 import { DailyService } from '../services/daily.service';
-import { dailyRefusalMessage, dailyRewardEmbed } from '../services/daily.view';
+import { dailyRefusalCard, dailyRewardCard, nextStreakMilestone } from '../services/daily.view';
+
+const CARD_FLAGS = MessageFlags.IsComponentsV2;
 
 export default {
   data: new SlashCommandBuilder()
     .setName('daily')
-    .setDescription('Réclamez votre récompense quotidienne'),
+    .setDescription('Récupère ta récompense quotidienne'),
 
   async execute(interaction: ChatInputCommandInteraction, _client: BotClient) {
     try {
       await interaction.deferReply();
 
-      const result = await DailyService.claim(interaction.user.id, interaction.user.displayName);
+      const [result, milestones] = await Promise.all([
+        DailyService.claim(interaction.user.id, interaction.user.displayName),
+        announcedDailyStreakMilestones(interaction.guildId),
+      ]);
       if ('reason' in result) {
-        await interaction.editReply({ content: dailyRefusalMessage(result) });
+        await interaction.deleteReply().catch(() => {});
+        await interaction.followUp({ components: [dailyRefusalCard(result)], flags: CARD_FLAGS | MessageFlags.Ephemeral });
         return;
       }
-      await interaction.editReply({ embeds: [dailyRewardEmbed(result, interaction.user.displayAvatarURL())] });
+      await interaction.editReply({ components: [dailyRewardCard(result, nextStreakMilestone(milestones, result.status.streak))], flags: CARD_FLAGS });
     } catch (error) {
       if (isSilentDiscordError(error)) return;
       console.error('Erreur dans la commande /daily:', error);

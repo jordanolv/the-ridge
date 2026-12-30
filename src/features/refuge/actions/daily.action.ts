@@ -2,7 +2,6 @@ import type { RefugeHighlights } from '../refuge.types';
 import { textCard } from '../services/refuge-card';
 import type { RefugeActionSources } from './refuge-action.sources';
 import type { RefugeAction } from './refuge-action.runner';
-import { days } from './refuge-format';
 
 export type DailyEchoPlan = { echo: false } | { echo: true; streakMilestone: boolean; milestone: boolean };
 
@@ -29,7 +28,7 @@ export const dailyAction = (sources: Pick<RefugeActionSources, 'claimDaily'>): R
   const claim = await sources.claimDaily(requester);
   if (claim.status === 'refused') return { reply: textCard(claim.message) };
 
-  const reply = { ...claim.card, content: `🔥 Série actuelle : **${days(claim.streak)}**` };
+  const reply = claim.card;
   const plan = dailyEchoPlan(settings.highlights, claim);
   if (!plan.echo) return { reply };
   return {

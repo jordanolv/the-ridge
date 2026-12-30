@@ -5,8 +5,8 @@ import { chromium } from 'playwright';
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
-const PREVIEWS = ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming', 'annonce-photos'];
-const WITHOUT_BANNER = new Set(['arene-journee']);
+const PREVIEWS = ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming', 'annonce-photos', 'daily', 'aide'];
+const WITHOUT_BANNER = new Set(['arene-journee', 'daily', 'aide']);
 /** Illustration d'embed (image en bas de l'embed, format libre) plutôt que bannière DA 1200×360 en tête. */
 const ILLUSTRATIONS = new Map([['annonce-photos', { size: [1344, 756], name: /^annonce-photos\.jpg$/ }]]);
 const RUNS = [

@@ -10,11 +10,12 @@ import { rlRankServices } from '../../features/rocket-league/services/rl.runtime
 import { isFollowedTournament } from '../../features/rocket-league/services/schedule.rules';
 import { buildLeaderboardContainer } from '../../features/stats/services/leaderboard.view';
 import { DailyService } from '../../features/user/services/daily.service';
-import { dailyRefusalMessage, dailyRewardEmbed } from '../../features/user/services/daily.view';
+import { dailyRefusalMessage, dailyRewardCard, nextStreakMilestone } from '../../features/user/services/daily.view';
 import { buildTabMessage, resolveTarget } from '../../features/user/services/me-ui.service';
 import { DEFAULT_TAB } from '../../features/user/services/profile-card/tabs';
 import { UserService } from '../../features/user/services/user.service';
 import { xpProgress } from '../../features/user/services/xp-progress';
+import { announcedDailyStreakMilestones } from './refuge-highlights.gateway';
 
 const GENERAL_LEADERBOARD = 'messages';
 const TOURNAMENTS_FETCHED = 20;
@@ -53,12 +54,12 @@ export const refugeActionSources: Omit<RefugeActionSources, 'roles' | 'balanceBa
     };
   },
 
-  async claimDaily({ user }) {
-    const result = await DailyService.claim(user.id, user.displayName);
+  async claimDaily({ user, guild }) {
+    const [result, milestones] = await Promise.all([DailyService.claim(user.id, user.displayName), announcedDailyStreakMilestones(guild.id)]);
     if ('reason' in result) return { status: 'refused', message: dailyRefusalMessage(result) };
     return {
       status: 'claimed',
-      card: { embeds: [dailyRewardEmbed(result, user.displayAvatarURL())] },
+      card: { components: [dailyRewardCard(result, nextStreakMilestone(milestones, result.status.streak))], componentsV2: true },
       streak: result.status.streak,
       specialReward: Boolean(result.mountain && !result.mountain.isDuplicate && result.mountain.rarity === 'legendary'),
       streakAnnounced: result.streakHighlight?.status === 'published' || result.streakHighlight?.status === 'duplicate',

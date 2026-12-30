@@ -1,42 +1,82 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ComponentType } from 'discord.js';
 import type { DailyClaimOutcome, DailyStatusSnapshot } from './daily.service';
-import { dailyRefusalMessage, dailyRewardEmbed } from './daily.view';
+import { DAILY_ACCENT, dailyRefusalCard, dailyRefusalMessage, dailyRewardCard, nextStreakMilestone } from './daily.view';
 
-const status: DailyStatusSnapshot = { hasAccount: true, canClaim: false, nextAvailableAt: 1_766_185_200_000, lastClaimedAt: null, totalDailies: 4, streak: 4 };
+const status: DailyStatusSnapshot = { hasAccount: true, canClaim: false, nextAvailableAt: 1_766_185_200_000, lastClaimedAt: null, totalDailies: 4, streak: 5 };
 
-test('refus du daily : compte absent, ou temps restant avant le prochain', () => {
-  assert.match(dailyRefusalMessage({ ok: false, reason: 'no-account', status }), /non trouvé/);
-  assert.match(dailyRefusalMessage({ ok: false, reason: 'already-claimed', status }), /<t:1766185200:R>/);
+const outcome = (overrides: Partial<DailyClaimOutcome> = {}): DailyClaimOutcome => ({
+  ok: true,
+  money: 7,
+  xp: 60,
+  expeditions: { count: 0, tiers: [], summary: '' },
+  mountain: null,
+  story: null,
+  balance: 120,
+  status,
+  streakHighlight: null,
+  ...overrides,
 });
 
-test('récompense du daily : argent, XP, expéditions et montagne', () => {
-  const outcome: DailyClaimOutcome = {
-    ok: true,
-    money: 7,
-    xp: 60,
-    expeditions: { count: 2, tiers: [], summary: '🥾🥾' },
-    mountain: {
-      mountainId: 'Everest',
-      rarity: 'legendary',
-      mountainLabel: 'Everest',
-      rarityEmoji: '🟡',
-      rarityLabel: 'Légendaire',
-      image: 'https://res.cloudinary.com/everest.jpg',
-      isDuplicate: true,
-      fragmentsGained: 3,
-      expeditionsAwarded: 0,
-      expeditionsSummary: '',
-    },
-    story: null,
-    balance: 120,
-    status,
-    streakHighlight: null,
-  };
-  const embed = dailyRewardEmbed(outcome, 'https://cdn/avatar.png').data;
-  assert.deepEqual(embed.fields?.map(field => field.name), ['💰 Argent', '⭐ Expérience', '🗺️ Expéditions', '⛰️ Montagne']);
-  assert.match(embed.fields?.[2].value ?? '', /\+2 expéditions 🥾🥾/);
-  assert.match(embed.fields?.[3].value ?? '', /\+3 fragments 🧩/);
-  assert.equal(embed.image?.url, 'https://res.cloudinary.com/everest.jpg');
-  assert.equal(embed.footer?.icon_url, 'https://cdn/avatar.png');
+type Json = { type: number; content?: string; accent_color?: number; components?: Json[]; items?: { media: { url: string } }[]; custom_id?: string };
+
+const texts = (card: Json): string[] =>
+  (card.components ?? []).flatMap(component => (component.type === ComponentType.TextDisplay ? [component.content ?? ''] : texts(component)));
+const buttons = (card: Json): string[] =>
+  (card.components ?? []).flatMap(component => (component.type === ComponentType.Button ? [component.custom_id ?? ''] : buttons(component)));
+
+test('refus du daily : compte absent, ou temps restant avant le prochain', () => {
+  assert.match(dailyRefusalMessage({ ok: false, reason: 'no-account', status }), /n’existe pas encore/);
+  assert.match(dailyRefusalMessage({ ok: false, reason: 'already-claimed', status }), /<t:1766185200:R>/);
+  const card = dailyRefusalCard({ ok: false, reason: 'already-claimed', status }).toJSON() as Json;
+  assert.equal(card.accent_color, DAILY_ACCENT);
+  assert.match(texts(card).join('\n'), /Série de 5 jours · prochain daily <t:1766185200:R>/);
+});
+
+test('carte du daily : gains, série, prochain créneau et boutons vers l’Activity', () => {
+  const card = dailyRewardCard(outcome(), 7).toJSON() as Json;
+  const content = texts(card).join('\n');
+  assert.equal(card.accent_color, DAILY_ACCENT);
+  assert.match(content, /Daily récupéré/);
+  assert.match(content, /\+7 .*\+60 XP.*🔥 5/s);
+  assert.match(content, /prochain daily <t:1766185200:R>/);
+  assert.match(content, /Encore 2 jours pour le palier \*\*7 jours\*\*/);
+  assert.deepEqual(buttons(card), ['activity:open:home', 'activity:open:inventory', 'activity:open:shop']);
+});
+
+test('carte du daily : expéditions, montagne en image et palier déjà annoncé', () => {
+  const card = dailyRewardCard(
+    outcome({
+      expeditions: { count: 2, tiers: [], summary: '🥾🥾' },
+      mountain: {
+        mountainId: 'Everest',
+        rarity: 'legendary',
+        mountainLabel: 'Everest',
+        rarityEmoji: '🟡',
+        rarityLabel: 'Légendaire',
+        image: 'https://res.cloudinary.com/everest.jpg',
+        isDuplicate: true,
+        fragmentsGained: 3,
+        expeditionsAwarded: 0,
+        expeditionsSummary: '',
+      },
+      streakHighlight: { milestone: 5, status: 'published' },
+    }),
+    7,
+  ).toJSON() as Json;
+  const content = texts(card).join('\n');
+  assert.match(content, /\+2 expéditions 🥾🥾/);
+  assert.match(content, /\+3 fragments 🧩/);
+  assert.match(content, /Palier de \*\*5 jours\*\* atteint/);
+  assert.doesNotMatch(content, /Encore/);
+  const gallery = card.components?.find(component => component.type === ComponentType.MediaGallery);
+  assert.equal(gallery?.items?.[0].media.url, 'https://res.cloudinary.com/everest.jpg');
+});
+
+test('prochain palier : le plus proche au-dessus de la série, aucun sans annonce', () => {
+  assert.equal(nextStreakMilestone([30, 7, 14], 7), 14);
+  assert.equal(nextStreakMilestone([7, 14], 20), null);
+  assert.equal(nextStreakMilestone([], 1), null);
+  assert.doesNotMatch(texts(dailyRewardCard(outcome()).toJSON() as Json).join('\n'), /palier/);
 });
