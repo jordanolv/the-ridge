@@ -8,6 +8,7 @@ import { PackTheater } from './components/theater/PackTheater';
 import { ErrorScreen, SplashScreen } from './components/Screens';
 import { fetchHome, fetchLaunchTarget } from './lib/api';
 import { ARENA_VIEW_ID } from './lib/arena-disciplines';
+import { arenaLiveLabel } from './lib/arena-live-label';
 import { ArenaSpotlightsProvider, useArenaSpotlightsLoader } from './lib/arena-live';
 import { DEFAULT_ACTIVITY_BRANDING, DEFAULT_ACTIVITY_FEATURES, InstanceConfigProvider } from './lib/branding';
 import { useHasUnreadChangelog } from './lib/changelog-seen';
@@ -100,7 +101,8 @@ export function App() {
   const latestVersion = state.status === 'ready' ? state.home.latestVersion : null;
   const hasUnreadChangelog = useHasUnreadChangelog(latestVersion);
   const unreadViews = useMemo(() => (hasUnreadChangelog ? new Set([HOME_TARGET.view]) : undefined), [hasUnreadChangelog]);
-  const liveViews = useMemo(() => (arenaLive ? new Set([ARENA_VIEW_ID]) : undefined), [arenaLive]);
+  const arenaLabel = arenaLiveLabel(arena.spotlights);
+  const liveViews = useMemo(() => (arenaLabel ? new Map([[ARENA_VIEW_ID, arenaLabel]]) : undefined), [arenaLabel]);
 
   const page = state.status === 'ready' && <div key={view.id} className={view.fullscreen ? undefined : 'animate-page-in'}>{view.render({ session: state.session, home: state.home, params, navigate, guardLeave: leaveGuard.set })}</div>;
 

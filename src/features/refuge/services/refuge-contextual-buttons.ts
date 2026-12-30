@@ -3,17 +3,17 @@ import { ACTIVITY_LAUNCH_PREFIX, activityLaunchButtonId } from '../../../shared/
 import { getBranding } from '../../../shared/config/branding';
 import { isRocketLeagueEnabled } from '../../../shared/config/features';
 import { refugeActionButtonId } from '../refuge-action-id';
-import type { RefugeActionKey, RefugeSettings } from '../refuge.types';
+import type { RefugeActionKey, RefugeActivityButtonKey, RefugeSettings } from '../refuge.types';
 import type { EchoComponents } from './refuge-echo.service';
 
-export const CONTEXTUAL_PUBLICATIONS = ['profile', 'leaderboard', 'rl-rank', 'rl-leaderboard', 'rl-podium', 'rl-shop', 'rl-tournament', 'collection'] as const;
+export const CONTEXTUAL_PUBLICATIONS = ['profile', 'leaderboard', 'rl-rank', 'rl-leaderboard', 'rl-podium', 'rl-shop', 'rl-tournament', 'collection', 'daily'] as const;
 export type ContextualPublication = (typeof CONTEXTUAL_PUBLICATIONS)[number];
 
 export const DISCORD_LIMITS = { buttonsPerRow: 5, actionRows: 5, customIdLength: 100 } as const;
 
 export type ContextualButton =
   | { kind: 'action'; key: RefugeActionKey; emoji: string; label: string }
-  | { kind: 'activity'; view: string; emoji: string; label: string };
+  | { kind: 'activity'; view: string; emoji: string; label: string; panelButton?: RefugeActivityButtonKey };
 
 const action = (key: RefugeActionKey, emoji: string, label: string): ContextualButton => ({ kind: 'action', key, emoji, label });
 const activity = (view: string, emoji: string, label: string): ContextualButton => ({ kind: 'activity', view, emoji, label });
@@ -33,6 +33,12 @@ const RL_LEADERBOARD = action('rl-leaderboard', '📊', 'Classement RL');
 const OPEN_RL = activity('rocket-league', '📱', 'Espace RL (app)');
 const RL_ACTIONS = new Set<RefugeActionKey>(['rl-rank', 'rl-leaderboard', 'rl-tournaments']);
 
+const DAILY_CARD: ContextualButton[] = [
+  OPEN_THE_RIDGE,
+  activity('inventory', '🎒', 'Inventaire'),
+  { kind: 'activity', view: 'shop', emoji: '🛒', label: 'Boutique', panelButton: 'shop' },
+];
+
 const SERVER_CARD = [MY_PROFILE, LEADERBOARD, OPEN_THE_RIDGE];
 const RL_CARD = [MY_RL_RANK, RL_LEADERBOARD, OPEN_RL];
 
@@ -45,6 +51,7 @@ export const CONTEXTUAL_BUTTONS: Record<ContextualPublication, readonly Contextu
   'rl-shop': [MY_RL_RANK, OPEN_RL],
   'rl-tournament': [OPEN_RL],
   collection: [activity('packs', '📦', 'Ouvrir un booster'), activity('collection', '🃏', 'Ma collection')],
+  daily: DAILY_CARD,
 };
 
 export const ECHO_PUBLICATIONS: Partial<Record<RefugeActionKey, ContextualPublication>> = {
@@ -53,6 +60,7 @@ export const ECHO_PUBLICATIONS: Partial<Record<RefugeActionKey, ContextualPublic
   'rl-rank': 'rl-rank',
   'rl-leaderboard': 'rl-leaderboard',
   'rl-tournaments': 'rl-tournament',
+  daily: 'daily',
 };
 
 export interface ContextualPlacement {
@@ -60,7 +68,7 @@ export interface ContextualPlacement {
   inThread: boolean;
 }
 
-export type ContextualSettings = Pick<RefugeSettings, 'contextualButtonsEnabled' | 'actions'>;
+export type ContextualSettings = Pick<RefugeSettings, 'contextualButtonsEnabled' | 'actions' | 'activityButtons'>;
 
 export function contextualButtons(publication: ContextualPublication, settings: ContextualSettings, { inThread }: ContextualPlacement): ContextualButton[] {
   if (!settings.contextualButtonsEnabled) return [];
@@ -71,6 +79,7 @@ export function contextualButtons(publication: ContextualPublication, settings: 
       return settings.actions[button.key].enabled;
     }
     if (!rlEnabled && button.view === 'rocket-league') return false;
+    if (button.panelButton && !settings.activityButtons[button.panelButton]) return false;
     return !inThread;
   });
 }

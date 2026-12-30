@@ -304,12 +304,13 @@ async function arenaLayouts(browser, problems) {
     assert.equal(await page.locator('[data-testid="arena-section-league"] [data-slot] .tabular-nums').count(), 0, `${name} : aucun score de ligue`);
     assert.equal(await page.getByTestId('arena-qualifying-line').count(), 0, `${name} : pas de ligne de qualification sans résultat`);
     if (name === 'mobile') {
+      await page.locator('nav.fixed').getByRole('img', { name: /^Arène : Tournoi en cours$/ }).waitFor();
       await page.locator('nav.fixed').getByRole('button', { name: 'Plus' }).tap();
-      await page.getByTestId('bottom-nav-more').getByRole('button', { name: /Arène.*en cours/ }).waitFor();
+      await page.getByTestId('bottom-nav-more').getByRole('button', { name: /Arène.*Tournoi en cours/ }).waitFor();
       await page.keyboard.press('Escape');
       await page.getByTestId('bottom-nav-more').waitFor({ state: 'detached' });
     } else {
-      await page.locator('aside nav').getByRole('button', { name: /Arène.*en cours/ }).waitFor();
+      await page.locator('aside nav').getByRole('button', { name: /Arène.*Tournoi en cours/ }).waitFor();
     }
     await settle(page);
     await page.screenshot({ path: `${OUT}/20-arene-${name}-masque.png`, fullPage: true });

@@ -2,7 +2,7 @@ import { SlashCommandBuilder, ChatInputCommandInteraction, MessageFlags } from '
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 import { BotClient } from '../../../bot/client';
 import { discordFiles } from '../../../shared/discord/banners';
-import { announcedDailyStreakMilestones } from '../../../shared/refuge/refuge-highlights.gateway';
+import { dailyCardContext } from '../../../shared/refuge/refuge-highlights.gateway';
 import { DailyService } from '../services/daily.service';
 import { dailyRefusalCard, dailyRewardCard, nextStreakMilestone } from '../services/daily.view';
 
@@ -17,20 +17,20 @@ export default {
     try {
       await interaction.deferReply();
 
-      const [result, milestones] = await Promise.all([
+      const [result, context] = await Promise.all([
         DailyService.claim(interaction.user.id, interaction.user.displayName),
-        announcedDailyStreakMilestones(interaction.guildId),
+        dailyCardContext(interaction.guildId, interaction.channel?.isThread() ?? false),
       ]);
       if ('reason' in result) {
         await interaction.deleteReply().catch(() => {});
         await interaction.followUp({ components: [dailyRefusalCard(result)], flags: CARD_FLAGS | MessageFlags.Ephemeral });
         return;
       }
-      const nextMilestone = nextStreakMilestone(milestones, result.status.streak);
-      const card = dailyRewardCard(result, nextMilestone);
+      const options = { nextMilestone: nextStreakMilestone(context.streakMilestones, result.status.streak), buttons: context.buttons };
+      const card = dailyRewardCard(result, options);
       await interaction
         .editReply({ components: [card.container], files: discordFiles(card.files), flags: CARD_FLAGS })
-        .catch(() => interaction.editReply({ components: [dailyRewardCard(result, nextMilestone, null).container], flags: CARD_FLAGS }));
+        .catch(() => interaction.editReply({ components: [dailyRewardCard(result, { ...options, banner: null }).container], flags: CARD_FLAGS }));
     } catch (error) {
       if (isSilentDiscordError(error)) return;
       console.error('Erreur dans la commande /daily:', error);

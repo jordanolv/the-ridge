@@ -16,14 +16,14 @@ interface NavigationProps {
   onSelect: (view: string, params?: Record<string, string>) => void;
   user: ActivityUser;
   unreadViews?: ReadonlySet<string>;
-  /** Vues avec un événement en cours (une édition de l'Arène) : pastille « en cours ». */
-  liveViews?: ReadonlySet<string>;
+  /** Vues avec un événement actif (une édition de l'Arène) et l'étiquette lue de leur pastille. */
+  liveViews?: ReadonlyMap<string, string>;
 }
 
-function LiveDot({ onMarker = false }: { onMarker?: boolean }) {
+function LiveDot({ label, onMarker = false }: { label: string; onMarker?: boolean }) {
   const color = onMarker ? 'bg-thieves-rail' : 'bg-thieves-sky';
   return (
-    <span role="img" aria-label="en cours" className="relative inline-flex h-2 w-2 shrink-0">
+    <span role="img" aria-label={label} title={label} className="relative inline-flex h-2 w-2 shrink-0">
       <span className={`absolute inset-0 animate-ping rounded-full opacity-60 ${color}`} />
       <span className={`relative h-full w-full rounded-full ${color}`} />
     </span>
@@ -46,7 +46,7 @@ export function Sidebar({ views, active, onSelect, user, unreadViews, liveViews 
         {views.map(({ id, label, icon: Icon }) => {
           const selected = id === active;
           const hasUnread = unreadViews?.has(id) ?? false;
-          const live = liveViews?.has(id) ?? false;
+          const live = liveViews?.get(id);
           return (
             <button
               key={id}
@@ -58,7 +58,7 @@ export function Sidebar({ views, active, onSelect, user, unreadViews, liveViews 
             >
               <Icon size={18} className={selected ? '' : 'text-thieves-muted transition group-hover:text-thieves-sky'} />
               <span className="min-w-0 flex-1 truncate">{label}</span>
-              {live && <LiveDot onMarker={selected} />}
+              {live && <LiveDot label={live} onMarker={selected} />}
               {hasUnread && <span className={`h-2 w-2 shrink-0 ${selected ? 'bg-thieves-rail' : 'bg-thieves-sky'}`} aria-label="Nouveauté non lue" />}
             </button>
           );
@@ -114,14 +114,14 @@ function TabButton({
   view,
   selected,
   unread = false,
-  live = false,
+  live,
   onSelect,
   ...aria
 }: {
   view: Pick<ActivityView, 'label' | 'icon' | 'shortLabel'>;
   selected: boolean;
   unread?: boolean;
-  live?: boolean;
+  live?: string;
   onSelect: () => void;
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
@@ -145,7 +145,7 @@ function TabButton({
       </span>
       <span className="flex max-w-full items-center gap-1 px-0.5 tracking-tight">
         <span className="truncate">{view.shortLabel ?? view.label}</span>
-        {live && <LiveDot />}
+        {live && <LiveDot label={live} />}
       </span>
     </button>
   );
@@ -156,6 +156,10 @@ export function BottomNav({ views, active, onSelect, unreadViews, liveViews }: O
   const sheetId = useId();
   const { tabs, more } = splitBottomNav(views);
   const moreHasUnread = more.some(view => unreadViews?.has(view.id));
+  const liveInMore = more.flatMap(view => {
+    const label = liveViews?.get(view.id);
+    return label ? [`${view.label} : ${label}`] : [];
+  });
   const select = (view: string) => {
     setMoreOpen(false);
     onSelect(view);
@@ -186,7 +190,7 @@ export function BottomNav({ views, active, onSelect, unreadViews, liveViews }: O
                 view={view}
                 selected={view.id === active}
                 unread={unreadViews?.has(view.id)}
-                live={liveViews?.has(view.id)}
+                live={liveViews?.get(view.id)}
                 onSelect={() => select(view.id)}
               />
             ))}
@@ -200,7 +204,7 @@ export function BottomNav({ views, active, onSelect, unreadViews, liveViews }: O
             view={view}
             selected={view.id === active}
             unread={unreadViews?.has(view.id)}
-            live={liveViews?.has(view.id)}
+            live={liveViews?.get(view.id)}
             onSelect={() => select(view.id)}
           />
         ))}
@@ -209,6 +213,7 @@ export function BottomNav({ views, active, onSelect, unreadViews, liveViews }: O
             view={{ label: moreOpen ? 'Fermer' : 'Plus', icon: moreOpen ? X : Ellipsis }}
             selected={more.some(view => view.id === active)}
             unread={moreHasUnread}
+            live={liveInMore.length > 0 ? liveInMore.join(', ') : undefined}
             onSelect={() => setMoreOpen(open => !open)}
             aria-expanded={moreOpen}
             aria-controls={moreOpen ? sheetId : undefined}

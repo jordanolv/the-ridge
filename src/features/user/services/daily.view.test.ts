@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ComponentType } from 'discord.js';
 import type { DailyClaimOutcome, DailyStatusSnapshot } from './daily.service';
 import { bannerFile } from '../../../shared/discord/banners';
-import { DAILY_ACCENT, dailyRefusalCard, dailyRefusalMessage, dailyRewardCard, nextStreakMilestone } from './daily.view';
+import { DAILY_ACCENT, DAILY_CARD_BUTTONS, dailyRefusalCard, dailyRefusalMessage, dailyRewardCard, nextStreakMilestone } from './daily.view';
 
 const status: DailyStatusSnapshot = { hasAccount: true, canClaim: false, nextAvailableAt: 1_766_185_200_000, lastClaimedAt: null, totalDailies: 4, streak: 5 };
 
@@ -37,7 +37,7 @@ test('refus du daily : compte absent, ou temps restant avant le prochain', () =>
 
 test('carte du daily : bannière en tête, jointe au message', () => {
   const banner = bannerFile('daily');
-  const { container, files } = dailyRewardCard(outcome(), null, banner);
+  const { container, files } = dailyRewardCard(outcome(), { banner });
   const [first] = (container.toJSON() as Json).components ?? [];
   assert.equal(first.type, ComponentType.MediaGallery);
   assert.equal(first.items?.[0].media.url, `attachment://${banner.name}`);
@@ -46,13 +46,13 @@ test('carte du daily : bannière en tête, jointe au message', () => {
 });
 
 test('carte du daily : sans bannière lisible, la carte part quand même', () => {
-  const { container, files } = dailyRewardCard(outcome(), null, null);
+  const { container, files } = dailyRewardCard(outcome(), { banner: null });
   assert.notEqual(((container.toJSON() as Json).components ?? [])[0].type, ComponentType.MediaGallery);
   assert.deepEqual(files, []);
 });
 
 test('carte du daily : gains, série, prochain créneau et boutons vers l’Activity', () => {
-  const card = dailyRewardCard(outcome(), 7).container.toJSON() as Json;
+  const card = dailyRewardCard(outcome(), { nextMilestone: 7, buttons: DAILY_CARD_BUTTONS }).container.toJSON() as Json;
   const content = texts(card).join('\n');
   assert.equal(card.accent_color, DAILY_ACCENT);
   assert.match(content, /Daily récupéré/);
@@ -80,8 +80,7 @@ test('carte du daily : expéditions, montagne en image et palier déjà annoncé
       },
       streakHighlight: { milestone: 5, status: 'published' },
     }),
-    7,
-    null,
+    { nextMilestone: 7, banner: null },
   ).container.toJSON() as Json;
   const content = texts(card).join('\n');
   assert.match(content, /\+2 expéditions 🥾🥾/);
@@ -91,6 +90,13 @@ test('carte du daily : expéditions, montagne en image et palier déjà annoncé
   const gallery = card.components?.find(component => component.type === ComponentType.MediaGallery);
   assert.equal(card.components?.filter(component => component.type === ComponentType.MediaGallery).length, 1);
   assert.equal(gallery?.items?.[0].media.url, 'https://res.cloudinary.com/everest.jpg');
+});
+
+test('carte du daily : seulement les boutons demandés, aucune ligne vide sans bouton', () => {
+  assert.deepEqual(buttons(dailyRewardCard(outcome(), { buttons: ['home', 'inventory'] }).container.toJSON() as Json), ['activity:open:home', 'activity:open:inventory']);
+  const bare = dailyRewardCard(outcome(), { banner: null }).container.toJSON() as Json;
+  assert.deepEqual(buttons(bare), []);
+  assert.equal(bare.components?.some(component => component.type === ComponentType.ActionRow), false);
 });
 
 test('prochain palier : le plus proche au-dessus de la série, aucun sans annonce', () => {

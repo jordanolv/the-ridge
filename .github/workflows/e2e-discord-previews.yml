@@ -14,7 +14,7 @@ on:
 
 jobs:
   discord-previews:
-    name: Aperçus Discord (neuf bannières, bureau et mobile)
+    name: Aperçus Discord (dix bannières, bureau et mobile)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

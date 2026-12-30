@@ -3,7 +3,7 @@ import type { MemberPhotosView } from '../../../src/features/member-photos/membe
 import { memberPhotosApi, type MemberPhotosApi } from './member-photos-api';
 import { needsPhotosReminder } from './my-photos-reminder';
 import type { Session } from './session';
-import type { Resource } from './use-resource';
+import type { Resource } from './resource';
 
 interface MyPhotosContextValue {
   api: MemberPhotosApi;
@@ -12,6 +12,8 @@ interface MyPhotosContextValue {
   reminder: boolean;
   update: (view: MemberPhotosView) => void;
   reload: () => void;
+  /** Relit en gardant l'affichage actuel ; sans effet si la dernière lecture est encore en route. */
+  refresh: () => void;
 }
 
 const MyPhotosContext = createContext<MyPhotosContextValue | null>(null);
@@ -21,17 +23,30 @@ export function MyPhotosProvider({ session, children }: { session: Session; chil
   const api = useMemo(() => memberPhotosApi(session), [session]);
   const [resource, setResource] = useState<Resource<MemberPhotosView>>({ status: 'loading' });
   const latest = useRef(0);
+  const pending = useRef(0);
 
   const reload = useCallback(() => {
     const request = ++latest.current;
+    pending.current = request;
+    const settle = () => {
+      if (pending.current === request) pending.current = 0;
+    };
     api.view().then(
-      data => request === latest.current && setResource({ status: 'ready', data }),
+      data => {
+        settle();
+        if (request === latest.current) setResource({ status: 'ready', data });
+      },
       error => {
+        settle();
         console.error(error);
         if (request === latest.current) setResource(current => (current.status === 'ready' ? current : { status: 'error' }));
       },
     );
   }, [api]);
+
+  const refresh = useCallback(() => {
+    if (pending.current !== latest.current) reload();
+  }, [reload]);
 
   const update = useCallback((data: MemberPhotosView) => {
     latest.current += 1;
@@ -40,7 +55,7 @@ export function MyPhotosProvider({ session, children }: { session: Session; chil
 
   useEffect(reload, [reload]);
 
-  const value = useMemo(() => ({ api, resource, reminder: needsPhotosReminder(resource), update, reload }), [api, resource, update, reload]);
+  const value = useMemo(() => ({ api, resource, reminder: needsPhotosReminder(resource), update, reload, refresh }), [api, resource, update, reload, refresh]);
   return <MyPhotosContext.Provider value={value}>{children}</MyPhotosContext.Provider>;
 }
 

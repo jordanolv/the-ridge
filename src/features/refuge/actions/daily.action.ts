@@ -25,10 +25,10 @@ function dailyHeadline(userId: string, streak: number, streakMilestone: boolean,
 }
 
 export const dailyAction = (sources: Pick<RefugeActionSources, 'claimDaily'>): RefugeAction => async ({ requester, settings }) => {
-  const claim = await sources.claimDaily(requester);
+  const claim = await sources.claimDaily(requester, settings);
   if (claim.status === 'refused') return { reply: textCard(claim.message) };
 
-  const reply = claim.card;
+  const { reply } = claim;
   const plan = dailyEchoPlan(settings.highlights, claim);
   if (!plan.echo) return { reply };
   return {
@@ -36,7 +36,7 @@ export const dailyAction = (sources: Pick<RefugeActionSources, 'claimDaily'>): R
     echo: {
       target: 'activityChannelId',
       headline: dailyHeadline(requester.user.id, claim.streak, plan.streakMilestone, claim.specialReward),
-      card: claim.card,
+      card: claim.share,
       milestone: plan.milestone,
     },
   };

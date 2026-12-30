@@ -1,5 +1,6 @@
 import { refugeConfig } from '../../features/refuge/services/refuge.runtime';
 import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeHighlights } from '../../features/refuge/refuge.types';
+import { dailyCardContextOf, type DailyCardContext } from './refuge-daily-card';
 
 export type { RefugeActionKey, RefugeHighlights };
 
@@ -25,10 +26,7 @@ export async function loadRefugeHighlightSettings(guildId: string): Promise<Refu
   };
 }
 
-/** Paliers que la Vie du serveur annoncera ; aucun quand les annonces de série sont coupées ou la config illisible. */
-export async function announcedDailyStreakMilestones(guildId: string | null): Promise<number[]> {
-  if (!guildId) return [];
-  const settings = await refugeConfig.load(guildId).then(config => config.settings, () => null);
-  const highlights = settings?.highlights;
-  return highlights?.enabled && highlights.dailyStreakEnabled ? highlights.dailyStreakMilestones : [];
+export async function dailyCardContext(guildId: string | null, inThread: boolean): Promise<DailyCardContext> {
+  const settings = guildId ? await refugeConfig.load(guildId).then(config => config.settings, () => null) : null;
+  return dailyCardContextOf(settings, inThread);
 }

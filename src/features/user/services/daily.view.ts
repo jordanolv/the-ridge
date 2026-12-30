@@ -19,7 +19,7 @@ export const DAILY_ACCENT = 0x4db2f0;
 
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
 const days = (count: number) => plural(count, 'jour');
-const timestamp = (ms: number, style: 'R' | 't') => `<t:${Math.floor(ms / 1000)}:${style}>`;
+const relativeTime = (ms: number) => `<t:${Math.floor(ms / 1000)}:R>`;
 
 export function nextStreakMilestone(milestones: readonly number[], streak: number): number | null {
   const ahead = milestones.filter(milestone => milestone > streak);
@@ -28,11 +28,11 @@ export function nextStreakMilestone(milestones: readonly number[], streak: numbe
 
 export function dailyRefusalMessage(rejection: DailyClaimRejection): string {
   if (rejection.reason === 'no-account') return '❌ Ton profil n’existe pas encore : écris un message sur le serveur puis réessaie.';
-  return `⏰ Daily déjà récupéré aujourd’hui. Le prochain arrive ${timestamp(rejection.status.nextAvailableAt ?? Date.now(), 'R')}.`;
+  return `⏰ Daily déjà récupéré aujourd’hui. Le prochain arrive ${relativeTime(rejection.status.nextAvailableAt ?? Date.now())}.`;
 }
 
 function streakLine(status: DailyStatusSnapshot): string {
-  const next = status.nextAvailableAt ? ` · prochain daily ${timestamp(status.nextAvailableAt, 'R')}` : '';
+  const next = status.nextAvailableAt ? ` · prochain daily ${relativeTime(status.nextAvailableAt)}` : '';
   return `-# Série de ${days(status.streak)}${next}`;
 }
 
@@ -53,13 +53,14 @@ function milestoneLine(result: DailyClaimOutcome, nextMilestone: number | null):
   return `Encore ${days(nextMilestone - result.status.streak)} pour le palier **${days(nextMilestone)}** : la Vie du serveur l’annoncera.`;
 }
 
-function dailyButtons(): ButtonBuilder[] {
-  return [
-    new ButtonBuilder().setCustomId(activityLaunchButtonId('home')).setLabel(`Ouvrir ${getBranding().brandName}`).setEmoji('🚀').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId(activityLaunchButtonId('inventory')).setLabel('Inventaire').setEmoji('🎒').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId(activityLaunchButtonId('shop')).setLabel('Boutique').setEmoji('🛒').setStyle(ButtonStyle.Secondary),
-  ];
-}
+export const DAILY_CARD_BUTTONS = ['home', 'inventory', 'shop'] as const;
+export type DailyCardButton = (typeof DAILY_CARD_BUTTONS)[number];
+
+const DAILY_BUTTONS: Record<DailyCardButton, () => ButtonBuilder> = {
+  home: () => new ButtonBuilder().setCustomId(activityLaunchButtonId('home')).setLabel(`Ouvrir ${getBranding().brandName}`).setEmoji('🚀').setStyle(ButtonStyle.Primary),
+  inventory: () => new ButtonBuilder().setCustomId(activityLaunchButtonId('inventory')).setLabel('Inventaire').setEmoji('🎒').setStyle(ButtonStyle.Secondary),
+  shop: () => new ButtonBuilder().setCustomId(activityLaunchButtonId('shop')).setLabel('Boutique').setEmoji('🛒').setStyle(ButtonStyle.Secondary),
+};
 
 const text = (content: string) => new TextDisplayBuilder().setContent(content);
 const separator = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
@@ -70,7 +71,17 @@ export interface DailyCard {
   files: PanelFile[];
 }
 
-export function dailyRewardCard(result: DailyClaimOutcome, nextMilestone: number | null = null, banner: PanelFile | null = optionalBanner('daily')): DailyCard {
+export interface DailyCardOptions {
+  nextMilestone?: number | null;
+  /** `null` : carte sans bannière (écho public, ou Discord a refusé la pièce jointe). */
+  banner?: PanelFile | null;
+  buttons?: readonly DailyCardButton[];
+}
+
+export function dailyRewardCard(
+  result: DailyClaimOutcome,
+  { nextMilestone = null, banner = optionalBanner('daily'), buttons = [] }: DailyCardOptions = {},
+): DailyCard {
   const gains = `## +${result.money} ${rc()}  ·  +${result.xp} XP  ·  🔥 ${result.status.streak}`;
   const labels = '-# monnaie  ·  expérience  ·  jours d’affilée';
   const card = new ContainerBuilder().setAccentColor(DAILY_ACCENT);
@@ -90,7 +101,7 @@ export function dailyRewardCard(result: DailyClaimOutcome, nextMilestone: number
   const closing = [result.story ? `*${result.story}*` : null, milestoneLine(result, nextMilestone)].filter(Boolean).join('\n\n');
   if (closing) card.addSeparatorComponents(separator()).addTextDisplayComponents(text(closing));
 
-  card.addActionRowComponents(row => row.addComponents(...dailyButtons()));
+  if (buttons.length > 0) card.addActionRowComponents(row => row.addComponents(...buttons.map(button => DAILY_BUTTONS[button]())));
   return { container: card, files: banner ? [banner] : [] };
 }
 

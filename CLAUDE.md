@@ -492,6 +492,8 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   `src/shared/refuge/refuge-contextual-buttons.ts`, sous `/rl rank`, `/rl classement`, le podium et la boutique RL.
   Rien si `contextualButtonsEnabled` est coupé ; jamais de doublon (une vue d'Activity déjà ouverte par un bouton
   métier compte), pas d'Activity dans un fil, rien au-delà de 5 lignes. Les boutons métier restent intacts.
+  Le jeu `daily` choisit aussi les boutons de la carte du daily (`src/shared/refuge/refuge-daily-card.ts`, `/daily`
+  compris) ; la Boutique n'y figure que si le panneau la propose (`activityButtons.shop`).
 - Clic sur une action dans le salon où partirait son écho : l'écho public suffit, la réponse éphémère est retirée ;
   sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
 - **Solde** (`balance.action.ts`) : carte éphémère, bannière 3:1 de la maquette validée (`assets/refuge/solde.jpg`, montant
@@ -915,7 +917,7 @@ titre Anton, sommet) : relancer le script plutôt que retoucher le JPEG. Chacun 
 | `jeux` | panneau du salon des jeux |
 | `champions` | premier bloc du récap du lundi |
 | `arene` | palmarès d'une édition de l'Arène, rien d'autre |
-| `daily` | carte du daily (`/daily` et bouton Daily du Refuge) ; jamais sur la version courte « déjà récupéré » |
+| `daily` | carte du daily (`/daily` et bouton Daily du Refuge) ; jamais sur la version courte « déjà récupéré » ni sur l'écho public |
 | `bienvenue`, `reglement`, `roles`, `gaming` | `/send-embeds` : embed image séparé avant la section (`bannerId` dans `infos.json`) |
 
 - Jointes au message (`attachment://<id>-<empreinte>.jpg`, galerie de médias en tête du conteneur) : l'empreinte change

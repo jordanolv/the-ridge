@@ -1,4 +1,4 @@
-import { dailyRefusalCard, dailyRewardCard, nextStreakMilestone } from '../../../../features/user/services/daily.view';
+import { DAILY_CARD_BUTTONS, dailyRefusalCard, dailyRewardCard, nextStreakMilestone } from '../../../../features/user/services/daily.view';
 import type { DailyStatusSnapshot } from '../../../../features/user/services/daily.service';
 import { bannerFile } from '../../../../shared/discord/banners';
 import { defineDiscordPreview } from '../discord-preview';
@@ -25,8 +25,7 @@ export default defineDiscordPreview({
         status,
         streakHighlight: null,
       },
-      nextStreakMilestone([7, 14, 30], status.streak),
-      bannerFile('daily'),
+      { nextMilestone: nextStreakMilestone([7, 14, 30], status.streak), banner: bannerFile('daily'), buttons: DAILY_CARD_BUTTONS },
     );
     return [{ components: [container], files }, { components: [dailyRefusalCard({ ok: false, reason: 'already-claimed', status })] }];
   },

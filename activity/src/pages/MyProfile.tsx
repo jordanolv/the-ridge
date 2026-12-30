@@ -1,5 +1,5 @@
 import { Backpack, CalendarDays, Gamepad2, Palette, PenLine, Save, Sparkles, UserRound } from 'lucide-react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { HomeSummary } from '../../../src/features/activity/activity.types';
 import type { InventorySummary } from '../../../src/features/activity/inventory.types';
 import type { MyProfileSummary } from '../../../src/features/activity/my-profile.types';
@@ -281,6 +281,11 @@ export function MyProfile({ session, home, params, navigate }: { session: Sessio
   const reviewer = photosView?.reviewer ?? false;
   const active = section(params.section, reviewer);
   const tabs = reviewer ? [...TABS, REVIEW_TAB] : TABS;
+  const { refresh: refreshPhotos } = photos;
+
+  useEffect(() => {
+    if (active === 'photos') refreshPhotos();
+  }, [active, refreshPhotos]);
 
   return (
     <div className="thieves flex flex-col gap-5">
