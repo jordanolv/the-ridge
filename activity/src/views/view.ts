@@ -24,9 +24,11 @@ export interface ActivityView extends ActivityViewDefinition {
   wide?: boolean;
   /** `false` : vue devenue sous-onglet d’une autre, encore ouverte par ses liens mais absente du menu. */
   menu?: false;
+  /** Libellé de la barre du bas, où la place manque. */
+  shortLabel?: string;
 }
 
-type ViewOptions = Pick<ActivityView, 'fullscreen' | 'wide' | 'menu'>;
+type ViewOptions = Pick<ActivityView, 'fullscreen' | 'wide' | 'menu' | 'shortLabel'>;
 
 export const defineView = (definition: ActivityViewDefinition, icon: LucideIcon, render: ActivityView['render'], options: ViewOptions = {}): ActivityView => ({
   ...definition,

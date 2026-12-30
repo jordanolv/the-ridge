@@ -492,6 +492,8 @@ Panneau permanent de boutons édité en place, réglé depuis l'onglet *Le Refug
   `src/shared/refuge/refuge-contextual-buttons.ts`, sous `/rl rank`, `/rl classement`, le podium et la boutique RL.
   Rien si `contextualButtonsEnabled` est coupé ; jamais de doublon (une vue d'Activity déjà ouverte par un bouton
   métier compte), pas d'Activity dans un fil, rien au-delà de 5 lignes. Les boutons métier restent intacts.
+  Le jeu `daily` choisit aussi les boutons de la carte du daily (`src/shared/refuge/refuge-daily-card.ts`, `/daily`
+  compris) ; la Boutique n'y figure que si le panneau la propose (`activityButtons.shop`).
 - Clic sur une action dans le salon où partirait son écho : l'écho public suffit, la réponse éphémère est retirée ;
   sans écho (cooldown, `off`), carte éphémère seule. Depuis un autre salon : flux habituel.
 - **Solde** (`balance.action.ts`) : carte éphémère, bannière 3:1 de la maquette validée (`assets/refuge/solde.jpg`, montant
@@ -743,7 +745,7 @@ chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour d
 - Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
 - `/annonce-photos` (`OWNER_DISCORD_ID` seulement, refus privé sinon) publie dans le salon courant l'appel aux portraits,
   sans mention, embed illustré par `assets/banners/annonce-photos.jpg` (joint si le bot a *Joindre des fichiers*, sinon
-  sans image ; illustration 16:9, hors des neuf bannières DA), avec le bouton **📸 Upload photo** (`activity:open:photos`)
+  sans image ; illustration 16:9, hors des dix bannières DA), avec le bouton **📸 Upload photo** (`activity:open:photos`)
   qui ouvre *Mon profil → Mes photos* pour qui clique. Aperçu dans ⚙️ Admin → *Aperçus Discord*.
 
 ## Mon profil (vue Activity `me`)
@@ -904,8 +906,9 @@ suppression logique en base, salons dédiés et catégorie vide effacés, repris
 
 ## Bannières (`assets/banners/`, `src/shared/discord/banners.ts`)
 
-Neuf JPEG 1200×360 validés par la direction artistique, copiés tels quels : ne pas les retoucher ni en ajouter
-sans elle. Chacun n'apparaît qu'à un endroit, en tête du message :
+Dix JPEG 1200×360 validés par la direction artistique, copiés tels quels : ne pas les retoucher ni en ajouter
+sans elle. `daily` est rendu dans le même gabarit par `scripts/render-daily-banner.ts` (papier, étiquette bleue,
+titre Anton, sommet) : relancer le script plutôt que retoucher le JPEG. Chacun n'apparaît qu'à un endroit, en tête du message :
 
 | Bannière | Où |
 |---|---|
@@ -914,6 +917,7 @@ sans elle. Chacun n'apparaît qu'à un endroit, en tête du message :
 | `jeux` | panneau du salon des jeux |
 | `champions` | premier bloc du récap du lundi |
 | `arene` | palmarès d'une édition de l'Arène, rien d'autre |
+| `daily` | carte du daily (`/daily` et bouton Daily du Refuge) ; jamais sur la version courte « déjà récupéré » ni sur l'écho public |
 | `bienvenue`, `reglement`, `roles`, `gaming` | `/send-embeds` : embed image séparé avant la section (`bannerId` dans `infos.json`) |
 
 - Jointes au message (`attachment://<id>-<empreinte>.jpg`, galerie de médias en tête du conteneur) : l'empreinte change

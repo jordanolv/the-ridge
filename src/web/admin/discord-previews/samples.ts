@@ -9,9 +9,11 @@ export const SAMPLE_MENTIONS: DiscordPreviewMentions = {
   },
   channels: {
     '420000000000000001': '🕹️・jeux',
+    '420000000000000002': '🧭・le-refuge',
   },
   roles: {},
 };
 
 export const [LYRA, MAX, NEVE, CORDEE] = Object.keys(SAMPLE_MENTIONS.users);
-export const [GAMES_CHANNEL] = Object.keys(SAMPLE_MENTIONS.channels);
+export const [GAMES_CHANNEL, REFUGE_CHANNEL] = Object.keys(SAMPLE_MENTIONS.channels);
+export const SAMPLE_GUILD = '400000000000000001';

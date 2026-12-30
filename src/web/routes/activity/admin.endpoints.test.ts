@@ -198,7 +198,7 @@ test('aperçus Discord : les messages à bannière, la journée de l’Arène et
     assert.equal(response.status, 200);
     assert.equal(response.cache, 'no-store');
     const previews = response.body.previews as { id: string; messages: { attachments: { name: string; url: string }[] }[] }[];
-    assert.deepEqual(previews.map(preview => preview.id), ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming', 'annonce-photos']);
+    assert.deepEqual(previews.map(preview => preview.id), ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming', 'annonce-photos', 'daily', 'aide']);
 
     const [attachment] = previews[0].messages[0].attachments;
     const image = await raw(attachment.url, 'jeton-ada');

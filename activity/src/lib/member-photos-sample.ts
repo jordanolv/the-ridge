@@ -39,10 +39,13 @@ interface SampleMember {
 const DAY = 86_400_000;
 const photoOf = (url: string, daysAgo: number): SamplePhoto => ({ url, width: 1536, height: 2048, uploadedAt: Date.now() - daysAgo * DAY });
 
+/** `?photos=none` : aperçu d'un membre sans photo ; `?photos=error` : la lecture échoue. */
+const previewPhotos = () => new URLSearchParams(window.location.search).get('photos');
+
 const own: SampleMember = {
   userId: '100000000000000001',
   displayName: 'Toi',
-  photos: [photoOf(portrait('#cfe8f8', '#f1c7a5', '#5b3a29'), 2), photoOf(portrait('#e8ddc9', '#f1c7a5', '#5b3a29'), 2), null],
+  photos: previewPhotos() === 'none' ? [null, null, null] : [photoOf(portrait('#cfe8f8', '#f1c7a5', '#5b3a29'), 2), photoOf(portrait('#e8ddc9', '#f1c7a5', '#5b3a29'), 2), null],
   revision: 2,
   decision: null,
 };
@@ -132,7 +135,11 @@ async function dimensionsOf(file: Blob): Promise<{ width: number; height: number
 
 export function previewPhotosApi(): MemberPhotosApi {
   return {
-    view: () => delay(ownView),
+    view: () =>
+      delay(() => {
+        if (previewPhotos() === 'error') throw new PhotosApiError('Aperçu : lecture des photos en échec', 503);
+        return ownView();
+      }),
 
     async upload(slot, file) {
       if (!ACCEPTED_TYPES.has(file.type)) throw new PhotosApiError('Format refusé : JPEG, PNG ou WebP uniquement', 415);

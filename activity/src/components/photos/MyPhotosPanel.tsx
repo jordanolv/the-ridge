@@ -17,16 +17,16 @@ const GUIDELINES: { icon: ReactNode; text: string }[] = [
 
 function Notice() {
   return (
-    <Card delay={60} className="flex flex-col gap-3 text-sm text-white/75">
+    <Card delay={120} className="flex flex-col gap-3 text-sm text-thieves-cream/80">
       <p className="flex gap-2.5">
-        <Lock size={16} className="mt-0.5 shrink-0 text-glow-cyan" />
+        <Lock size={16} className="mt-0.5 shrink-0 text-thieves-sky" />
         <span>
-          Ces photos pourront servir plus tard à créer des cartes du Ridge TCG à ton image. Elles restent <strong className="text-white">privées</strong> :
+          Ces photos pourront servir plus tard à créer des cartes du Ridge TCG à ton image. Elles restent <strong className="text-thieves-cream">privées</strong> :
           seuls toi et Jordan, qui les vérifie, pouvez les voir.
         </span>
       </p>
       <p className="flex gap-2.5">
-        <EyeOff size={16} className="mt-0.5 shrink-0 text-glow-cyan" />
+        <EyeOff size={16} className="mt-0.5 shrink-0 text-thieves-sky" />
         <span>Rien n’est publié ni généré pour l’instant. Une carte à ton image ne sera visible sur Discord qu’après validation de tes photos.</span>
       </p>
     </Card>
@@ -36,17 +36,17 @@ function Notice() {
 function Guidelines({ view }: { view: MemberPhotosView }) {
   const { limits } = view;
   return (
-    <Card delay={120}>
+    <Card delay={60}>
       <CardTitle icon={<Camera size={16} />}>Bien choisir tes photos</CardTitle>
-      <ul className="grid gap-2 text-sm text-white/80 sm:grid-cols-2">
+      <ul className="grid gap-2 text-sm text-thieves-cream/85 sm:grid-cols-2 lg:grid-cols-1">
         {GUIDELINES.map(({ icon, text }) => (
           <li key={text} className="flex items-center gap-2.5">
-            <span className="text-glow-cyan">{icon}</span>
+            <span className="shrink-0 text-thieves-sky">{icon}</span>
             {text}
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-white/50">
+      <p className="mt-3 font-mono text-[11px] leading-relaxed text-thieves-muted">
         {limits.minPhotos} à {limits.maxPhotos} photos · {limits.formats.join(', ')} · {Math.round(limits.maxBytes / 1024 / 1024)} Mo au plus · au moins {limits.minSide} px de côté
       </p>
     </Card>
@@ -90,6 +90,22 @@ function DeleteAll({ disabled, onConfirm }: { disabled: boolean; onConfirm: () =
   );
 }
 
+function PhotoCount({ count, limits }: { count: number; limits: MemberPhotosView['limits'] }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div aria-hidden className="flex gap-1">
+        {Array.from({ length: limits.maxPhotos }, (_, index) => (
+          <span key={index} className={`h-1.5 w-6 transition-colors duration-300 ${index < count ? 'bg-thieves-sky' : index < limits.minPhotos ? 'bg-thieves-line' : 'bg-thieves-line/50'}`} />
+        ))}
+      </div>
+      <p className="font-mono text-xs text-thieves-muted">
+        {count} photo{count > 1 ? 's' : ''} sur {limits.maxPhotos}
+        {count < limits.minPhotos && <span className="max-sm:hidden"> · {limits.minPhotos} au minimum</span>}
+      </p>
+    </div>
+  );
+}
+
 export function MyPhotosPanel({ session, view, onChange }: { session: Session; view: MemberPhotosView; onChange: (view: MemberPhotosView) => void }) {
   const api = useMemo(() => memberPhotosApi(session), [session]);
   const [busySlot, setBusySlot] = useState<number | null>(null);
@@ -119,43 +135,51 @@ export function MyPhotosPanel({ session, view, onChange }: { session: Session; v
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <Notice />
-      <Guidelines view={view} />
-      {closed && (
-        <Card className="flex items-center gap-3 border-amber-300/30 text-sm text-amber-100">
-          <Ban size={18} className="shrink-0" /> Le dépôt de photos n’est pas encore ouvert : réessaie plus tard.
-        </Card>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-white/60">
-          {count} photo{count > 1 ? 's' : ''} sur {view.limits.maxPhotos}
-        </p>
-        <PhotoStatusBadge status={view.status} />
-      </div>
-      {error && (
-        <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-100">
-          {error}
-        </p>
-      )}
-      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-3">
-        {view.slots.map(slot => (
-          <PhotoSlot
-            key={slot.slot}
-            session={session}
-            slot={slot}
-            url={slot.photo ? api.ownPhotoUrl(slot.slot, slot.photo.version) : null}
-            busy={busySlot === slot.slot}
-            disabled={closed || busySlot !== null}
-            onPick={file => void upload(slot.slot, file)}
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-        <p className="flex items-center gap-2 text-xs text-white/50">
-          <ShieldCheck size={14} /> Remplacer une photo relance la validation.
-        </p>
-        <DeleteAll disabled={count === 0 || busySlot !== null} onConfirm={removeAll} />
+    <div data-testid="my-photos" className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)] lg:items-start">
+      <Card className="flex flex-col gap-4 max-sm:p-4">
+        <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+          <div className="min-w-0">
+            <h2 className="text-xl font-black tracking-tight">Mes photos</h2>
+            <p className="text-sm text-thieves-muted">Deux ou trois photos de toi, pour de futures cartes du Ridge TCG à ton image.</p>
+          </div>
+          <PhotoStatusBadge status={view.status} />
+        </header>
+        <PhotoCount count={count} limits={view.limits} />
+        {closed && (
+          <p role="status" className="flex items-center gap-2.5 border border-thieves-amber/40 bg-thieves-amber/10 px-3 py-2.5 text-sm text-thieves-cream">
+            <Ban size={16} className="shrink-0 text-thieves-amber" /> Le dépôt de photos n’est pas encore ouvert : réessaie plus tard.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="border border-rose-300/40 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-100">
+            {error}
+          </p>
+        )}
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+          {view.slots.map(slot => (
+            <PhotoSlot
+              key={slot.slot}
+              session={session}
+              slot={slot}
+              url={slot.photo ? api.ownPhotoUrl(slot.slot, slot.photo.version) : null}
+              busy={busySlot === slot.slot}
+              disabled={closed || busySlot !== null}
+              onPick={file => void upload(slot.slot, file)}
+            />
+          ))}
+        </div>
+        {count > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-thieves-line pt-4">
+            <p className="flex items-center gap-2 text-xs text-thieves-muted">
+              <ShieldCheck size={14} className="shrink-0" /> Remplacer une photo relance la validation.
+            </p>
+            <DeleteAll disabled={busySlot !== null} onConfirm={removeAll} />
+          </div>
+        )}
+      </Card>
+      <div className="flex flex-col gap-4">
+        <Guidelines view={view} />
+        <Notice />
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import type { Guild, User } from 'discord.js';
 import type { RolesOutcome } from '../roles/refuge-roles.service';
+import type { RefugeSettings } from '../refuge.types';
 import type { RefugeCard } from '../services/refuge-card';
 
 export interface RefugeRequester {
@@ -23,7 +24,7 @@ export interface BalanceSnapshot {
 }
 
 export type DailyClaim =
-  | { status: 'claimed'; card: RefugeCard; streak: number; specialReward: boolean; streakAnnounced: boolean }
+  | ({ status: 'claimed'; streak: number; specialReward: boolean; streakAnnounced: boolean } & SharedCards)
   | { status: 'refused'; message: string };
 
 export interface ExpiringCard {
@@ -39,7 +40,7 @@ export interface RefugeActionSources {
   balance(userId: string): Promise<BalanceSnapshot | null>;
   /** `null` si le rendu échoue : le solde part alors en texte. */
   balanceBanner(money: number): Promise<Buffer | null>;
-  claimDaily(requester: RefugeRequester): Promise<DailyClaim>;
+  claimDaily(requester: RefugeRequester, settings: RefugeSettings): Promise<DailyClaim>;
   roles(requester: RefugeRequester): Promise<RolesOutcome>;
   expedition(requester: RefugeRequester): Promise<ExpiringCard>;
   leaderboard(requester: RefugeRequester): Promise<SharedCards>;

@@ -52,7 +52,7 @@ export async function fetchHome(session: Session): Promise<HomeSummary> {
 
 /** Hors Discord, l'URL fait office de bouton : `?view=packs` ouvre l'aperçu sur les packs. */
 function previewLaunchTarget(): ActivityLaunchTarget | null {
-  const { view, platform: _platform, [PREVIEW_ROLE_PARAM]: _role, [PREVIEW_TCG_PARAM]: _tcg, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
+  const { view, platform: _platform, photos: _photos, [PREVIEW_ROLE_PARAM]: _role, [PREVIEW_TCG_PARAM]: _tcg, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
   return view ? { view, params } : null;
 }
 

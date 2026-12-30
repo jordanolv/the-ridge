@@ -15,6 +15,7 @@ export const BANNER_DESCRIPTIONS = {
   reglement: 'Le règlement du serveur',
   roles: 'Les rôles du serveur',
   gaming: 'Le coin gaming',
+  daily: 'Daily : ta récompense du jour au sommet',
 } as const;
 
 export type BannerId = keyof typeof BANNER_DESCRIPTIONS;
