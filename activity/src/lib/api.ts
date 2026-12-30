@@ -35,20 +35,24 @@ import { SAMPLE_STATS_MEMBERS, sampleStats } from './stats-sample';
 export const avatarUrl = (userId: string) => `/api/activity/avatar/${userId}`;
 export const brandUrl = (asset: 'logo') => `/api/activity/brand/${asset}`;
 
-/** L'aperçu n'a que des données d'exemple : `?as=admin` y affiche l'onglet Admin, sans rien demander au serveur. */
+/**
+ * L'aperçu n'a que des données d'exemple : `?as=admin` y affiche l'onglet Admin, `?tcg=soon` le Ridge TCG encore fermé,
+ * sans rien demander au serveur.
+ */
 const PREVIEW_ROLE_PARAM = 'as';
+const PREVIEW_TCG_PARAM = 'tcg';
 
 export async function fetchHome(session: Session): Promise<HomeSummary> {
   if (session.mode === 'preview') {
-    const isAdmin = new URLSearchParams(window.location.search).get(PREVIEW_ROLE_PARAM) === 'admin';
-    return { ...SAMPLE_HOME, isAdmin };
+    const query = new URLSearchParams(window.location.search);
+    return { ...SAMPLE_HOME, isAdmin: query.get(PREVIEW_ROLE_PARAM) === 'admin', tcgEnabled: query.get(PREVIEW_TCG_PARAM) !== 'soon' };
   }
   return getJson<HomeSummary>('/api/activity/home', session.accessToken);
 }
 
 /** Hors Discord, l'URL fait office de bouton : `?view=packs` ouvre l'aperçu sur les packs. */
 function previewLaunchTarget(): ActivityLaunchTarget | null {
-  const { view, platform: _platform, [PREVIEW_ROLE_PARAM]: _role, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
+  const { view, platform: _platform, [PREVIEW_ROLE_PARAM]: _role, [PREVIEW_TCG_PARAM]: _tcg, ...params } = Object.fromEntries(new URLSearchParams(window.location.search));
   return view ? { view, params } : null;
 }
 
