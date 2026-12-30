@@ -10,6 +10,8 @@ import {
 } from 'discord.js';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { getBranding } from '../../../shared/config/branding';
+import { bannerGallery, optionalBanner } from '../../../shared/discord/banners';
+import type { PanelFile } from '../../../shared/discord/panel-messages';
 import { rc } from '../../../shared/economy/currency';
 import type { DailyClaimOutcome, DailyClaimRejection, DailyStatusSnapshot } from './daily.service';
 
@@ -62,11 +64,18 @@ function dailyButtons(): ButtonBuilder[] {
 const text = (content: string) => new TextDisplayBuilder().setContent(content);
 const separator = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
 
-export function dailyRewardCard(result: DailyClaimOutcome, nextMilestone: number | null = null): ContainerBuilder {
+export interface DailyCard {
+  container: ContainerBuilder;
+  /** La bannière citée par la carte, à joindre au message ; vide si elle est illisible. */
+  files: PanelFile[];
+}
+
+export function dailyRewardCard(result: DailyClaimOutcome, nextMilestone: number | null = null, banner: PanelFile | null = optionalBanner('daily')): DailyCard {
   const gains = `## +${result.money} ${rc()}  ·  +${result.xp} XP  ·  🔥 ${result.status.streak}`;
   const labels = '-# monnaie  ·  expérience  ·  jours d’affilée';
-  const card = new ContainerBuilder()
-    .setAccentColor(DAILY_ACCENT)
+  const card = new ContainerBuilder().setAccentColor(DAILY_ACCENT);
+  if (banner) card.addMediaGalleryComponents(bannerGallery('daily', banner));
+  card
     .addTextDisplayComponents(text(`# 🎁 Daily récupéré\n${streakLine(result.status)}`))
     .addSeparatorComponents(separator())
     .addTextDisplayComponents(text(`${gains}\n${labels}`));
@@ -81,7 +90,8 @@ export function dailyRewardCard(result: DailyClaimOutcome, nextMilestone: number
   const closing = [result.story ? `*${result.story}*` : null, milestoneLine(result, nextMilestone)].filter(Boolean).join('\n\n');
   if (closing) card.addSeparatorComponents(separator()).addTextDisplayComponents(text(closing));
 
-  return card.addActionRowComponents(row => row.addComponents(...dailyButtons()));
+  card.addActionRowComponents(row => row.addComponents(...dailyButtons()));
+  return { container: card, files: banner ? [banner] : [] };
 }
 
 export function dailyRefusalCard(rejection: DailyClaimRejection): ContainerBuilder {

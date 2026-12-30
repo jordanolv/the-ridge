@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction, MessageFlags } from 'discord.js';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
 import { BotClient } from '../../../bot/client';
+import { discordFiles } from '../../../shared/discord/banners';
 import { announcedDailyStreakMilestones } from '../../../shared/refuge/refuge-highlights.gateway';
 import { DailyService } from '../services/daily.service';
 import { dailyRefusalCard, dailyRewardCard, nextStreakMilestone } from '../services/daily.view';
@@ -25,7 +26,11 @@ export default {
         await interaction.followUp({ components: [dailyRefusalCard(result)], flags: CARD_FLAGS | MessageFlags.Ephemeral });
         return;
       }
-      await interaction.editReply({ components: [dailyRewardCard(result, nextStreakMilestone(milestones, result.status.streak))], flags: CARD_FLAGS });
+      const nextMilestone = nextStreakMilestone(milestones, result.status.streak);
+      const card = dailyRewardCard(result, nextMilestone);
+      await interaction
+        .editReply({ components: [card.container], files: discordFiles(card.files), flags: CARD_FLAGS })
+        .catch(() => interaction.editReply({ components: [dailyRewardCard(result, nextMilestone, null).container], flags: CARD_FLAGS }));
     } catch (error) {
       if (isSilentDiscordError(error)) return;
       console.error('Erreur dans la commande /daily:', error);

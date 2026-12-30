@@ -1152,7 +1152,7 @@
       "label": "Daily",
       "location": "Salon où /daily est lancée, ou en privé depuis le Refuge",
       "trigger": "/daily, ou le bouton Daily du Refuge (déjà récupéré : version courte, visible par lui seul)",
-      "banner": null,
+      "banner": "daily",
       "messages": [
         {
           "componentsV2": true,
@@ -1161,6 +1161,17 @@
               "type": 17,
               "accent_color": 5092080,
               "components": [
+                {
+                  "type": 12,
+                  "items": [
+                    {
+                      "media": {
+                        "url": "attachment://daily-69dde8aaf3.jpg"
+                      },
+                      "description": "Daily : ta récompense du jour au sommet"
+                    }
+                  ]
+                },
                 {
                   "type": 10,
                   "content": "# 🎁 Daily récupéré\n-# Série de 5 jours · prochain daily <t:1798466400:R>"
@@ -1226,7 +1237,12 @@
             }
           ],
           "embeds": [],
-          "attachments": []
+          "attachments": [
+            {
+              "name": "daily-69dde8aaf3.jpg",
+              "url": "sample:daily-69dde8aaf3.jpg"
+            }
+          ]
         },
         {
           "componentsV2": true,

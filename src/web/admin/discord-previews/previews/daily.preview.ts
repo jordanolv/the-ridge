@@ -1,5 +1,6 @@
 import { dailyRefusalCard, dailyRewardCard, nextStreakMilestone } from '../../../../features/user/services/daily.view';
 import type { DailyStatusSnapshot } from '../../../../features/user/services/daily.service';
+import { bannerFile } from '../../../../shared/discord/banners';
 import { defineDiscordPreview } from '../discord-preview';
 
 const HOUR = 3_600_000;
@@ -9,10 +10,10 @@ export default defineDiscordPreview({
   label: 'Daily',
   location: 'Salon où /daily est lancée, ou en privé depuis le Refuge',
   trigger: '/daily, ou le bouton Daily du Refuge (déjà récupéré : version courte, visible par lui seul)',
-  banner: null,
+  banner: 'daily',
   build: async ({ now }) => {
     const status: DailyStatusSnapshot = { hasAccount: true, canClaim: false, nextAvailableAt: now.getTime() + 3 * HOUR, lastClaimedAt: now.getTime(), totalDailies: 42, streak: 5 };
-    const reward = dailyRewardCard(
+    const { container, files } = dailyRewardCard(
       {
         ok: true,
         money: 8,
@@ -25,7 +26,8 @@ export default defineDiscordPreview({
         streakHighlight: null,
       },
       nextStreakMilestone([7, 14, 30], status.streak),
+      bannerFile('daily'),
     );
-    return [{ components: [reward] }, { components: [dailyRefusalCard({ ok: false, reason: 'already-claimed', status })] }];
+    return [{ components: [container], files }, { components: [dailyRefusalCard({ ok: false, reason: 'already-claimed', status })] }];
   },
 });
