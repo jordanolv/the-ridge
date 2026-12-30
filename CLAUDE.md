@@ -532,11 +532,12 @@ Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacemen
 - Fichiers sur disque dans `PHOTOS_DIR/<pseudo>__<ID Discord>/<uuid>.jpg` (0600), jamais dans Mongo ni sous une route
   publique ; la fiche `member_photos` ne garde que les références. Le pseudo (nom Discord normalisé) n'est qu'une
   étiquette : le dossier est retrouvé par l'ID et renommé au dépôt suivant un changement de pseudo. Dossier absent : dépôt fermé, jamais de repli.
-- Réencodage en JPEG (EXIF/GPS retirés, 2048 px) dans un **processus à part** (`photo-decoder.process.ts`) : Skia
-  plante le processus sur certains fichiers tronqués. Dimensions lues dans l'en-tête avant tout décodage. Orientation
-  d'un JPEG lue et retirée avant le décodage (`detachJpegOrientation`), appliquée après réduction : Skia l'applique à
-  pleine résolution, 4 à 5 fois plus lentement. Fichier rejeté = 415 « illisible » ; décodeur lent, tué ou absent = 503,
-  jamais « illisible ». Chaque refus est journalisé sans donnée du membre (`photo-diagnostics.ts`).
+- Le navigateur réencode d'abord la photo en JPEG orienté sans EXIF (`activity/src/lib/member-photos-normalize.ts`),
+  repli sur le fichier brut s'il ne sait pas la lire. Le serveur juge toujours : réencodage en JPEG (EXIF/GPS retirés,
+  2048 px) par **sharp** dans un **processus à part** (`photo-decoder.process.ts`), dimensions lues dans l'en-tête avant
+  tout décodage. Jamais `loadImage` de `@napi-rs/canvas` sur un fichier de membre : il prend pour un SVG tout fichier dont
+  le premier « <s » est « <svg » (« Invalid SVG image »). Fichier rejeté = 415 « illisible » ; décodeur lent, tué ou
+  absent = 503. Chaque refus est journalisé avec la forme du fichier, sans donnée du membre (`photo-diagnostics.ts`).
 - Remplacer une photo monte la révision et annule la validation ; une décision exige génération (tirée à la création de
   la fiche) et révision affichées. « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
   membre) ; `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.

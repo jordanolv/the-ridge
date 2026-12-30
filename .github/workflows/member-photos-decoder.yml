@@ -7,6 +7,7 @@ on:
       - 'src/features/member-photos/**'
       - 'src/shared/images/**'
       - 'scripts/check-member-photo-decoder.ts'
+      - 'package.json'
       - 'package-lock.json'
       - 'Dockerfile'
       - '.github/workflows/member-photos-decoder.yml'

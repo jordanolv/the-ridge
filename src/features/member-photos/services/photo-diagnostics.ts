@@ -13,6 +13,7 @@ export interface PhotoDiagnostic {
   durationMs?: number;
   rssMb?: number;
   detail?: string;
+  structure?: string;
 }
 
 const CAUSES: Record<PhotoDiagnostic['cause'], string> = {
@@ -40,5 +41,6 @@ export function describePhotoDiagnostic(diagnostic: PhotoDiagnostic): string {
   if (diagnostic.waitedMs) parts.push(`${diagnostic.waitedMs} ms d’attente`);
   if (diagnostic.rssMb) parts.push(`${diagnostic.rssMb} Mo de mémoire`);
   if (diagnostic.detail) parts.push(diagnostic.detail);
+  if (diagnostic.structure) parts.push(`structure ${diagnostic.structure}`);
   return `${CAUSES[diagnostic.cause]} : ${parts.join(', ')}`;
 }

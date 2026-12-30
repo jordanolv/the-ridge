@@ -6,6 +6,7 @@ import { PhotoSlot } from '../components/photos/PhotoSlot';
 import { PhotoStatusBadge } from '../components/photos/PhotoStatus';
 import { Card, CardTitle, LoadFailure, PageHeader, Segmented, Skeleton } from '../components/ui';
 import { errorMessage, memberPhotosApi } from '../lib/member-photos-api';
+import { normalizePhotoForUpload } from '../lib/member-photos-normalize';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
 import type { Navigate } from '../views/view';
@@ -105,7 +106,7 @@ function MinePanel({ session, view, onChange }: { session: Session; view: Member
     setBusySlot(slot);
     setError(null);
     try {
-      onChange(await api.upload(slot, file));
+      onChange(await api.upload(slot, await normalizePhotoForUpload(file)));
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {

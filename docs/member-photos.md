@@ -54,19 +54,26 @@ Droits attendus sur l'hôte : `/srv/the-ridge-photos` en `root:root`, mode `0700
   un remplacement crée un nouveau fichier et efface l'ancien.
 - MongoDB : collection `member_photos`, un document par membre (références des fichiers, dimensions, révision,
   validation). Aucune image en base, aucune date de naissance lue.
-- Chaque photo est décodée puis redessinée en JPEG dans un processus à part (20 s au plus, deux à la fois) : EXIF, GPS
-  et profils retirés, 2048 px au plus. Pour un JPEG, l'orientation EXIF est lue et les segments APP1 retirés avant le
-  décodage, puis l'orientation est appliquée sur l'image réduite : laissée à Skia, elle est posée à pleine résolution,
-  4 à 5 fois plus lentement et avec 2 fois plus de mémoire (48 Mpx en portrait : 5,5 s et 760 Mo contre 1,3 s et 390 Mo),
-  de quoi dépasser le délai sur un processeur chargé. Refus clairs : autre format que JPEG / PNG / WebP (lu dans
-  les octets ; HEIC, AVIF, GIF, BMP et TIFF sont nommés dans le message), plus de 10 Mo, moins de 600 px de côté, plus
-  de 50 mégapixels ou 12 000 px annoncés dans l'en-tête (refusé avant décodage), fichier que le décodeur rejette ou qui
-  le fait planter (415 « Photo illisible »). Sur iPhone, le sélecteur de la page convertit en général le HEIC en JPEG ;
-  sinon le refus de format s'affiche. Skia plante sur un HEIC : il n'est jamais décodé.
+- Dans l'Activity, le navigateur décode d'abord la photo (`createImageBitmap`, orientation appliquée) et l'envoie en JPEG
+  sans EXIF ni GPS, réduite à 2048 px sans passer sous 600 px de côté (`activity/src/lib/member-photos-normalize.ts`,
+  `photo-upload-size.ts`). Ce qu'il ne sait pas lire part tel quel : le serveur juge toujours, et c'est aussi lui qui
+  protège un appel direct à l'API.
+- Côté serveur, chaque photo est décodée puis redessinée en JPEG par **sharp** (libvips) dans un processus à part (20 s
+  au plus, deux à la fois) : EXIF, GPS et profils retirés, orientation appliquée, 2048 px au plus, réduction dès le
+  décodage pour un JPEG. Pas `@napi-rs/canvas` : son `loadImage` cherche « <svg » dans tout le fichier avant de lire la
+  signature, et un PNG, JPEG ou WebP dont le premier « <s » est « <svg » (XMP, commentaire, octets en fin de fichier)
+  était pris pour un SVG et refusé (« Invalid SVG image », vu en prod sur un PNG 1254 × 1254). Refus clairs : autre
+  format que JPEG / PNG / WebP (lu dans les octets ; HEIC, AVIF, GIF, BMP et TIFF sont nommés dans le message), plus de
+  10 Mo, moins de 600 px de côté, plus de 50 mégapixels ou 12 000 px annoncés dans l'en-tête (refusé avant décodage),
+  fichier que sharp rejette, tronqué compris (415 « Photo illisible »). Sur iPhone, le sélecteur de la page convertit
+  en général le HEIC en JPEG ; sinon le navigateur le convertit s'il sait le lire, et le refus de format s'affiche s'il
+  ne sait pas.
 - Un décodeur trop lent, tué par le système (mémoire) ou impossible à lancer est une erreur interne : 503 « La photo n'a
   pas pu être traitée de notre côté », jamais « illisible ». Chaque refus, échec ou décodage de plus de 5 s est journalisé
   (`[Mes photos]` dans la sortie du conteneur, `bot_logs` feature `member-photos`) avec la cause, le format, le poids,
-  les dimensions annoncées, l'attente, la durée et la mémoire du décodeur : ni membre, ni nom de fichier, ni métadonnée.
+  les dimensions annoncées, l'attente, la durée et la mémoire du décodeur. Un fichier rejeté ajoute sa forme
+  (`describeImageStructure`) : 12 premiers octets en hexadécimal, profondeur et type de couleur d'un PNG, noms des blocs
+  PNG / segments JPEG / blocs WebP et ce qui suit la fin de l'image. Ni membre, ni nom de fichier, ni contenu de métadonnée.
 - Tests sur des photos synthétiques (`src/features/member-photos/testing/fixtures/`, générées par
   `scripts/generate-photo-fixtures.py`) ; `scripts/check-member-photo-decoder.ts` rejoue les dépôts sur `dist/` après
   `npm run build`, en CI et dans `node:22-slim` (`member-photos-decoder.yml`).
@@ -164,5 +171,6 @@ L'embed ne mentionne personne (`allowedMentions` vide) et ne contient aucune pho
 Cette branche part de `main`. Après fusion, ramener `main` dans `dev` par une PR (`git merge origin/main` sur une branche
 issue de `dev`). Conflits attendus, simples : `CLAUDE.md`, `.env.example`, `.gitignore`, `src/shared/cron/cron-manager.ts`.
 Une première version écrite sur `dev` est conservée sur `jordanolv/activity-my-photos-page` ; la version de `main` la
-remplace. Sur `dev`, l'import de photos du générateur d'illustrations TCG décode avec le même Skia, dans le processus
-du bot : il hérite du risque de plantage sur fichier tronqué et gagnerait à passer par `photo-decoder.process.ts`.
+remplace. Sur `dev`, l'import de photos du générateur d'illustrations TCG décode avec Skia (`loadImage`), dans le processus
+du bot : il hérite du risque de plantage sur fichier tronqué et du faux SVG (« Invalid SVG image »), et gagnerait à
+passer par `photo-decoder.process.ts`.
