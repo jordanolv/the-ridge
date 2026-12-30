@@ -5,8 +5,10 @@ import { chromium } from 'playwright';
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.OUT ?? 'e2e-shots';
 const ORIGIN = new URL(BASE).origin;
-const PREVIEWS = ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming'];
+const PREVIEWS = ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'arene-journee', 'bienvenue', 'reglement', 'roles', 'gaming', 'annonce-photos'];
 const WITHOUT_BANNER = new Set(['arene-journee']);
+/** Illustration d'embed (image en bas de l'embed, format libre) plutôt que bannière DA 1200×360 en tête. */
+const ILLUSTRATIONS = new Map([['annonce-photos', { size: [1344, 756], name: /^annonce-photos\.jpg$/ }]]);
 const RUNS = [
   { name: 'admin-bureau', viewport: { width: 1440, height: 2600 }, devices: [{ id: 'desktop', label: 'Bureau' }, { id: 'mobile', label: 'Mobile' }] },
   { name: 'admin-telephone', viewport: { width: 430, height: 2600 }, devices: [{ id: 'mobile', label: 'Mobile' }] },
@@ -36,6 +38,12 @@ async function checkBanner(page, frame, id) {
 
   assert.equal(await banner.count(), 1, `${id} : une seule bannière`);
   const natural = await banner.evaluate(image => [image.naturalWidth, image.naturalHeight]);
+  const illustration = ILLUSTRATIONS.get(id);
+  if (illustration) {
+    assert.deepEqual(natural, illustration.size, `${id} : illustration ${illustration.size.join('×')}`);
+    assert.match(await banner.getAttribute('data-attachment'), illustration.name);
+    return;
+  }
   assert.deepEqual(natural, [1200, 360], `${id} : bannière 1200×360`);
   assert.match(await banner.getAttribute('data-attachment'), new RegExp(`^${id}-[0-9a-f]{10}\\.jpg$`));
 

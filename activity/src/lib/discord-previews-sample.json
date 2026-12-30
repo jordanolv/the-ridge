@@ -1010,6 +1010,67 @@
           "attachments": []
         }
       ]
+    },
+    {
+      "id": "annonce-photos",
+      "label": "Annonce des portraits TCG",
+      "location": "Salon où la commande est lancée",
+      "trigger": "/annonce-photos (propriétaire du bot)",
+      "banner": null,
+      "messages": [
+        {
+          "componentsV2": false,
+          "components": [
+            {
+              "type": 1,
+              "components": [
+                {
+                  "type": 2,
+                  "emoji": {
+                    "name": "📸",
+                    "animated": false
+                  },
+                  "custom_id": "activity:open:photos",
+                  "label": "Upload photo",
+                  "style": 1
+                }
+              ]
+            }
+          ],
+          "embeds": [
+            {
+              "color": 5092080,
+              "author": {
+                "name": "THE RIDGE · SÉRIE 1"
+              },
+              "title": "✨ Ta carte illustrée dans le Ridge TCG",
+              "description": "La prochaine grosse mise à jour du bot arrive, et avec elle le **Ridge TCG** : des cartes à collectionner où vos portraits sont **revisités en illustration par IA** dans l’univers alpin du serveur. 🏔️\n\nTu veux ta carte dès la première série ? Clique sur **📸 Upload photo** ci-dessous pour envoyer **2 à 3 portraits** depuis l’Activity.",
+              "fields": [
+                {
+                  "name": "📷 Pour un rendu au top",
+                  "value": "• Toi seul(e) sur la photo, visage bien visible\n• Nette et bien éclairée, sans filtre\n• **Peu importe le décor ou la tenue** : tout est recréé en illustration par l’IA !\n• JPEG, PNG ou WebP · 10 Mo max"
+                },
+                {
+                  "name": "🔒 100 % privé",
+                  "value": "Seuls toi et <@410000000000000001> voyez tes photos pour la validation. Rien n’est publié sur Discord et tu peux tout supprimer à tout moment dans *Mon profil → Mes photos*."
+                }
+              ],
+              "footer": {
+                "text": "The Ridge · Collection Série 1"
+              },
+              "image": {
+                "url": "attachment://annonce-photos.jpg"
+              }
+            }
+          ],
+          "attachments": [
+            {
+              "name": "annonce-photos.jpg",
+              "url": "sample:annonce-photos.jpg"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

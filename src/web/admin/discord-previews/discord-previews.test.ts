@@ -14,7 +14,10 @@ test('un aperçu par bannière, construit par les vrais modèles, la bannière e
   const view = await buildDiscordPreviews((id, file) => `/apercu/${id}/${file.name}`, new Date('2026-12-28T11:00:00Z'));
   const withBanner = view.previews.filter(preview => preview.banner);
   assert.deepEqual(withBanner.map(preview => preview.id), BANNER_IDS);
-  for (const preview of view.previews.filter(candidate => !candidate.banner)) assert.deepEqual(attachmentRefs(preview.messages), [], preview.id);
+  for (const preview of view.previews.filter(candidate => !candidate.banner)) {
+    const attached = preview.messages.flatMap(message => message.attachments.map(attachment => `attachment://${attachment.name}`));
+    assert.deepEqual(attachmentRefs(preview.messages), attached, preview.id);
+  }
 
   for (const preview of withBanner) {
     const banner = bannerFile(preview.banner as (typeof BANNER_IDS)[number]);
@@ -30,6 +33,14 @@ test('un aperçu par bannière, construit par les vrais modèles, la bannière e
       assert.equal(first.components.length, 0);
     }
   }
+});
+
+test('l’annonce des portraits montre la bannière validée dans son embed, jointe au message', async () => {
+  const view = await buildDiscordPreviews((id, file) => `/apercu/${id}/${file.name}`);
+  const preview = view.previews.find(candidate => candidate.id === 'annonce-photos');
+  const [message] = preview?.messages ?? [];
+  assert.deepEqual(message?.attachments, [{ name: 'annonce-photos.jpg', url: '/apercu/annonce-photos/annonce-photos.jpg' }]);
+  assert.equal((message?.embeds as Json[])[0].image?.url, 'attachment://annonce-photos.jpg');
 });
 
 test('la pièce jointe d’un aperçu est servie par son nom, rien d’autre', async () => {
