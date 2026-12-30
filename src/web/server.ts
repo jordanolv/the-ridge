@@ -13,6 +13,7 @@ import { ActivityLiveService } from '../features/activity/services/activity-live
 import fs from 'fs';
 import { BotClient } from '../bot/client';
 import { isActivityHost } from '../shared/config/features';
+import { jsonErrorHandler } from './middleware/json-error-handler';
 
 export function startWebServer(client: BotClient): void {
   const port = parseInt(process.env.WEB_PORT ?? '3001', 10);
@@ -46,6 +47,8 @@ export function startWebServer(client: BotClient): void {
   app.get('/admin', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin.html'));
   });
+
+  app.use(jsonErrorHandler);
 
   const server = app.listen(port, () => {
     console.log(

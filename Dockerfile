@@ -13,4 +13,6 @@ RUN npm --prefix activity ci
 COPY . .
 RUN npm run build && npm --prefix activity run build
 
+ENV NODE_ENV=production
+
 CMD ["node", "dist/index.js"]
