@@ -1,9 +1,6 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
+import type { Client } from 'discord.js';
+import { mountainMark } from '../../../shared/visual-identity/marks';
 
-let logo: Promise<Buffer | null> | null = null;
+export const shopLogo = (): Buffer => mountainMark('#FFFFFF');
 
-export function shopLogo(): Promise<Buffer | null> {
-  logo ??= readFile(path.join(process.cwd(), 'assets', 'profile-card', 'logo.png')).catch(() => null);
-  return logo;
-}
+export const shopThumbnail = (client: Client): string | null => client.user?.displayAvatarURL({ extension: 'png', size: 256 }) ?? null;

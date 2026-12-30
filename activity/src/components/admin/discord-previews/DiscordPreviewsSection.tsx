@@ -37,7 +37,7 @@ function PreviewFrame({ session, view, preview, device }: { session: Session; vi
             key={index}
             message={message}
             author={displayName}
-            avatar={session.mode === 'preview' ? null : brandUrl('logo')}
+            avatar={session.mode === 'preview' ? null : brandUrl('avatar')}
             context={{ markdown, attachments: urls, device }}
             continued={index > 0}
           />
