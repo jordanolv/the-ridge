@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { readImageSize } from '../../../shared/images/image-probe';
-import { exifSegment, withSegments } from '../../../shared/images/testing/jpeg-samples';
+import { exifSegment, jpegSegment, withSegments } from '../../../shared/images/testing/jpeg-samples';
+import { pngChunk, withPngChunks } from '../../../shared/images/testing/png-samples';
 import { photoFixture, pngHeaderClaiming, quadrantJpeg, samplePhoto, sampleJpegWithGps } from '../testing/photo-samples';
 import { describePhotoDiagnostic, type PhotoDiagnostic } from './photo-diagnostics';
 import { DECODER_UNAVAILABLE, memberPhotoSanitizer, sanitizeMemberPhoto, UNREADABLE_PHOTO } from './photo-image';
@@ -47,7 +48,7 @@ test('refus clairs : vide, trop lourd, SVG, trop petit, démesuré, illisible', 
   assert.equal((await refused(pngHeaderClaiming(1_000, 1_000))).status, 415);
 });
 
-test('un fichier tronqué qui fait planter le décodeur est refusé sans faire tomber le processus', async () => {
+test('un fichier tronqué est refusé sans faire tomber le processus', async () => {
   assert.equal((await refused(samplePhoto(800, 800, 'jpeg').subarray(0, 500))).status, 415);
   assert.equal((await refused(samplePhoto(800, 800, 'webp').subarray(0, 200))).status, 415);
   assert.equal((await sanitizeMemberPhoto(samplePhoto(700, 700))).ok, true);
@@ -171,4 +172,50 @@ test('journal technique : ni GPS, ni appareil, ni contenu du fichier', async () 
     describePhotoDiagnostic({ outcome: 'failed', cause: 'timeout', format: 'image/jpeg', bytes: 3_460_000, width: 4032, height: 3024, waitedMs: 1200, durationMs: 20_004 }),
     'Délai du décodeur dépassé : image/jpeg, 3.3 Mo, 4032×3024, 20004 ms, 1200 ms d’attente',
   );
+});
+
+const SVG_SNIPPET = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', 'latin1');
+function withWebpXmp(webp: Buffer, xmp: Buffer): Buffer {
+  const chunk = Buffer.alloc(8 + xmp.length + (xmp.length % 2));
+  chunk.write('XMP ', 0, 'latin1');
+  chunk.writeUInt32LE(xmp.length, 4);
+  xmp.copy(chunk, 8);
+  const vp8xEnd = 12 + 8 + webp.readUInt32LE(16);
+  const result = Buffer.concat([webp.subarray(0, vp8xEnd), chunk, webp.subarray(vp8xEnd)]);
+  result.writeUInt32LE(result.length - 8, 4);
+  result[20] |= 0x04;
+  return result;
+}
+
+const xmpWith = (body: string) =>
+  Buffer.from(`<?xpacket begin=""?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description>${body}</rdf:Description></rdf:RDF></x:xmpmeta>`, 'latin1');
+
+test('PNG, JPEG et WebP qui contiennent « <svg » : décodés pour ce qu’ils sont, plus jamais « Invalid SVG image »', async () => {
+  const png = samplePhoto(1254, 1254, 'png');
+  const jpeg = samplePhoto(1200, 900, 'jpeg');
+  const cases: [string, Buffer, [number, number]][] = [
+    ['PNG, commentaire tEXt', withPngChunks(png, pngChunk('tEXt', Buffer.concat([Buffer.from('Comment\0', 'latin1'), SVG_SNIPPET]))), [1254, 1254]],
+    ['PNG, XMP iTXt', withPngChunks(png, pngChunk('iTXt', Buffer.concat([Buffer.from('XML:com.adobe.xmp\0\0\0\0\0', 'latin1'), xmpWith(SVG_SNIPPET.toString('latin1'))]))), [1254, 1254]],
+    ['PNG, octets après IEND', Buffer.concat([png, SVG_SNIPPET]), [1254, 1254]],
+    ['JPEG, XMP APP1', withSegments(jpeg, jpegSegment(0xe1, Buffer.concat([Buffer.from('http://ns.adobe.com/xap/1.0/\0', 'latin1'), xmpWith(SVG_SNIPPET.toString('latin1'))]))), [1200, 900]],
+    ['JPEG, commentaire COM et EXIF 6', withSegments(jpeg, exifSegment(6), jpegSegment(0xfe, SVG_SNIPPET)), [900, 1200]],
+    ['WebP VP8X, XMP', withWebpXmp(photoFixture('vp8x-exif6.webp'), xmpWith(SVG_SNIPPET.toString('latin1'))), [900, 1200]],
+  ];
+  for (const [label, file, size] of cases) {
+    const skia = await loadImage(file).then(() => 'décodé', (error: Error) => error.message);
+    assert.equal(skia, 'Invalid SVG image', `${label} : le fichier doit reproduire l’erreur de @napi-rs/canvas`);
+    const result = await sanitizeMemberPhoto(file);
+    assert.equal(result.ok, true, `${label} : ${result.ok === false ? result.error : ''}`);
+    if (result.ok === true) assert.deepEqual([result.data.width, result.data.height], size, label);
+  }
+});
+
+test('échec du décodeur journalisé avec la forme du fichier, jamais son contenu', async () => {
+  const reports: PhotoDiagnostic[] = [];
+  const sanitize = memberPhotoSanitizer({ decoder: fakeDecoder('reject'), report: diagnostic => reports.push(diagnostic) });
+  const png = withPngChunks(samplePhoto(800, 800, 'png'), pngChunk('tEXt', Buffer.from('Author\0Pseudo-Membre', 'latin1')));
+  await sanitize(png);
+  assert.match(reports[0].structure ?? '', /^89504e47.* ; 8 bits, type 6, entrelacement 0 ; IHDR,tEXt,.*IEND ; fin nette$/);
+  assert.match(describePhotoDiagnostic(reports[0]), /^Photo rejetée par le décodeur : image\/png, .*Unsupported image type, structure 89504e47/);
+  assert.equal(JSON.stringify(reports).includes('Pseudo-Membre'), false);
 });

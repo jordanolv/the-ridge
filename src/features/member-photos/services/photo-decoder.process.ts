@@ -1,37 +1,39 @@
-import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { sniffImageType } from '../../../shared/images/image-probe';
-import { detachJpegOrientation, orientationTransform, swapsAxes, type Orientation } from '../../../shared/images/jpeg-orientation';
+import sharp from 'sharp';
 
 export interface DecodeRequest {
   data: Uint8Array;
   maxSide: number;
+  maxPixels: number;
 }
 
 export type DecodeReply =
-  | { ok: true; data: Uint8Array; width: number; height: number; orientation: Orientation; rssMb: number }
+  | { ok: true; data: Uint8Array; width: number; height: number; orientation: number; rssMb: number }
   | { ok: false; error: string };
+
+sharp.cache(false);
+sharp.concurrency(1);
 
 const rssMb = () => Math.round(process.resourceUsage().maxRSS / 1024);
 
 const technical = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(/[^\w .:,()'-]/g, '').slice(0, 80) || 'inconnue';
 
-async function redraw({ data, maxSide }: DecodeRequest): Promise<DecodeReply> {
+/**
+ * libvips plutôt que Skia (`@napi-rs/canvas`) : `loadImage` cherche « <svg » dans tout le fichier avant de regarder sa
+ * signature, et un PNG, JPEG ou WebP dont le premier « <s » est « <svg » (métadonnée XMP, commentaire, octets en fin
+ * de fichier) était lu comme un SVG puis rejeté : « Invalid SVG image ».
+ */
+async function redraw({ data, maxSide, maxPixels }: DecodeRequest): Promise<DecodeReply> {
   const input = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-  const { data: decodable, orientation } = sniffImageType(input) === 'image/jpeg' ? detachJpegOrientation(input) : { data: input, orientation: 1 as const };
-  const image = await loadImage(decodable);
-  if (!(image.width > 0 && image.height > 0)) return { ok: false, error: 'dimensions nulles' };
-  const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
-  const drawnWidth = Math.max(1, Math.round(image.width * scale));
-  const drawnHeight = Math.max(1, Math.round(image.height * scale));
-  const [width, height] = swapsAxes(orientation) ? [drawnHeight, drawnWidth] : [drawnWidth, drawnHeight];
-  const canvas = createCanvas(width, height);
-  const context = canvas.getContext('2d');
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, width, height);
-  context.setTransform(...orientationTransform(orientation, drawnWidth, drawnHeight));
-  context.drawImage(image, 0, 0, drawnWidth, drawnHeight);
-  return { ok: true, data: await canvas.encode('jpeg', 90), width, height, orientation, rssMb: rssMb() };
+  const image = sharp(input, { failOn: 'error', limitInputPixels: maxPixels, sequentialRead: true });
+  const { orientation = 1 } = await image.metadata();
+  const { data: output, info } = await image
+    .rotate()
+    .resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#ffffff' })
+    .jpeg({ quality: 90 })
+    .toBuffer({ resolveWithObject: true });
+  return { ok: true, data: output, width: info.width, height: info.height, orientation, rssMb: rssMb() };
 }
 
 process.once('message', (request: DecodeRequest) => {

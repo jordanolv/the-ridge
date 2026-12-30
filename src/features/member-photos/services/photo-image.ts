@@ -1,6 +1,7 @@
 import { fork } from 'node:child_process';
 import path from 'node:path';
 import { identifyUnsupportedImage, readImageSize, sniffImageType } from '../../../shared/images/image-probe';
+import { describeImageStructure } from '../../../shared/images/image-structure';
 import type { DecodeReply, DecodeRequest } from './photo-decoder.process';
 import type { PhotoDiagnostic, PhotoDecodeFailure } from './photo-diagnostics';
 import {
@@ -56,7 +57,7 @@ const DEFAULT_DECODER: PhotoDecoder = {
 
 const SLOW_DECODE_MS = 5_000;
 
-/** Un plantage natif vient du fichier (Skia tombe sur certains fichiers tronqués) ; un SIGKILL qu'on n'a pas envoyé, du système. */
+/** Un plantage natif vient du fichier qu'on décode ; un SIGKILL qu'on n'a pas envoyé, du système (mémoire). */
 const FILE_CRASH_SIGNALS = new Set<NodeJS.Signals>(['SIGSEGV', 'SIGBUS', 'SIGFPE', 'SIGILL', 'SIGABRT']);
 
 type DecodeOutcome =
@@ -70,7 +71,7 @@ function exitFailure(code: number | null, signal: NodeJS.Signals | null): Decode
 }
 
 /**
- * Skia plante tout le processus (segfault) sur certains fichiers tronqués : le décodage se fait donc dans un processus
+ * Un décodeur natif qui plante sur un fichier fait tomber tout le processus : le décodage se fait donc dans un processus
  * à part, tué au bout du délai. La fin est lue sur `close` et non `exit` : `close` n'arrive qu'une fois le canal vidé,
  * la réponse ne peut pas être perdue derrière la sortie du processus.
  */
@@ -106,7 +107,7 @@ function redrawInIsolation(data: Buffer, decoder: PhotoDecoder): Promise<DecodeO
     child.once('exit', (code, signal) => (exit = { code, signal }));
     child.once('close', () => finish(exitFailure(exit.code, exit.signal)));
     child.once('error', error => finish({ ok: false, failure: 'unavailable', detail: (error as NodeJS.ErrnoException).code ?? 'error' }));
-    child.send({ data, maxSide: MEMBER_PHOTO_STORED_SIDE } satisfies DecodeRequest, error => {
+    child.send({ data, maxSide: MEMBER_PHOTO_STORED_SIDE, maxPixels: MEMBER_PHOTO_MAX_PIXELS } satisfies DecodeRequest, error => {
       if (error) finish({ ok: false, failure: 'unavailable', detail: (error as NodeJS.ErrnoException).code ?? 'send' });
     });
   });
@@ -140,7 +141,7 @@ export function memberPhotoSanitizer(options: PhotoSanitizerOptions = {}): Photo
 
     const declared = readImageSize(data);
     if (!declared || declared.width === 0 || declared.height === 0) {
-      report({ outcome: 'refused', cause: 'header', format: type, bytes });
+      report({ outcome: 'refused', cause: 'header', format: type, bytes, structure: describeImageStructure(data) });
       return refuse(415, UNREADABLE_PHOTO);
     }
     const size = { width: declared.width, height: declared.height };
@@ -168,7 +169,16 @@ export function memberPhotoSanitizer(options: PhotoSanitizerOptions = {}): Photo
       return { ok: true as const, data: outcome.photo };
     }
     const internal = INTERNAL_FAILURES.has(outcome.failure);
-    report({ outcome: internal ? 'failed' : 'refused', cause: outcome.failure, format: type, bytes, ...size, ...timing, detail: outcome.detail });
+    report({
+      outcome: internal ? 'failed' : 'refused',
+      cause: outcome.failure,
+      format: type,
+      bytes,
+      ...size,
+      ...timing,
+      detail: outcome.detail,
+      structure: describeImageStructure(data),
+    });
     return internal ? refuse(503, DECODER_UNAVAILABLE) : refuse(415, UNREADABLE_PHOTO);
   };
 }

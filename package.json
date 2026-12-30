@@ -47,6 +47,7 @@
     "jsonwebtoken": "^9.0.2",
     "libsodium-wrappers": "^0.7.15",
     "mongoose": "^8.16.1",
+    "sharp": "^0.35.6",
     "sodium-native": "^5.0.9",
     "uuid": "^11.1.0",
     "ws": "^8.22.0"
