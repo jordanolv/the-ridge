@@ -16,7 +16,7 @@ const ARROWS = ['M34 46 C48 28 70 20 90 22 M80 14 L91 22 L81 29', 'M206 58 C202 
 export function SummitLoader({ status }: { status: string }) {
   const { brandName } = useBranding();
   return (
-    <div role="status" aria-live="polite" className="thieves summit-loader">
+    <div role="status" className="thieves summit-loader">
       <svg viewBox="0 0 240 148" aria-hidden className="summit-loader__art">
         <polygon points={RIDGE} className="summit-loader__edge" />
         <polygon points={RIDGE} className="summit-loader__paper" />
@@ -33,18 +33,20 @@ export function SummitLoader({ status }: { status: string }) {
         ))}
         <circle cx={126} cy={22} r={4.5} className="summit-loader__summit" />
       </svg>
-      <p className="summit-loader__title thieves-display">
-        {brandName}
-        <span className="summit-loader__dot">.</span>
-      </p>
-      <p className="thieves-kicker summit-loader__status">
-        {status}
-        <span aria-hidden className="summit-loader__ellipsis">
-          <span>.</span>
-          <span>.</span>
-          <span>.</span>
-        </span>
-      </p>
+      <div className="summit-loader__caption">
+        <p className="summit-loader__title thieves-display">
+          {brandName}
+          <span className="summit-loader__dot">.</span>
+        </p>
+        <p className="thieves-kicker summit-loader__status">
+          {status}
+          <span aria-hidden className="summit-loader__ellipsis">
+            <span>.</span>
+            <span>.</span>
+            <span>.</span>
+          </span>
+        </p>
+      </div>
     </div>
   );
 }

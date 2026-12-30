@@ -1,5 +1,5 @@
 import type { StatsMember, StatsPeriod } from '../../../../src/features/activity/activity.types';
-import { sectionTabClass } from '../SectionTabs';
+import { segmentClass } from '../segment-style';
 import { MemberPicker } from './MemberPicker';
 
 const PERIODS: { id: StatsPeriod; label: string }[] = [
@@ -28,7 +28,7 @@ export function StatsFilters({ members, selected, myId, period, onMember, onPeri
       <span aria-hidden className="mx-1 h-px bg-white/10 sm:mx-0 sm:h-6 sm:w-px" />
       <div role="group" aria-label="Période" className="grid shrink-0 grid-cols-3 gap-1">
         {PERIODS.map(option => (
-          <button key={option.id} type="button" onClick={() => onPeriod(option.id)} aria-pressed={option.id === period} className={`${sectionTabClass(option.id === period)} whitespace-nowrap`}>
+          <button key={option.id} type="button" onClick={() => onPeriod(option.id)} aria-pressed={option.id === period} className={`whitespace-nowrap px-3 py-2 max-sm:py-2.5 md:px-5 ${segmentClass(option.id === period)}`}>
             {option.label}
           </button>
         ))}

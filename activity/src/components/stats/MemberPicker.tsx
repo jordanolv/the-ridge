@@ -8,7 +8,6 @@ interface MemberPickerProps {
   selected: { id: string; displayName: string };
   myId: string;
   onSelect: (userId: string) => void;
-  /** Posé dans une barre qui porte déjà le cadre : le bouton se règle comme un onglet. */
   bare?: boolean;
 }
 
@@ -94,7 +93,7 @@ export function MemberPicker({ members, selected, myId, onSelect, bare = false }
         aria-expanded={open}
         aria-label={`Membre affiché : ${selected.displayName}`}
         className={`flex w-full min-w-0 items-center gap-2.5 rounded-xl text-left text-sm transition-colors ${
-          bare ? `py-1 pl-1 pr-3 font-semibold hover:bg-white/5 ${open ? 'bg-white/5' : ''}` : 'border border-white/10 bg-white/[0.04] py-1.5 pl-1.5 pr-3 font-medium hover:bg-white/[0.08]'
+          bare ? `py-1 pl-1 pr-3 font-semibold max-sm:py-2 hover:bg-white/5 ${open ? 'bg-white/5' : ''}` : 'border border-white/10 bg-white/[0.04] py-1.5 pl-1.5 pr-3 font-medium hover:bg-white/[0.08]'
         }`}
       >
         <Avatar key={selected.id} userId={selected.id} name={selected.displayName} size={28} />

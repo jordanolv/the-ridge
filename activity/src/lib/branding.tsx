@@ -9,6 +9,13 @@ export const DEFAULT_ACTIVITY_BRANDING: ActivityBranding = {
   currencySymbol: 'RC',
 };
 
+function servedBrandName(): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  return document.querySelector<HTMLMetaElement>('meta[name="activity-brand"]')?.content.trim() || undefined;
+}
+
+export const BOOT_BRANDING: ActivityBranding = { ...DEFAULT_ACTIVITY_BRANDING, brandName: servedBrandName() ?? DEFAULT_ACTIVITY_BRANDING.brandName };
+
 export const DEFAULT_ACTIVITY_FEATURES: ActivityFeatures = {
   rocketLeague: true,
 };

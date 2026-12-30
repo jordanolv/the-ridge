@@ -141,7 +141,6 @@
   @apply glass-frame glass-tint;
 }
 
-/* Le verre posé sur le fond de l'écran, rendu opaque : barres collantes et menus passent au-dessus des cartes sans flou. */
 @utility glass-solid {
   @apply glass-frame;
   background-color: color-mix(in srgb, var(--color-white) 4%, var(--color-thieves-bg));

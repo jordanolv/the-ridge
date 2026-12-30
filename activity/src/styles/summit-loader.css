@@ -3,16 +3,24 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.35rem;
-  padding: 1.5rem;
+  gap: 1.1rem;
+  padding: 1rem;
   text-align: center;
 }
 
 .summit-loader__art {
-  width: min(18rem, 68vw);
+  width: min(18rem, 68vw, 62vh);
   height: auto;
   overflow: visible;
-  margin-bottom: 0.9rem;
+}
+
+.summit-loader__caption {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .summit-loader__edge {
@@ -27,7 +35,7 @@
 }
 
 .summit-loader__rock {
-  fill: #16212f;
+  fill: var(--color-thieves-ink);
   opacity: 0.9;
 }
 
@@ -74,18 +82,16 @@
 }
 
 .summit-loader__title {
-  font-size: clamp(2.1rem, 9vw, 3rem);
+  font-size: clamp(1.6rem, min(9vw, 9vh), 3rem);
   line-height: 1;
   color: var(--thieves-cream);
+  overflow-wrap: anywhere;
 }
 
 .summit-loader__dot {
   color: var(--thieves-sky);
 }
 
-.summit-loader__status {
-  margin-top: 0.4rem;
-}
 
 .summit-loader__ellipsis > span {
   animation: summit-ellipsis 1.2s steps(1, end) infinite;
@@ -128,6 +134,34 @@
 @keyframes summit-breathe {
   from { opacity: 0.35; }
   to { opacity: 1; }
+}
+
+@media (max-height: 300px) {
+  .summit-loader {
+    flex-direction: row;
+    gap: 0.9rem;
+    padding: 0.75rem;
+    text-align: left;
+  }
+
+  .summit-loader__art {
+    width: min(42vw, 92vh);
+  }
+
+  .summit-loader__caption {
+    align-items: flex-start;
+    gap: 0.45rem;
+  }
+
+  .summit-loader__title {
+    font-size: clamp(1.3rem, 13vh, 2.2rem);
+  }
+
+  .summit-loader__status {
+    max-width: 11rem;
+    font-size: 0.62rem;
+    line-height: 1.5;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
