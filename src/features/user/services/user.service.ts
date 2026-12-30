@@ -5,10 +5,32 @@ import { toParisDayYMD, parisMidnightUTC } from '../../../shared/time/day-split'
 import { LogService } from '../../../shared/logs/logs.service';
 import { MoneyFlow } from '../../../shared/logs/bot-log.model';
 
+const HOME_SNAPSHOT_FIELDS = {
+  'profil.lvl': 1,
+  'profil.exp': 1,
+  'profil.money': 1,
+  'profil.cardTheme': 1,
+  'stats.lastDailyClaimDate': 1,
+  'stats.dailyStreak': 1,
+  'stats.activityPoints': 1,
+  'stats.lastWeekActivityPoints': 1,
+  'stats.totalMsg': 1,
+  'stats.voiceTime': 1,
+  'stats.partyParticipated': 1,
+  'stats.totalDailies': 1,
+  'stats.quiz.totalAnswered': 1,
+  'stats.arcade': 1,
+} as const;
+
 export class UserService {
 
   static async getUserByDiscordId(discordId: string) {
     return UserModel.findOne({ discordId });
+  }
+
+  /** Les historiques par jour grossissent sans fin : l'Accueil n'hydrate que ce qu'il affiche. */
+  static async homeSnapshot(discordId: string) {
+    return UserModel.findOne({ discordId }, HOME_SNAPSHOT_FIELDS).lean();
   }
 
   static async cardThemeOf(discordId: string): Promise<string | null> {

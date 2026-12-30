@@ -18,9 +18,25 @@ export interface UnlockedMountainEntry {
   rarity: MountainRarity;
 }
 
+const STOCK_SNAPSHOT_FIELDS = {
+  'unlockedMountains.mountainId': 1,
+  sentierTickets: 1,
+  falaiseTickets: 1,
+  sommetTickets: 1,
+  sentierPacks: 1,
+  falaisePacks: 1,
+  sommetPacks: 1,
+  fragments: 1,
+} as const;
+
 export class UserMountainsRepository {
   static async getByUserId(userId: string): Promise<IUserMountainsDoc | null> {
     return UserMountainsModel.findOne({ userId });
+  }
+
+  /** Stocks et montagnes possédées, sans les reçus d'ouvertures et de cadeaux qui grossissent à chaque pack. */
+  static async stockSnapshot(userId: string) {
+    return UserMountainsModel.findOne({ userId }, STOCK_SNAPSHOT_FIELDS).lean();
   }
 
   static async getOrCreate(userId: string): Promise<IUserMountainsDoc> {
