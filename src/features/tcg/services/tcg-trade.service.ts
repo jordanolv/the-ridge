@@ -42,6 +42,7 @@ export interface TcgTradeStore {
   transition(guildId: string, tradeId: string, from: readonly TcgTradeStatus[], patch: TcgTradePatch, lease?: Date): Promise<TcgTradeRecord | null>;
   renew(tradeId: string, leaseUntil: Date, nextLeaseUntil: Date): Promise<boolean>;
   completedThisWeek(guildId: string, userId: string, weekKey: string): Promise<number>;
+  completedIdsThisWeek(guildId: string, userId: string, weekKey: string): Promise<string[]>;
   expireDue(now: Date): Promise<TcgTradeRecord[]>;
   stale(now: Date): Promise<TcgTradeRecord[]>;
   reclaim(tradeId: string, now: Date, leaseUntil: Date): Promise<TcgTradeRecord | null>;
@@ -55,10 +56,19 @@ export interface TcgTradeInventory {
   apply(guildId: string, userId: string, receipt: string, remove: readonly string[], add: readonly string[], at: Date): Promise<TcgTradeApply>;
 }
 
+export interface TcgTradeQuota {
+  reserve(guildId: string, userId: string, weekKey: string, tradeId: string, limit: number, completed: readonly string[]): Promise<boolean>;
+  release(guildId: string, userId: string, weekKey: string, tradeId: string): Promise<void>;
+  holders(guildId: string, userId: string, weekKey: string): Promise<string[]>;
+}
+
+const QUOTA_HOLDING_STATUSES: readonly TcgTradeStatus[] = ['pending', 'accepting', 'failing', 'completed'];
+
 export type TcgTradeEvent = 'offer' | 'counter' | 'accepted' | 'refused' | 'failed';
 
 export interface TcgTradeDeps {
   store: TcgTradeStore;
+  quota: TcgTradeQuota;
   inventory: TcgTradeInventory;
   config(guildId: string): Promise<TcgConfigView>;
   cards(guildId: string, cardIds: readonly string[]): Promise<Map<string, TcgTradeCard>>;
@@ -204,17 +214,19 @@ export class TcgTradeService {
       await this.deps.blocked(trade, guard);
       return refused('guard', guard);
     }
-    const weekKey = this.deps.weekKey(new Date(now));
-    if (config.weeklyTradeLimit > 0) {
-      const counts = await Promise.all([trade.fromUserId, trade.toUserId].map(member => this.deps.store.completedThisWeek(guildId, member, weekKey)));
-      if (counts.some(count => count >= config.weeklyTradeLimit)) return refused('limit');
-    }
     const [owned, offers] = await Promise.all([this.deps.inventory.owned(guildId, userId), this.deps.store.openOffers(guildId, userId)]);
     if (!hasCopies(owned, reservedCopies(offers), copiesOf(trade.requested))) return refused('unavailable');
 
+    const limit = config.weeklyTradeLimit;
+    const weekKey = this.deps.weekKey(new Date(now));
+    if (limit > 0 && !(await this.reserveQuota(trade, weekKey, limit))) return refused('limit');
+
     const leaseUntil = new Date(now + LEASE_MS);
-    const claimed = await this.deps.store.transition(guildId, tradeId, ['pending'], { status: 'accepting', leaseUntil });
-    if (!claimed) return refused('trade');
+    const claimed = await this.deps.store.transition(guildId, tradeId, ['pending'], { status: 'accepting', leaseUntil, ...(limit > 0 ? { weekKey } : {}) });
+    if (!claimed) {
+      if (limit > 0) await this.releaseUnlessHeld(trade, weekKey);
+      return refused('trade');
+    }
     try {
       const settled = await this.settle(claimed);
       return settled.status === 'completed' ? { ok: true, trade: settled, replayed: false } : refused(settled.status === 'failed' ? 'unavailable' : 'busy');
@@ -232,6 +244,47 @@ export class TcgTradeService {
       if (!claimed) continue;
       await this.settle(claimed).catch(error => console.error(`[TCG] reprise de l'échange ${trade.tradeId} :`, error));
     }
+  }
+
+  private async reserveQuota(trade: TcgTradeRecord, weekKey: string, limit: number): Promise<boolean> {
+    const { guildId, tradeId } = trade;
+    const reserved: string[] = [];
+    for (const member of [trade.fromUserId, trade.toUserId].sort()) {
+      const completed = await this.deps.store.completedIdsThisWeek(guildId, member, weekKey);
+      const reserve = () => this.deps.quota.reserve(guildId, member, weekKey, tradeId, limit, completed);
+      if ((await reserve()) || ((await this.reclaimQuota(guildId, member, weekKey)) && (await reserve()))) {
+        reserved.push(member);
+        continue;
+      }
+      await Promise.all(reserved.map(holder => this.deps.quota.release(guildId, holder, weekKey, tradeId)));
+      return false;
+    }
+    return true;
+  }
+
+  private async reclaimQuota(guildId: string, userId: string, weekKey: string): Promise<boolean> {
+    let reclaimed = false;
+    for (const holder of await this.deps.quota.holders(guildId, userId, weekKey)) {
+      const trade = await this.deps.store.find(guildId, holder);
+      if (trade && QUOTA_HOLDING_STATUSES.includes(trade.status)) continue;
+      await this.deps.quota.release(guildId, userId, weekKey, holder);
+      reclaimed = true;
+    }
+    return reclaimed;
+  }
+
+  private async releaseUnlessHeld(trade: TcgTradeRecord, weekKey: string): Promise<void> {
+    const current = await this.deps.store.find(trade.guildId, trade.tradeId);
+    if (current && current.status !== 'pending' && QUOTA_HOLDING_STATUSES.includes(current.status)) return;
+    await this.releaseQuota({ ...trade, weekKey });
+  }
+
+  private async releaseQuota(trade: TcgTradeRecord): Promise<void> {
+    const { guildId, tradeId, weekKey } = trade;
+    if (!weekKey) return;
+    await Promise.all([trade.fromUserId, trade.toUserId].map(member => this.deps.quota.release(guildId, member, weekKey, tradeId))).catch(error =>
+      console.error(`[TCG] places hebdomadaires de l'échange ${tradeId} non rendues, reprises à la prochaine acceptation :`, error),
+    );
   }
 
   private async guard(config: TcgConfigView, fromUserId: string, toUserId: string): Promise<TcgTradeGuard | null> {
@@ -257,7 +310,7 @@ export class TcgTradeService {
     const complete = async (from: TcgTradeStatus) => {
       await this.deps.inventory.apply(guildId, toUserId, tcgTradeReceipt(tradeId, 'in'), [], offered, at);
       await hold();
-      const completed = await finish(from, { status: 'completed', failure: null, weekKey: this.deps.weekKey(at) });
+      const completed = await finish(from, { status: 'completed', failure: null, weekKey: trade.weekKey ?? this.deps.weekKey(at) });
       await this.deps.notify('accepted', completed);
       return completed;
     };
@@ -266,6 +319,7 @@ export class TcgTradeService {
       const taken = await this.deps.inventory.apply(guildId, toUserId, tcgTradeReceipt(tradeId, 'out'), requested, [], at);
       if (taken === 'missing') {
         const failed = await finish('accepting', { status: 'failed', failure: 'unavailable' });
+        await this.releaseQuota(failed);
         await this.deps.notify('failed', failed);
         return failed;
       }
@@ -281,6 +335,7 @@ export class TcgTradeService {
       await this.deps.inventory.apply(guildId, toUserId, tcgTradeReceipt(tradeId, 'back'), [], requested, at);
       await hold();
       const failed = await finish('failing', { status: 'failed' });
+      await this.releaseQuota(failed);
       await this.deps.notify('failed', failed);
       return failed;
     }
