@@ -57,7 +57,7 @@ interface Shortcut {
 
 const SHORTCUTS: readonly Shortcut[] = [
   { view: TCG_VIEW_ID },
-  { view: TCG_VIEW_ID, params: { section: TCG_PEAK_HUNTERS_SECTION }, label: 'Expédition', icon: Mountain },
+  { view: TCG_VIEW_ID, params: { section: TCG_PEAK_HUNTERS_SECTION }, label: 'Collection Expédition', icon: Mountain },
   { view: 'shop' },
   { view: 'parties' },
   { view: STATS_VIEW_ID, params: { section: STATS_LEADERBOARDS_SECTION }, label: 'Classements', icon: Trophy },
