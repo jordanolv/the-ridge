@@ -35,7 +35,7 @@ export function Sidebar({ views, active, onSelect, user, unreadViews, liveViews 
   return (
     <aside className="thieves relative hidden w-60 shrink-0 flex-col border-r border-thieves-line bg-thieves-rail px-3 pb-4 pt-below-overlay-5 md:flex">
       <div className="flex items-center gap-3 px-2 pb-6">
-        <Logo />
+        <Logo size={26} />
         <div className="min-w-0">
           <p className="thieves-display truncate text-xl leading-none">{brandName}</p>
           <p className="thieves-kicker mt-1.5 text-[0.62rem]">Camp de base</p>

@@ -304,7 +304,9 @@ autres domaines (`theridge.fr`, `staging.theridge.fr`) redirigent `/` vers le da
   serveur) → `authenticate`. Les appels suivants envoient le jeton Discord en Bearer ;
   `ActivityAuthService.identify` le vérifie (cache 10 min).
 - Tout passe par ce domaine, images comprises (`/api/activity/avatar/:id`,
-  `/api/activity/brand/:asset`) : la CSP d'une Activity bloque les autres domaines.
+  `/api/activity/brand/logo|avatar`) : la CSP d'une Activity bloque les autres domaines. Le logo est la montagne de
+  l'identité (`mountainMark` en crème), l'avatar celui du bot ; `assets/profile-card/logo.png` (le « R ») est l'ancien
+  logo, gardé pour les images de la DA `2026` seulement.
 - Le contrat d'API est `src/features/activity/activity.types.ts`, importé tel quel par le front.
 - Rien n'est figé au build : l'Activity lit son client id via `/api/activity/config`,
   la même image sert staging et prod.
