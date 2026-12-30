@@ -58,6 +58,7 @@ import {
 const LOG_FEATURE = '🎯 Bingo';
 const WIN_SETTLE_LEASE_MS = 2 * 60_000;
 const WIN_RETRY_MS = 60_000;
+const winRewards = () => `+**${BINGO_REWARD.money}** ${rc()} · +**${BINGO_REWARD.xp}** XP · +**${BINGO_REWARD.expeditions}** packs`;
 
 const BINGO_WIN_PAYOUTS: BingoWinPayouts = {
   async mint(userId, amount, reason, receipt) {
@@ -576,7 +577,9 @@ export class BingoService {
 
   private static async handleWin(client: BotClient, state: IBingoStateDoc, winnerId: string): Promise<string> {
     try {
-      return await this.settleWin(client, state, winnerId);
+      const summary = await this.settleWin(client, state, winnerId);
+      if (summary === null) this.retryWinLater(client, this.leaseDelay(state));
+      return summary ?? winRewards();
     } catch (error) {
       this.retryWinLater(client);
       throw error;
@@ -586,32 +589,51 @@ export class BingoService {
   /** Victoire posée mais pas versée (arrêt, erreur) : reprise au démarrage, à minuit et une minute après un échec. */
   private static async resumePendingWin(client: BotClient, state: IBingoStateDoc | null): Promise<void> {
     if (!state?.activeWinnerId || !state.activeStartedAt) return;
-    await this.settleWin(client, state, state.activeWinnerId).catch(error => {
+    const summary = await this.settleWin(client, state, state.activeWinnerId).catch(error => {
       console.error('[Bingo] reprise de la victoire impossible :', error);
       this.retryWinLater(client);
+      return undefined;
     });
+    if (summary === null) this.retryWinLater(client, this.leaseDelay(state));
+  }
+
+  /** Bail tenu par un autre versement (ou par un processus arrêté) : on réessaie à son échéance. */
+  private static leaseDelay(state: IBingoStateDoc): number {
+    const until = state.activeSettleUntil?.getTime() ?? Date.now() + WIN_SETTLE_LEASE_MS;
+    return Math.max(1_000, until - Date.now() + 1_000);
   }
 
   private static winPayouts(): BingoWinPayouts {
     return BINGO_WIN_PAYOUTS;
   }
 
-  private static retryWinLater(client: BotClient): void {
+  private static retryWinLater(client: BotClient, delayMs = WIN_RETRY_MS): void {
     if (this.winRetry) return;
     this.winRetry = setTimeout(() => {
       this.winRetry = null;
       BingoRepository.get()
         .then(state => this.resumePendingWin(client, state))
         .catch(error => console.error('[Bingo] reprise de la victoire impossible :', error));
-    }, WIN_RETRY_MS);
+    }, delayMs);
     this.winRetry.unref?.();
   }
 
-  private static async settleWin(client: BotClient, state: IBingoStateDoc, winnerId: string): Promise<string> {
+  /** `null` si un autre versement tient le bail. Un échec rend le bail pour que la reprise suivante ne l'attende pas. */
+  private static async settleWin(client: BotClient, state: IBingoStateDoc, winnerId: string): Promise<string | null> {
     const startedAt = state.activeStartedAt!;
-    const rewards = `+**${BINGO_REWARD.money}** ${rc()} · +**${BINGO_REWARD.xp}** XP · +**${BINGO_REWARD.expeditions}** packs`;
     const now = Date.now();
-    if (!(await BingoRepository.claimSettlement(startedAt, new Date(now), new Date(now + WIN_SETTLE_LEASE_MS)))) return rewards;
+    const leaseUntil = new Date(now + WIN_SETTLE_LEASE_MS);
+    if (!(await BingoRepository.claimSettlement(startedAt, new Date(now), leaseUntil))) return null;
+    try {
+      return await this.completeWin(client, state, winnerId);
+    } catch (error) {
+      await BingoRepository.releaseSettlement(startedAt, leaseUntil).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private static async completeWin(client: BotClient, state: IBingoStateDoc, winnerId: string): Promise<string> {
+    const startedAt = state.activeStartedAt!;
 
     const target = state.activeTarget!;
     const guessCount = state.activeGuesses?.length ?? 0;
@@ -643,7 +665,7 @@ export class BingoService {
       { feature: LOG_FEATURE, title: '🏆 Gagnant' },
     ).catch(() => {});
 
-    return `${rewards} ${expeditions}`;
+    return `${winRewards()} ${expeditions}`;
   }
 
   private static async closeGameChannel(client: BotClient, state: IBingoStateDoc): Promise<void> {

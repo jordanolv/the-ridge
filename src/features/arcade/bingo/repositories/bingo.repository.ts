@@ -92,6 +92,11 @@ export class BingoRepository {
     return res.modifiedCount === 1;
   }
 
+  /** Rend le bail seulement s'il est encore le sien (`until`) : jamais celui d'une reprise qui l'a repris après échéance. */
+  static async releaseSettlement(startedAt: Date, until: Date): Promise<void> {
+    await BingoStateModel.updateOne({ activeStartedAt: startedAt, activeSettleUntil: until }, { $unset: { activeSettleUntil: '' } });
+  }
+
   static async setMessageId(messageId: string): Promise<void> {
     await BingoStateModel.updateOne({ activeThreadId: { $exists: true } }, { $set: { activeMessageId: messageId } });
   }
