@@ -1,5 +1,5 @@
 import { TCG_OPEN_TRADE_STATUSES } from '../tcg.types';
-import type { NewTcgTrade, TcgTradeRecord, TcgTradeStore } from '../services/tcg-trade.service';
+import type { NewTcgTrade, TcgTradeQuota, TcgTradeRecord, TcgTradeStore } from '../services/tcg-trade.service';
 
 const clone = (trade: TcgTradeRecord): TcgTradeRecord => structuredClone(trade);
 const settling = (trade: TcgTradeRecord) => trade.status === 'accepting' || trade.status === 'failing';
@@ -61,9 +61,13 @@ export class MemoryTcgTradeStore implements TcgTradeStore {
   }
 
   async completedThisWeek(guildId: string, userId: string, weekKey: string) {
-    return this.all().filter(
-      trade => trade.guildId === guildId && trade.status === 'completed' && trade.weekKey === weekKey && (trade.fromUserId === userId || trade.toUserId === userId),
-    ).length;
+    return (await this.completedIdsThisWeek(guildId, userId, weekKey)).length;
+  }
+
+  async completedIdsThisWeek(guildId: string, userId: string, weekKey: string) {
+    return this.all()
+      .filter(trade => trade.guildId === guildId && trade.status === 'completed' && trade.weekKey === weekKey && (trade.fromUserId === userId || trade.toUserId === userId))
+      .map(trade => trade.tradeId);
   }
 
   async expireDue(now: Date) {
@@ -83,5 +87,45 @@ export class MemoryTcgTradeStore implements TcgTradeStore {
     if (!trade || !settling(trade) || (trade.leaseUntil?.getTime() ?? 0) >= now.getTime()) return null;
     trade.leaseUntil = leaseUntil;
     return clone(trade);
+  }
+}
+
+export class MemoryTcgTradeQuota implements TcgTradeQuota {
+  readonly slots = new Map<string, string[]>();
+  readonly reservedAt = new Map<string, Date>();
+  writes = 0;
+
+  private slotsOf(guildId: string, userId: string, weekKey: string) {
+    const key = `${guildId}:${userId}:${weekKey}`;
+    if (!this.slots.has(key)) this.slots.set(key, []);
+    return this.slots.get(key)!;
+  }
+
+  async reserve(guildId: string, userId: string, weekKey: string, tradeId: string, limit: number, completed: readonly string[], at: Date) {
+    this.writes += 1;
+    const slots = this.slotsOf(guildId, userId, weekKey);
+    for (const id of completed) if (!slots.includes(id)) slots.push(id);
+    await Promise.resolve();
+    if (!slots.includes(tradeId)) {
+      if (slots.length >= limit) return false;
+      slots.push(tradeId);
+    }
+    this.reservedAt.set(`${guildId}:${userId}:${weekKey}:${tradeId}`, at);
+    return true;
+  }
+
+  async release(guildId: string, userId: string, weekKey: string, tradeId: string) {
+    this.writes += 1;
+    const slots = this.slotsOf(guildId, userId, weekKey);
+    const index = slots.indexOf(tradeId);
+    if (index >= 0) slots.splice(index, 1);
+    this.reservedAt.delete(`${guildId}:${userId}:${weekKey}:${tradeId}`);
+  }
+
+  async holders(guildId: string, userId: string, weekKey: string) {
+    return (this.slots.get(`${guildId}:${userId}:${weekKey}`) ?? []).map(tradeId => ({
+      tradeId,
+      reservedAt: this.reservedAt.get(`${guildId}:${userId}:${weekKey}:${tradeId}`) ?? null,
+    }));
   }
 }

@@ -53,4 +53,13 @@ describe('offres reçues en attente sur une vraie Mongo', { skip: MONGO_URI ? fa
     assert.equal(await TcgTradeRepository.pendingIncoming(GUILD, 'moi', NOW), 2);
     assert.equal(await TcgTradeRepository.pendingIncoming(GUILD, 'personne', NOW), 0);
   });
+
+  test('échanges conclus de la semaine d’un membre, des deux côtés', async () => {
+    const week = (doc: ReturnType<typeof trade>, weekKey: string) => ({ ...doc, weekKey });
+    const sent = week(trade('bob', 'completed', 0), 'W1');
+    const received = week({ ...trade('emma', 'completed', 0), fromUserId: 'bob' }, 'W1');
+    await TcgTradeModel.insertMany([sent, received, week(trade('bob', 'completed', 0), 'W0'), week(trade('bob', 'failed', 0), 'W1'), week(trade('claire', 'completed', 0), 'W1')]);
+    assert.deepEqual((await TcgTradeRepository.completedIdsThisWeek(GUILD, 'bob', 'W1')).sort(), [sent.tradeId, received.tradeId].sort());
+    assert.equal(await TcgTradeRepository.completedThisWeek(GUILD, 'bob', 'W1'), 2);
+  });
 });

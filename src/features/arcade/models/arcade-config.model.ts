@@ -3,6 +3,10 @@ import { prop } from '@typegoose/typegoose';
 class ArcadeGameStats {
   @prop({ default: 0 })
   totalGames!: number;
+
+  /** Parties déjà comptées par `incrementTotalGamesOnce` (les plus récentes). */
+  @prop({ type: () => [String], default: undefined })
+  receipts?: string[];
 }
 
 class GameConfig {

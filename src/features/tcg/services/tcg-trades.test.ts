@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TCG_DEFAULT_DUPLICATE_FRAGMENTS, TCG_TRADE_TTL_MS, type TcgConfigView, type TcgRarity, type TcgTradeGuard } from '../tcg.types';
 import { MemoryTcgInventory } from '../testing/tcg-opening-fakes';
-import { MemoryTcgTradeStore } from '../testing/tcg-trade-fakes';
+import { MemoryTcgTradeQuota, MemoryTcgTradeStore } from '../testing/tcg-trade-fakes';
 import { exchangeCards } from './tcg-inventory.math';
 import { checkTradeCards, reservedExcept, tradeGuard, type TcgMemberAges, type TcgTradeCard } from './tcg-trade.rules';
 import { TcgTradeService, type TcgTradeEvent } from './tcg-trade.service';
@@ -10,6 +10,8 @@ import { TcgTradeService, type TcgTradeEvent } from './tcg-trade.service';
 const GUILD = 'g';
 const ADA = 'ada';
 const BOB = 'bob';
+const CLAIRE = 'claire';
+const DAN = 'dan';
 const DAY = 86_400_000;
 const START = Date.parse('2026-12-23T12:00:00Z');
 
@@ -46,16 +48,20 @@ const veteran: TcgMemberAges = { joinedAt: new Date(START - 400 * DAY), createdA
 
 function tradeWorld(patch: Partial<TcgConfigView> = {}) {
   const store = new MemoryTcgTradeStore();
+  const quota = new MemoryTcgTradeQuota();
   const inventory = new MemoryTcgInventory();
   const events: [TcgTradeEvent, string][] = [];
   const blocked: TcgTradeGuard[] = [];
   const ages = new Map<string, TcgMemberAges | null>([
     [ADA, veteran],
     [BOB, veteran],
+    [CLAIRE, veteran],
+    [DAN, veteran],
   ]);
   const state = { now: START, config: config(patch), ids: 0 };
   const service = new TcgTradeService({
     store,
+    quota,
     inventory,
     config: async () => state.config,
     cards: async (_guildId, ids) =>
@@ -75,7 +81,7 @@ function tradeWorld(patch: Partial<TcgConfigView> = {}) {
   let requests = 0;
   const offer = (offered: string[], requested: string[], from = ADA, to = BOB, requestId = `req-${++requests}`) =>
     service.propose({ guildId: GUILD, fromUserId: from, toUserId: to, requestId, offered, requested });
-  return { service, store, inventory, events, blocked, ages, state, give, cards, offer };
+  return { service, store, quota, inventory, events, blocked, ages, state, give, cards, offer };
 }
 
 test('équivalence : même rareté carte pour carte, tolérance réglable, Secrète Or et séries non publiées exclues', () => {
@@ -195,6 +201,177 @@ test('limite hebdomadaire d’échanges conclus, des deux côtés', async () => 
   w.state.now += 7 * DAY;
   w.state.config = config({ weeklyTradeLimit: 1 });
   assert.deepEqual(await w.service.accept(GUILD, BOB, second.trade.tradeId), { ok: false, reason: 'expired' });
+});
+
+const WEEK = 'W0';
+const holderIds = async (w: ReturnType<typeof tradeWorld>, userId: string) => (await w.quota.holders(GUILD, userId, WEEK)).map(holder => holder.tradeId);
+const completedBy = (w: ReturnType<typeof tradeWorld>, userId: string) =>
+  [...w.store.trades.values()].filter(trade => trade.status === 'completed' && (trade.fromUserId === userId || trade.toUserId === userId)).length;
+
+test('acceptations simultanées d’offres distinctes : le quota hebdomadaire n’est jamais dépassé', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1', 'c1');
+  w.give(BOB, 'c2');
+  w.give(CLAIRE, 'c2');
+  const toBob = await w.offer(['c1'], ['c2'], ADA, BOB);
+  const toClaire = await w.offer(['c1'], ['c2'], ADA, CLAIRE);
+  assert.ok(toBob.ok && toClaire.ok);
+
+  const outcomes = await Promise.all([w.service.accept(GUILD, BOB, toBob.trade.tradeId), w.service.accept(GUILD, CLAIRE, toClaire.trade.tradeId)]);
+  assert.deepEqual(outcomes.map(outcome => (outcome.ok ? 'ok' : outcome.reason)).sort(), ['limit', 'ok']);
+  assert.equal(completedBy(w, ADA), 1);
+  const winner = outcomes[0].ok ? toBob.trade.tradeId : toClaire.trade.tradeId;
+  const loser = winner === toBob.trade.tradeId ? toClaire.trade : toBob.trade;
+  assert.deepEqual(await holderIds(w, ADA), [winner]);
+  assert.deepEqual(await holderIds(w, loser.toUserId), [], 'la place prise chez l’autre membre est rendue');
+  assert.equal(w.store.trades.get(loser.tradeId)?.status, 'pending');
+});
+
+test('double clic sur la même offre : une seule place prise, un seul échange', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1');
+  w.give(BOB, 'c2');
+  const proposed = await w.offer(['c1'], ['c2']);
+  assert.ok(proposed.ok);
+  const outcomes = await Promise.all([w.service.accept(GUILD, BOB, proposed.trade.tradeId), w.service.accept(GUILD, BOB, proposed.trade.tradeId)]);
+  assert.equal(outcomes.filter(outcome => outcome.ok).length, 1);
+  assert.deepEqual(w.cards(BOB), { c1: 1 });
+  assert.deepEqual(await holderIds(w, ADA), [proposed.trade.tradeId]);
+  assert.deepEqual(await holderIds(w, BOB), [proposed.trade.tradeId]);
+  assert.deepEqual(await w.service.accept(GUILD, BOB, proposed.trade.tradeId), { ok: true, trade: w.store.trades.get(proposed.trade.tradeId), replayed: true });
+});
+
+test('une place prise chez un seul des deux membres est rendue quand l’autre est complet', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1');
+  w.give(BOB, 'c2', 'c2');
+  w.give(DAN, 'c1');
+  const busy = await w.offer(['c2'], ['c1'], BOB, DAN);
+  const proposed = await w.offer(['c1'], ['c2'], ADA, BOB);
+  assert.ok(busy.ok && proposed.ok);
+  assert.ok(await w.quota.reserve(GUILD, BOB, WEEK, busy.trade.tradeId, 1, [], new Date(w.state.now)), 'acceptation de BOB ↔ DAN en cours');
+
+  assert.deepEqual(await w.service.accept(GUILD, BOB, proposed.trade.tradeId), { ok: false, reason: 'limit' });
+  assert.deepEqual(await holderIds(w, ADA), []);
+  assert.deepEqual(await holderIds(w, BOB), [busy.trade.tradeId]);
+  assert.equal(w.store.trades.get(proposed.trade.tradeId)?.status, 'pending');
+  assert.deepEqual(w.cards(ADA), { c1: 1 });
+});
+
+test('règlement en échec : les deux places sont rendues et resservent la même semaine', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1');
+  w.give(BOB, 'c2');
+  const failing = await w.offer(['c1'], ['c2']);
+  assert.ok(failing.ok);
+  w.inventory.member(ADA).cards = [];
+  assert.deepEqual(await w.service.accept(GUILD, BOB, failing.trade.tradeId), { ok: false, reason: 'unavailable' });
+  assert.equal(w.store.trades.get(failing.trade.tradeId)?.status, 'failed');
+  assert.deepEqual(await holderIds(w, ADA), []);
+  assert.deepEqual(await holderIds(w, BOB), []);
+
+  w.give(ADA, 'c1');
+  const retry = await w.offer(['c1'], ['c2']);
+  assert.ok(retry.ok);
+  assert.ok((await w.service.accept(GUILD, BOB, retry.trade.tradeId)).ok);
+  assert.equal(completedBy(w, ADA), 1);
+});
+
+test('panne au règlement avec quota : la reprise termine sur la place déjà prise, sans en prendre une autre', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1', 'c1');
+  w.give(BOB, 'c2', 'c2');
+  const first = await w.offer(['c1'], ['c2']);
+  const second = await w.offer(['c1'], ['c2']);
+  assert.ok(first.ok && second.ok);
+  const take = w.inventory.apply.bind(w.inventory);
+  let calls = 0;
+  w.inventory.apply = async (...args) => (++calls === 2 ? Promise.reject(new Error('panne Mongo simulée')) : take(...args));
+  assert.deepEqual(await w.service.accept(GUILD, BOB, first.trade.tradeId), { ok: false, reason: 'busy' });
+  assert.deepEqual(await w.service.accept(GUILD, BOB, second.trade.tradeId), { ok: false, reason: 'limit' }, 'la place reste prise pendant la reprise');
+
+  w.state.now += 60_000;
+  await w.service.maintain();
+  assert.equal(w.store.trades.get(first.trade.tradeId)?.status, 'completed');
+  assert.equal(w.store.trades.get(first.trade.tradeId)?.weekKey, WEEK);
+  assert.deepEqual(await holderIds(w, ADA), [first.trade.tradeId]);
+  assert.deepEqual(await w.service.accept(GUILD, BOB, second.trade.tradeId), { ok: false, reason: 'limit' });
+});
+
+test('une place restée prise par une offre close est récupérée au lieu de bloquer la semaine', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1', 'c1');
+  w.give(BOB, 'c2', 'c2');
+  const abandoned = await w.offer(['c1'], ['c2']);
+  const next = await w.offer(['c1'], ['c2']);
+  assert.ok(abandoned.ok && next.ok);
+  await w.quota.reserve(GUILD, ADA, WEEK, abandoned.trade.tradeId, 1, [], new Date(w.state.now));
+  assert.ok((await w.service.cancel(GUILD, ADA, abandoned.trade.tradeId)).ok);
+
+  assert.ok((await w.service.accept(GUILD, BOB, next.trade.tradeId)).ok);
+  assert.deepEqual(await holderIds(w, ADA), [next.trade.tradeId]);
+});
+
+test('prise de bail en échec après la réservation : les deux places sont rendues, l’erreur remonte', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1', 'c1');
+  w.give(BOB, 'c2', 'c2');
+  const broken = await w.offer(['c1'], ['c2']);
+  const next = await w.offer(['c1'], ['c2']);
+  assert.ok(broken.ok && next.ok);
+  const transition = w.store.transition.bind(w.store);
+  let failures = 1;
+  w.store.transition = async (...args) => (failures-- > 0 ? Promise.reject(new Error('panne Mongo simulée')) : transition(...args));
+
+  await assert.rejects(w.service.accept(GUILD, BOB, broken.trade.tradeId), /panne Mongo simulée/);
+  assert.equal(w.store.trades.get(broken.trade.tradeId)?.status, 'pending');
+  assert.deepEqual(await holderIds(w, ADA), []);
+  assert.deepEqual(await holderIds(w, BOB), []);
+  assert.ok((await w.service.accept(GUILD, BOB, next.trade.tradeId)).ok);
+});
+
+test('réservation orpheline d’une offre restée en attente (crash avant la prise de bail) : reprise passé le délai de grâce', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 1 });
+  w.give(ADA, 'c1', 'c1');
+  w.give(BOB, 'c2', 'c2');
+  const orphan = await w.offer(['c1'], ['c2']);
+  const next = await w.offer(['c1'], ['c2']);
+  assert.ok(orphan.ok && next.ok);
+  await w.quota.reserve(GUILD, ADA, WEEK, orphan.trade.tradeId, 1, [], new Date(w.state.now));
+  await w.quota.reserve(GUILD, BOB, WEEK, orphan.trade.tradeId, 1, [], new Date(w.state.now));
+
+  assert.deepEqual(await w.service.accept(GUILD, BOB, next.trade.tradeId), { ok: false, reason: 'limit' }, 'une acceptation peut encore être en cours');
+  w.state.now += 5 * 60_000 + 1;
+  assert.ok((await w.service.accept(GUILD, BOB, next.trade.tradeId)).ok);
+  assert.deepEqual(await holderIds(w, ADA), [next.trade.tradeId]);
+  assert.deepEqual(await holderIds(w, BOB), [next.trade.tradeId]);
+  assert.ok((await w.service.accept(GUILD, BOB, orphan.trade.tradeId)).ok === false, 'l’offre orpheline ne passe plus : la semaine est pleine');
+});
+
+test('échanges illimités (limite 0) : aucune place réservée, aucun refus', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 0 });
+  w.give(ADA, 'c1', 'c1', 'c1');
+  w.give(BOB, 'c2', 'c2', 'c2');
+  for (let round = 0; round < 3; round++) {
+    const proposed = await w.offer(['c1'], ['c2']);
+    assert.ok(proposed.ok);
+    assert.ok((await w.service.accept(GUILD, BOB, proposed.trade.tradeId)).ok);
+  }
+  assert.equal(completedBy(w, ADA), 3);
+  assert.equal(w.quota.writes, 0);
+});
+
+test('limite posée en cours de semaine : les échanges déjà conclus comptent', async () => {
+  const w = tradeWorld({ weeklyTradeLimit: 0 });
+  w.give(ADA, 'c1', 'c1');
+  w.give(BOB, 'c2', 'c2');
+  w.give(CLAIRE, 'c2');
+  const done = await w.offer(['c1'], ['c2'], ADA, BOB);
+  const later = await w.offer(['c1'], ['c2'], ADA, CLAIRE);
+  assert.ok(done.ok && later.ok);
+  assert.ok((await w.service.accept(GUILD, BOB, done.trade.tradeId)).ok);
+  w.state.config = config({ weeklyTradeLimit: 1 });
+  assert.deepEqual(await w.service.accept(GUILD, CLAIRE, later.trade.tradeId), { ok: false, reason: 'limit' });
 });
 
 test('carte du destinataire partie entre-temps : refus, l’offre reste ouverte', async () => {

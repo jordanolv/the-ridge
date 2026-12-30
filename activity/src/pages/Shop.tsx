@@ -1001,7 +1001,7 @@ export function Shop({
   if (resource.status === 'error') {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="Boutique" subtitle="Packs Peak Hunters et cosmétiques du serveur." />
+        <PageHeader title="Boutique" subtitle="Cosmétiques et thèmes du serveur." />
         <LoadFailure onRetry={reload} />
       </div>
     );
@@ -1010,7 +1010,7 @@ export function Shop({
   if (!shop) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="Boutique" subtitle="Packs Peak Hunters et cosmétiques du serveur." />
+        <PageHeader title="Boutique" subtitle="Cosmétiques et thèmes du serveur." />
         <Skeleton className="h-28" />
         <div className="grid gap-4 sm:grid-cols-3">
           <Skeleton className="h-64" />

@@ -49,7 +49,7 @@ test('le catalogue charge chaque vue une fois, dans l’ordre, avec sa page côt
   const views = activityViews();
   assert.deepEqual(
     views.map(view => view.id),
-    ['home', 'inventory', 'arena', 'tcg', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'ascension', 'rocket-league'],
+    ['home', 'inventory', 'arena', 'tcg', 'peak-hunters', 'shop', 'parties', 'stats', 'leaderboards', 'ascension', 'me', 'rocket-league'],
   );
   const pagesDir = path.resolve(__dirname, '../../../activity/src/views');
   for (const view of allActivityViews()) {
@@ -204,4 +204,14 @@ test('un lien vers Nouveautés ouvre la sous-page de l’Accueil', () => {
   assert.deepEqual(parseLaunchButtonId('activity:open:discover', views), HOME({ section: 'discover' }));
   assert.deepEqual(normalizeLaunchTarget({ view: 'discover' }, views), HOME({ section: 'discover' }));
   assert.deepEqual(normalizeLaunchTarget({ view: 'home', params: { section: 'discover' } }, views), HOME({ section: 'discover' }));
+});
+
+test('Mon profil n’ajoute aucun bouton au panneau déjà publié, et « photos » y ouvre Mes photos', () => {
+  const views = activityViews();
+  assert.ok(views.some(view => view.id === 'me'));
+  assert.deepEqual(parseLaunchButtonId('activity:open:photos', views), { view: 'me', params: { section: 'photos' } });
+  assert.deepEqual(normalizeLaunchTarget({ view: 'me' }, views), { view: 'me', params: {} });
+  const json = JSON.stringify(activityPanel(allActivityViews()).toJSON());
+  assert.ok(!json.includes('activity:open:photos'));
+  assert.ok(!json.includes('activity:open:me'));
 });

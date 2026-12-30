@@ -22,7 +22,7 @@ function viewButton(view: ActivityViewDefinition): ButtonBuilder {
 }
 
 export function activityPanel(views: readonly ActivityViewDefinition[]): ContainerBuilder {
-  const buttons = publicViews(views);
+  const buttons = publicViews(views).filter(view => view.panel !== false);
   const container = new ContainerBuilder().addTextDisplayComponents(text => text.setContent(panelIntro()));
   for (let start = 0; start < buttons.length; start += BUTTONS_PER_ROW) {
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(start, start + BUTTONS_PER_ROW).map(viewButton));

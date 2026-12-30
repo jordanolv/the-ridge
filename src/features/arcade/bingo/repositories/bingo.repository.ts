@@ -44,6 +44,7 @@ export class BingoRepository {
     doc.announceMessageId = params.announceMessageId ?? undefined;
     doc.activeLastGuesserId = undefined;
     doc.activeWinnerId = undefined;
+    doc.activeSettleUntil = undefined;
     doc.activeGuesses = [];
     doc.activeGuessers = [];
     doc.activeBonusFound = [];
@@ -52,9 +53,10 @@ export class BingoRepository {
     await doc.save();
   }
 
-  static async clearActive(): Promise<void> {
+  /** `startedAt` borne l'effacement à cette partie : une reprise tardive n'efface jamais la suivante. */
+  static async clearActive(startedAt?: Date): Promise<void> {
     await BingoStateModel.updateOne(
-      {},
+      startedAt ? { activeStartedAt: startedAt } : {},
       {
         $unset: {
           activeChannelId: '',
@@ -68,6 +70,7 @@ export class BingoRepository {
           activeBonusNumbers: '',
           activeLastGuesserId: '',
           activeWinnerId: '',
+          activeSettleUntil: '',
           activeGuesses: '',
           activeGuessers: '',
           activeStartedAt: '',
@@ -75,6 +78,23 @@ export class BingoRepository {
         },
       },
     );
+  }
+
+  static async claimSettlement(startedAt: Date, now: Date, until: Date): Promise<boolean> {
+    const res = await BingoStateModel.updateOne(
+      {
+        activeStartedAt: startedAt,
+        activeWinnerId: { $exists: true },
+        $or: [{ activeSettleUntil: { $exists: false } }, { activeSettleUntil: { $lte: now } }],
+      },
+      { $set: { activeSettleUntil: until } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** Rend le bail seulement s'il est encore le sien (`until`) : jamais celui d'une reprise qui l'a repris après échéance. */
+  static async releaseSettlement(startedAt: Date, until: Date): Promise<void> {
+    await BingoStateModel.updateOne({ activeStartedAt: startedAt, activeSettleUntil: until }, { $unset: { activeSettleUntil: '' } });
   }
 
   static async setMessageId(messageId: string): Promise<void> {

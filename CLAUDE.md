@@ -717,6 +717,43 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
   rangés par `rankingKey(course)` dans le champ `courseId`. E2E navigateur : `activity/e2e/ascension.mjs` (workflow
   `e2e-ascension.yml`, captures en artefact).
 
+## Mes photos (`src/features/member-photos/`)
+
+Section *Mes photos* de **Mon profil** (vue Activity `me`, `section=photos`, alias `photos` gardé pour les boutons publiés) :
+chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour de futures cartes TCG
+à son image, les voit, et peut tout supprimer. **Exploitation, stockage et sauvegarde dans
+[`docs/member-photos.md`](docs/member-photos.md).**
+
+- Privées : `GET /api/activity/photos/:slot/file` ne sert que ses propres photos (`no-store`, `nosniff`, CSP `sandbox`).
+  Seul `OWNER_DISCORD_ID` (Jordan) voit le sous-onglet *Validation* de Mon profil (`section=review`) et les routes `/api/activity/photos/review/*` ; non
+  configuré, personne. Aucun admin Discord n'y a accès.
+- Fichiers sur disque dans `PHOTOS_DIR/<pseudo>__<ID Discord>/<uuid>.jpg` (0600), jamais dans Mongo ni sous une route
+  publique ; la fiche `member_photos` ne garde que les références. Le pseudo (nom Discord normalisé) n'est qu'une
+  étiquette : le dossier est retrouvé par l'ID et renommé au dépôt suivant un changement de pseudo. Dossier absent : dépôt fermé, jamais de repli.
+- Le navigateur réencode d'abord la photo en JPEG orienté sans EXIF (`activity/src/lib/member-photos-normalize.ts`),
+  repli sur le fichier brut s'il ne sait pas la lire. Le serveur juge toujours : réencodage en JPEG (EXIF/GPS retirés,
+  2048 px) par **sharp** dans un **processus à part** (`photo-decoder.process.ts`), dimensions lues dans l'en-tête avant
+  tout décodage. Jamais `loadImage` de `@napi-rs/canvas` sur un fichier de membre : il prend pour un SVG tout fichier dont
+  le premier « <s » est « <svg » (« Invalid SVG image »). Fichier rejeté = 415 « illisible » ; décodeur lent, tué ou
+  absent = 503. Chaque refus est journalisé avec la forme du fichier, sans donnée du membre (`photo-diagnostics.ts`).
+- Remplacer une photo monte la révision et annule la validation ; une décision exige génération (tirée à la création de
+  la fiche) et révision affichées. La route de validation ne sert que la version demandée (`?v=`), et Valider / Refuser
+  attendent que toutes les photos de la révision affichée soient à l'écran (`reviewReadiness`). « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
+  membre) ; `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
+- Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
+- `/annonce-photos` (`OWNER_DISCORD_ID` seulement, refus privé sinon) publie dans le salon courant l'appel aux portraits,
+  sans mention, embed illustré par `assets/banners/annonce-photos.jpg` (joint si le bot a *Joindre des fichiers*, sinon
+  sans image ; illustration 16:9, hors des neuf bannières DA), avec le bouton **📸 Upload photo** (`activity:open:photos`)
+  qui ouvre *Mon profil → Mes photos* pour qui clique. Aperçu dans ⚙️ Admin → *Aperçus Discord*.
+
+## Mon profil (vue Activity `me`)
+
+Ouvert en cliquant sur son pseudo / avatar (barre latérale, barre du haut sur mobile), hors du menu (`menu: false`) et du
+panneau. Sous-onglets `section=bio|photos|accounts|review` : bio `/me` éditée par `POST /api/activity/me/bio` (même règle que
+la modale `/profil`, `normalizeBio`) avec l'aperçu de la carte du design équipé, *Mes photos*, *Comptes & perso* (compte Epic
+lié via `src/shared/rocket-league/rl-member-link.ts`, design et rôle coloré lus dans l'inventaire, lien vers l'Inventaire),
+*Validation* pour le propriétaire seulement. Données : `GET /api/activity/me` (`my-profile.types.ts`) + routes existantes.
+
 ## TCG (`src/features/tcg/`)
 
 Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans
@@ -727,7 +764,9 @@ cartes, illustrations et overlays stockés dans `tcg_assets` (MongoDB), servis p
 **Toute nouvelle source de packs, expéditions ou fragments Peak Hunters doit vérifier
 `tcgGateway.peakHuntersRetired()` (`src/shared/tcg/`)** et convertir sa part en monnaie, sinon elle crédite
 un stock que plus personne ne peut dépenser.
-Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
+Tant que `tcg_config.enabled` est faux (défaut, prod), l'onglet 🃏 Ridge TCG n'affiche que l'encart « Ridge TCG · Bientôt
+disponible » (raccourci vers *Mon profil → Mes photos*) et le sous-onglet Expédition, sans appeler aucune route joueur TCG ;
+aperçu hors Discord : `?view=tcg&tcg=soon`. Composant `<TcgCard />` dans `activity/src/components/tcg/` (classique encadré ou full art).
 Boosters à emplacements configurables (`tcg_boosters`), achat et ouverture idempotents par `requestId`
 (`/api/activity/tcg/*`, onglet 🃏 Ridge TCG ouvert à tous, Peak Hunters en sous-onglet), reprises et annonces dans #📡・activité par
 `TcgBoostersCron` toutes les 5 s. Gains (booster du lundi, fragments vocaux, jeux, recyclage des doubles)

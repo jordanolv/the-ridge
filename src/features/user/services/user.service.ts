@@ -1,14 +1,37 @@
 import { User as DiscordUser, Guild } from 'discord.js';
 import UserModel, { IUser } from '../models/user.model';
 import { ArcadeGameName } from '../../arcade/types/arcade.types';
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 import { toParisDayYMD, parisMidnightUTC } from '../../../shared/time/day-split';
 import { LogService } from '../../../shared/logs/logs.service';
 import { MoneyFlow } from '../../../shared/logs/bot-log.model';
+
+const HOME_SNAPSHOT_FIELDS = {
+  'profil.lvl': 1,
+  'profil.exp': 1,
+  'profil.money': 1,
+  'profil.cardTheme': 1,
+  'stats.lastDailyClaimDate': 1,
+  'stats.dailyStreak': 1,
+  'stats.activityPoints': 1,
+  'stats.lastWeekActivityPoints': 1,
+  'stats.totalMsg': 1,
+  'stats.voiceTime': 1,
+  'stats.partyParticipated': 1,
+  'stats.totalDailies': 1,
+  'stats.quiz.totalAnswered': 1,
+  'stats.arcade': 1,
+} as const;
 
 export class UserService {
 
   static async getUserByDiscordId(discordId: string) {
     return UserModel.findOne({ discordId });
+  }
+
+  /** Les historiques par jour grossissent sans fin : l'Accueil n'hydrate que ce qu'il affiche. */
+  static async homeSnapshot(discordId: string) {
+    return UserModel.findOne({ discordId }, HOME_SNAPSHOT_FIELDS).lean();
   }
 
   static async cardThemeOf(discordId: string): Promise<string | null> {
@@ -28,6 +51,12 @@ export class UserService {
       stats: { totalMsg: 0, voiceTime: 0, voiceHistory: [] },
       infos: { registeredAt: new Date(), updatedAt: new Date() }
     });
+  }
+
+  static async updateBio(discordId: string, bio: string | null): Promise<boolean> {
+    const update = bio ? { $set: { bio } } : { $unset: { bio: 1 } };
+    const res = await UserModel.updateOne({ discordId }, update);
+    return res.matchedCount > 0;
   }
 
   static async updateUser(discordId: string, updates: any) {
@@ -163,6 +192,22 @@ export class UserService {
       { $inc: { [`stats.arcade.${gameName}.wins`]: 1 } },
       { new: true, upsert: true }
     );
+  }
+
+  /** Crée le compte s'il manque, comme `recordArcadeWin`, pour qu'un versement rejouable ne soit jamais refusé. */
+  static async ensureAccount(discordId: string): Promise<void> {
+    await UserModel.updateOne({ discordId }, { $setOnInsert: { discordId } }, { upsert: true }).catch(error => {
+      if (!isDuplicateKeyError(error)) throw error;
+    });
+  }
+
+  static async recordArcadeWinOnce(discordId: string, gameName: ArcadeGameName, xp: number, receipt: string): Promise<boolean> {
+    await this.ensureAccount(discordId);
+    const res = await UserModel.updateOne(
+      { discordId, arcadeReceipts: { $ne: receipt } },
+      { $inc: { [`stats.arcade.${gameName}.wins`]: 1, ...(xp > 0 ? { 'profil.exp': xp } : {}) }, $push: { arcadeReceipts: { $each: [receipt], $slice: -200 } } },
+    );
+    return res.modifiedCount === 1;
   }
 
   static async recordArcadeAttempt(discordId: string, gameName: ArcadeGameName) {

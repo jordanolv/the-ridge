@@ -27,6 +27,10 @@ export class BingoState {
   @prop()
   activeWinnerId?: string;
 
+  /** Bail du versement d'une victoire : une seule reprise à la fois, les autres attendent son échéance. */
+  @prop()
+  activeSettleUntil?: Date;
+
   @prop({ type: () => [Number], default: [] })
   activeGuesses?: number[];
 

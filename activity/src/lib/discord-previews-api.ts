@@ -6,7 +6,7 @@ import type { Session } from './session';
 const SAMPLE_BANNERS = import.meta.glob<string>('../../../assets/banners/*.jpg', { query: '?url', import: 'default' });
 
 async function sampleBannerUrl(attachmentName: string): Promise<string | null> {
-  const id = attachmentName.replace(/-[0-9a-f]{10}\.jpg$/, '');
+  const id = attachmentName.replace(/(-[0-9a-f]{10})?\.jpg$/, '');
   return (await SAMPLE_BANNERS[`../../../assets/banners/${id}.jpg`]?.()) ?? null;
 }
 

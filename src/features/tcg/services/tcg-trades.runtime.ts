@@ -6,6 +6,7 @@ import { activityPublicationChannel } from '../../../shared/refuge/peak-hunters-
 import { parisWeekKey } from '../../../shared/time/week-key';
 import { TcgCatalogRepository } from '../repositories/tcg-catalog.repository';
 import { TcgInventoryRepository } from '../repositories/tcg-inventory.repository';
+import { TcgTradeQuotaRepository } from '../repositories/tcg-trade-quota.repository';
 import { TcgTradeRepository } from '../repositories/tcg-trade.repository';
 import type { TcgTradeGuard, TcgTradeLogEntry } from '../tcg.types';
 import type { TcgTradeCard } from './tcg-trade.rules';
@@ -67,6 +68,7 @@ let trades: TcgTradeService | null = null;
 export function tcgTrades(client: Client): TcgTradeService {
   trades ??= new TcgTradeService({
     store: TcgTradeRepository,
+    quota: TcgTradeQuotaRepository,
     inventory: TcgInventoryRepository,
     config: guildId => TcgCatalogRepository.config(guildId),
     cards: tradeCards,

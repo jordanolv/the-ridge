@@ -13,6 +13,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     .sort();
 
   assert.deepEqual(routes, [
+    'delete /api/activity/photos',
     'get /api/activity/arena/:discipline',
     'get /api/activity/arena/:discipline/matches/:id',
     'get /api/activity/arena/:discipline/spotlight',
@@ -30,11 +31,17 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'get /api/activity/kickoff/spotlight',
     'get /api/activity/launch-context',
     'get /api/activity/leaderboards',
+    'get /api/activity/me',
     'get /api/activity/members/:id/profile',
     'get /api/activity/mountains/:id/image',
     'get /api/activity/packs',
     'get /api/activity/parties',
     'get /api/activity/parties/:id/image',
+    'get /api/activity/photos',
+    'get /api/activity/photos/:slot/file',
+    'get /api/activity/photos/review',
+    'get /api/activity/photos/review/:userId',
+    'get /api/activity/photos/review/:userId/files/:slot',
     'get /api/activity/profile',
     'get /api/activity/rocket-league',
     'get /api/activity/rocket-league/shop/:snapshotId/:section/:item/image',
@@ -60,9 +67,11 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'post /api/activity/kickoff/conceal',
     'post /api/activity/kickoff/registration',
     'post /api/activity/kickoff/reveal',
+    'post /api/activity/me/bio',
     'post /api/activity/packs/open',
     'post /api/activity/packs/openings/:openingId/revealed',
     'post /api/activity/parties/:id/:action',
+    'post /api/activity/photos/review/:userId/decision',
     'post /api/activity/rocket-league/tournaments/:id/registration',
     'post /api/activity/shop/buy',
     'post /api/activity/tcg/boosters/buy',
@@ -76,6 +85,7 @@ test('chaque fichier `*.endpoints.ts` branche ses routes, celles dâ€™avant le dÃ
     'put /api/activity/arena/:discipline/spoiler',
     'put /api/activity/kickoff/profile',
     'put /api/activity/kickoff/spoiler',
+    'put /api/activity/photos/:slot',
   ]);
 });
 

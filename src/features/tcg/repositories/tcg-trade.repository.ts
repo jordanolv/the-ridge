@@ -89,6 +89,11 @@ export const TcgTradeRepository: TcgTradeStore & {
     return TcgTradeModel.countDocuments({ guildId, status: 'completed', weekKey, $or: [{ fromUserId: userId }, { toUserId: userId }] });
   },
 
+  async completedIdsThisWeek(guildId, userId, weekKey) {
+    const docs = await TcgTradeModel.find({ guildId, status: 'completed', weekKey, $or: [{ fromUserId: userId }, { toUserId: userId }] }, { tradeId: 1 }).lean();
+    return docs.map(doc => doc.tradeId);
+  },
+
   async expireDue(now) {
     const due = await TcgTradeModel.find({ status: 'pending', expiresAt: { $lte: now } }).lean<TcgTradeDoc[]>();
     if (due.length === 0) return [];

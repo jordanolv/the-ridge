@@ -88,22 +88,22 @@ test('les boutons Activity, du panneau comme des univers, ouvrent des vues décl
     'activity:open:home',
     'activity:open:inventory',
     'activity:open:shop',
-    'activity:open:collection',
-    'activity:open:packs',
+    'activity:open:tcg?section=album',
+    'activity:open:tcg?section=boosters',
     'activity:open:tcg',
     'activity:open:arena',
     'activity:open:ascension',
   ]);
   for (const id of launchIds) {
-    const view = id.slice('activity:open:'.length);
-    assert.ok(parseLaunchButtonId(id, views), `vue Activity inconnue : ${view}`);
-    assert.equal(id, launchButtonId({ view, params: {} }));
+    const target = parseLaunchButtonId(id, views);
+    assert.ok(target, `vue Activity inconnue : ${id}`);
+    assert.equal(id, launchButtonId(target));
   }
 });
 
 test('chaque univers répond par une carte privée avec ses accès', () => {
   assert.deepEqual(cardIds('rocket-league'), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard']);
-  assert.deepEqual(cardIds('collection'), ['activity:open:collection', 'activity:open:packs', 'activity:open:tcg']);
+  assert.deepEqual(cardIds('collection'), ['activity:open:tcg?section=album', 'activity:open:tcg?section=boosters', 'activity:open:tcg']);
   assert.deepEqual(cardIds('arena'), ['activity:open:arena']);
   assert.deepEqual(cardIds('ascension'), ['activity:open:ascension']);
   const card = universeCard(defaultRefugeSettings(), 'collection')!.toJSON();
@@ -119,10 +119,10 @@ test('Tournois, coupé par défaut, retrouve sa place dans l’univers Rocket Le
   assert.deepEqual(cardIds('rocket-league', settings), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard', 'refuge:action:rl-tournaments']);
 });
 
-test('« Mes cartes » et « Boosters » ouvrent toujours Peak Hunters sur le bon sous-onglet', () => {
-  for (const [id, section] of [['activity:open:collection', 'collection'], ['activity:open:packs', 'packs']]) {
+test('« Mes cartes » et « Boosters » ouvrent l’album et les boosters du Ridge TCG, jamais l’ancien Peak Hunters', () => {
+  for (const [id, section] of [['activity:open:tcg?section=album', 'album'], ['activity:open:tcg?section=boosters', 'boosters']]) {
     assert.ok(cardIds('collection').includes(id), `bouton absent : ${id}`);
-    assert.deepEqual(parseLaunchButtonId(id, activityViews()), { view: 'peak-hunters', params: { section } });
+    assert.deepEqual(parseLaunchButtonId(id, activityViews()), { view: 'tcg', params: { section } });
   }
 });
 

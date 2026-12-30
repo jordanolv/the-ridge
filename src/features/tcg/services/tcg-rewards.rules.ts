@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { TcgRarity } from '../tcg.types';
 
 export interface TcgFragmentGain {
@@ -40,3 +41,7 @@ export function planRecycle(
   }
   return plan;
 }
+
+/** Tirage reproductible dans [0, 1) : le même reçu donne toujours le même résultat. */
+export const receiptFraction = (receipt: string): number =>
+  createHash('sha256').update(receipt).digest().readUInt32BE(0) / 2 ** 32;

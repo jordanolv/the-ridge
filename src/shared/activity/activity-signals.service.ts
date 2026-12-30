@@ -288,8 +288,8 @@ export async function loadActivitySignals(userId: string, client?: BotClient, no
     rlLink,
     challenges,
   ] = await Promise.all([
-    UserService.getUserByDiscordId(userId),
-    UserMountainsRepository.getByUserId(userId),
+    UserService.homeSnapshot(userId),
+    UserMountainsRepository.stockSnapshot(userId),
     PackBudgetRepository.spent(userId, currentWeek).catch(() => 0),
     ShopRentalRepository.activeOf(userId, now).catch(() => []),
     AppConfigService.getConfig().catch(() => null),

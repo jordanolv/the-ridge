@@ -15,6 +15,7 @@ import { TcgCronManager } from '../../features/tcg/cron';
 import { ExpeditionCronManager } from '../../features/expedition/cron';
 import { GamesHubCronManager } from '../../features/games-hub/cron';
 import { RefugeCronManager } from '../../features/refuge/cron';
+import { MemberPhotosCronManager } from '../../features/member-photos/cron';
 import { BaseCronManager, IStartStoppable } from './base-cron-manager';
 import { BotClient } from '../../bot/client';
 import { isRocketLeagueEnabled } from '../config/features';
@@ -57,6 +58,7 @@ export class CronManager extends BaseCronManager {
         this.addCron(new ExpeditionCronManager(client));
         this.addCron(new GamesHubCronManager(client));
         this.addCron(new RefugeCronManager(client));
+        this.addCron(new MemberPhotosCronManager(client));
     }
 
     public getUserCronManager(): UserCronManager {

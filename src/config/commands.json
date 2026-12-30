@@ -122,6 +122,11 @@
           "name": "jeux-panneau",
           "description": "Publie ou met à jour le panneau du salon unique des jeux, ou vide ce salon sans toucher au panneau",
           "usage": "publier salon:#jeux"
+        },
+        {
+          "name": "annonce-photos",
+          "description": "Publie dans ce salon l'appel aux portraits pour les cartes TCG, avec le bouton qui ouvre Mes photos (propriétaire du bot seulement)",
+          "usage": ""
         }
       ]
     }

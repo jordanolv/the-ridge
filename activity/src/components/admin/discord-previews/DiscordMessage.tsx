@@ -29,6 +29,7 @@ interface ComponentJson {
 }
 
 interface EmbedJson {
+  author?: { name: string };
   title?: string;
   description?: string;
   color?: number;
@@ -154,6 +155,7 @@ function Embed({ embed, context }: { embed: EmbedJson; context: RenderContext })
       className={`grid gap-2 rounded-[4px] bg-[#2b2d31] ${onlyImage ? 'p-3' : 'py-2 pl-3 pr-4 pb-4'} ${context.device === 'desktop' ? 'max-w-[520px]' : ''}`}
       style={{ borderLeft: `4px solid ${hexColor(embed.color) ?? '#1e1f22'}` }}
     >
+      {embed.author && <div className="mt-1 text-[14px] font-semibold text-[#f2f3f5]">{embed.author.name}</div>}
       {embed.title && <div className="mt-1 text-[16px] font-semibold text-[#f2f3f5]">{embed.title}</div>}
       {embed.description && <div className="text-[14px]"><DiscordMarkdown content={embed.description} context={context.markdown} /></div>}
       {(embed.fields ?? []).map((field, index) => (

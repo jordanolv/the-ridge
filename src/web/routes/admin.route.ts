@@ -5,6 +5,7 @@ import { requireAdmin, getSecret, TOKEN_TTL } from '../auth';
 import { LogService } from '../../shared/logs/logs.service';
 import { BotClient } from '../../bot/client';
 import { sendAdminResult } from '../admin/admin-result';
+import { clientAddress, LoginThrottle } from '../middleware/login-throttle';
 import {
   closePersonalityTest,
   createChatGamingGame,
@@ -68,6 +69,7 @@ function sha256(input: string): Buffer {
 }
 
 const sendResult = sendAdminResult;
+const loginThrottle = new LoginThrottle({ maxFailures: 10, windowMs: 15 * 60_000 });
 
 export default function adminRoute(client: BotClient): Router {
   const router = Router();
@@ -92,12 +94,21 @@ export default function adminRoute(client: BotClient): Router {
     const expected = process.env.ADMIN_PASSWORD;
     if (!expected) { res.status(503).json({ error: 'ADMIN_PASSWORD non configuré' }); return; }
 
+    const address = clientAddress(req);
+    const wait = loginThrottle.retryAfter(address);
+    if (wait > 0) {
+      res.status(429).set('Retry-After', String(wait)).json({ error: `Trop d’essais, réessaie dans ${Math.ceil(wait / 60)} min` });
+      return;
+    }
+
     const given = String(req.body?.password ?? '');
     if (!timingSafeEqual(sha256(given), sha256(expected))) {
+      loginThrottle.fail(address);
       res.status(401).json({ error: 'Mot de passe incorrect' });
       return;
     }
 
+    loginThrottle.succeed(address);
     const token = jwt.sign({ admin: true }, getSecret(), { expiresIn: TOKEN_TTL });
     res.json({ token });
   });

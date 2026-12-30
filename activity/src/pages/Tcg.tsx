@@ -16,12 +16,14 @@ import {
 import { tcgShopOffer, type TcgShopBlocker } from '../../../src/features/tcg/tcg-shop-offer';
 import { SectionTabs, type SectionTab } from '../components/SectionTabs';
 import { BoosterReveal } from '../components/tcg/BoosterReveal';
+import { TcgComingSoon } from '../components/tcg/TcgComingSoon';
 import { Badge, Card, CardTitle, LoadFailure, PageHeader, Skeleton } from '../components/ui';
 import { useBranding } from '../lib/branding';
 import { formatNumber, plural } from '../lib/format';
 import type { Session } from '../lib/session';
 import { buyTcgBooster, claimTcgWeekly, fetchTcg, fetchTcgPendingTrades, openTcgBooster, recycleTcgDuplicates, revealTcgOpening, type TcgBoosterSource } from '../lib/tcg-api';
 import { useResource } from '../lib/use-resource';
+import { MY_PROFILE_VIEW_ID } from '../../../src/features/activity/views/me.view';
 import tcgView from '../../../src/features/activity/views/tcg.view';
 import { TCG_PEAK_HUNTERS_SECTION } from '../lib/view-redirects';
 import type { Navigate } from '../views/view';
@@ -455,19 +457,25 @@ const SECTIONS: readonly SectionTab<TcgSection>[] = [
   { id: TCG_PEAK_HUNTERS_SECTION, emoji: '🏔️', label: 'Expédition' },
 ];
 
-function usePendingTrades(session: Session, refreshKey: string): number {
-  const load = useCallback(() => fetchTcgPendingTrades(session), [session, refreshKey]);
+const CLOSED_SECTIONS: readonly SectionTab<TcgSection>[] = [
+  { id: 'boosters', emoji: '🃏', label: 'Ridge TCG' },
+  { id: TCG_PEAK_HUNTERS_SECTION, emoji: '🏔️', label: 'Expédition' },
+];
+
+function usePendingTrades(session: Session, refreshKey: string, enabled: boolean): number {
+  const load = useCallback(() => (enabled ? fetchTcgPendingTrades(session) : Promise.resolve({ incoming: 0 })), [session, refreshKey, enabled]);
   const { resource } = useResource(load);
   return resource.status === 'ready' ? resource.data.incoming : 0;
 }
 
-const tcgSection = (value: string | undefined): TcgSection => SECTIONS.find(section => section.id === value)?.id ?? 'boosters';
+const tcgSection = (sections: readonly SectionTab<TcgSection>[], value: string | undefined): TcgSection => sections.find(section => section.id === value)?.id ?? 'boosters';
 
 export function Tcg({ session, myId, params, navigate, tcgOpen }: { session: Session; myId: string; params: Record<string, string>; navigate: Navigate; tcgOpen: boolean }) {
-  const section = tcgSection(params.section);
+  const sections = tcgOpen ? SECTIONS : CLOSED_SECTIONS;
+  const section = tcgSection(sections, params.section);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const pendingTrades = usePendingTrades(session, notice?.text ?? '');
-  const tabs = SECTIONS.map(tab =>
+  const pendingTrades = usePendingTrades(session, notice?.text ?? '', tcgOpen);
+  const tabs = sections.map(tab =>
     tab.id === 'trades' ? { ...tab, badge: pendingTrades, badgeLabel: `${plural(pendingTrades, 'offre')} en attente` } : tab,
   );
   const go = (next: TcgSection, extra: Record<string, string> = {}) => {
@@ -476,7 +484,14 @@ export function Tcg({ session, myId, params, navigate, tcgOpen }: { session: Ses
   };
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Ridge TCG" subtitle="Ouvre des boosters, complète tes séries, échange tes doubles et retrouve ta collection Expédition." />
+      <PageHeader
+        title="Ridge TCG"
+        subtitle={
+          tcgOpen
+            ? 'Ouvre des boosters, complète tes séries, échange tes doubles et retrouve ta collection Expédition.'
+            : 'Les cartes à collectionner arrivent bientôt. En attendant, retrouve ta collection Expédition.'
+        }
+      />
       <SectionTabs label="Ridge TCG" tabs={tabs} active={section} onSelect={next => go(next)} />
       {notice && (
         <p role="status" className={`rounded-xl px-4 py-2 text-sm ${notice.tone === 'error' ? 'bg-rose-500/15 text-rose-200' : 'bg-emerald-500/15 text-emerald-200'}`}>
@@ -484,7 +499,7 @@ export function Tcg({ session, myId, params, navigate, tcgOpen }: { session: Ses
         </p>
       )}
       <div key={`${section}:${params.tab ?? ''}:${params.user ?? ''}`} className="animate-fade-in">
-        {section === 'boosters' && <TcgBoosters session={session} />}
+        {section === 'boosters' && (tcgOpen ? <TcgBoosters session={session} /> : <TcgComingSoon onUploadPhotos={() => navigate(MY_PROFILE_VIEW_ID, { section: 'photos' })} />)}
         {section === 'album' && (
           <TcgAlbum
             session={session}

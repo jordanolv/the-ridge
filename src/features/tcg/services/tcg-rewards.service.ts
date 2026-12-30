@@ -1,5 +1,5 @@
 import type { TcgConfigView, TcgRarity } from '../tcg.types';
-import { tcgWeeklyReceipt, planRecycle, voiceFragments, type TcgFragmentGain, type TcgRecyclePlan } from './tcg-rewards.rules';
+import { receiptFraction, tcgWeeklyReceipt, planRecycle, voiceFragments, type TcgFragmentGain, type TcgRecyclePlan } from './tcg-rewards.rules';
 
 export type { TcgFragmentGain } from './tcg-rewards.rules';
 
@@ -57,10 +57,12 @@ export class TcgRewardsService {
     return { earned, ...(await this.deps.addFragments(guildId, userId, earned, config.fragmentsPerBooster)) };
   }
 
-  async rollGameBooster(guildId: string, userId: string): Promise<boolean> {
+  /** Avec `receipt`, le tirage dérive du reçu et le booster porte le reçu : une reprise retombe sur le même résultat sans recréditer. */
+  async rollGameBooster(guildId: string, userId: string, receipt?: string): Promise<boolean> {
     const config = await this.deps.config(guildId);
-    if (!config.enabled || config.gameBoosterChance <= 0 || this.deps.random() * 100 >= config.gameBoosterChance) return false;
-    await this.deps.creditFreeBoosters(guildId, userId, 1);
+    const roll = receipt ? receiptFraction(receipt) : this.deps.random();
+    if (!config.enabled || config.gameBoosterChance <= 0 || roll * 100 >= config.gameBoosterChance) return false;
+    await this.deps.creditFreeBoosters(guildId, userId, 1, receipt);
     return true;
   }
 }

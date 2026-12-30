@@ -4,7 +4,7 @@ import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeActivityButtonKey,
 
 export type RefugePanelButton =
   | { kind: 'action'; key: RefugeActionKey; label: string; emoji: string }
-  | { kind: 'activity'; key: RefugeActivityButtonKey; view: string; label: string; emoji: string };
+  | { kind: 'activity'; key: RefugeActivityButtonKey; view: string; params?: Record<string, string>; label: string; emoji: string };
 
 export type RefugeSectionPlacement = 'lead' | 'row' | 'universe';
 
@@ -32,7 +32,14 @@ export interface RefugePanelSection {
 const RL_ACTION_KEYS = new Set<RefugeActionKey>(['rl-rank', 'rl-leaderboard', 'rl-tournaments']);
 
 const action = (key: RefugeActionKey, emoji: string, label: string): RefugePanelButton => ({ kind: 'action', key, emoji, label });
-const activity = (key: RefugeActivityButtonKey, view: string, emoji: string, label: string): RefugePanelButton => ({ kind: 'activity', key, view, emoji, label });
+const activity = (key: RefugeActivityButtonKey, view: string, emoji: string, label: string, params?: Record<string, string>): RefugePanelButton => ({
+  kind: 'activity',
+  key,
+  view,
+  ...(params ? { params } : {}),
+  emoji,
+  label,
+});
 
 const OPEN_BRAND_BUTTON: RefugePanelButton = {
   kind: 'activity',
@@ -82,7 +89,11 @@ export const REFUGE_SECTIONS: readonly RefugePanelSection[] = [
     placement: 'universe',
     emoji: '🃏',
     blurb: 'Ta collection, tes boosters et l’onglet Ridge TCG.',
-    buttons: [activity('cards', 'collection', '🗂️', 'Mes cartes'), activity('boosters', 'packs', '📦', 'Boosters'), activity('tcg', 'tcg', '🃏', 'Ridge TCG')],
+    buttons: [
+      activity('cards', 'tcg', '🗂️', 'Mes cartes', { section: 'album' }),
+      activity('boosters', 'tcg', '📦', 'Boosters', { section: 'boosters' }),
+      activity('tcg', 'tcg', '🃏', 'Ridge TCG'),
+    ],
   },
   {
     id: 'arena',

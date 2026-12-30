@@ -278,7 +278,7 @@
                 },
                 {
                   "type": 10,
-                  "content": "# 📋 Patchnote  `v1.14.1`"
+                  "content": "# 📋 Patchnote  `v2.0.0`"
                 },
                 {
                   "type": 14,
@@ -286,7 +286,65 @@
                 },
                 {
                   "type": 10,
-                  "content": "📅 <t:1797537600:D>  ·  🕐 <t:1797537600:t>"
+                  "content": "📅 <t:1798650000:D>  ·  🕐 <t:1798650000:t>"
+                }
+              ]
+            },
+            {
+              "type": 17,
+              "accent_color": 3066993,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "### ✅ Nouveautés"
+                },
+                {
+                  "type": 14,
+                  "divider": true
+                },
+                {
+                  "type": 10,
+                  "content": "**🚗 Arène Rocket League**\n- Des **tournois Rocket League simulés** sur le serveur : groupes, rondes suisses, élimination simple ou double\n- Une **catégorie Discord dédiée** par édition, avec un **programme lisible** et **un message de replays par journée**\n- Les **replays en 3D alpine (720p)** se regardent directement dans l’Activity\n- **Anti-spoiler** : les scores sont masqués par défaut, révélables en privé à la demande, puis affichés publiquement 24 h plus tard"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🧗 Ascension**\n- Nouveau **jeu d’escalade chronométré** plein écran dans l’Activity : 3 montagnes et ton personnage mémorisé\n- Prises au clavier `ZQSD`/`WASD`, **jeté** à `Espace`, glissades et combos — une erreur ajoute du temps au chrono\n- Un **classement dédié** et un bloc **Records Ascension** dans Le Refuge"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🧭 Expédition**\n- **Expédition remplace Peak Hunters** : départs directement depuis **Le Refuge** et annonce au retour\n- Toutes les **collections de montagnes existantes sont conservées**"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**👤 Mon profil**\n- Clique sur **ton pseudo** dans l’Activity pour éditer ta **bio `/me`**, gérer tes **photos privées** et retrouver tes infos perso au même endroit"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🖼️ Design de carte 2026**\n- Nouveau **design permanent** disponible dans la **Boutique**, conservé à vie dans ton inventaire\n- Il s’applique sur tes cartes `/me` et `/rl`"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🃏 Ridge TCG — Bientôt disponible**\n- Les **cartes à collectionner à l’image des membres** arrivent très vite\n- Tu peux déjà déposer tes portraits dans **Mon profil → Mes photos** pour faire partie de la **première série**"
                 }
               ]
             },
@@ -304,7 +362,23 @@
                 },
                 {
                   "type": 10,
-                  "content": "**🚗 Rocket League — les annonces de tournoi**\n- L'annonce passe à **une ligne par session** : ✅ le **tournoi**, puis 🔁 la **seconde chance** s'il y en a une, chacune avec son heure et son nombre d'inscrits\n- Les **inscrits sont nommés** sur la ligne de leur session, dans l'ordre d'inscription, et un **—** indique une session encore vide. Personne n'est notifié\n- Quand une session a beaucoup d'inscrits, la ligne affiche les premiers puis se termine par **… +N**\n- Les annonces déjà publiées prennent ce format au prochain clic sur un bouton"
+                  "content": "**🎨 Nouvelle identité visuelle**\n- Refonte graphique **bleu nuit / alpine** sur toute l’Activity, les bannières Discord et les images `/me` et `/rl`, plus lisibles sur mobile\n- **Inventaire en glisser-déposer** pour ranger et équiper thèmes et rôles colorés"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🏕️ Le Refuge revisité**\n- Panneau condensé (**Chalet** & **Topo du jour**) mis à jour sur place\n- **Bannière de solde** avec accès à la **Boutique**\n- Bouton **Mes rôles** en libre-service et menu **« Accéder à un univers… »**"
+                },
+                {
+                  "type": 14,
+                  "divider": false
+                },
+                {
+                  "type": 10,
+                  "content": "**🎲 Jeux Discord plus propres et fluides**\n- Le nom du salon `#jeux` change selon le **jeu en cours** et sa progression\n- **Bingo** en tableau unique mis à jour en direct, avec le bouton **🎲 Aléatoire** en un clic et les messages de saisie effacés automatiquement\n- **Avalanche** : chaque grimpeur est numéroté et les participations sont supprimées automatiquement\n- Les **confirmations éphémères** remplacent la question puis disparaissent toutes seules"
                 }
               ]
             }
@@ -1008,6 +1082,67 @@
             }
           ],
           "attachments": []
+        }
+      ]
+    },
+    {
+      "id": "annonce-photos",
+      "label": "Annonce des portraits TCG",
+      "location": "Salon où la commande est lancée",
+      "trigger": "/annonce-photos (propriétaire du bot)",
+      "banner": null,
+      "messages": [
+        {
+          "componentsV2": false,
+          "components": [
+            {
+              "type": 1,
+              "components": [
+                {
+                  "type": 2,
+                  "emoji": {
+                    "name": "📸",
+                    "animated": false
+                  },
+                  "custom_id": "activity:open:photos",
+                  "label": "Upload photo",
+                  "style": 1
+                }
+              ]
+            }
+          ],
+          "embeds": [
+            {
+              "color": 5092080,
+              "author": {
+                "name": "THE RIDGE · SÉRIE 1"
+              },
+              "title": "✨ Ta carte illustrée dans le Ridge TCG",
+              "description": "La prochaine grosse mise à jour du bot arrive, et avec elle le **Ridge TCG** : des cartes à collectionner où vos portraits sont **revisités en illustration par IA** dans l’univers alpin du serveur. 🏔️\n\nTu veux ta carte dès la première série ? Clique sur **📸 Upload photo** ci-dessous pour envoyer **2 à 3 portraits** depuis l’Activity.",
+              "fields": [
+                {
+                  "name": "📷 Pour un rendu au top",
+                  "value": "• Toi seul(e) sur la photo, visage bien visible\n• Nette et bien éclairée, sans filtre\n• **Peu importe le décor ou la tenue** : tout est recréé en illustration par l’IA !\n• JPEG, PNG ou WebP · 10 Mo max"
+                },
+                {
+                  "name": "🔒 100 % privé",
+                  "value": "Seuls toi et <@410000000000000001> voyez tes photos pour la validation. Rien n’est publié sur Discord et tu peux tout supprimer à tout moment dans *Mon profil → Mes photos*."
+                }
+              ],
+              "footer": {
+                "text": "The Ridge · Collection Série 1"
+              },
+              "image": {
+                "url": "attachment://annonce-photos.jpg"
+              }
+            }
+          ],
+          "attachments": [
+            {
+              "name": "annonce-photos.jpg",
+              "url": "sample:annonce-photos.jpg"
+            }
+          ]
         }
       ]
     }

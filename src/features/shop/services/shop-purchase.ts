@@ -49,6 +49,7 @@ export interface ShopPurchaseDeps {
   canGrant?(userId: string, item: ShopItem, variant: ShopVariant | undefined): Promise<boolean>;
   grant(userId: string, item: ShopItem, variant: ShopVariant | undefined, qty: number): Promise<void>;
   extendRental(userId: string, itemId: string, variantId: string | undefined, days: number): Promise<Date>;
+  /** Avec `requestId`, rejouable : une seule entrée par achat, et lève si elle n'a pas pu être écrite. */
   logBurn(userId: string, amount: number, reason: string, requestId?: string): Promise<void>;
   findCommitted?(userId: string, requestId: string, item: ShopItem): Promise<CommittedShopPurchaseProof | null>;
   getWallet(userId: string): Promise<ShopWallet>;
@@ -130,6 +131,7 @@ async function tryReconcilePending(
   deps: ShopPurchaseDeps,
   record: ShopPurchaseRecord,
   item: ShopItem,
+  variant: ShopVariant | undefined,
   sleep: (ms: number) => Promise<void>,
 ): Promise<CommittedShopPurchaseProof | null> {
   if (!deps.findCommitted) return null;
@@ -141,6 +143,14 @@ async function tryReconcilePending(
     return null;
   }
   if (!committed) return null;
+  if (item.cardTheme) {
+    try {
+      await deps.logBurn(record.userId, -record.total, burnReason(item, variant, record.quantity), record.requestId);
+    } catch (err) {
+      console.error(`[Shop] Burn de l'achat à vie ${record.requestId} non journalisé à la reprise:`, err);
+      return null;
+    }
+  }
   await completeWithRetries(deps.store, record.userId, record.requestId, committed.expiresAt, sleep);
   return committed;
 }
@@ -166,7 +176,7 @@ async function replayExisting(
   const deadline = now().getTime() + WAIT_MAX_MS;
   const maxAttempts = Math.ceil(WAIT_MAX_MS / WAIT_STEP_MS);
   for (let attempt = 0; current.state === 'pending'; attempt++) {
-    const reconciled = await tryReconcilePending(deps, current, item, sleep);
+    const reconciled = await tryReconcilePending(deps, current, item, variant, sleep);
     if (reconciled) {
       return {
         ok: true,
@@ -322,6 +332,12 @@ export async function executeShopPurchase(
 
 export const shopReceipt = (requestId: string) => `shop:${requestId}`;
 
+function burnReason(item: ShopItem, variant: ShopVariant | undefined, qty: number): string {
+  const label = variant ? `${item.label} — ${variant.label}` : item.label;
+  const suffix = qty > 1 ? ` (${quantityLabel(item, qty)})` : '';
+  return `Boutique — ${label}${suffix}`;
+}
+
 async function settleSuccess(
   deps: ShopPurchaseDeps,
   purchase: {
@@ -336,13 +352,15 @@ async function settleSuccess(
   },
 ): Promise<ShopPurchaseResult> {
   const { userId, item, variant, qty, total, requestId, expiresAt, sleep } = purchase;
-  const label = variant ? `${item.label} — ${variant.label}` : item.label;
-  const suffix = qty > 1 ? ` (${quantityLabel(item, qty)})` : '';
-  await deps.logBurn(userId, -total, `Boutique — ${label}${suffix}`, requestId).catch(err => {
-    console.error(`[Shop] Journalisation burn échouée pour ${item.id}:`, err);
-  });
+  const burned = await deps.logBurn(userId, -total, burnReason(item, variant, qty), requestId).then(
+    () => true,
+    err => {
+      console.error(`[Shop] Journalisation burn échouée pour ${item.id}:`, err);
+      return false;
+    },
+  );
 
-  if (requestId) {
+  if (requestId && (burned || !item.cardTheme)) {
     await completeWithRetries(deps.store, userId, requestId, expiresAt ?? null, sleep);
   }
 

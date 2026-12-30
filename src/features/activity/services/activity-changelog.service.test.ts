@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActivitySignals } from '../../../shared/activity/activity-signals.service';
 import { loadPatchnotes, type Patchnote } from '../../../shared/patchnotes/patchnotes.service';
+import { withoutTcgTeaser } from '../../../shared/patchnotes/testing/tcg-teaser';
 import { buildChangelogSummary } from './activity-changelog.service';
 
 const FIXTURE_PATCHNOTES: Patchnote[] = [
@@ -231,8 +232,8 @@ test('guide interactif : calcule Actif vs À découvrir depuis les données rée
   );
 });
 
-test('filtrage strict selon fonctionnalités actives et permissions, zéro TCG / overlay / admin', async () => {
-  const loaded = await loadPatchnotes();
+test('filtrage strict selon fonctionnalités actives et permissions, zéro TCG hors teaser validé / overlay / admin', async () => {
+  const loaded = withoutTcgTeaser(await loadPatchnotes());
   const restricted = buildChangelogSummary({
     patchnotes: loaded,
     signals: baseSignals({
