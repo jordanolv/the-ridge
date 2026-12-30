@@ -8,6 +8,7 @@ interface MemberPickerProps {
   selected: { id: string; displayName: string };
   myId: string;
   onSelect: (userId: string) => void;
+  bare?: boolean;
 }
 
 const searchable = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -16,7 +17,7 @@ function MeTag() {
   return <span className="shrink-0 text-xs font-semibold text-glow-violet">toi</span>;
 }
 
-export function MemberPicker({ members, selected, myId, onSelect }: MemberPickerProps) {
+export function MemberPicker({ members, selected, myId, onSelect, bare = false }: MemberPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -91,7 +92,9 @@ export function MemberPicker({ members, selected, myId, onSelect }: MemberPicker
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Membre affiché : ${selected.displayName}`}
-        className="flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] py-1.5 pl-1.5 pr-3 text-left text-sm font-medium transition-colors hover:bg-white/[0.08]"
+        className={`flex w-full min-w-0 items-center gap-2.5 rounded-xl text-left text-sm transition-colors ${
+          bare ? `py-1 pl-1 pr-3 font-semibold max-sm:py-2 hover:bg-white/5 ${open ? 'bg-white/5' : ''}` : 'border border-white/10 bg-white/[0.04] py-1.5 pl-1.5 pr-3 font-medium hover:bg-white/[0.08]'
+        }`}
       >
         <Avatar key={selected.id} userId={selected.id} name={selected.displayName} size={28} />
         <span className="min-w-0 flex-1 truncate">{selected.displayName}</span>
@@ -100,7 +103,7 @@ export function MemberPicker({ members, selected, myId, onSelect }: MemberPicker
       </button>
 
       {open && (
-        <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-white/10 bg-night-900 shadow-[0_16px_48px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:right-auto sm:w-80">
+        <div className="glass-solid absolute inset-x-0 top-full z-30 mt-2 overflow-hidden shadow-[0_16px_48px_rgba(0,0,0,0.55)] sm:right-auto sm:w-80">
           <label className="flex items-center gap-2 border-b border-white/10 px-3">
             <Search size={15} className="shrink-0 text-white/40" />
             <input
@@ -132,7 +135,7 @@ export function MemberPicker({ members, selected, myId, onSelect }: MemberPicker
                 aria-selected={member.id === selected.id}
                 onPointerMove={() => setActive(index)}
                 onClick={() => choose(member.id)}
-                className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm ${index === active ? 'bg-white/10' : ''}`}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm ${index === active ? 'bg-white/10' : ''}`}
               >
                 <Avatar userId={member.id} name={member.displayName} size={26} />
                 <span className="min-w-0 flex-1 truncate">{member.displayName}</span>

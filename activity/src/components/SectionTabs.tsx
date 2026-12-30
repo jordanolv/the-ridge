@@ -1,3 +1,5 @@
+import { segmentClass } from './segment-style';
+
 export interface SectionTab<T extends string> {
   id: T;
   emoji: string;
@@ -25,9 +27,7 @@ export function SectionTabs<T extends string>({ label, tabs, active, onSelect }:
             role="tab"
             aria-selected={selected}
             onClick={() => onSelect(tab.id)}
-            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-sm font-semibold transition md:px-5 ${
-              selected ? 'bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]' : 'text-white/55 hover:bg-white/5 hover:text-white'
-            }`}
+            className={`flex min-w-0 items-center justify-center gap-1.5 px-2 py-2 md:px-5 ${segmentClass(selected)}`}
           >
             <span aria-hidden className={crowded ? 'max-sm:hidden' : undefined}>
               {tab.emoji}

@@ -1,6 +1,6 @@
 import { DiscordSDK } from '@discord/embedded-app-sdk';
 import type { ActivityConfig } from '../../../src/features/activity/activity.types';
-import { DEFAULT_ACTIVITY_BRANDING, DEFAULT_ACTIVITY_FEATURES } from './branding';
+import { BOOT_BRANDING, DEFAULT_ACTIVITY_BRANDING, DEFAULT_ACTIVITY_FEATURES } from './branding';
 import { getJson, postJson } from './http';
 
 export type Session =
@@ -25,7 +25,7 @@ let handshake: Promise<{ sdk: DiscordSDK; config: ActivityConfig }> | null = nul
 const OFFLINE_CONFIG: ActivityConfig = {
   clientId: '',
   mapboxToken: null,
-  branding: DEFAULT_ACTIVITY_BRANDING,
+  branding: BOOT_BRANDING,
   features: DEFAULT_ACTIVITY_FEATURES,
 };
 

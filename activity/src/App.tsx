@@ -10,7 +10,7 @@ import { fetchHome, fetchLaunchTarget } from './lib/api';
 import { ARENA_VIEW_ID } from './lib/arena-disciplines';
 import { arenaLiveLabel } from './lib/arena-live-label';
 import { ArenaSpotlightsProvider, useArenaSpotlightsLoader } from './lib/arena-live';
-import { DEFAULT_ACTIVITY_BRANDING, DEFAULT_ACTIVITY_FEATURES, InstanceConfigProvider } from './lib/branding';
+import { BOOT_BRANDING, DEFAULT_ACTIVITY_FEATURES, InstanceConfigProvider } from './lib/branding';
 import { useHasUnreadChangelog } from './lib/changelog-seen';
 import { DailyProvider } from './lib/daily';
 import { MyPhotosProvider } from './lib/my-photos';
@@ -40,7 +40,7 @@ export function App() {
   const [leaveGuard] = useState(createLeaveGuard);
 
   const isAdmin = state.status === 'ready' && state.home.isAdmin;
-  const branding = state.status === 'ready' ? state.session.config.branding : DEFAULT_ACTIVITY_BRANDING;
+  const branding = state.status === 'ready' ? state.session.config.branding : BOOT_BRANDING;
   const features = state.status === 'ready' ? state.session.config.features : DEFAULT_ACTIVITY_FEATURES;
   const navigate = useCallback<Navigate>((view, params = {}) => setRoute(resolveTarget({ view, params }, isAdmin, features)), [isAdmin, features]);
   const goTo = useCallback(

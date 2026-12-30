@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { segmentClass } from './segment-style';
 
 export function Card({ children, className = '', delay = 0, flush = false }: { children: ReactNode; className?: string; delay?: number; flush?: boolean }) {
   return (
@@ -62,15 +63,13 @@ export function Skeleton({ className = '' }: { className?: string }) {
 
 export function Segmented<T extends string>({ options, value, onChange }: { options: { id: T; label: ReactNode }[]; value: T; onChange: (id: T) => void }) {
   return (
-    <div data-ui="segmented" className="inline-flex rounded-xl border border-white/10 bg-white/[0.04] p-1">
+    <div data-ui="segmented" className="inline-flex gap-1 rounded-2xl border border-white/10 bg-white/[0.04] p-1">
       {options.map(option => (
         <button
           key={option.id}
           onClick={() => onChange(option.id)}
           aria-pressed={option.id === value}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-            option.id === value ? 'bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]' : 'text-white/55 hover:text-white'
-          }`}
+          className={`flex items-center gap-1.5 px-3 py-1.5 ${segmentClass(option.id === value)}`}
         >
           {option.label}
         </button>
