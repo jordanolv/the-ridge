@@ -136,7 +136,9 @@ export class ShopService {
         },
         extendRental: (userId, itemId, variantId, days) => ShopRentalRepository.extend(userId, itemId, variantId, days),
         logBurn: (userId, amount, reason, requestId) =>
-          LogService.economy(userId, amount, reason, LOG_FEATURE, 'burn', requestId ? `shop:${requestId}` : undefined),
+          requestId
+            ? LogService.economyOnce(userId, amount, reason, LOG_FEATURE, 'burn', shopReceipt(requestId))
+            : LogService.economy(userId, amount, reason, LOG_FEATURE, 'burn'),
         findCommitted: async (userId, requestId, targetItem) => {
           if (targetItem.cardTheme) return (await UserService.hasDebitReceipt(userId, shopReceipt(requestId))) ? { expiresAt: null } : null;
           const committed = await LogService.hasEconomyRef(userId, `shop:${requestId}`, 'burn');
