@@ -117,6 +117,17 @@ test('le propriétaire publie l’annonce dans le salon de la commande, puis re�
   assert.deepEqual(run.edits, [PHOTO_CALL_REPLIES.published]);
 });
 
+test('l’annonce se publie aussi dans un salon d’annonces, comme dans un salon texte ou vocal', async () => {
+  for (const channelType of [ChannelType.GuildAnnouncement, ChannelType.GuildText, ChannelType.GuildVoice]) {
+    for (const cachedChannel of [true, false]) {
+      const run = invoke({ channelType, cachedChannel });
+      await publishPhotoCall(run.interaction, owner);
+      assert.equal(run.sent.length, 1, `salon ${ChannelType[channelType]} (cache : ${cachedChannel})`);
+      assert.deepEqual(run.edits, [PHOTO_CALL_REPLIES.published]);
+    }
+  }
+});
+
 test('le salon est relu quand il n’est pas en cache', async () => {
   const run = invoke({ cachedChannel: false, channelType: ChannelType.GuildVoice });
   await publishPhotoCall(run.interaction, owner);
@@ -179,7 +190,12 @@ test('avec Joindre des fichiers, l’annonce part avec sa bannière ; sans, elle
 });
 
 test('dans un fil ou un salon introuvable, rien n’est publié et le propriétaire est prévenu', async () => {
-  for (const options of [{ channelType: ChannelType.PublicThread }, { channelType: null, cachedChannel: false }] satisfies Invocation[]) {
+  for (const options of [
+    { channelType: ChannelType.PublicThread },
+    { channelType: ChannelType.AnnouncementThread },
+    { channelType: ChannelType.GuildForum },
+    { channelType: null, cachedChannel: false },
+  ] satisfies Invocation[]) {
     const run = invoke(options);
     await publishPhotoCall(run.interaction, owner);
     assert.deepEqual(run.sent, []);
