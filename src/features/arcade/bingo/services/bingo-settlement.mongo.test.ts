@@ -53,6 +53,7 @@ describe('versements rejouables d’une victoire de bingo sur une vraie Mongo', 
 
   test('gain, victoire et XP, niveau : écritures simultanées avec le même reçu comptées une fois', async () => {
     await UserService.ensureAccount('ada');
+    const start = (await UserModel.findOne({ discordId: 'ada' }).lean<any>()).profil.money;
     await times(5, () => mintOnce('ada', 40, 'Bingo — gain', `${KEY}:gain`));
     await times(5, () => UserService.recordArcadeWinOnce('ada', 'bingo', 600, `${KEY}:win`));
     await UserModel.updateOne({ discordId: 'ada' }, { $set: { 'profil.lvl': 1 } });
@@ -60,7 +61,7 @@ describe('versements rejouables d’une victoire de bingo sur une vraie Mongo', 
     await times(3, () => LevelingService.catchUpLevel('ada'));
 
     const ada = await UserModel.findOne({ discordId: 'ada' }).lean<any>();
-    assert.equal(ada.profil.money, 40);
+    assert.equal(ada.profil.money, start + 40);
     assert.equal(ada.stats.arcade.bingo.wins, 1);
     assert.equal(ada.profil.lvl, 2);
     assert.equal(await BotLogModel.countDocuments({ kind: 'economy', userId: 'ada', ref: `${KEY}:gain` }), 1);
