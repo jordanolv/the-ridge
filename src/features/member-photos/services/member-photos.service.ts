@@ -59,10 +59,10 @@ export function parseSlot(raw: unknown): number | null {
 function statusOf(record: MemberPhotosRecord | null): MemberPhotosStatus {
   const count = record?.photos.length ?? 0;
   if (!record || count === 0) return 'empty';
+  const decided = record.review?.revision === record.revision ? record.review.status : null;
+  if (decided === 'rejected') return 'rejected';
   if (count < MEMBER_PHOTOS_MIN_FOR_REVIEW) return 'incomplete';
-  const review = record.review;
-  if (review?.revision === record.revision && (review.status === 'approved' || review.status === 'rejected')) return review.status;
-  return 'pending';
+  return decided === 'approved' ? 'approved' : 'pending';
 }
 
 function slotsOf(record: MemberPhotosRecord | null): MemberPhotoSlotView[] {

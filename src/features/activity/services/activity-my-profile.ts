@@ -1,10 +1,8 @@
-import { BIO_MAX_LENGTH, normalizeBio } from '../../user/services/profile-bio';
+import { BIO_MAX_LENGTH, normalizeBio } from '../../../shared/user/profile-bio';
+import type { MemberProfileAccount } from '../../../shared/user/member-profile';
 import type { MyProfileSummary, SaveBioResult } from '../my-profile.types';
 
-export interface MyProfileAccount {
-  bio: string | null;
-  registeredAt: Date | null;
-}
+export type MyProfileAccount = MemberProfileAccount;
 
 export interface ActivityMyProfileDeps {
   readAccount(userId: string): Promise<MyProfileAccount | null>;

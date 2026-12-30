@@ -103,6 +103,17 @@ test('validation : 2 photos au moins, révision vue exigée, refus possible', ()
     assert.ok(logs.some(entry => entry.includes('refusées')));
   }));
 
+test('un dossier d’une seule photo refusé affiche le refus, pas « incomplet »', () =>
+  withHarness(async ({ service, repository }) => {
+    await service.upload(ALICE, '0', photo('alice-0'));
+    assert.equal((await service.view(ALICE)).status, 'incomplete');
+    const rejected = await service.decide(JORDAN, ALICE, { decision: 'reject', ...(await seenByJordan(repository, 1)) });
+    assert.equal(rejected.ok === true && rejected.data.status, 'rejected');
+    assert.equal((await service.view(ALICE)).status, 'rejected');
+    await service.upload(ALICE, '1', photo('alice-1'));
+    assert.equal((await service.view(ALICE)).status, 'pending');
+  }));
+
 test('remplacer une photo efface l’ancien fichier et annule la validation', () =>
   withHarness(async ({ service, repository, root }) => {
     await service.upload(ALICE, '0', photo('alice-0'));

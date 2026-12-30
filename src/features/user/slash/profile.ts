@@ -8,7 +8,7 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from 'discord.js';
-import { BIO_MAX_LENGTH, normalizeBio } from '../services/profile-bio';
+import { BIO_MAX_LENGTH, normalizeBio } from '../../../shared/user/profile-bio';
 import { UserService } from '../services/user.service';
 import { formatDate } from '../../../shared/utils/date-format';
 import { getGuildId } from '../../../shared/guild';
