@@ -38,5 +38,8 @@ jobs:
         env:
           MONGODB_TEST_URI: mongodb://127.0.0.1:27017
 
+      - name: Décodeur de photos compilé
+        run: node -r @swc-node/register scripts/check-member-photo-decoder.ts
+
       - name: Activity Discord (typecheck & build)
         run: npm --prefix activity ci && npm --prefix activity run build

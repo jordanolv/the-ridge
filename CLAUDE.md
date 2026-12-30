@@ -717,6 +717,31 @@ Canvas 2D sans moteur ni asset, sons synthétisés en WebAudio.
   rangés par `rankingKey(course)` dans le champ `courseId`. E2E navigateur : `activity/e2e/ascension.mjs` (workflow
   `e2e-ascension.yml`, captures en artefact).
 
+## Mes photos (`src/features/member-photos/`)
+
+Vue Activity `photos` : chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour de futures cartes TCG
+à son image, les voit, et peut tout supprimer. **Exploitation, stockage et sauvegarde dans
+[`docs/member-photos.md`](docs/member-photos.md).**
+
+- Privées : `GET /api/activity/photos/:slot/file` ne sert que ses propres photos (`no-store`, `nosniff`, CSP `sandbox`).
+  Seul `OWNER_DISCORD_ID` (Jordan) voit l'onglet *Validation* et les routes `/api/activity/photos/review/*` ; non
+  configuré, personne. Aucun admin Discord n'y a accès.
+- Fichiers sur disque dans `PHOTOS_DIR/<pseudo>__<ID Discord>/<uuid>.jpg` (0600), jamais dans Mongo ni sous une route
+  publique ; la fiche `member_photos` ne garde que les références. Le pseudo (nom Discord normalisé) n'est qu'une
+  étiquette : le dossier est retrouvé par l'ID et renommé au dépôt suivant un changement de pseudo. Dossier absent : dépôt fermé, jamais de repli.
+- Le navigateur réencode d'abord la photo en JPEG orienté sans EXIF (`activity/src/lib/member-photos-normalize.ts`),
+  repli sur le fichier brut s'il ne sait pas la lire. Le serveur juge toujours : réencodage en JPEG (EXIF/GPS retirés,
+  2048 px) par **sharp** dans un **processus à part** (`photo-decoder.process.ts`), dimensions lues dans l'en-tête avant
+  tout décodage. Jamais `loadImage` de `@napi-rs/canvas` sur un fichier de membre : il prend pour un SVG tout fichier dont
+  le premier « <s » est « <svg » (« Invalid SVG image »). Fichier rejeté = 415 « illisible » ; décodeur lent, tué ou
+  absent = 503. Chaque refus est journalisé avec la forme du fichier, sans donnée du membre (`photo-diagnostics.ts`).
+- Remplacer une photo monte la révision et annule la validation ; une décision exige génération (tirée à la création de
+  la fiche) et révision affichées. « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
+  membre) ; `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
+- Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
+- `/annonce-photos` (`OWNER_DISCORD_ID` seulement, refus privé sinon) publie dans le salon courant l'appel aux portraits,
+  sans mention, avec le bouton **Upload photo** (`activity:open:photos`) qui ouvre *Mes photos* pour qui clique.
+
 ## TCG (`src/features/tcg/`)
 
 Successeur de Peak Hunters (issue #173). **Règles, barème de la bascule et invariants dans
