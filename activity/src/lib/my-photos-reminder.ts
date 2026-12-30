@@ -1,5 +1,5 @@
 import type { MemberPhotosView } from '../../../src/features/member-photos/member-photos.types';
-import type { Resource } from './use-resource';
+import type { Resource } from './resource';
 
 export function needsPhotosReminder(resource: Resource<MemberPhotosView>): boolean {
   if (resource.status !== 'ready') return false;
