@@ -48,5 +48,5 @@ export const tcgGateway = {
 
   addVoiceFragments: (userId: string, activeSeconds: number) => tcgRewards().addVoiceFragments(getGuildId(), userId, activeSeconds),
 
-  rollGameBooster: (userId: string) => tcgRewards().rollGameBooster(getGuildId(), userId),
+  rollGameBooster: (userId: string, receipt?: string) => tcgRewards().rollGameBooster(getGuildId(), userId, receipt),
 };

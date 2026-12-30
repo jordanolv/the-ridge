@@ -11,7 +11,7 @@ import type { ExpeditionLaunchReceipt } from '../models/user-mountains.model';
 import type { ExpeditionTier, PackOrigin } from '../types/peak-hunters.types';
 import { LogService } from '../../../shared/logs/logs.service';
 import { rc } from '../../../shared/economy/currency';
-import { mintToPlayer } from '../../../shared/economy/wallet';
+import { mintOnce, mintToPlayer } from '../../../shared/economy/wallet';
 import { tcgGateway, type TcgPeakHuntersStock } from '../../../shared/tcg';
 import { MountainService, type CardDraw } from './mountain.service';
 import type { CommitExpeditionResult, RolledExpeditionCard } from './expedition-commit';
@@ -25,12 +25,15 @@ export interface AwardExpeditionsOptions {
   tier?: ExpeditionTier;
   gameWin?: boolean;
   reason?: string;
+  /** Rend le versement rejouable : monnaie et booster portent ce reçu, et une erreur remonte au lieu d'être avalée. */
+  receipt?: string;
 }
 
 const tcgValue = (stock: TcgPeakHuntersStock) => tcgGateway.peakHuntersValue(stock, PACK_CARDS, FRAGMENTS_PER_EXPEDITION);
 
-async function mintConverted(userId: string, amount: number, reason: string): Promise<void> {
+async function mintConverted(userId: string, amount: number, reason: string, receipt?: string): Promise<void> {
   if (amount <= 0) return;
+  if (receipt) return mintOnce(userId, amount, reason, receipt);
   await mintToPlayer(userId, amount, reason).catch(error => console.error(`[Peak Hunters] versement converti refusé pour ${userId} :`, error));
 }
 
@@ -40,8 +43,8 @@ export async function awardExpeditions(userId: string, count: number, options: A
     const tickets: Partial<Record<ExpeditionTier, number>> = {};
     for (const tier of tiers) tickets[tier] = (tickets[tier] ?? 0) + 1;
     const money = tcgValue({ tickets });
-    await mintConverted(userId, money, options.reason ?? 'TCG — récompense convertie en monnaie');
-    const booster = options.gameWin ? await tcgGateway.rollGameBooster(userId) : false;
+    await mintConverted(userId, money, options.reason ?? 'TCG — récompense convertie en monnaie', options.receipt);
+    const booster = options.gameWin ? await tcgGateway.rollGameBooster(userId, options.receipt && `${options.receipt}:booster`) : false;
     return { tiers: [], summary: `→ +${money} ${rc()}${booster ? ' · 🎴 +1 booster' : ''}` };
   }
   for (const tier of tiers) await UserMountainsRepository.addExpeditions(userId, 1, tier);
@@ -56,10 +59,10 @@ export interface FragmentGainResult {
   converted: boolean;
 }
 
-export async function addFragmentsAndAward(userId: string, amount: number): Promise<FragmentGainResult> {
+export async function addFragmentsAndAward(userId: string, amount: number, receipt?: string): Promise<FragmentGainResult> {
   if (await tcgGateway.peakHuntersRetired()) {
     const money = tcgValue({ fragments: amount });
-    await mintConverted(userId, money, 'TCG — participation convertie en monnaie');
+    await mintConverted(userId, money, 'TCG — participation convertie en monnaie', receipt);
     return { newFragments: 0, expeditionsAwarded: 0, tiers: [], summary: money > 0 ? `+${money} ${rc()}` : '', converted: true };
   }
   const { newFragments, expeditionsToAward } = await UserMountainsRepository.addFragments(userId, amount);

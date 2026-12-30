@@ -90,6 +90,20 @@ test('jeux : booster direct selon la chance réglée, jamais avant la bascule', 
   assert.equal(await rewardsWorld({ config: { enabled: false, gameBoosterChance: 100 }, roll: 0 }).service.rollGameBooster(GUILD, MEMBER), false);
 });
 
+test('jeux avec reçu : tirage reproductible, une reprise ne recrédite pas et ne retire pas sa chance', async () => {
+  const world = rewardsWorld({ config: { gameBoosterChance: 100 }, roll: 0.99 });
+  for (let i = 0; i < 3; i++) assert.equal(await world.service.rollGameBooster(GUILD, MEMBER, 'bingo:1:expeditions:booster'), true);
+  assert.equal(world.member().transitionBoosters, 1);
+
+  const chance = rewardsWorld({ config: { gameBoosterChance: 50 } });
+  const receipts = Array.from({ length: 40 }, (_, i) => `bingo:${i}:expeditions:booster`);
+  const first = await Promise.all(receipts.map(receipt => chance.service.rollGameBooster(GUILD, MEMBER, receipt)));
+  const again = await Promise.all(receipts.map(receipt => chance.service.rollGameBooster(GUILD, MEMBER, receipt)));
+  assert.deepEqual(again, first);
+  assert.equal(chance.member().transitionBoosters, first.filter(Boolean).length);
+  assert.ok(first.some(Boolean) && first.some(won => !won), 'le reçu fixe le tirage sans le décider d’avance');
+});
+
 test('recyclage : garde un exemplaire et les cartes réservées, rejouer ne rend rien', async () => {
   const at = new Date('2026-12-22T10:00:00Z');
   const world = rewardsWorld({

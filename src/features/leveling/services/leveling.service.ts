@@ -165,6 +165,18 @@ export class LevelingService {
     }
   }
 
+  static async xpReward(amount: number): Promise<number> {
+    return (await this.getOrCreateLevelingConfig())?.enabled ? amount : 0;
+  }
+
+  /** Après un gain d'XP écrit à part : monte le niveau s'il est atteint, une seule fois même entre reprises simultanées. */
+  static async catchUpLevel(userId: string): Promise<void> {
+    const user = await UserModel.findOne({ discordId: userId }).select('profil').lean<IUser>();
+    if (!user?.profil || user.profil.exp < this.getXpToLevelUp(user.profil.lvl)) return;
+    const raised = await UserModel.updateOne({ discordId: userId, 'profil.lvl': user.profil.lvl }, { $inc: { 'profil.lvl': 1 } });
+    if (raised.modifiedCount === 1) await LogService.info(`<@${userId}> passe niveau **${user.profil.lvl + 1}**`, { feature: 'leveling', title: 'Level up' });
+  }
+
   static async giveXpDirectly(client: BotClient, userId: string, amount: number): Promise<void> {
     const user = await UserModel.findOne({ discordId: userId }) as IUser;
     if (!user) return;

@@ -1,6 +1,7 @@
 import { User as DiscordUser, Guild } from 'discord.js';
 import UserModel, { IUser } from '../models/user.model';
 import { ArcadeGameName } from '../../arcade/types/arcade.types';
+import { isDuplicateKeyError } from '../../../shared/utils/mongo';
 import { toParisDayYMD, parisMidnightUTC } from '../../../shared/time/day-split';
 import { LogService } from '../../../shared/logs/logs.service';
 import { MoneyFlow } from '../../../shared/logs/bot-log.model';
@@ -191,6 +192,22 @@ export class UserService {
       { $inc: { [`stats.arcade.${gameName}.wins`]: 1 } },
       { new: true, upsert: true }
     );
+  }
+
+  /** Crée le compte s'il manque, comme `recordArcadeWin`, pour qu'un versement rejouable ne soit jamais refusé. */
+  static async ensureAccount(discordId: string): Promise<void> {
+    await UserModel.updateOne({ discordId }, { $setOnInsert: { discordId } }, { upsert: true }).catch(error => {
+      if (!isDuplicateKeyError(error)) throw error;
+    });
+  }
+
+  static async recordArcadeWinOnce(discordId: string, gameName: ArcadeGameName, xp: number, receipt: string): Promise<boolean> {
+    await this.ensureAccount(discordId);
+    const res = await UserModel.updateOne(
+      { discordId, arcadeReceipts: { $ne: receipt } },
+      { $inc: { [`stats.arcade.${gameName}.wins`]: 1, ...(xp > 0 ? { 'profil.exp': xp } : {}) }, $push: { arcadeReceipts: { $each: [receipt], $slice: -200 } } },
+    );
+    return res.modifiedCount === 1;
   }
 
   static async recordArcadeAttempt(discordId: string, gameName: ArcadeGameName) {

@@ -9,6 +9,9 @@ import type { IBingoStateDoc } from '../models/bingo-state.model';
 import { BingoRepository } from '../repositories/bingo.repository';
 import { rejectionOf } from './bingo-rules';
 import { BingoService } from './bingo.service';
+import { GamesForumService } from '../../../discord/services/games-forum.service';
+import { memoryPayouts } from '../testing/bingo-payouts-fake';
+import { BINGO_PARTICIPATION_FRAGMENTS, BINGO_REWARD } from '../constants/bingo.constants';
 
 const THREAD = 'salon-jeux';
 const TARGET = 77;
@@ -115,7 +118,12 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => mock.restoreAll());
+afterEach(() => {
+  mock.restoreAll();
+  const retry = (BingoService as unknown as { winRetry: ReturnType<typeof setTimeout> | null }).winRetry;
+  if (retry) clearTimeout(retry);
+  (BingoService as unknown as { winRetry: null }).winRetry = null;
+});
 
 test('cinq propositions du même joueur dans une partie ne comptent qu’une partie jouée', async () => {
   const turns: [string, number][] = [
@@ -415,3 +423,94 @@ test('« Aléatoire » sur un bingo terminé : réponse éphémère, rien de jou
   assert.deepEqual(clicked.replies, ['Le bingo est terminé.']);
   assert.deepEqual(bingo.activeGuesses, []);
 });
+
+function settlementWorld(payouts: ReturnType<typeof memoryPayouts>) {
+  let settleUntil: Date | null = null;
+  const cleared: Date[] = [];
+  mock.method(BingoService as unknown as { winPayouts(): unknown }, 'winPayouts', () => payouts.payouts);
+  mock.method(BingoRepository, 'claimSettlement', async (startedAt: Date, now: Date, until: Date) => {
+    await new Promise(resolve => setImmediate(resolve));
+    if (!bingo.activeWinnerId || bingo.activeStartedAt.getTime() !== startedAt.getTime()) return false;
+    if (settleUntil && settleUntil > now) return false;
+    settleUntil = until;
+    return true;
+  });
+  mock.method(BingoRepository, 'clearActive', async (startedAt?: Date) => {
+    if (startedAt && startedAt.getTime() !== bingo.activeStartedAt.getTime()) return;
+    cleared.push(startedAt!);
+    bingo.activeWinnerId = undefined;
+    bingo.activeThreadId = undefined as unknown as string;
+    settleUntil = null;
+  });
+  mock.method(LivePanel.prototype, 'finish', async () => undefined);
+  mock.method(GamesForumService, 'deleteAnnounce', async () => undefined);
+  mock.method(LogService, 'success', async () => undefined);
+  const client = { channels: { fetch: async () => null } } as unknown as BotClient;
+  return { client, cleared, expireLease: () => (settleUntil = new Date(0)) };
+}
+
+const assertWinPaidOnce = (w: ReturnType<typeof memoryPayouts>) => {
+  assert.deepEqual(Object.fromEntries(w.wins), { alice: 1 });
+  assert.equal(w.money.get('alice'), BINGO_REWARD.money + BINGO_REWARD.expeditions * 10);
+  assert.deepEqual(Object.fromEntries(w.fragments), { bob: BINGO_PARTICIPATION_FRAGMENTS });
+  assert.deepEqual(w.results, ['alice']);
+  assert.equal(w.games(), 1);
+};
+
+test('victoire interrompue pendant le versement : la partie reste fermée, le redémarrage verse le reste une seule fois', async () => {
+  const payouts = memoryPayouts({ step: 'expeditions', times: 1 });
+  const world = settlementWorld(payouts);
+  await BingoService.play(world.client, 'bob', 12);
+  await assert.rejects(BingoService.play(world.client, 'alice', TARGET), /expeditions/);
+
+  assert.equal(bingo.activeWinnerId, 'alice', 'victoire gardée, aucun autre coup accepté');
+  assert.equal(world.cleared.length, 0);
+  assert.deepEqual(await BingoService.play(world.client, 'bob', 13), { kind: 'inactive' });
+
+  world.expireLease();
+  await BingoService.rehydrate(world.client);
+  assertWinPaidOnce(payouts);
+  assert.equal(world.cleared.length, 1);
+  assert.equal(bingo.activeWinnerId, undefined);
+});
+
+test('reprises simultanées d’une victoire en attente (démarrage, minuit, nouvel essai) : un seul versement', async () => {
+  const payouts = memoryPayouts();
+  const world = settlementWorld(payouts);
+  bingo.activeGuessers = ['bob', 'alice'];
+  bingo.activeGuesses = [12, TARGET];
+  bingo.activeWinnerId = 'alice';
+
+  await Promise.all([BingoService.rehydrate(world.client), BingoService.expire(world.client, snapshot()), BingoService.rehydrate(world.client)]);
+  assertWinPaidOnce(payouts);
+  assert.equal(world.cleared.length, 1);
+
+  await BingoService.rehydrate(world.client);
+  assertWinPaidOnce(payouts);
+});
+
+test('minuit avec une victoire en attente : les gains sont versés, la partie n’est pas effacée sans paiement', async () => {
+  const payouts = memoryPayouts();
+  const world = settlementWorld(payouts);
+  bingo.activeGuessers = ['bob', 'alice'];
+  bingo.activeGuesses = [12, TARGET];
+  bingo.activeWinnerId = 'alice';
+
+  await BingoService.expire(world.client, snapshot());
+  assertWinPaidOnce(payouts);
+  assert.equal(world.cleared.length, 1);
+});
+
+test('bail déjà pris par un versement en cours : la reprise n’y touche pas', async () => {
+  const payouts = memoryPayouts();
+  const world = settlementWorld(payouts);
+  bingo.activeGuessers = ['alice'];
+  bingo.activeWinnerId = 'alice';
+  await BingoRepository.claimSettlement(bingo.activeStartedAt, new Date(), new Date(Date.now() + 60_000));
+
+  await BingoService.rehydrate(world.client);
+  assert.equal(payouts.wins.size, 0);
+  assert.equal(world.cleared.length, 0);
+  assert.equal(bingo.activeWinnerId, 'alice');
+});
+

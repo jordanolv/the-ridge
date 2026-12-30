@@ -5,6 +5,7 @@ export type ResultGame = 'bingo' | 'justePrix' | 'avalanche' | 'enigme';
 /** Une ligne par place gagnante : 1 pour bingo/juste prix/avalanche, 1 à 3 pour le podium énigme. */
 @index({ at: -1 })
 @index({ userId: 1, at: -1 })
+@index({ ref: 1 }, { unique: true, partialFilterExpression: { ref: { $type: 'string' } } })
 export class GameResult {
   @prop({ required: true })
   game!: ResultGame;
@@ -19,6 +20,10 @@ export class GameResult {
   at!: Date;
 
   /** Détails propres au jeu : coups, temps en ms, exact, nombre de joueurs… */
+  /** Clé d'un résultat rejouable : une reprise retrouve la ligne au lieu d'en ajouter une. */
+  @prop()
+  ref?: string;
+
   @prop({ type: Object, default: {} })
   details?: Record<string, number | boolean | string>;
 }

@@ -28,7 +28,6 @@ import {
   BINGO_NOTICE_MS,
   BINGO_NUMBER_MAX,
   BINGO_NUMBER_MIN,
-  BINGO_PARTICIPATION_FRAGMENTS,
   BINGO_RANDOM_PICK_ATTEMPTS,
   BINGO_REWARD,
   BINGO_SPAWN_HOUR,
@@ -43,6 +42,8 @@ import { GAME_OUTCOME_TTL_MS, gameOutcome } from '../../../../shared/discord/eph
 import { buildBingoBoard, type BingoBoardView } from './bingo-board';
 import { GameMessageCleaner } from '../../../../shared/discord/game-message-cleaner';
 import { launchBingo } from './bingo-launch';
+import { bingoGameKey, payBingoWin, type BingoWinPayouts } from './bingo-settlement';
+import { mintOnce } from '../../../../shared/economy/wallet';
 import {
   cooldownOf,
   cooldownSecondsOf,
@@ -55,6 +56,29 @@ import {
 } from './bingo-rules';
 
 const LOG_FEATURE = '🎯 Bingo';
+const WIN_SETTLE_LEASE_MS = 2 * 60_000;
+const WIN_RETRY_MS = 60_000;
+
+const BINGO_WIN_PAYOUTS: BingoWinPayouts = {
+  async mint(userId, amount, reason, receipt) {
+    await UserService.ensureAccount(userId);
+    await mintOnce(userId, amount, reason, receipt);
+  },
+  async recordWin(userId, receipt) {
+    const xp = await LevelingService.xpReward(BINGO_REWARD.xp);
+    await UserService.recordArcadeWinOnce(userId, 'bingo', xp, receipt);
+    if (xp > 0) await LevelingService.catchUpLevel(userId);
+  },
+  async expeditions(userId, count, receipt) {
+    return (await awardExpeditions(userId, count, { gameWin: true, reason: 'Bingo — victoire', receipt })).summary;
+  },
+  async participation(userId, fragments, receipt) {
+    await UserService.ensureAccount(userId);
+    await addFragmentsAndAward(userId, fragments, receipt);
+  },
+  result: (winnerId, details, receipt) => GameResultRepository.recordOnce('bingo', winnerId, receipt, 1, details),
+  countGame: receipt => ArcadeStatsService.incrementTotalGamesOnce('bingo', receipt),
+};
 
 export type BingoPlayOutcome =
   | { kind: 'inactive' }
@@ -95,6 +119,7 @@ function openView(state: IBingoStateDoc, cooldownSeconds: number, now: Date): Bi
 export class BingoService {
   private static board: LivePanel | null = null;
   private static boardKey: string | null = null;
+  private static winRetry: ReturnType<typeof setTimeout> | null = null;
   private static readonly lastNoticeAt = new Map<string, number>();
   private static readonly cleaner = new GameMessageCleaner(
     (channelId) =>
@@ -188,6 +213,10 @@ export class BingoService {
 
   static async rehydrate(client: BotClient): Promise<void> {
     const state = await BingoRepository.get();
+    if (state?.activeWinnerId) {
+      await this.resumePendingWin(client, state);
+      return;
+    }
     if (state?.activeThreadId && state.activeStartedAt && toParisDayYMD(state.activeStartedAt) !== toParisDayYMD(new Date())) {
       await this.expire(client, state);
       return;
@@ -518,10 +547,13 @@ export class BingoService {
   /** Minuit : le nettoyage du salon des jeux est passé avant, le tableau n'est édité que s'il existe encore. */
   static async expire(client: BotClient, state: IBingoStateDoc): Promise<void> {
     if (!state.activeThreadId) return;
+    if (state.activeWinnerId) {
+      await this.resumePendingWin(client, state);
+      return;
+    }
 
-    const winPending = Boolean(state.activeWinnerId);
-    if (!winPending) await this.board?.finish(async () => null);
-    if (!winPending && state.activeMessageId && state.activeTarget) {
+    await this.board?.finish(async () => null);
+    if (state.activeMessageId && state.activeTarget) {
       const view: BingoBoardView = {
         phase: 'expired',
         target: state.activeTarget,
@@ -543,22 +575,52 @@ export class BingoService {
   }
 
   private static async handleWin(client: BotClient, state: IBingoStateDoc, winnerId: string): Promise<string> {
+    try {
+      return await this.settleWin(client, state, winnerId);
+    } catch (error) {
+      this.retryWinLater(client);
+      throw error;
+    }
+  }
+
+  /** Victoire posée mais pas versée (arrêt, erreur) : reprise au démarrage, à minuit et une minute après un échec. */
+  private static async resumePendingWin(client: BotClient, state: IBingoStateDoc | null): Promise<void> {
+    if (!state?.activeWinnerId || !state.activeStartedAt) return;
+    await this.settleWin(client, state, state.activeWinnerId).catch(error => {
+      console.error('[Bingo] reprise de la victoire impossible :', error);
+      this.retryWinLater(client);
+    });
+  }
+
+  private static winPayouts(): BingoWinPayouts {
+    return BINGO_WIN_PAYOUTS;
+  }
+
+  private static retryWinLater(client: BotClient): void {
+    if (this.winRetry) return;
+    this.winRetry = setTimeout(() => {
+      this.winRetry = null;
+      BingoRepository.get()
+        .then(state => this.resumePendingWin(client, state))
+        .catch(error => console.error('[Bingo] reprise de la victoire impossible :', error));
+    }, WIN_RETRY_MS);
+    this.winRetry.unref?.();
+  }
+
+  private static async settleWin(client: BotClient, state: IBingoStateDoc, winnerId: string): Promise<string> {
+    const startedAt = state.activeStartedAt!;
+    const rewards = `+**${BINGO_REWARD.money}** ${rc()} · +**${BINGO_REWARD.xp}** XP · +**${BINGO_REWARD.expeditions}** packs`;
+    const now = Date.now();
+    if (!(await BingoRepository.claimSettlement(startedAt, new Date(now), new Date(now + WIN_SETTLE_LEASE_MS)))) return rewards;
+
     const target = state.activeTarget!;
     const guessCount = state.activeGuesses?.length ?? 0;
-    const totalPacks = BINGO_REWARD.expeditions;
-
-    await UserService.updateUserMoney(winnerId, BINGO_REWARD.money, 'Bingo — gain');
-    await LevelingService.giveXpDirectly(client, winnerId, BINGO_REWARD.xp);
-    const expeditions = await awardExpeditions(winnerId, totalPacks, { gameWin: true, reason: 'Bingo — victoire' });
-    await UserService.recordArcadeWin(winnerId, 'bingo');
-    await GameResultRepository.record('bingo', winnerId, 1, { attempts: guessCount, players: new Set(state.activeGuessers ?? []).size });
-
-    const participants = [...new Set(state.activeGuessers ?? [])].filter((id) => id !== winnerId);
-    for (const participantId of participants) {
-      await addFragmentsAndAward(participantId, BINGO_PARTICIPATION_FRAGMENTS).catch(() => {});
-    }
-
-    await ArcadeStatsService.incrementTotalGames('bingo');
+    const expeditions = await payBingoWin(this.winPayouts(), {
+      key: bingoGameKey(startedAt),
+      winnerId,
+      guessers: state.activeGuessers ?? [],
+      guessCount,
+    });
 
     await this.boardFor(client, state).finish(async () =>
       buildBingoBoard({
@@ -573,15 +635,15 @@ export class BingoService {
     await this.closeGameChannel(client, state);
 
     await GamesForumService.deleteAnnounce(client, state.announceMessageId);
-    await BingoRepository.clearActive();
+    await BingoRepository.clearActive(startedAt);
     signalHubActivityChanged();
 
     LogService.success(
-      `<@${winnerId}> a gagné le bingo (cible **${target}**, **${guessCount}** coup${guessCount > 1 ? 's' : ''}) — +${BINGO_REWARD.money} 💰 · +${BINGO_REWARD.xp} XP · ${expeditions.summary}`,
+      `<@${winnerId}> a gagné le bingo (cible **${target}**, **${guessCount}** coup${guessCount > 1 ? 's' : ''}) — +${BINGO_REWARD.money} 💰 · +${BINGO_REWARD.xp} XP · ${expeditions}`,
       { feature: LOG_FEATURE, title: '🏆 Gagnant' },
     ).catch(() => {});
 
-    return `+**${BINGO_REWARD.money}** ${rc()} · +**${BINGO_REWARD.xp}** XP · +**${totalPacks}** packs ${expeditions.summary}`;
+    return `${rewards} ${expeditions}`;
   }
 
   private static async closeGameChannel(client: BotClient, state: IBingoStateDoc): Promise<void> {

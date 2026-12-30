@@ -190,6 +190,10 @@ export class User {
   /** Rattrapages du quiz déjà appliqués à `stats.quiz`, écrits dans la même mise à jour que la série. */
   @prop({ type: () => [String], default: undefined })
   quizCatchUpReceipts?: string[];
+
+  /** Victoires d'arcade déjà comptées (stats + XP), écrites dans la même mise à jour : une reprise ne recompte rien. */
+  @prop({ type: () => [String], default: undefined })
+  arcadeReceipts?: string[];
 }
 
 const UserModel = getModelForClass(User, {
