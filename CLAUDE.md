@@ -737,7 +737,8 @@ chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour d
   le premier « <s » est « <svg » (« Invalid SVG image »). Fichier rejeté = 415 « illisible » ; décodeur lent, tué ou
   absent = 503. Chaque refus est journalisé avec la forme du fichier, sans donnée du membre (`photo-diagnostics.ts`).
 - Remplacer une photo monte la révision et annule la validation ; une décision exige génération (tirée à la création de
-  la fiche) et révision affichées. « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
+  la fiche) et révision affichées. La route de validation ne sert que la version demandée (`?v=`), et Valider / Refuser
+  attendent que toutes les photos de la révision affichée soient à l'écran (`reviewReadiness`). « Supprimer mes photos » efface fiche puis fichiers, jamais pendant un envoi (verrou par
   membre) ; `MemberPhotosCron` reprend toutes les heures les fichiers orphelins.
 - Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
 - `/annonce-photos` (`OWNER_DISCORD_ID` seulement, refus privé sinon) publie dans le salon courant l'appel aux portraits,

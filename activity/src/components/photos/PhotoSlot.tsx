@@ -1,13 +1,30 @@
-import { ImagePlus, LoaderCircle, RefreshCw, UserRound } from 'lucide-react';
-import { useRef } from 'react';
+import { ImageOff, ImagePlus, LoaderCircle, RefreshCw, UserRound } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { MemberPhotoSlotView } from '../../../../src/features/member-photos/member-photos.types';
+import type { PhotoDisplay } from '../../lib/photo-review-readiness';
 import { usePrivateImage } from '../../lib/private-image';
 import type { Session } from '../../lib/session';
 
 export const ACCEPTED_PHOTO_TYPES = 'image/jpeg,image/png,image/webp';
 
-export function PrivatePhoto({ session, url, alt }: { session: Session; url: string | null; alt: string }) {
-  const source = usePrivateImage(session, url);
+interface PrivatePhotoProps {
+  session: Session;
+  url: string | null;
+  alt: string;
+  onDisplay?: (url: string, display: PhotoDisplay) => void;
+}
+
+export function PrivatePhoto({ session, url, alt, onDisplay }: PrivatePhotoProps) {
+  const image = usePrivateImage(session, url);
+  const [decoded, setDecoded] = useState<{ src: string; ok: boolean } | null>(null);
+  const src = image.status === 'ready' ? image.src : null;
+  const display: PhotoDisplay =
+    image.status !== 'ready' ? image.status : decoded?.src !== src ? 'loading' : decoded.ok ? 'shown' : 'error';
+
+  useEffect(() => {
+    if (url) onDisplay?.(url, display);
+  }, [url, display, onDisplay]);
+
   if (!url) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-white/[0.03] text-white/25">
@@ -15,7 +32,30 @@ export function PrivatePhoto({ session, url, alt }: { session: Session; url: str
       </div>
     );
   }
-  return source ? <img src={source} alt={alt} className="h-full w-full object-cover" draggable={false} /> : <div className="h-full w-full animate-pulse bg-white/[0.06]" />;
+  if (display === 'error') {
+    return (
+      <div data-testid="photo-unavailable" className="flex h-full w-full flex-col items-center justify-center gap-2 bg-white/[0.03] text-center text-xs text-white/45">
+        <ImageOff size={32} strokeWidth={1.5} />
+        Photo indisponible
+      </div>
+    );
+  }
+  return (
+    <div className="relative h-full w-full">
+      {display !== 'shown' && <div className="absolute inset-0 animate-pulse bg-white/[0.06]" />}
+      {src && (
+        <img
+          key={src}
+          src={src}
+          alt={alt}
+          className={`h-full w-full object-cover ${display === 'shown' ? '' : 'invisible'}`}
+          draggable={false}
+          onLoad={() => setDecoded({ src, ok: true })}
+          onError={() => setDecoded({ src, ok: false })}
+        />
+      )}
+    </div>
+  );
 }
 
 interface PhotoSlotProps {

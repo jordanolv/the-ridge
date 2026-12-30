@@ -1,7 +1,8 @@
-import { ArrowLeft, Check, X } from 'lucide-react';
+import { ArrowLeft, Check, RefreshCw, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { MemberPhotosReviewDetail, MemberPhotosReviewSummary } from '../../../../src/features/member-photos/member-photos.types';
 import { formatDate } from '../../lib/format';
+import { reviewReadiness, type PhotoDisplay } from '../../lib/photo-review-readiness';
 import { errorMessage, memberPhotosApi, type MemberPhotosApi } from '../../lib/member-photos-api';
 import type { Session } from '../../lib/session';
 import { useResource } from '../../lib/use-resource';
@@ -33,6 +34,12 @@ function ReviewDetail({ session, api, userId, onBack }: { session: Session; api:
   const [detail, setDetail] = useState<MemberPhotosReviewDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [displays, setDisplays] = useState<Record<string, PhotoDisplay>>({});
+  const [attempt, setAttempt] = useState(0);
+  const onDisplay = useCallback(
+    (url: string, display: PhotoDisplay) => setDisplays(current => (current[url] === display ? current : { ...current, [url]: display })),
+    [],
+  );
 
   useEffect(() => {
     if (resource.status === 'ready') setDetail(resource.data);
@@ -59,6 +66,9 @@ function ReviewDetail({ session, api, userId, onBack }: { session: Session; api:
 
   if (!detail) return <div className="flex flex-col gap-4">{back}{resource.status === 'error' ? <LoadFailure onRetry={reload} /> : <Skeleton className="h-64" />}</div>;
 
+  const urlOf = (slot: (typeof detail.slots)[number]) => (slot.photo ? api.reviewPhotoUrl(userId, slot.slot, slot.photo.version) : null);
+  const readiness = reviewReadiness(detail.slots.map(urlOf).filter((url): url is string => url !== null), displays);
+  const canDecide = !busy && readiness === 'ready';
   const canApprove = detail.photoCount >= 2 && detail.status !== 'approved';
 
   return (
@@ -78,9 +88,9 @@ function ReviewDetail({ session, api, userId, onBack }: { session: Session; api:
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
         {detail.slots.map(slot => (
-          <figure key={slot.slot} className="glass overflow-hidden">
+          <figure key={`${slot.slot}:${attempt}`} className="glass overflow-hidden">
             <div className="aspect-[4/5]">
-              <PrivatePhoto session={session} url={slot.photo ? api.reviewPhotoUrl(userId, slot.slot, slot.photo.version) : null} alt={`Photo ${slot.slot + 1} de ${detail.displayName}`} />
+              <PrivatePhoto session={session} url={urlOf(slot)} alt={`Photo ${slot.slot + 1} de ${detail.displayName}`} onDisplay={onDisplay} />
             </div>
             <figcaption className="p-3 text-xs text-white/50">
               Photo {slot.slot + 1}
@@ -89,10 +99,25 @@ function ReviewDetail({ session, api, userId, onBack }: { session: Session; api:
           </figure>
         ))}
       </div>
+      {readiness === 'broken' && (
+        <p role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300/30 bg-amber-300/10 px-4 py-2.5 text-sm text-amber-100">
+          Une photo n’a pas pu être affichée ou a changé : recharge la fiche avant de décider.
+          <button
+            type="button"
+            onClick={() => {
+              setAttempt(current => current + 1);
+              setDisplays({});
+              reload();
+            }}
+            className="inline-flex items-center gap-1.5 font-semibold underline-offset-2 hover:underline">
+            <RefreshCw size={14} /> Recharger
+          </button>
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          disabled={busy || !canApprove}
+          disabled={!canDecide || !canApprove}
           onClick={() => void act(() => api.decide(userId, 'approve', detail))}
           className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/80 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -100,7 +125,7 @@ function ReviewDetail({ session, api, userId, onBack }: { session: Session; api:
         </button>
         <button
           type="button"
-          disabled={busy || detail.status === 'rejected'}
+          disabled={!canDecide || detail.status === 'rejected'}
           onClick={() => void act(() => api.decide(userId, 'reject', detail))}
           className="inline-flex items-center gap-2 rounded-xl border border-rose-300/30 px-4 py-2 text-sm font-semibold text-rose-200 transition hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40"
         >
