@@ -1,14 +1,20 @@
-name: 📸 E2E Mes photos
+name: 📸 E2E Mon profil et Mes photos
 
 on:
   pull_request:
     branches: [dev, main]
     paths:
-      - 'activity/src/pages/MyPhotos.tsx'
+      - 'activity/src/pages/MyProfile.tsx'
+      - 'activity/src/pages/Tcg.tsx'
+      - 'activity/src/components/Navigation.tsx'
+      - 'activity/src/components/tcg/TcgComingSoon.tsx'
+      - 'activity/src/lib/my-profile-api.ts'
       - 'activity/src/components/photos/**'
       - 'activity/src/lib/member-photos-*.ts'
       - 'activity/src/lib/private-image.ts'
-      - 'activity/src/views/photos.view.tsx'
+      - 'activity/src/views/me.view.tsx'
+      - 'src/features/activity/views/me.view.ts'
+      - 'src/features/activity/my-profile.types.ts'
       - 'activity/e2e/member-photos.mjs'
       - 'src/features/member-photos/member-photos.types.ts'
       - '.github/workflows/e2e-member-photos.yml'
@@ -16,7 +22,7 @@ on:
 
 jobs:
   member-photos:
-    name: Mes photos (bureau + mobile, données fictives)
+    name: Mon profil et Mes photos (bureau + mobile, données fictives)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -44,7 +50,7 @@ jobs:
           cat vite.log
           exit 1
 
-      - name: Dépôt, remplacement, suppression et validation
+      - name: Mon profil, dépôt, remplacement, suppression et validation
         run: node e2e/member-photos.mjs
 
       - if: always()

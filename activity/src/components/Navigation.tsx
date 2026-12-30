@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Ellipsis, X } from 'lucide-react';
 import type { ActivityUser } from '../../../src/features/activity/activity.types';
+import { MY_PROFILE_VIEW_ID } from '../../../src/features/activity/views/me.view';
 import type { ActivityView } from '../views/view';
 import { Avatar } from './Avatar';
 import { DailyPill } from './daily/DailyPill';
@@ -51,24 +52,45 @@ export function Sidebar({ views, active, onSelect, user, unreadViews }: Navigati
         })}
       </nav>
 
-      <div className="flex items-center gap-2.5 border border-thieves-line bg-thieves-card p-2.5">
+      <ProfileLink user={user} active={active} onSelect={onSelect} className="gap-2.5 border p-2.5">
         <Avatar userId={user.id} name={user.displayName} size={36} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold">{user.displayName}</p>
           <p className="truncate font-mono text-xs text-thieves-muted">@{user.username}</p>
         </div>
-      </div>
+      </ProfileLink>
     </aside>
   );
 }
 
-export function TopBar({ user }: { user: ActivityUser }) {
+type ProfileLinkProps = Pick<NavigationProps, 'user' | 'active' | 'onSelect'> & { className: string; children: ReactNode };
+
+function ProfileLink({ user, active, onSelect, className, children }: ProfileLinkProps) {
+  const selected = active === MY_PROFILE_VIEW_ID;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(MY_PROFILE_VIEW_ID)}
+      aria-current={selected ? 'page' : undefined}
+      aria-label={`Mon profil : ${user.displayName}`}
+      title="Mon profil"
+      data-testid="my-profile-link"
+      className={`flex min-w-0 items-center text-left transition ${className} ${
+        selected ? 'border-thieves-sky bg-thieves-card shadow-[inset_3px_0_0_0_var(--color-thieves-sky)]' : 'border-thieves-line bg-thieves-card hover:border-thieves-sky/60'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function TopBar({ user, active, onSelect }: Pick<NavigationProps, 'user' | 'active' | 'onSelect'>) {
   return (
     <div data-testid="top-bar" className="thieves mb-4 flex items-center justify-end gap-2.5 md:mb-3">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5 md:hidden">
+      <ProfileLink user={user} active={active} onSelect={onSelect} className="flex-1 gap-2.5 border px-2 py-1.5 md:hidden">
         <Avatar userId={user.id} name={user.displayName} size={28} />
         <p className="min-w-0 truncate text-sm font-semibold">{user.displayName}</p>
-      </div>
+      </ProfileLink>
       <DailyPill />
     </div>
   );

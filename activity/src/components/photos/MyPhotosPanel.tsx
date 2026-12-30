@@ -1,17 +1,12 @@
 import { Ban, Camera, CircleUser, EyeOff, Glasses, Lock, ScanFace, ShieldCheck, Trash2, UsersRound } from 'lucide-react';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import type { MemberPhotosView } from '../../../src/features/member-photos/member-photos.types';
-import { PhotoReview } from '../components/photos/PhotoReview';
-import { PhotoSlot } from '../components/photos/PhotoSlot';
-import { PhotoStatusBadge } from '../components/photos/PhotoStatus';
-import { Card, CardTitle, LoadFailure, PageHeader, Segmented, Skeleton } from '../components/ui';
-import { errorMessage, memberPhotosApi } from '../lib/member-photos-api';
-import { normalizePhotoForUpload } from '../lib/member-photos-normalize';
-import type { Session } from '../lib/session';
-import { useResource } from '../lib/use-resource';
-import type { Navigate } from '../views/view';
-
-type Section = 'mine' | 'review';
+import { useMemo, useState, type ReactNode } from 'react';
+import type { MemberPhotosView } from '../../../../src/features/member-photos/member-photos.types';
+import { PhotoSlot } from './PhotoSlot';
+import { PhotoStatusBadge } from './PhotoStatus';
+import { Card, CardTitle } from '../ui';
+import { errorMessage, memberPhotosApi } from '../../lib/member-photos-api';
+import { normalizePhotoForUpload } from '../../lib/member-photos-normalize';
+import type { Session } from '../../lib/session';
 
 const GUIDELINES: { icon: ReactNode; text: string }[] = [
   { icon: <ScanFace size={16} />, text: 'Visage bien visible et net, de face ou presque' },
@@ -95,7 +90,7 @@ function DeleteAll({ disabled, onConfirm }: { disabled: boolean; onConfirm: () =
   );
 }
 
-function MinePanel({ session, view, onChange }: { session: Session; view: MemberPhotosView; onChange: (view: MemberPhotosView) => void }) {
+export function MyPhotosPanel({ session, view, onChange }: { session: Session; view: MemberPhotosView; onChange: (view: MemberPhotosView) => void }) {
   const api = useMemo(() => memberPhotosApi(session), [session]);
   const [busySlot, setBusySlot] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,42 +157,6 @@ function MinePanel({ session, view, onChange }: { session: Session; view: Member
         </p>
         <DeleteAll disabled={count === 0 || busySlot !== null} onConfirm={removeAll} />
       </div>
-    </div>
-  );
-}
-
-export function MyPhotos({ session, params, navigate }: { session: Session; params: Record<string, string>; navigate: Navigate }) {
-  const api = useMemo(() => memberPhotosApi(session), [session]);
-  const load = useCallback(() => api.view(), [api]);
-  const { resource, reload } = useResource(load);
-  const [override, setOverride] = useState<MemberPhotosView | null>(null);
-  const view = override ?? (resource.status === 'ready' ? resource.data : null);
-  const section: Section = view?.reviewer && params.section === 'review' ? 'review' : 'mine';
-
-  const tabs = view?.reviewer ? (
-    <Segmented<Section>
-      options={[
-        { id: 'mine', label: 'Mes photos' },
-        { id: 'review', label: 'Validation' },
-      ]}
-      value={section}
-      onChange={id => navigate('photos', id === 'review' ? { section: 'review' } : {})}
-    />
-  ) : undefined;
-
-  return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Mes photos" subtitle="Deux ou trois photos de toi, pour de futures cartes à ton image." aside={tabs} />
-      {resource.status === 'error' && !view && <LoadFailure onRetry={reload} />}
-      {!view && resource.status === 'loading' && (
-        <div className="grid gap-4 md:grid-cols-3">
-          {[0, 1, 2].map(index => (
-            <Skeleton key={index} className="aspect-[4/5]" />
-          ))}
-        </div>
-      )}
-      {view && section === 'mine' && <MinePanel session={session} view={view} onChange={setOverride} />}
-      {view && section === 'review' && <PhotoReview session={session} />}
     </div>
   );
 }

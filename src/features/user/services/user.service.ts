@@ -30,6 +30,12 @@ export class UserService {
     });
   }
 
+  static async updateBio(discordId: string, bio: string | null): Promise<boolean> {
+    const update = bio ? { $set: { bio } } : { $unset: { bio: 1 } };
+    const res = await UserModel.updateOne({ discordId }, update);
+    return res.matchedCount > 0;
+  }
+
   static async updateUser(discordId: string, updates: any) {
     return UserModel.findOneAndUpdate(
       { discordId },

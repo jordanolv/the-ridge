@@ -40,14 +40,18 @@ async function noHorizontalOverflow(page, label) {
   assert.ok(overflow <= 1, `${label} : débordement horizontal de ${overflow} px`);
 }
 
-async function openPhotos(context, query) {
+async function open(context, query, heading) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
-  await page.goto(`${BASE}/?view=photos${query}`);
-  await page.getByRole('heading', { name: 'Mes photos' }).waitFor({ timeout: 20_000 });
+  await page.goto(`${BASE}/?${query}`);
+  await page.getByRole('heading', { name: heading }).first().waitFor({ timeout: 20_000 });
   return { page, errors };
 }
+
+/** Le bouton Discord « Upload photo » (`activity:open:photos`) lance la même cible que `?view=photos`. */
+const openPhotos = (context, query) => open(context, `view=photos${query}`, 'Mes photos');
+const openReview = context => open(context, 'view=me&section=review&as=reviewer', 'Grimpeur');
 
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
@@ -55,14 +59,45 @@ const browser = await chromium.launch();
 try {
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'fr-FR' });
 
+  const home = await open(desktop, 'view=home', 'Grimpeur');
+  assert.equal(await home.page.getByRole('navigation').getByRole('button', { name: 'Mes photos' }).count(), 0);
+  const profileLink = home.page.getByTestId('my-profile-link').first();
+  assert.equal(await profileLink.evaluate(node => getComputedStyle(node).cursor), 'pointer');
+  await profileLink.click();
+  await home.page.getByRole('tab', { name: /Ma bio/ }).waitFor();
+  assert.equal(await profileLink.getAttribute('aria-current'), 'page');
+  assert.equal(await home.page.getByRole('tab', { name: /Validation/ }).count(), 0);
+  const bio = home.page.getByLabel('Quelques mots affichés sur ta carte /me');
+  await bio.fill('Toujours partant pour une cordée');
+  await home.page.getByRole('button', { name: 'Enregistrer' }).click();
+  await home.page.getByRole('status').filter({ hasText: 'Bio enregistrée' }).waitFor();
+  await capture(home.page, 'mon-profil-bio-bureau');
+  await home.page.getByRole('tab', { name: /Comptes & perso/ }).click();
+  await home.page.getByTestId('epic-account').waitFor();
+  await home.page.getByRole('button', { name: 'Changer dans l’inventaire' }).waitFor();
+  await capture(home.page, 'mon-profil-comptes-bureau');
+  assert.deepEqual(home.errors, []);
+  step('Mon profil : ouvert par le pseudo, absent du menu, bio enregistrée, comptes et perso');
+
+  const soon = await open(desktop, 'view=tcg&tcg=soon', 'Ridge TCG');
+  await soon.page.getByTestId('tcg-coming-soon').waitFor();
+  assert.equal(await soon.page.getByRole('tab', { name: /Boosters|Album|Échanges/ }).count(), 0);
+  await capture(soon.page, 'tcg-bientot-bureau');
+  await soon.page.getByRole('button', { name: 'Déposer mes portraits' }).click();
+  await soon.page.getByRole('heading', { name: 'Mes photos' }).waitFor();
+  assert.equal(await soon.page.getByRole('tab', { name: /Mes photos/, selected: true }).count(), 1);
+  assert.deepEqual(soon.errors, []);
+  step('Ridge TCG fermé : écran « Bientôt disponible », raccourci vers Mon profil → Mes photos');
+
   const member = await openPhotos(desktop, '');
+  assert.equal(await member.page.getByRole('tab', { name: /Mes photos/, selected: true }).count(), 1);
   await slot(member.page, 0).locator('img').waitFor();
-  assert.equal(await member.page.getByRole('button', { name: 'Validation' }).count(), 0);
+  assert.equal(await member.page.getByRole('tab', { name: /Validation/ }).count(), 0);
   assert.ok(await member.page.getByText('Rien n’est publié ni généré').isVisible());
   assert.ok(await member.page.getByText('Aucune photo de groupe').isVisible());
   assert.equal(await status(member.page).textContent(), 'En attente de validation');
   await capture(member.page, 'mes-photos-bureau');
-  step('bureau : consignes, 2 photos fictives, pas d’onglet Validation pour un membre');
+  step('lien « Upload photo » : Mon profil sur Mes photos, consignes, 2 photos fictives, pas d’onglet Validation pour un membre');
 
   await slot(member.page, 2).locator('input[type=file]').setInputFiles(await fakePhoto(member.page, 400, 400, 20));
   await member.page.getByRole('alert').filter({ hasText: 'trop petite' }).waitFor();
@@ -84,7 +119,7 @@ try {
   assert.deepEqual(member.errors, []);
   step('« Supprimer mes photos » vide les trois emplacements');
 
-  const reviewer = await openPhotos(desktop, '&as=reviewer&section=review');
+  const reviewer = await openReview(desktop);
   await capture(reviewer.page, 'validation-liste-bureau');
   await reviewer.page.getByText('Camille (fictif)').click();
   await reviewer.page.getByRole('button', { name: 'Valider' }).click();
@@ -100,9 +135,10 @@ try {
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'fr-FR' });
   const phone = await openPhotos(mobile, '');
   await slot(phone.page, 0).locator('img').waitFor();
+  assert.equal(await phone.page.getByTestId('top-bar').getByTestId('my-profile-link').getAttribute('aria-current'), 'page');
   await noHorizontalOverflow(phone.page, 'mobile');
   await capture(phone.page, 'mes-photos-mobile');
-  const phoneReview = await openPhotos(mobile, '&as=reviewer&section=review');
+  const phoneReview = await openReview(mobile);
   await phoneReview.page.getByText('Noé (fictif)').click();
   await phoneReview.page.getByRole('button', { name: 'Refuser' }).waitFor();
   await noHorizontalOverflow(phoneReview.page, 'validation mobile');

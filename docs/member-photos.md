@@ -1,8 +1,8 @@
 # Mes photos — exploitation
 
-Page Activity *📸 Mes photos* : chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables), les voit et peut
+Section *📸 Mes photos* de **Mon profil** dans l'Activity (clic sur son pseudo) : chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables), les voit et peut
 tout supprimer. Les photos serviront plus tard aux cartes TCG à son image ; **rien n'est publié ni généré dans cette
-version**, rien ne part sur Discord. Seul Jordan (`OWNER_DISCORD_ID`) voit l'onglet *Validation* (Valider / Refuser).
+version**, rien ne part sur Discord. Seul Jordan (`OWNER_DISCORD_ID`) voit le sous-onglet *Validation* de Mon profil (Valider / Refuser).
 
 Ce document s'adresse à DevOps : toute intervention sur le VPS, les secrets, les volumes ou Dokploy passe par lui.
 
@@ -120,7 +120,7 @@ npx vite --host 127.0.0.1 --port 5173 --strictPort &
 node e2e/member-photos.mjs                 # captures dans activity/e2e-shots/
 ```
 
-Aperçu manuel hors Discord : `?view=photos` (membre), `?view=photos&as=reviewer&section=review` (validation).
+Aperçu manuel hors Discord : `?view=photos` (membre, ouvre Mon profil sur Mes photos), `?view=me&section=review&as=reviewer` (validation).
 
 Jordan teste directement en production, après accord séparé. Aucune étape sur le bot de dev.
 
@@ -135,9 +135,9 @@ Jordan teste directement en production, après accord séparé. Aucune étape su
 5. Vérifier après redéploiement :
    - pas de ligne « `[Mes photos] PHOTOS_DIR absent ou inaccessible` » dans les logs du conteneur ;
    - dans le conteneur, `ls -ld /data/member-photos` et `stat -c '%U:%G %a' /data/member-photos` → `root:root 700` ;
-   - Jordan ouvre *Mes photos* : pas de bandeau « pas encore ouvert », dépôt d'une photo, fichier présent sous
+   - Jordan ouvre *Mon profil → Mes photos* : pas de bandeau « pas encore ouvert », dépôt d'une photo, fichier présent sous
      `/srv/the-ridge-photos/<son pseudo>__<son ID Discord>/` ;
-   - onglet *Validation* visible pour Jordan seulement ;
+   - sous-onglet *Validation* visible pour Jordan seulement ;
    - nouveau redéploiement : la photo est toujours là (montage persistant) ;
    - « Supprimer mes photos » : le dossier du membre disparaît.
 6. Activer la sauvegarde locale et restic.
@@ -153,7 +153,7 @@ configuration sauvegardée, retirer `PHOTOS_DIR` et le montage. Le dossier `/srv
 
 `/annonce-photos` publie, dans le salon où elle est lancée, un embed qui invite les membres à envoyer 2 à 3 portraits nets
 et individuels, rappelle la confidentialité et porte un seul bouton **Upload photo** (`activity:open:photos`). Chaque
-membre qui clique ouvre *Mes photos* dans sa propre session Activity (intention de lancement enregistrée pour lui seul).
+membre qui clique ouvre *Mon profil → Mes photos* dans sa propre session Activity (intention de lancement enregistrée pour lui seul).
 L'embed ne mentionne personne (`allowedMentions` vide) et ne contient aucune photo.
 
 - Réservée à `OWNER_DISCORD_ID` : tout autre compte, ou tout le monde si la variable est vide, reçoit un refus privé et
