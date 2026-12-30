@@ -845,5 +845,89 @@
         ]
       }
     ]
+  },
+  {
+    "version": "2.0.0",
+    "timestamp": 1798650000,
+    "sections": [
+      {
+        "type": "new",
+        "blocks": [
+          {
+            "title": "🚗 Arène Rocket League",
+            "items": [
+              "Des **tournois Rocket League simulés** sur le serveur : groupes, rondes suisses, élimination simple ou double",
+              "Une **catégorie Discord dédiée** par édition, avec un **programme lisible** et **un message de replays par journée**",
+              "Les **replays en 3D alpine (720p)** se regardent directement dans l’Activity",
+              "**Anti-spoiler** : les scores sont masqués par défaut, révélables en privé à la demande, puis affichés publiquement 24 h plus tard"
+            ]
+          },
+          {
+            "title": "🧗 Ascension",
+            "items": [
+              "Nouveau **jeu d’escalade chronométré** plein écran dans l’Activity : 3 montagnes et ton personnage mémorisé",
+              "Prises au clavier `ZQSD`/`WASD`, **jeté** à `Espace`, glissades et combos — une erreur ajoute du temps au chrono",
+              "Un **classement dédié** et un bloc **Records Ascension** dans Le Refuge"
+            ]
+          },
+          {
+            "title": "🧭 Expédition",
+            "items": [
+              "**Expédition remplace Peak Hunters** : départs directement depuis **Le Refuge** et annonce au retour",
+              "Toutes les **collections de montagnes existantes sont conservées**"
+            ]
+          },
+          {
+            "title": "👤 Mon profil",
+            "items": [
+              "Clique sur **ton pseudo** dans l’Activity pour éditer ta **bio `/me`**, gérer tes **photos privées** et retrouver tes infos perso au même endroit"
+            ]
+          },
+          {
+            "title": "🖼️ Design de carte 2026",
+            "items": [
+              "Nouveau **design permanent** disponible dans la **Boutique**, conservé à vie dans ton inventaire",
+              "Il s’applique sur tes cartes `/me` et `/rl`"
+            ]
+          },
+          {
+            "title": "🃏 Ridge TCG — Bientôt disponible",
+            "items": [
+              "Les **cartes à collectionner à l’image des membres** arrivent très vite",
+              "Tu peux déjà déposer tes portraits dans **Mon profil → Mes photos** pour faire partie de la **première série**"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "update",
+        "blocks": [
+          {
+            "title": "🎨 Nouvelle identité visuelle",
+            "items": [
+              "Refonte graphique **bleu nuit / alpine** sur toute l’Activity, les bannières Discord et les images `/me` et `/rl`, plus lisibles sur mobile",
+              "**Inventaire en glisser-déposer** pour ranger et équiper thèmes et rôles colorés"
+            ]
+          },
+          {
+            "title": "🏕️ Le Refuge revisité",
+            "items": [
+              "Panneau condensé (**Chalet** & **Topo du jour**) mis à jour sur place",
+              "**Bannière de solde** avec accès à la **Boutique**",
+              "Bouton **Mes rôles** en libre-service et menu **« Accéder à un univers… »**"
+            ]
+          },
+          {
+            "title": "🎲 Jeux Discord plus propres et fluides",
+            "items": [
+              "Le nom du salon `#jeux` change selon le **jeu en cours** et sa progression",
+              "**Bingo** en tableau unique mis à jour en direct, avec le bouton **🎲 Aléatoire** en un clic et les messages de saisie effacés automatiquement",
+              "**Avalanche** : chaque grimpeur est numéroté et les participations sont supprimées automatiquement",
+              "Les **confirmations éphémères** remplacent la question puis disparaissent toutes seules"
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]
