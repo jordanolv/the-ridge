@@ -307,6 +307,24 @@ export class UserMountainsRepository {
     ]);
   }
 
+  static async collectionRanking(): Promise<{ userId: string; total: number; byRarity: Record<MountainRarity, number> }[]> {
+    const docs = await UserMountainsModel.find(
+      { 'unlockedMountains.0': { $exists: true } },
+      { _id: 0, userId: 1, 'unlockedMountains.rarity': 1 },
+    ).lean();
+    return docs
+      .map(doc => {
+        const byRarity: Record<MountainRarity, number> = { legendary: 0, epic: 0, rare: 0, common: 0 };
+        for (const mountain of doc.unlockedMountains ?? []) {
+          const rarity = (mountain.rarity as MountainRarity | undefined) ?? 'common';
+          if (rarity in byRarity) byRarity[rarity] += 1;
+        }
+        return { userId: doc.userId, total: doc.unlockedMountains?.length ?? 0, byRarity };
+      })
+      .filter(entry => entry.total > 0)
+      .sort((a, b) => b.total - a.total || a.userId.localeCompare(b.userId));
+  }
+
   /** Membres concernés par une conversion : un stock non nul, au moins une montagne, ou déjà convertis avec ce reçu. */
   static async conversionCandidates(receipt: string): Promise<MemberStockRow[]> {
     const counts = Object.fromEntries(STOCK_FIELDS.map(field => [field, { $max: [0, { $ifNull: [`$${field}`, 0] }] }]));

@@ -908,8 +908,8 @@ suppression logique en base, salons dédiés et catégorie vide effacés, repris
 
 ## Bannières (`assets/banners/`, `src/shared/discord/banners.ts`)
 
-Dix JPEG 1200×360 validés par la direction artistique, copiés tels quels : ne pas les retoucher ni en ajouter
-sans elle. `daily` est rendu dans le même gabarit par `scripts/render-daily-banner.ts` (papier, étiquette bleue,
+Onze JPEG 1200×360 validés par la direction artistique, copiés tels quels : ne pas les retoucher ni en ajouter
+sans elle. `daily` (`scripts/render-daily-banner.ts`) et `leaderboard` (`scripts/render-leaderboard-banner.ts`) sont rendus dans le même gabarit (papier, étiquette bleue,
 titre Anton, sommet) : relancer le script plutôt que retoucher le JPEG. Chacun n'apparaît qu'à un endroit, en tête du message :
 
 | Bannière | Où |
@@ -920,6 +920,7 @@ titre Anton, sommet) : relancer le script plutôt que retoucher le JPEG. Chacun 
 | `champions` | premier bloc du récap du lundi |
 | `arene` | palmarès d'une édition de l'Arène, rien d'autre |
 | `daily` | carte du daily (`/daily` et bouton Daily du Refuge) ; jamais sur la version courte « déjà récupéré » ni sur l'écho public |
+| `leaderboard` | classement interactif (`/leaderboard` et bouton Classement du Refuge) ; jamais sur l'écho public |
 | `bienvenue`, `reglement`, `roles`, `gaming` | `/send-embeds` : embed image séparé avant la section (`bannerId` dans `infos.json`) |
 
 - Jointes au message (`attachment://<id>-<empreinte>.jpg`, galerie de médias en tête du conteneur) : l'empreinte change

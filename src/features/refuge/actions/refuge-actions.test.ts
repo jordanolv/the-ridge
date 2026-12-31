@@ -223,6 +223,34 @@ test('classement (Components V2) : la mention du partage s ajoute en bas de la r
   assert.equal(note.flags, MessageFlags.IsComponentsV2);
 });
 
+test('écho du classement : sans bannière jointe, boutons contextuels allégés et transmission des réglages', async () => {
+  const seen: { inThread: boolean; contextual: boolean }[] = [];
+  const rowsOf = (components: unknown) => ((components ?? []) as unknown[]).filter((c): c is ActionRowBuilder<ButtonBuilder> => c instanceof ActionRowBuilder);
+
+  const on = harness({
+    contextual: true,
+    sources: {
+      leaderboard: async (requester, settings) => {
+        seen.push({ inThread: requester.inThread, contextual: settings.contextualButtonsEnabled });
+        return {
+          reply: { components: [container('Classement interactif')], files: [picture()], componentsV2: true },
+          share: { components: [container('Classement public')], componentsV2: true },
+        };
+      },
+    },
+  });
+  await on.click('leaderboard');
+  assert.deepEqual(seen, [{ inThread: false, contextual: true }]);
+  const [post] = on.publisher.in(ACTIVITY_CHANNEL);
+  assert.equal(post.message.files, undefined);
+  assert.deepEqual(buttonIdsOf(rowsOf(post.message.components)), ['refuge:action:leaderboard', 'activity:open:leaderboards']);
+
+  const thread = harness({ contextual: true });
+  thread.publisher.threads.add(ACTIVITY_CHANNEL);
+  await thread.click('leaderboard');
+  assert.deepEqual(buttonIdsOf(rowsOf(thread.publisher.in(ACTIVITY_CHANNEL)[0].message.components)), ['refuge:action:leaderboard']);
+});
+
 test('solde, tournois et daily ordinaire restent privés avec les échos par défaut', async () => {
   const h = harness({ config: refugeConfigWith(enableAllActions) });
   await h.click('balance');

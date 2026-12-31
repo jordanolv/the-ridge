@@ -133,6 +133,17 @@ export interface PeakHuntersCollectionEntry {
   unlockedAt: Date | null;
 }
 
+export interface PeakHuntersRankEntry {
+  userId: string;
+  total: number;
+  byRarity: Record<MountainRarity, number>;
+}
+
+export interface PeakHuntersRanking {
+  totalMountains: number;
+  entries: PeakHuntersRankEntry[];
+}
+
 export interface PeakHuntersOpenPackOptions {
   origin?: PackOrigin;
   idempotency?: { openingId: string; requestId: string };
@@ -161,6 +172,7 @@ export interface PeakHuntersGateway {
   fragmentsPerExpedition(): number;
   dailyUnlockSeconds(): number;
   totalMountains(): number;
+  collectionRanking(): Promise<PeakHuntersRanking>;
   mountainById(id: string): PeakHuntersMountain | undefined;
   userCollection(userId: string): Promise<PeakHuntersCollectionEntry[]>;
   /** `true` si la montagne entre dans la collection, `false` si elle y était déjà : un rejeu ne pousse rien. */

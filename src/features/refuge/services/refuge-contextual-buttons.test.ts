@@ -31,12 +31,13 @@ const row = (...customIds: string[]) => new ActionRowBuilder<ButtonBuilder>().ad
 const rowIds = (rows: ActionRowBuilder<ButtonBuilder>[]) => rows.map(r => r.components.map(b => (b.toJSON() as APIButtonComponentWithCustomId).custom_id));
 
 const SERVER_IDS = ['refuge:action:profile', 'refuge:action:leaderboard', 'activity:open:home'];
+const LEADERBOARD_IDS = ['refuge:action:leaderboard', 'activity:open:leaderboards'];
 const DAILY_IDS = ['activity:open:home', 'activity:open:inventory', 'activity:open:shop'];
 const RL_IDS = ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard', 'activity:open:rocket-league'];
 
 test('jeux de boutons par publication : profil, classement, ranks RL, podium, boutique, tournois, collection, daily', () => {
   assert.deepEqual(ids('profile'), SERVER_IDS);
-  assert.deepEqual(ids('leaderboard'), SERVER_IDS);
+  assert.deepEqual(ids('leaderboard'), LEADERBOARD_IDS);
   for (const publication of ['rl-rank', 'rl-leaderboard', 'rl-podium'] as const) assert.deepEqual(ids(publication), RL_IDS, publication);
   assert.deepEqual(ids('rl-shop'), ['refuge:action:rl-rank', 'activity:open:rocket-league']);
   assert.deepEqual(ids('rl-tournament'), ['activity:open:rocket-league']);
@@ -54,6 +55,7 @@ test('boutique retirée du panneau : pas de bouton Boutique sous le daily, le re
 test('libellés attendus sous les cartes', () => {
   const labels = (publication: ContextualPublication) => contextualButtons(publication, settingsWith(), OUTSIDE).map(b => `${b.emoji} ${b.label}`);
   assert.deepEqual(labels('profile'), ['👤 Mon profil', '🏆 Classement', '🚀 Ouvrir The Ridge']);
+  assert.deepEqual(labels('leaderboard'), ['🏆 Classement', '📊 Classements (app)']);
   assert.deepEqual(labels('rl-rank'), ['🚗 Mon rank', '📊 Classement RL', '📱 Espace RL (app)']);
   assert.deepEqual(labels('collection'), ['📦 Ouvrir un booster', '🃏 Ma collection']);
   assert.deepEqual(labels('expedition'), ['🏔️ Partir en expédition']);
@@ -110,7 +112,7 @@ test('les boutons imbriqués d une carte Components V2 comptent aussi pour les d
     .addTextDisplayComponents(new TextDisplayBuilder().setContent('Classement'))
     .addActionRowComponents(row('refuge:action:leaderboard'));
   const rows = contextualRows([card], contextualButtons('leaderboard', settingsWith(), OUTSIDE));
-  assert.deepEqual(rowIds(rows), [['refuge:action:profile', 'activity:open:home']]);
+  assert.deepEqual(rowIds(rows), [['activity:open:leaderboards']]);
 });
 
 test('écho public : boutons selon l action, rien pour celles sans carte à refaire', () => {
@@ -118,7 +120,8 @@ test('écho public : boutons selon l action, rien pour celles sans carte à refa
   const echoIds = (key: (typeof REFUGE_ACTION_KEYS)[number], inThread = false) =>
     rowIds(contextualEchoRows({ key, settings, inThread, existing: [] }) as ActionRowBuilder<ButtonBuilder>[]).flat();
   assert.deepEqual(echoIds('profile'), SERVER_IDS);
-  assert.deepEqual(echoIds('leaderboard'), SERVER_IDS);
+  assert.deepEqual(echoIds('leaderboard'), LEADERBOARD_IDS);
+  assert.deepEqual(echoIds('leaderboard', true), ['refuge:action:leaderboard']);
   assert.deepEqual(echoIds('rl-rank'), RL_IDS);
   assert.deepEqual(echoIds('rl-leaderboard', true), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard']);
   assert.deepEqual(echoIds('rl-tournaments'), ['activity:open:rocket-league']);

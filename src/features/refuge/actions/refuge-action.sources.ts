@@ -43,7 +43,7 @@ export interface RefugeActionSources {
   claimDaily(requester: RefugeRequester, settings: RefugeSettings): Promise<DailyClaim>;
   roles(requester: RefugeRequester): Promise<RolesOutcome>;
   expedition(requester: RefugeRequester): Promise<ExpiringCard>;
-  leaderboard(requester: RefugeRequester): Promise<SharedCards>;
+  leaderboard(requester: RefugeRequester, settings: RefugeSettings): Promise<SharedCards>;
   rlRank(requester: RefugeRequester): Promise<RlCards>;
   rlLeaderboard(requester: RefugeRequester): Promise<RlCards>;
   rlTournaments(requester: RefugeRequester): Promise<RefugeCard>;
