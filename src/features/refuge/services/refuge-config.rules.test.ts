@@ -29,7 +29,7 @@ test('valeurs par défaut du ticket', () => {
   assert.ok(settings.sections.every(s => s.enabled));
   assert.deepEqual(
     Object.fromEntries(Object.entries(settings.actions).map(([key, rule]) => [key, rule.publicEcho])),
-    { profile: 'always', balance: 'always', daily: 'milestone_only', roles: 'off', expedition: 'off', leaderboard: 'always', 'rl-rank': 'always', 'rl-leaderboard': 'always', 'rl-tournaments': 'off' },
+    { profile: 'always', balance: 'always', daily: 'always', roles: 'off', expedition: 'off', leaderboard: 'always', 'rl-rank': 'always', 'rl-leaderboard': 'always', 'rl-tournaments': 'always' },
   );
   assert.ok(Object.values(settings.actions).every(rule => rule.cooldownSeconds === 300));
   assert.deepEqual(
@@ -51,7 +51,7 @@ test('valeurs par défaut du ticket', () => {
 test('un patch partiel ne touche que ce qu’il nomme', () => {
   const next = valueOf({ actions: { daily: { cooldownSeconds: 0 } }, rocketLeagueChannelId: CHANNEL_RL });
   assert.equal(next.actions.daily.cooldownSeconds, 0);
-  assert.equal(next.actions.daily.publicEcho, 'milestone_only');
+  assert.equal(next.actions.daily.publicEcho, 'always');
   assert.equal(next.rocketLeagueChannelId, CHANNEL_RL);
   assert.equal(next.panelChannelId, null);
 });

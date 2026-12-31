@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, TextDisplayBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, EmbedBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder } from 'discord.js';
 import { DEFAULT_COLOR } from '../../../shared/constants';
 import { getBranding } from '../../../shared/config/branding';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
@@ -41,6 +41,8 @@ export function announcementText(tournament: StoredTournament): string {
 
 export const UPCOMING_SHOWN_MAX = 5;
 const UPCOMING_DESCRIPTION_MAX = 4096;
+/** Plafond Discord V2 = 4000 caractères cumulés sur les TextDisplay : garde une marge pour le titre, le pied et l'en-tête d'écho. */
+export const UPCOMING_V2_BODY_MAX = 3600;
 export const NO_UPCOMING_TOURNAMENT = 'Aucun tournoi Rocket League à venir pour le moment : les annonces arrivent 30 minutes avant le début.';
 
 function upcomingBlock(tournament: StoredTournament, guildId: string): string {
@@ -51,18 +53,37 @@ function upcomingBlock(tournament: StoredTournament, guildId: string): string {
   return announcementText(tournament) + link;
 }
 
-export function upcomingTournamentsEmbed(tournaments: StoredTournament[], guildId: string): EmbedBuilder {
+function upcomingBlocks(tournaments: StoredTournament[], guildId: string, maxLength: number): string[] {
   const blocks: string[] = [];
   for (const tournament of tournaments.slice(0, UPCOMING_SHOWN_MAX)) {
     const block = upcomingBlock(tournament, guildId);
-    if ([...blocks, block].join('\n\n').length > UPCOMING_DESCRIPTION_MAX) break;
+    if ([...blocks, block].join('\n\n').length > maxLength) {
+      if (blocks.length === 0) blocks.push(`${block.slice(0, Math.max(0, maxLength - 1))}…`);
+      break;
+    }
     blocks.push(block);
   }
+  return blocks;
+}
+
+export function upcomingTournamentsEmbed(tournaments: StoredTournament[], guildId: string): EmbedBuilder {
+  const blocks = upcomingBlocks(tournaments, guildId, UPCOMING_DESCRIPTION_MAX);
   return new EmbedBuilder()
     .setColor(Number.parseInt(DEFAULT_COLOR.slice(1), 16))
     .setTitle('🏅 Prochains tournois Rocket League')
     .setDescription(blocks.length ? blocks.join('\n\n') : NO_UPCOMING_TOURNAMENT)
     .setFooter({ text: `${getBranding().brandName} · Tournois Rocket League` });
+}
+
+export function upcomingTournamentsCard(tournaments: StoredTournament[], guildId: string): ContainerBuilder {
+  const blocks = upcomingBlocks(tournaments, guildId, UPCOMING_V2_BODY_MAX);
+  const body = blocks.length ? blocks.join('\n\n') : NO_UPCOMING_TOURNAMENT;
+  return new ContainerBuilder()
+    .setAccentColor(Number.parseInt(DEFAULT_COLOR.slice(1), 16))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## 🏅 Prochains tournois Rocket League'))
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(body))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${getBranding().brandName} · Tournois Rocket League`));
 }
 
 export function tournamentComponents(

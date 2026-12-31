@@ -20,6 +20,7 @@ import {
   updateMemberRentalVariant,
   writeMemberCardTheme,
 } from '../../../shared/inventory/member-inventory';
+import { publishActivityDailyEcho } from '../../../shared/refuge/activity-daily-echo';
 import { ActivityInventoryLayoutRepository } from '../repositories/activity-inventory-layout.repository';
 import type { ActivityInventoryDeps } from './activity-inventory';
 
@@ -47,6 +48,7 @@ export function inventoryDeps(client: BotClient): ActivityInventoryDeps {
     },
     readDailyStatus: (userId, now) => readMemberDailyStatus(userId, now),
     claimDaily: (userId, displayName) => claimMemberDaily(userId, displayName),
+    publishDailyEcho: (userId, execution) => publishActivityDailyEcho(getGuildId(), userId, execution),
     readStock: userId => readMemberStock(userId),
     readRentals: (userId, now) => readMemberRentals(userId, now),
     findActiveRental: (userId, itemId, now) => findActiveMemberRental(userId, itemId, now),
