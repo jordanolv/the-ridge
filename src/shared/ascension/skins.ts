@@ -14,7 +14,7 @@ export interface ClimberLook {
   hair: string;
   accessory: Accessory;
   accent: string;
-  beacon?: boolean;
+  outfit?: 'alpine-armor';
 }
 
 export interface AscensionCharacter {
@@ -34,7 +34,7 @@ export const ARMOR_SKIN: AscensionSkin = {
   name: 'Armure rouge',
   price: null,
   motto: 'Sous la neige, le cœur de la montagne.',
-  look: { jacket: '#bd2434', jacketShade: '#74152d', pants: '#38223d', boots: '#90232b', pack: '#e5a436', headwear: 'helmet', headColor: '#f5bc41', rope: '#7df9ff', skin: '#bd805e', hair: '#291c2c', accessory: 'goggles', accent: '#36edff', beacon: true },
+  look: { jacket: '#bd2434', jacketShade: '#74152d', pants: '#38223d', boots: '#90232b', pack: '#e5a436', headwear: 'helmet', headColor: '#f5bc41', rope: '#7df9ff', skin: '#bd805e', hair: '#291c2c', accessory: 'goggles', accent: '#36edff', outfit: 'alpine-armor' },
 };
 
 export const SKINS: readonly AscensionSkin[] = [ARMOR_SKIN];
