@@ -42,6 +42,7 @@ test('jeux de boutons par publication : profil, classement, ranks RL, podium, bo
   assert.deepEqual(ids('rl-tournament'), ['activity:open:rocket-league']);
   assert.deepEqual(ids('collection'), ['activity:open:packs', 'activity:open:collection']);
   assert.deepEqual(ids('daily'), DAILY_IDS);
+  assert.deepEqual(ids('expedition'), ['refuge:action:expedition']);
 });
 
 test('boutique retirée du panneau : pas de bouton Boutique sous le daily, le reste ne bouge pas', () => {
@@ -55,6 +56,7 @@ test('libellés attendus sous les cartes', () => {
   assert.deepEqual(labels('profile'), ['👤 Mon profil', '🏆 Classement', '🚀 Ouvrir The Ridge']);
   assert.deepEqual(labels('rl-rank'), ['🚗 Mon rank', '📊 Classement RL', '📱 Espace RL (app)']);
   assert.deepEqual(labels('collection'), ['📦 Ouvrir un booster', '🃏 Ma collection']);
+  assert.deepEqual(labels('expedition'), ['🏔️ Partir en expédition']);
 });
 
 test('option du dashboard coupée : aucun bouton ajouté, les boutons métier restent intacts', () => {
@@ -75,6 +77,7 @@ test('une action désactivée au dashboard ne donne pas de bouton', () => {
 test('dans un fil, les boutons d Activity sont retirés, les actions restent', () => {
   assert.deepEqual(ids('rl-rank', settingsWith(), { inThread: true }), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard']);
   assert.deepEqual(ids('collection', settingsWith(), { inThread: true }), []);
+  assert.deepEqual(ids('expedition', settingsWith(), { inThread: true }), ['refuge:action:expedition']);
 });
 
 test('limites Discord : customId <= 100, <= 5 boutons par ligne, jamais plus de 5 lignes', () => {

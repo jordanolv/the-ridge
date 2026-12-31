@@ -11,6 +11,8 @@ import { ShopSection } from '../components/rocket-league/ShopSection';
 import { TournamentsSection } from '../components/rocket-league/TournamentsSection';
 import { Badge, LoadFailure, PageHeader, Segmented, Skeleton } from '../components/ui';
 import { arenaTarget } from '../lib/arena-disciplines';
+import { useArenaSpotlights } from '../lib/arena-live';
+import { hasArenaSpotlight } from '../lib/arena-live-label';
 import { fetchRocketLeague, registerRlTournament } from '../lib/rocket-league-api';
 import type { Session } from '../lib/session';
 import { useResource } from '../lib/use-resource';
@@ -59,6 +61,9 @@ export function RocketLeague({ session, myId, params, navigate }: { session: Ses
 
   const { resource, reload } = useResource(load);
   const data = override ?? (resource.status === 'ready' ? resource.data : null);
+  const { spotlights, refresh: refreshArena } = useArenaSpotlights();
+  useEffect(refreshArena, [refreshArena]);
+  const arenaVisible = hasArenaSpotlight(spotlights, 'rocket-league');
 
   const handleTournamentAction = useCallback(
     async (tournamentId: string, action: RlTournamentAction): Promise<RlRegistrationResponse> => {
@@ -163,7 +168,7 @@ export function RocketLeague({ session, myId, params, navigate }: { session: Ses
           {section === 'shop' && <ShopSection shop={data.shop} />}
         </div>
       )}
-      <ArenaLink navigate={navigate} />
+      {arenaVisible && <ArenaLink navigate={navigate} />}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { refugeActionButtonId } from '../refuge-action-id';
 import type { RefugeActionKey, RefugeActivityButtonKey, RefugeSettings } from '../refuge.types';
 import type { EchoComponents } from './refuge-echo.service';
 
-export const CONTEXTUAL_PUBLICATIONS = ['profile', 'leaderboard', 'rl-rank', 'rl-leaderboard', 'rl-podium', 'rl-shop', 'rl-tournament', 'collection', 'daily'] as const;
+export const CONTEXTUAL_PUBLICATIONS = ['profile', 'leaderboard', 'rl-rank', 'rl-leaderboard', 'rl-podium', 'rl-shop', 'rl-tournament', 'collection', 'daily', 'expedition'] as const;
 export type ContextualPublication = (typeof CONTEXTUAL_PUBLICATIONS)[number];
 
 export const DISCORD_LIMITS = { buttonsPerRow: 5, actionRows: 5, customIdLength: 100 } as const;
@@ -52,6 +52,7 @@ export const CONTEXTUAL_BUTTONS: Record<ContextualPublication, readonly Contextu
   'rl-tournament': [OPEN_RL],
   collection: [activity('packs', '📦', 'Ouvrir un booster'), activity('collection', '🃏', 'Ma collection')],
   daily: DAILY_CARD,
+  expedition: [action('expedition', '🏔️', 'Partir en expédition')],
 };
 
 export const ECHO_PUBLICATIONS: Partial<Record<RefugeActionKey, ContextualPublication>> = {
