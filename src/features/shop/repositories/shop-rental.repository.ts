@@ -1,4 +1,5 @@
 import ShopRentalModel, { IShopRental } from '../models/shop-rental.model';
+import { nextExpiry } from '../services/rental-expiry';
 
 export class ShopRentalRepository {
   static async findExpired(now = new Date()): Promise<IShopRental[]> {
@@ -22,19 +23,17 @@ export class ShopRentalRepository {
   }
 
   static async extend(userId: string, itemId: string, variantId: string | undefined, days: number): Promise<Date> {
-    const rental = await ShopRentalModel.findOneAndUpdate(
+    const current = await ShopRentalModel.findOne({ userId, itemId });
+    const expiresAt = nextExpiry(current?.expiresAt, new Date(), days);
+    await ShopRentalModel.updateOne(
       { userId, itemId },
-      [{ $set: {
-        variantId: { $literal: variantId ?? null },
-        expiresAt: { $add: [{ $max: ['$expiresAt', '$$NOW'] }, days * 86_400_000] },
-      } }],
-      { upsert: true, new: true },
+      { $set: { variantId, expiresAt } },
+      { upsert: true },
     );
-    return rental.expiresAt;
+    return expiresAt;
   }
 
-  static async removeExpired(rental: IShopRental): Promise<boolean> {
-    const result = await ShopRentalModel.deleteOne({ _id: rental._id, expiresAt: rental.expiresAt });
-    return result.deletedCount > 0;
+  static async remove(userId: string, itemId: string): Promise<void> {
+    await ShopRentalModel.deleteOne({ userId, itemId });
   }
 }

@@ -1,4 +1,4 @@
-import { SKINS, SKIN_ITEM } from '../../shared/ascension/skins';
+import { ARMOR_SKIN, SKIN_OFFER } from '../../shared/ascension/skins';
 import { listPaidThemes } from '../user/services/profile-card/engine/themes';
 import { customEmoji } from '../../shared/discord/custom-emojis';
 
@@ -40,6 +40,7 @@ export interface ShopItem {
   soon?: boolean;
   /** Design de carte débloqué à vie : un seul achat, ni location, ni expiration. */
   cardTheme?: string;
+  ascensionSkin?: string;
 }
 
 /** Designs vendus à vie et leur prix, réglés ici seulement : la location `profile-theme` n'en dépend pas. */
@@ -57,12 +58,6 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 40,
     durationDays: 30,
     colorPicker: true,
-  },
-  {
-    ...SKIN_ITEM,
-    category: 'cosmetics',
-    emoji: '🧗',
-    variants: SKINS.map(({ id, name, emoji, look }) => ({ id, label: name, emoji, color: parseInt(look.jacket.slice(1), 16) })),
   },
   {
     id: 'pack-sentier',
@@ -87,6 +82,12 @@ export const SHOP_ITEMS: ShopItem[] = [
     get emoji() { return customEmoji('sommetTier', '🏔️'); },
     description: '5 cartes, la dernière Épique ou Légendaire garantie.',
     price: 45,
+  },
+  {
+    ...SKIN_OFFER,
+    category: 'cosmetics',
+    emoji: '🧗',
+    ascensionSkin: ARMOR_SKIN.id,
   },
   {
     id: 'profile-theme',
@@ -150,6 +151,8 @@ export function findCategory(id: string | undefined): ShopCategory {
 export function itemsOf(category: ShopCategoryId): ShopItem[] {
   return SHOP_ITEMS.filter(i => i.category === category);
 }
+
+export const permanentId = (item: ShopItem) => item.ascensionSkin ?? item.cardTheme;
 
 export function findItem(id: string): ShopItem | undefined {
   return SHOP_ITEMS.find(i => i.id === id);

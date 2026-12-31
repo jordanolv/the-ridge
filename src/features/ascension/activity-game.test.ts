@@ -166,9 +166,9 @@ test('quitter le jeu ferme le contexte audio, le geste suivant en rouvre un neuf
   }
 });
 
-test('Aube et les six skins sont visibles, les anciens restent dans les records', () => {
+test('Aube et le skin sont distincts, les anciens restent dans les records', () => {
   assert.equal(DEFAULT_CHARACTER_ID, 'aube');
-  assert.equal(CHARACTERS.length, 7);
+  assert.deepEqual(CHARACTERS.map(character => character.id), ['aube', 'armure-rouge']);
   for (const id of ['givre', 'lichen', 'braise', 'orage', 'silex']) {
     assert.ok(characterById(id));
     assert.ok(!CHARACTERS.some(character => character.id === id));

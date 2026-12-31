@@ -1,5 +1,3 @@
-import { ClimberPreview } from '../game/ascension/render/ClimberPreview';
-import { SKINS, SKIN_ITEM } from '../../../src/shared/ascension/skins';
 import {
   AlertTriangle,
   Backpack,
@@ -25,6 +23,8 @@ import type {
   ShopSummary,
   ShopVariantInfo,
 } from '../../../src/features/activity/activity.types';
+import { ARMOR_SKIN } from '../../../src/shared/ascension/skins';
+import { ClimberPreview } from '../game/ascension/render/ClimberPreview';
 import { Logo } from '../components/Logo';
 import { CardThemePreview } from '../components/shop/CardThemePreview';
 import { partitionCosmetics, type CardThemeGroup } from '../components/shop/card-theme-shop';
@@ -63,7 +63,7 @@ function normalizeHex(input: string): string | null {
 }
 
 function quantityText(item: ShopItemInfo, qty: number): string {
-  if (item.forever) return 'À vie';
+  if (item.forever || item.ascensionSkin) return 'À vie';
   if (!item.durationDays) return `×${qty}`;
   const months = Math.round((item.durationDays * qty) / 30);
   return months <= 1 ? '1 mois' : `${months} mois`;
@@ -86,7 +86,7 @@ function failureMessage(reason: ShopBuyFailureReason, packLimit: number, currenc
     case 'busy':
       return 'Cet achat est déjà en cours de traitement. Patiente un instant puis réessaie.';
     case 'owned':
-      return 'Ce design est déjà à toi, rien n’a été débité : équipe-le depuis ton inventaire.';
+      return 'Cet article est déjà à toi, rien n’a été débité.';
     default:
       return 'Article introuvable.';
   }
@@ -469,6 +469,38 @@ function ColorRoleCard({
   );
 }
 
+function AscensionSkinCard({ item, shop, navigate, onRequestBuy }: {
+  item: ShopItemInfo;
+  shop: ShopSummary;
+  navigate: Navigate;
+  onRequestBuy: (pending: PendingPurchase) => void;
+}) {
+  const { currencySymbol } = useBranding();
+  const owned = item.ascensionSkin?.owned;
+  const missing = item.price - shop.wallet.balance;
+  const label = owned ? 'Ouvrir Ascension' : item.soon ? 'Bientôt disponible' : !shop.open ? 'Boutique fermée'
+    : missing > 0 ? `Manque ${formatNumber(missing)} ${currencySymbol}` : `Acheter à vie · ${formatNumber(item.price)} ${currencySymbol}`;
+  return (
+    <Card className="flex flex-col gap-4">
+      <div data-testid="ascension-skin" className="flex flex-1 flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-lg font-black tracking-tight">{item.label}</h3>
+          <Badge className="shrink-0 border-amber-300/25 bg-amber-300/10 text-amber-200">{owned ? 'Possédé' : 'À vie'}</Badge>
+        </div>
+        <div className="flex flex-1 items-center justify-center rounded-xl bg-radial from-red-400/15 to-night-950/60">
+          <ClimberPreview look={ARMOR_SKIN.look} size={172} />
+        </div>
+        <p className="text-sm text-white/70">{item.description}</p>
+        <button type="button" disabled={!owned && (item.soon || !shop.open || missing > 0)}
+          onClick={() => owned ? navigate('ascension') : onRequestBuy({ item, quantity: 1, requestId: crypto.randomUUID() })}
+          className="w-full rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet py-2.5 text-sm font-bold text-night-950 disabled:bg-white/10 disabled:bg-none disabled:text-white/65">
+          {label}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
 function VariantCosmeticCard({
   item,
   shop,
@@ -486,7 +518,6 @@ function VariantCosmeticCard({
   );
   const [quantity, setQuantity] = useState(1);
 
-  const skin = item.id === SKIN_ITEM.id ? SKINS.find(entry => entry.id === selectedId) : null;
   const selected: ShopVariantInfo | undefined = item.variants.find(v => v.id === selectedId);
   const total = item.price * quantity;
   const insufficientFunds = total > shop.wallet.balance;
@@ -515,12 +546,6 @@ function VariantCosmeticCard({
         </Badge>
       </div>
 
-      {skin && (
-        <div className="flex items-center gap-3 rounded-xl bg-night-950/40">
-          <ClimberPreview look={skin.look} size={96} />
-          <div><strong>{skin.name}</strong><p className="text-sm text-white/65">{skin.motto}</p></div>
-        </div>
-      )}
       {item.variants.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {item.variants.map(variant => {
@@ -826,7 +851,7 @@ function ConfirmPurchaseModal({
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <dt className="text-white/55">{pending.item.durationDays || pending.item.forever ? 'Durée' : 'Quantité'}</dt>
+            <dt className="text-white/55">{pending.item.durationDays || pending.item.forever || pending.item.ascensionSkin ? 'Durée' : 'Quantité'}</dt>
             <dd className="font-semibold">{quantityText(pending.item, pending.quantity)}</dd>
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
@@ -884,8 +909,8 @@ function PurchaseReceiptBanner({
   const { currencySymbol } = useBranding();
   const hasInventoryView = useMemo(() => VIEWS.some(view => view.id === 'inventory'), []);
   const isPack = receipt.packTier !== null;
-  const isSkin = receipt.itemId === SKIN_ITEM.id;
-  const isCardTheme = receipt.itemId === 'profile-theme' || receipt.forever;
+  const isSkin = Boolean(receipt.ascensionSkin);
+  const isCardTheme = receipt.itemId === 'profile-theme' || (receipt.forever && !isSkin);
 
   return (
     <Card className="border-emerald-400/30 bg-emerald-400/[0.08]">
@@ -1096,6 +1121,9 @@ export function Shop({
             if (item.packTier) {
               return { ...item, ownedPacks: result.packStock[item.packTier] };
             }
+            if (item.id === result.itemId && item.ascensionSkin) {
+              return { ...item, ascensionSkin: { ...item.ascensionSkin, owned: true } };
+            }
             if (item.id === result.itemId && item.forever) {
               return { ...item, forever: { ...item.forever, owned: true } };
             }
@@ -1212,6 +1240,8 @@ export function Shop({
                 navigate={navigate}
                 onRequestBuy={setPending}
               />
+            ) : entry.item.ascensionSkin ? (
+              <AscensionSkinCard key={entry.item.id} item={entry.item} shop={shop} navigate={navigate} onRequestBuy={setPending} />
             ) : entry.item.colorPicker ? (
               <ColorRoleCard key={entry.item.id} item={entry.item} shop={shop} user={user} delay={100 + index * 60} onRequestBuy={setPending} />
             ) : (

@@ -3,6 +3,7 @@ import {
   clampQuantity,
   findVariant,
   packTierOf,
+  permanentId,
   quantityLabel,
   type ShopItem,
   type ShopVariant,
@@ -45,6 +46,7 @@ export interface ShopPurchaseDeps {
    * ne débitent qu'une fois. `receipt` est écrit avec eux et prouve l'achat au rejeu.
    */
   buyCardThemeForever?(userId: string, themeId: string, amount: number, receipt: string): Promise<'bought' | 'owned' | 'funds'>;
+  buyAscensionSkinForever?: ShopPurchaseDeps['buyCardThemeForever'];
   refund(userId: string, amount: number): Promise<void>;
   canGrant?(userId: string, item: ShopItem, variant: ShopVariant | undefined): Promise<boolean>;
   grant(userId: string, item: ShopItem, variant: ShopVariant | undefined, qty: number): Promise<void>;
@@ -143,7 +145,7 @@ async function tryReconcilePending(
     return null;
   }
   if (!committed) return null;
-  if (item.cardTheme) {
+  if (permanentId(item)) {
     try {
       await deps.logBurn(record.userId, -record.total, burnReason(item, variant, record.quantity), record.requestId);
     } catch (err) {
@@ -225,7 +227,8 @@ export async function executeShopPurchase(
   const variant = variantId ? findVariant(item, variantId) : undefined;
   if ((item.variants || item.colorPicker) && !variant) return { ok: false, reason: 'variant' };
 
-  const qty = item.cardTheme ? 1 : clampQuantity(input.quantity ?? 1);
+  const entitlement = permanentId(item);
+  const qty = entitlement ? 1 : clampQuantity(input.quantity ?? 1);
   const total = Math.round(item.price * qty);
   const currentNow = now();
 
@@ -262,11 +265,12 @@ export async function executeShopPurchase(
     if (!allowed) return settleFail('grant');
   }
 
-  if (item.cardTheme) {
-    if (!deps.buyCardThemeForever) return settleFail('grant');
+  if (entitlement) {
+    const buy = item.ascensionSkin ? deps.buyAscensionSkinForever : deps.buyCardThemeForever;
+    if (!buy) return settleFail('grant');
     let outcome: 'bought' | 'owned' | 'funds';
     try {
-      outcome = await deps.buyCardThemeForever(userId, item.cardTheme, total, shopReceipt(requestId ?? `${userId}:${currentNow.getTime()}`));
+      outcome = await buy(userId, entitlement, total, shopReceipt(requestId ?? `${userId}:${currentNow.getTime()}`));
     } catch (err) {
       console.error(`[Shop] Achat à vie échoué pour ${item.id}:`, err);
       return settleFail('grant');
@@ -360,7 +364,7 @@ async function settleSuccess(
     },
   );
 
-  if (requestId && (burned || !item.cardTheme)) {
+  if (requestId && (burned || !permanentId(item))) {
     await completeWithRetries(deps.store, userId, requestId, expiresAt ?? null, sleep);
   }
 

@@ -11,6 +11,7 @@ import { ShopRentalRepository } from '../../features/shop/repositories/shop-rent
 import { supportsGradient as guildSupportsGradient } from '../../features/shop/services/color-role.service';
 import { ShopService } from '../../features/shop/services/shop.service';
 import UserModel from '../../features/user/models/user.model';
+import { skinOwnership } from '../ascension/skin-ownership';
 import { nextParisMondayUTC, parisWeekKey } from '../time/week-key';
 import type { ShopColorPreset, ShopGateway, ShopWalletSnapshot } from './shop.types';
 
@@ -69,6 +70,7 @@ export const shopGateway: ShopGateway = {
     return user?.profil?.cardTheme ?? null;
   },
 
+  ownedSkinIds: skinOwnership.ownedIds,
   ownedCardThemes: userId => ShopService.ownedCardThemes(userId),
 
   supportsGradient: guild => (guild ? guildSupportsGradient(guild) : false),

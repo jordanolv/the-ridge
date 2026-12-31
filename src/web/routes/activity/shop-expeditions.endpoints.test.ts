@@ -120,6 +120,7 @@ test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200
       activeRentals: async () => [],
       activeCardTheme: async () => null,
       ownedCardThemes: async () => [],
+      ownedSkinIds: async () => ['armure-rouge'],
       supportsGradient: () => true,
       purchase: async req => {
         const item = findItem(req.itemId)!;
@@ -151,6 +152,7 @@ test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200
 
   const summary = await ActivityShopService.summaryWith(deps, 'alice');
   assert.equal(summary.open, true);
+  assert.deepEqual(summary.items.find(item => item.id === 'ascension-skin')?.ascensionSkin, { id: 'armure-rouge', owned: true });
   assert.deepEqual(
     summary.categories.map(c => c.id),
     ['packs', 'cosmetics'],
@@ -182,6 +184,7 @@ test('boutique de l’Activity : packs, puis Peak Hunters retiré sans renvoi ta
       activeRentals: async () => [],
       activeCardTheme: async () => null,
       ownedCardThemes: async () => [],
+      ownedSkinIds: async () => [],
       supportsGradient: () => true,
     },
     peakHunters: { ...peakHuntersGateway, packStock: async () => ({ sentier: 0, falaise: 0, sommet: 0 }) },

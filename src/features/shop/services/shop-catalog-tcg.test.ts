@@ -41,11 +41,17 @@ test('/shop TCG ouvert, dans un fil : le renvoi reste en texte, sans bouton Acti
   assert.ok(json.includes('Ridge TCG'));
 });
 
-test('/shop propose les six skins et transmet la variante choisie à l’achat', () => {
+test('/shop distingue le skin permanent, bientôt ou possédé, sans quantité', () => {
   const item = findItem('ascension-skin')!;
   const catalog = JSON.stringify(buildCatalogContainer(user, wallet, 'cosmetics', 1).toJSON());
   assert.ok(catalog.includes(item.label));
-  const detail = JSON.stringify(buildItemContainer(40, item, item.variants![0], 1).toJSON());
-  for (const variant of item.variants!) assert.ok(detail.includes(variant.label));
-  assert.ok(detail.includes('buy:ascension-skin:glacier:1'));
+  const pending = JSON.stringify(buildItemContainer(500, { ...item, soon: true }, undefined, 5).toJSON());
+  assert.ok(pending.includes('Bientôt'));
+  assert.ok(!pending.includes('Acheter'));
+  const ready = { ...item, price: 7, soon: false };
+  const detail = JSON.stringify(buildItemContainer(500, ready, undefined, 5).toJSON());
+  assert.ok(detail.includes('buy:ascension-skin:_:1'));
+  assert.ok(!detail.includes('Quantité'));
+  const owned = JSON.stringify(buildItemContainer(500, ready, undefined, 1, [item.ascensionSkin!]).toJSON());
+  assert.ok(owned.includes('Déjà à toi'));
 });

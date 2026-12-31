@@ -43,6 +43,30 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.roundRect(x, y, w, h, r);
 }
 
+function alpineBeacon(ctx: CanvasRenderingContext2D, look: ClimberLook, y: number, time: number): void {
+  if (!look.beacon) return;
+  ctx.save();
+  ctx.translate(0, y);
+  ctx.strokeStyle = look.headColor;
+  ctx.lineWidth = 0.65;
+  ctx.fillStyle = '#14253c';
+  roundRect(ctx, -3.8, -2.8, 7.6, 5.6, 1.4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = look.accent;
+  ctx.lineWidth = 0.9;
+  ctx.shadowColor = look.accent;
+  ctx.shadowBlur = 3 + Math.sin(time * 3);
+  ctx.beginPath();
+  ctx.moveTo(-2.6, 1);
+  ctx.lineTo(-0.7, -1.3);
+  ctx.lineTo(0.5, 0.25);
+  ctx.lineTo(1.5, -0.75);
+  ctx.lineTo(2.6, 1);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function iceAxe(ctx: CanvasRenderingContext2D, [x, y]: Point, side: -1 | 1): void {
   ctx.strokeStyle = '#2a2f3d';
   ctx.lineWidth = 1.6;
@@ -192,6 +216,7 @@ export function drawClimberBack(ctx: CanvasRenderingContext2D, look: ClimberLook
   ctx.stroke();
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
   ctx.fillRect(-5.8, shoulderY + 8, 11.6, 1.4);
+  alpineBeacon(ctx, look, shoulderY + 7, time);
 
   ctx.fillStyle = '#1f2230';
   ctx.fillRect(-8, hipY - 0.5, 16, 2);
@@ -270,6 +295,7 @@ export function drawClimberFront(ctx: CanvasRenderingContext2D, look: ClimberLoo
   ctx.stroke();
   ctx.fillStyle = '#1f2230';
   ctx.fillRect(-8, hipY - 1, 16, 2.2);
+  alpineBeacon(ctx, look, shoulderY + 5.5, time);
   ctx.strokeStyle = look.rope;
   ctx.lineWidth = 1.4;
   ctx.beginPath();

@@ -1,5 +1,4 @@
-import { prepareSkinRental, revokeSkin } from '../../../shared/ascension/skin-rental';
-import { SKIN_ITEM } from '../../../shared/ascension/skins';
+import { skinOwnership } from '../../../shared/ascension/skin-ownership';
 import { Guild, GuildMember } from 'discord.js';
 import UserModel from '../../user/models/user.model';
 import { UserService } from '../../user/services/user.service';
@@ -16,6 +15,7 @@ import {
   cardThemeAfterPurchase,
   findItem,
   packTierOf,
+  permanentId,
   type ShopItem,
   type ShopVariant,
   type ShopWallet,
@@ -63,8 +63,6 @@ async function grantForUser(
   if (packTier) return peakHuntersGateway.grantPacks(userId, packTier as ExpeditionTier, qty);
 
   switch (item.id) {
-    case SKIN_ITEM.id:
-      return prepareSkinRental(userId, variant!.id);
     case 'role-color':
       if (!member) throw new Error(`Membre Discord introuvable pour appliquer le rôle coloré de ${userId}`);
       await ColorRoleService.apply(member, variant!);
@@ -84,9 +82,6 @@ async function grantForUser(
 
 async function revokeItem(guild: Guild, userId: string, itemId: string, variantId: string | undefined): Promise<void> {
   switch (itemId) {
-    case SKIN_ITEM.id:
-      if (variantId) await revokeSkin(userId, variantId);
-      return;
     case 'role-color': {
       const member = await guild.members.fetch(userId).catch(() => null);
       await ColorRoleService.revoke(guild, userId, member);
@@ -128,6 +123,7 @@ export class ShopService {
         reservePackBudget: (userId, weekKey, amount, cap) => PackBudgetRepository.reserve(userId, weekKey, amount, cap),
         releasePackBudget: (userId, weekKey, amount) => PackBudgetRepository.release(userId, weekKey, amount),
         tryDebit: (userId, amount) => UserService.tryDebit(userId, amount),
+        buyAscensionSkinForever: skinOwnership.buyForever,
         buyCardThemeForever: (userId, themeId, amount, receipt) => UserService.buyCardThemeForever(userId, themeId, amount, receipt),
         refund: async (userId, amount) => {
           await UserModel.updateOne({ discordId: userId }, { $inc: { 'profil.money': amount } });
@@ -147,7 +143,7 @@ export class ShopService {
             ? LogService.economyOnce(userId, amount, reason, LOG_FEATURE, 'burn', shopReceipt(requestId))
             : LogService.economy(userId, amount, reason, LOG_FEATURE, 'burn'),
         findCommitted: async (userId, requestId, targetItem) => {
-          if (targetItem.cardTheme) return (await UserService.hasDebitReceipt(userId, shopReceipt(requestId))) ? { expiresAt: null } : null;
+          if (permanentId(targetItem)) return (await UserService.hasDebitReceipt(userId, shopReceipt(requestId))) ? { expiresAt: null } : null;
           const committed = await LogService.hasEconomyRef(userId, `shop:${requestId}`, 'burn');
           if (!committed) return null;
           if (!targetItem.durationDays) return { expiresAt: null };
@@ -190,13 +186,14 @@ export class ShopService {
   }
 
   static async catalogState(userId: string) {
-    const [wallet, ownedCardThemes, packsRetired, tcgOpen] = await Promise.all([
+    const [wallet, ownedCardThemes, ownedSkinIds, packsRetired, tcgOpen] = await Promise.all([
       this.getWallet(userId),
       this.ownedCardThemes(userId),
+      skinOwnership.ownedIds(userId),
       tcgGateway.peakHuntersRetired(),
       tcgGateway.tcgOpen().catch(() => false),
     ]);
-    return { wallet, ownedCardThemes, packsRetired, tcgOpen };
+    return { wallet, ownedCardThemes, ownedSkinIds, packsRetired, tcgOpen };
   }
 
   static async getWallet(userId: string): Promise<ShopWallet> {
@@ -219,7 +216,8 @@ export class ShopService {
     for (const rental of due) {
       try {
         await revokeItem(guild, rental.userId, rental.itemId, rental.variantId);
-        if (await ShopRentalRepository.removeExpired(rental)) revoked++;
+        await ShopRentalRepository.remove(rental.userId, rental.itemId);
+        revoked++;
       } catch (err) {
         console.error(`[Shop] Expiration échouée pour ${rental.userId}/${rental.itemId}:`, err);
       }

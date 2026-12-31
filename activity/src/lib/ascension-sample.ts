@@ -1,4 +1,5 @@
 import type { AscensionFinishResult, AscensionLeaderboard, AscensionMenu, AscensionRunStart } from '../../../src/features/ascension/ascension.types';
+import { sampleOwnedSkinIds } from './sample';
 import { CHARACTERS, DEFAULT_CHARACTER_ID } from '../../../src/features/ascension/characters';
 import { PIXELS_PER_METER } from '../../../src/features/ascension/game/constants';
 import { courseById, COURSES } from '../../../src/features/ascension/game/courses';
@@ -26,7 +27,7 @@ function sampleTop(courseId: string) {
 
 export function sampleAscensionMenu(): AscensionMenu {
   return {
-    activeSkin: { id: 'glacier', expiresAt: Date.now() + 18 * 86_400_000 },
+    ownedSkinIds: sampleOwnedSkinIds(),
     characterId: sampleCharacterId,
     courses: COURSES.map(course => {
       const top = sampleTop(course.id);

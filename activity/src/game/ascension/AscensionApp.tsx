@@ -83,12 +83,6 @@ export default function AscensionApp({ session, me, params, guardLeave, onShop, 
   }, [session]);
 
   useEffect(refreshMenu, [refreshMenu]);
-  useEffect(() => {
-    if (!menu?.activeSkin) return;
-    const remaining = menu.activeSkin.expiresAt - Date.now();
-    const timer = window.setTimeout(refreshMenu, remaining <= 0 ? 60_000 : Math.min(remaining, 2_147_483_647));
-    return () => window.clearTimeout(timer);
-  }, [menu, refreshMenu]);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,7 +100,7 @@ export default function AscensionApp({ session, me, params, guardLeave, onShop, 
     setCharacterId(id);
     setSaving(true);
     saveAscensionCharacter(session, id)
-      .catch(() => { setCharacterId(previous); refreshMenu(); })
+      .catch(() => setCharacterId(previous))
       .finally(() => setSaving(false));
   };
 
@@ -154,7 +148,7 @@ export default function AscensionApp({ session, me, params, guardLeave, onShop, 
       )}
       {screen.kind === 'solo' && <SoloScreen courses={menu?.courses ?? null} failed={menuFailed} onRetry={refreshMenu} onPick={courseId => setScreen({ kind: 'run', courseId, attempt: Date.now() })} onBack={title} />}
       {screen.kind === 'leaderboard' && <LeaderboardScreen session={session} initialCourse={screen.courseId} onBack={title} />}
-      {screen.kind === 'character' && <CharacterScreen selected={characterId} activeSkin={menu?.activeSkin ?? null} onShop={onShop} avatar={avatar} playerName={me.displayName} saving={saving} onPick={pickCharacter} onBack={title} />}
+      {screen.kind === 'character' && <CharacterScreen onShop={onShop} ownedSkinIds={menu?.ownedSkinIds ?? []} selected={characterId} avatar={avatar} playerName={me.displayName} saving={saving} onPick={pickCharacter} onBack={title} />}
       {screen.kind === 'options' && <OptionsScreen options={options} onChange={setOptions} onBack={title} />}
     </div>
   );

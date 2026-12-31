@@ -129,12 +129,13 @@ test('le design équipé survit à une location tant qu’il est loué ou achet�
   assert.equal(cardThemeAfterPurchase('2026', 'aurore', ['2026']), '2026');
 });
 
-test('un seul article Skin Ascension avec six variantes de location', () => {
-  const skins = SHOP_ITEMS.filter(item => item.id === 'ascension-skin');
+test('un seul skin à vie, masqué à l’achat si aucun prix valide', () => {
+  const skins = SHOP_ITEMS.filter(item => item.ascensionSkin);
   assert.equal(skins.length, 1);
-  const [item] = skins;
-  assert.equal(item.category, 'cosmetics');
-  assert.equal(item.price, 40);
-  assert.equal(item.durationDays, 30);
-  assert.deepEqual(item.variants?.map(v => v.id), ['glacier', 'volcan', 'edelweiss', 'nebuleuse', 'cuivre', 'cerisier']);
+  const [skin] = skins;
+  assert.equal(skin.category, 'cosmetics');
+  assert.equal(skin.ascensionSkin, 'armure-rouge');
+  assert.equal(skin.durationDays, undefined);
+  assert.equal(skin.variants, undefined);
+  assert.equal(skin.soon, !Number.isSafeInteger(skin.price) || skin.price <= 0);
 });

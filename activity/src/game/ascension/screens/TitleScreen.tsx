@@ -51,7 +51,7 @@ export function TitleScreen({ character, avatar, playerName, onSolo, onLeaderboa
             Classement
           </MenuButton>
           <MenuButton testId="menu-character" icon={<UserRound size={18} />} onClick={onCharacter}>
-            Personnage · {character.name}
+            Personnage
           </MenuButton>
           <MenuButton testId="menu-options" icon={<Settings2 size={18} />} onClick={onOptions}>
             Options
