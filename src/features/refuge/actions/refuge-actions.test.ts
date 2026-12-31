@@ -5,14 +5,18 @@ import {
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ComponentType,
   ContainerBuilder,
+  DiscordAPIError,
   EmbedBuilder,
   MessageFlags,
+  RESTJSONErrorCodes,
   TextDisplayBuilder,
   type Guild,
   type InteractionEditReplyOptions,
   type User,
 } from 'discord.js';
+import { bannerFile, discordFiles, withBanner } from '../../../shared/discord/banners';
 import { refugeActionButtonId } from '../refuge-action-id';
 import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig, type RefugeSettings } from '../refuge.types';
 import { FAILED_MESSAGE, RefugeActionRegistry } from '../services/refuge-action.registry';
@@ -37,6 +41,7 @@ class FakeButton implements RefugeButtonInteraction {
   readonly user: User;
   readonly calls: Call[] = [];
   deleteFails = false;
+  editFailures: unknown[] = [];
 
   constructor(readonly customId: string, userId = 'u1', readonly channelId: string | null = REFUGE_CHANNEL) {
     this.user = { id: userId, displayName: `Membre ${userId}`, displayAvatarURL: () => 'https://cdn/avatar.png' } as unknown as User;
@@ -49,6 +54,10 @@ class FakeButton implements RefugeButtonInteraction {
 
   async editReply(options: InteractionEditReplyOptions) {
     this.calls.push({ via: 'edit', payload: options as Record<string, unknown> });
+    if (this.editFailures.length > 0) {
+      const next = this.editFailures.shift();
+      if (next) throw next;
+    }
   }
 
   async deleteReply() {
@@ -568,4 +577,40 @@ test('balanceText : solde, niveau, état du daily et série', () => {
   assert.match(text, /Niveau \*\*3\*\* · 10 \/ 250 XP/);
   assert.match(text, /déjà récupéré aujourd’hui · prochain <t:1766185200:R>/);
   assert.match(text, /Série : 1 jour$/);
+});
+
+test('repli bannière Refuge : retente sans bannière sur refus pièce jointe (50013) et conserve la carte allégée pour la note de partage', async () => {
+  const banner = bannerFile('leaderboard');
+  const cardWithBanner = withBanner(new ContainerBuilder(), 'leaderboard', banner)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('Classement interactif'));
+  const apiError = (code: number) =>
+    new DiscordAPIError({ code, message: 'refus' }, code, 403, 'PATCH', 'https://discord.com/api/v10/webhooks/app/token/messages/@original', { body: undefined });
+
+  const h = harness({
+    sources: {
+      leaderboard: async () => ({
+        reply: { components: [cardWithBanner], files: discordFiles([banner]), componentsV2: true },
+        share: { components: [container('Classement public')], componentsV2: true },
+      }),
+    },
+  });
+
+  const interaction = await h.click('leaderboard', 'u1', REFUGE_CHANNEL, button => {
+    button.editFailures.push(apiError(RESTJSONErrorCodes.MissingPermissions));
+  });
+
+  assert.deepEqual(h.errors, []);
+  const edits = interaction.edits();
+  assert.equal(edits.length, 3);
+  assert.equal((edits[0].files as unknown[]).length, 1);
+  assert.equal(edits[1].files, undefined);
+  const fallbackContainer = (edits[1].components as ContainerBuilder[])[0].toJSON() as unknown as { components: { type: number }[] };
+  assert.equal(fallbackContainer.components.some(c => c.type === ComponentType.MediaGallery), false);
+  const noteContainer = (edits[2].components as ContainerBuilder[])[0].toJSON() as unknown as { components: { type: number }[] };
+  assert.equal(noteContainer.components.some(c => c.type === ComponentType.MediaGallery), false);
+
+  const expired = await h.click('leaderboard', 'u1', REFUGE_CHANNEL, button => {
+    button.editFailures.push(apiError(RESTJSONErrorCodes.UnknownInteraction));
+  });
+  assert.equal(expired.edits().length, 1, 'une interaction périmée ne déclenche pas le repli bannière');
 });

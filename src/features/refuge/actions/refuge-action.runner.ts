@@ -1,7 +1,8 @@
 import { MessageFlags, type Guild, type InteractionEditReplyOptions, type User } from 'discord.js';
+import { isAttachmentRejectedDiscordError } from '../../../shared/utils/discord-errors';
 import type { RefugeConfig, RefugeSettings, RefugeTargetChannel } from '../refuge.types';
 import type { RefugeActionContext, RefugeActionHandler, RefugeActionInteraction } from '../services/refuge-action.registry';
-import { privateReply, withShareNote, type RefugeCard } from '../services/refuge-card';
+import { privateReply, withoutBannerFiles, withShareNote, type RefugeCard } from '../services/refuge-card';
 import type { EchoOutcome, RefugeEchoService } from '../services/refuge-echo.service';
 import type { RefugeRequester, SharedCards } from './refuge-action.sources';
 
@@ -73,19 +74,32 @@ export function refugeActionHandler(action: RefugeAction, deps: RefugeActionRunn
       return;
     }
 
-    await interaction.editReply(privateReply(result.reply));
+    const sentReply = await sendPrivateReply(interaction, result.reply);
     if (result.expiresAfterMs !== undefined) (deps.schedule ?? scheduleLater)(() => void interaction.deleteReply().catch(() => undefined), result.expiresAfterMs);
     if (!echo) return;
 
     const outcome = await deps.echo.publish(echo);
-    if (outcome.status === 'posted') await interaction.editReply(withShareNote(result.reply, outcome.channelId)).catch(() => undefined);
+    if (outcome.status === 'posted') await interaction.editReply(withShareNote(sentReply, outcome.channelId)).catch(() => undefined);
   };
+}
+
+async function sendPrivateReply(interaction: RefugeButtonInteraction, reply: RefugeCard): Promise<RefugeCard> {
+  try {
+    await interaction.editReply(privateReply(reply));
+    return reply;
+  } catch (error) {
+    if (!isAttachmentRejectedDiscordError(error)) throw error;
+    const fallback = withoutBannerFiles(reply);
+    if (!fallback) throw error;
+    await interaction.editReply(privateReply(fallback));
+    return fallback;
+  }
 }
 
 /** Dans le salon de l'écho, la publication publique suffit : la carte privée ne sert que si rien n'a été publié (cooldown, écho coupé). */
 async function answerInEchoChannel(interaction: RefugeButtonInteraction, reply: RefugeCard, outcome: EchoOutcome): Promise<void> {
   if (outcome.status !== 'posted') {
-    await interaction.editReply(privateReply(reply));
+    await sendPrivateReply(interaction, reply);
     return;
   }
   await interaction.deleteReply().catch(() => interaction.editReply({ content: PUBLISHED_HERE, allowedMentions: { parse: [] } }));

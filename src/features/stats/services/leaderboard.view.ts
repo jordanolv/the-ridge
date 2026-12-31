@@ -14,8 +14,9 @@ import { BotClient } from '../../../bot/client';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
 import { optionalBanner, withBanner } from '../../../shared/discord/banners';
 import type { PanelFile } from '../../../shared/discord/panel-messages';
-import { peakHuntersGateway, type MountainRarity } from '../../../shared/peak-hunters';
-import UserModel from '../../user/models/user.model';
+import { loadLeaderboardPageData, resolvePageDisplayNames, type RawRankedEntry } from './leaderboard.source';
+
+export { resolvePageDisplayNames, type RawRankedEntry };
 
 export const LEADERBOARD_TYPE = {
   MESSAGES: 'messages',
@@ -49,7 +50,6 @@ export const LEADERBOARD_CONFIG: Record<LeaderboardType, TypeConfig> = {
   arcade: { label: 'Arcade', emoji: '🎮', description: 'Victoires cumulées aux mini-jeux', activityBoard: null },
 };
 
-const RARITY_ORDER: readonly MountainRarity[] = ['legendary', 'epic', 'rare', 'common'];
 const MEDALS = ['🥇', '🥈', '🥉'] as const;
 
 export function isLeaderboardType(value: string | undefined): value is LeaderboardType {
@@ -123,6 +123,13 @@ export interface LeaderboardEntry {
   displayName: string;
   value: number;
   detail?: string;
+  isMentionFallback?: boolean;
+}
+
+export interface LeaderboardRequesterStanding {
+  rank: number;
+  value: number;
+  neighborValue: number | null;
 }
 
 export interface LeaderboardData {
@@ -130,6 +137,9 @@ export interface LeaderboardData {
   entries: readonly LeaderboardEntry[];
   requesterId: string;
   totalMountains?: number;
+  totalEntries?: number;
+  page?: number;
+  requesterStanding?: LeaderboardRequesterStanding | null;
 }
 
 export interface LeaderboardRenderOptions {
@@ -159,9 +169,23 @@ export function clampPage(page: number, totalPages: number): number {
 const text = (content: string) => new TextDisplayBuilder().setContent(content);
 const divider = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
 
-function formatMemberName(displayName: string, isMe: boolean, audience: 'self' | 'public'): string {
-  if (displayName.startsWith('<@')) return isMe && audience === 'self' ? `${displayName} *(toi)*` : displayName;
-  const safe = escapeMarkdown(displayName);
+function sanitizeDisplayName(displayName: string): string {
+  const singleLine = displayName.replace(/[\r\n]+/g, ' ').trim();
+  const escaped = escapeMarkdown(singleLine, { maskedLink: true });
+  return escaped
+    .replace(/<([@#!&]|t:)/g, '<\u200b$1')
+    .replace(/@(everyone|here)/gi, '@\u200b$1');
+}
+
+function formatMemberName(entry: LeaderboardEntry, isMe: boolean, audience: 'self' | 'public'): string {
+  if (entry.isMentionFallback && entry.displayName === `<@${entry.userId}>`) {
+    return isMe && audience === 'self' ? `${entry.displayName} *(toi)*` : entry.displayName;
+  }
+  const safe = sanitizeDisplayName(entry.displayName);
+  if (!safe) {
+    const mention = `<@${entry.userId}>`;
+    return isMe && audience === 'self' ? `${mention} *(toi)*` : mention;
+  }
   if (isMe) return audience === 'self' ? `**__${safe}__** *(toi)*` : `**__${safe}__**`;
   return `**${safe}**`;
 }
@@ -176,24 +200,38 @@ function formatEntryLine(
 ): string {
   const isMe = entry.userId === requesterId;
   const badge = rankIndex < 3 ? MEDALS[rankIndex] : `\`#${rankIndex + 1}\``;
-  const name = formatMemberName(entry.displayName, isMe, audience);
+  const name = formatMemberName(entry, isMe, audience);
   const rawScore = formatLeaderboardValue(type, entry.value, totalMountains);
   const score = rankIndex < 3 || isMe ? `**${rawScore}**` : rawScore;
   const detail = entry.detail ? ` · ${entry.detail}` : '';
   return `${badge} ${name} — ${score}${detail}`;
 }
 
-function gapSuffix(entries: readonly LeaderboardEntry[], rankIndex: number, type: LeaderboardType): string {
-  const me = entries[rankIndex];
-  if (rankIndex === 0) {
-    const second = entries[1];
-    if (!second) return '';
-    const lead = me.value - second.value;
-    return lead > 0 ? ` (+${formatLeaderboardDelta(type, lead)} sur #2)` : ' (à égalité avec #2)';
+function resolveRequesterStanding(data: LeaderboardData): LeaderboardRequesterStanding | null {
+  if (data.requesterStanding !== undefined) return data.requesterStanding;
+  const rankIndex = data.entries.findIndex(entry => entry.userId === data.requesterId);
+  if (rankIndex === -1) return null;
+  const me = data.entries[rankIndex];
+  const neighbor = rankIndex === 0 ? data.entries[1] : data.entries[rankIndex - 1];
+  return {
+    rank: rankIndex + 1,
+    value: me.value,
+    neighborValue: neighbor ? neighbor.value : null,
+  };
+}
+
+function gapSuffix(standing: LeaderboardRequesterStanding, type: LeaderboardType): string {
+  if (standing.neighborValue === null) return '';
+  if (standing.rank === 1) {
+    const lead = standing.value - standing.neighborValue;
+    if (lead <= 0) return ' (à égalité avec #2)';
+    if (type === 'vocal' && lead < 60) return ' (< 1 min d’avance sur #2)';
+    return ` (+${formatLeaderboardDelta(type, lead)} sur #2)`;
   }
-  const ahead = entries[rankIndex - 1];
-  const gap = ahead.value - me.value;
-  return gap > 0 ? ` (à ${formatLeaderboardDelta(type, gap)} du #${rankIndex})` : ` (à égalité avec #${rankIndex})`;
+  const gap = standing.neighborValue - standing.value;
+  return gap > 0
+    ? ` (à ${formatLeaderboardDelta(type, gap)} du #${standing.rank - 1})`
+    : ` (à égalité avec #${standing.rank - 1})`;
 }
 
 function footerLine(
@@ -203,19 +241,18 @@ function footerLine(
   page: number,
   totalPages: number,
 ): string {
-  const rankIndex = data.entries.findIndex(entry => entry.userId === data.requesterId);
+  const standing = resolveRequesterStanding(data);
   let status: string;
-  if (rankIndex === -1) {
+  if (!standing) {
     status = audience === 'public'
       ? `<@${data.requesterId}> n’apparaît pas encore dans ce classement`
       : 'Tu n’apparais pas encore dans ce classement';
   } else {
-    const entry = data.entries[rankIndex];
-    const score = formatLeaderboardValue(data.type, entry.value, data.totalMountains);
-    const gap = gapSuffix(data.entries, rankIndex, data.type);
+    const score = formatLeaderboardValue(data.type, standing.value, data.totalMountains);
+    const gap = gapSuffix(standing, data.type);
     status = audience === 'public'
-      ? `<@${data.requesterId}> est **#${rankIndex + 1}** · **${score}**${gap}`
-      : `Ton rang : **#${rankIndex + 1}** · **${score}**${gap}`;
+      ? `<@${data.requesterId}> est **#${standing.rank}** · **${score}**${gap}`
+      : `Ton rang : **#${standing.rank}** · **${score}**${gap}`;
   }
   return navigation ? `-# ${status} · Page ${page}/${totalPages}` : `-# ${status}`;
 }
@@ -229,8 +266,10 @@ function headerBlock(type: LeaderboardType, totalEntries: number, page: number, 
     subtitle = `Top ${LEADERBOARD_PAGE_SIZE} sur ${formatNumber(totalEntries)} membres classés`;
   } else if (page === 1) {
     subtitle = `${formatNumber(totalEntries)} membre${totalEntries > 1 ? 's' : ''} classé${totalEntries > 1 ? 's' : ''}`;
+  } else if (startIndex + 1 === endIndex) {
+    subtitle = `Rang #${formatNumber(startIndex + 1)} sur ${formatNumber(totalEntries)} membres classés`;
   } else {
-    subtitle = `Rangs #${startIndex + 1} à #${endIndex} sur ${formatNumber(totalEntries)} membres classés`;
+    subtitle = `Rangs #${formatNumber(startIndex + 1)} à #${formatNumber(endIndex)} sur ${formatNumber(totalEntries)} membres classés`;
   }
   return `## ${emoji} ${label}\n-# ${subtitle}`;
 }
@@ -296,11 +335,13 @@ export function renderLeaderboardCard(
     showActivityButton = false,
   }: LeaderboardRenderOptions = {},
 ): LeaderboardCard {
-  const totalEntries = data.entries.length;
+  const totalEntries = data.totalEntries ?? data.entries.length;
   const totalPages = totalPagesOf(totalEntries);
-  const currentPage = clampPage(page, totalPages);
+  const currentPage = clampPage(data.page ?? page, totalPages);
   const start = (currentPage - 1) * LEADERBOARD_PAGE_SIZE;
-  const pageEntries = data.entries.slice(start, start + LEADERBOARD_PAGE_SIZE);
+  const pageEntries = data.totalEntries !== undefined
+    ? data.entries.slice(0, LEADERBOARD_PAGE_SIZE)
+    : data.entries.slice(start, start + LEADERBOARD_PAGE_SIZE);
   const end = start + pageEntries.length;
 
   const container = withBanner(new ContainerBuilder().setAccentColor(LEADERBOARD_ACCENT), 'leaderboard', banner)
@@ -339,122 +380,11 @@ export function renderLeaderboardCard(
   return { container, files: banner ? [banner] : [], page: currentPage, totalPages };
 }
 
-function getArcadeWins(user: { stats?: { arcade?: Record<string, { wins?: number } | undefined> } }): number {
-  const arcade = user.stats?.arcade;
-  return (arcade?.shifumi?.wins ?? 0)
-    + (arcade?.puissance4?.wins ?? 0)
-    + (arcade?.morpion?.wins ?? 0)
-    + (arcade?.battle?.wins ?? 0);
-}
-
-interface RawRankedEntry {
-  userId: string;
-  fallbackName?: string;
-  value: number;
-  detail?: string;
-}
-
-async function fetchRawEntries(type: LeaderboardType): Promise<{ entries: RawRankedEntry[]; totalMountains?: number }> {
-  if (type === 'mountains') {
-    const ranking = await peakHuntersGateway.collectionRanking();
-    const rarities = new Map(peakHuntersGateway.rarities().map(meta => [meta.id, meta.emoji]));
-    return {
-      totalMountains: ranking.totalMountains,
-      entries: ranking.entries.map(entry => ({
-        userId: entry.userId,
-        value: entry.total,
-        detail: RARITY_ORDER
-          .filter(rarity => entry.byRarity[rarity] > 0)
-          .map(rarity => `${rarities.get(rarity) ?? ''}×${entry.byRarity[rarity]}`)
-          .join(' '),
-      })),
-    };
-  }
-
-  if (type === 'arcade') {
-    const users = await UserModel.find({}, { _id: 0, discordId: 1, name: 1, 'stats.arcade': 1 }).lean();
-    return {
-      entries: users
-        .map(user => ({ userId: user.discordId, fallbackName: user.name, value: getArcadeWins(user) }))
-        .filter(entry => entry.value > 0)
-        .sort((a, b) => b.value - a.value || a.userId.localeCompare(b.userId)),
-    };
-  }
-
-  const fieldByType: Record<Exclude<LeaderboardType, 'arcade' | 'mountains'>, string> = {
-    messages: 'stats.totalMsg',
-    vocal: 'stats.voiceTime',
-    streak: 'stats.dailyStreak',
-    parties: 'stats.partyParticipated',
-  };
-  const field = fieldByType[type];
-  const users = await UserModel.find({ [field]: { $gt: 0 } }, { _id: 0, discordId: 1, name: 1, [field]: 1 })
-    .sort({ [field]: -1, discordId: 1 })
-    .lean();
-
-  const readValue = (user: { stats?: { totalMsg?: number; voiceTime?: number; dailyStreak?: number; partyParticipated?: number } }): number => {
-    switch (type) {
-      case 'messages':
-        return user.stats?.totalMsg ?? 0;
-      case 'vocal':
-        return user.stats?.voiceTime ?? 0;
-      case 'streak':
-        return user.stats?.dailyStreak ?? 0;
-      case 'parties':
-        return user.stats?.partyParticipated ?? 0;
-    }
-  };
-
-  return {
-    entries: users.map(user => ({ userId: user.discordId, fallbackName: user.name, value: readValue(user) })).filter(entry => entry.value > 0),
-  };
-}
-
-async function resolvePageDisplayNames(client: BotClient, entries: readonly RawRankedEntry[], page: number): Promise<LeaderboardEntry[]> {
-  const totalPages = totalPagesOf(entries.length);
-  const currentPage = clampPage(page, totalPages);
-  const start = (currentPage - 1) * LEADERBOARD_PAGE_SIZE;
-  const end = start + LEADERBOARD_PAGE_SIZE;
-
-  const pageSlice = entries.slice(start, end);
-  const resolved = await Promise.all(
-    pageSlice.map(async entry => {
-      try {
-        const user = await client.users.fetch(entry.userId);
-        return user.displayName || user.username;
-      } catch {
-        return entry.fallbackName || `<@${entry.userId}>`;
-      }
-    }),
-  );
-
-  return entries.map((entry, index) => ({
-    userId: entry.userId,
-    value: entry.value,
-    detail: entry.detail,
-    displayName: index >= start && index < end ? resolved[index - start] : (entry.fallbackName || `<@${entry.userId}>`),
-  }));
-}
-
 export async function loadLeaderboardData(
   requester: User,
   client: BotClient,
   type: LeaderboardType,
   page = 1,
 ): Promise<LeaderboardData> {
-  const { entries: raw, totalMountains } = await fetchRawEntries(type);
-  const entries = await resolvePageDisplayNames(client, raw, page);
-  return { type, entries, requesterId: requester.id, totalMountains };
-}
-
-export interface LeaderboardViewOptions extends LeaderboardRenderOptions {}
-
-export async function buildLeaderboardCard(
-  requester: User,
-  client: BotClient,
-  type: LeaderboardType,
-  options: LeaderboardViewOptions = {},
-): Promise<LeaderboardCard> {
-  const data = await loadLeaderboardData(requester, client, type, options.page ?? 1);
-  return renderLeaderboardCard(data, options);
+  return loadLeaderboardPageData(requester, client, type, page, LEADERBOARD_PAGE_SIZE);
 }

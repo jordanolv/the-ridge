@@ -17,6 +17,7 @@ import {
   parseLeaderboardButtonId,
   parseLeaderboardSelectValue,
   renderLeaderboardCard,
+  resolvePageDisplayNames,
   totalPagesOf,
   type LeaderboardEntry,
   type LeaderboardType,
@@ -264,7 +265,7 @@ test('ownership des interactions : un autre membre est refusé en éphémère su
   let deferred = false;
   const fakeBase = {
     user: { id: 'intrus' },
-    message: { interactionMetadata: { user: { id: 'auteur' } } },
+    message: { id: 'msg-1', interactionMetadata: { user: { id: 'auteur' } }, flags: { has: () => false } },
     reply: async (options: { content: string; flags: number }) => { replies.push(options); },
     deferUpdate: async () => { deferred = true; },
   };
@@ -279,4 +280,88 @@ test('ownership des interactions : un autre membre est refusé en éphémère su
     assert.equal(reply.flags, MessageFlags.Ephemeral);
     assert.match(reply.content, /ne t’appartient pas/);
   }
+});
+
+test('échappement des pseudos : pas de contournement sur <@, mentions neutralisées, liens masqués et retours à la ligne échappés', () => {
+  const card = renderLeaderboardCard(
+    {
+      type: 'messages',
+      requesterId: 'u4',
+      entries: [
+        { userId: 'u1', displayName: '<@x> — **99 999 msg**', value: 500 },
+        { userId: 'u2', displayName: '[clique](https://evil.example) @everyone', value: 400 },
+        { userId: 'u3', displayName: 'Ligne1\nLigne2\r\n<@123456789012345678>', value: 300 },
+        { userId: 'u4', displayName: '<@u4>', value: 200, isMentionFallback: true },
+      ],
+    },
+    { page: 1, banner: null, showActivityButton: false },
+  );
+  const view = inspect(card);
+  const [podium, rest] = [view.texts[1], view.texts[2]];
+
+  assert.match(podium, /🥇 \*\*<\u200b@x> — \\\*\\\*99 999 msg\\\*\\\*\*\* — \*\*500 msg\*\*/);
+  assert.match(podium, /🥈 \*\*\\\[clique]\(https:\/\/evil\.example\) @\u200beveryone\*\*/);
+  assert.doesNotMatch(podium, /(?<!\\)\[clique\]\(https:\/\/evil\.example\)/);
+  assert.equal(podium.split('\n').length, 3, 'les retours à la ligne dans un pseudo ne créent pas de fausse ligne');
+  assert.match(podium, /🥉 \*\*Ligne1 Ligne2 <\u200b@123456789012345678>\*\*/);
+  assert.match(rest, /^`#4` <@u4> \*\(toi\)\* — \*\*200 msg\*\*$/);
+});
+
+test('rendu pré-paginé (page 2+, totalEntries, requesterStanding) et cas limites vocal < 1 min / page à 1 membre', () => {
+  const singleLastPage = renderLeaderboardCard(
+    {
+      type: 'vocal',
+      requesterId: 'u1',
+      totalEntries: 11,
+      page: 2,
+      requesterStanding: { rank: 1, value: 3630, neighborValue: 3600 },
+      entries: [{ userId: 'u11', displayName: 'Dernier', value: 600 }],
+    },
+    { page: 2, banner: null, showActivityButton: false },
+  );
+  const view = inspect(singleLastPage);
+  assert.match(view.texts[0], /Rang #11 sur 11 membres classés/);
+  assert.match(view.texts[1], /^`#11` \*\*Dernier\*\* — 10 min$/);
+  assert.match(view.texts[2], /Ton rang : \*\*#1\*\* · \*\*1 h\*\* \(< 1 min d’avance sur #2\) · Page 2\/2$/);
+
+  const unranked = renderLeaderboardCard(
+    {
+      type: 'messages',
+      requesterId: 'u99',
+      totalEntries: 25,
+      page: 2,
+      requesterStanding: null,
+      entries: makeEntries(10),
+    },
+    { page: 2, banner: null, showActivityButton: false },
+  );
+  const unrankedView = inspect(unranked);
+  assert.match(unrankedView.texts[0], /Rangs #11 à #20 sur 25 membres classés/);
+  assert.match(unrankedView.texts[2], /Tu n’apparais pas encore dans ce classement · Page 2\/3$/);
+});
+
+test('resolvePageDisplayNames : résout Discord, sinon fallbackName, sinon mention de repli marquée', async () => {
+  const client = {
+    users: {
+      fetch: async (id: string) => {
+        if (id === 'u1') return { displayName: 'Lyra', username: 'lyra_u' };
+        if (id === 'u2') return { displayName: '', username: 'max_user' };
+        throw new Error('Unknown User');
+      },
+    },
+  };
+
+  const resolved = await resolvePageDisplayNames(client as never, [
+    { userId: 'u1', fallbackName: 'AncienNom', value: 10 },
+    { userId: 'u2', fallbackName: 'Fallback2', value: 8 },
+    { userId: 'u3', fallbackName: 'NomEnBase', value: 6 },
+    { userId: 'u4', value: 4 },
+  ]);
+
+  assert.deepEqual(resolved, [
+    { userId: 'u1', value: 10, detail: undefined, displayName: 'Lyra' },
+    { userId: 'u2', value: 8, detail: undefined, displayName: 'max_user' },
+    { userId: 'u3', value: 6, detail: undefined, displayName: 'NomEnBase' },
+    { userId: 'u4', value: 4, detail: undefined, displayName: '<@u4>', isMentionFallback: true },
+  ]);
 });

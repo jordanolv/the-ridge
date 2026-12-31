@@ -103,10 +103,11 @@ export const peakHuntersGateway: PeakHuntersGateway = {
 
   totalMountains: () => MountainService.count,
 
-  async collectionRanking() {
+  async collectionRankingPage(page, pageSize, requesterId) {
+    const result = await UserMountainsRepository.collectionRankingPage(page, pageSize, requesterId);
     return {
       totalMountains: MountainService.count,
-      entries: await UserMountainsRepository.collectionRanking(),
+      ...result,
     };
   },
 

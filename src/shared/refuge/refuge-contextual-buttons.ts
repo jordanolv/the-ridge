@@ -29,8 +29,12 @@ export async function withRefugeContextualButtons<T>(
   return withContextualRows(components, settings ? contextualButtons(publication, settings, { inThread }) : []);
 }
 
-export async function canShowActivityButton(guildId: string | null, inThread: boolean): Promise<boolean> {
+export async function canShowActivityButton(
+  guildId: string | null,
+  inThread: boolean,
+  loadSettings: (id: string | null) => Promise<{ contextualButtonsEnabled: boolean } | null> = contextualSettings,
+): Promise<boolean> {
   if (inThread) return false;
-  const settings = await contextualSettings(guildId);
+  const settings = await loadSettings(guildId);
   return Boolean(settings?.contextualButtonsEnabled);
 }

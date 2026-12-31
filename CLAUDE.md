@@ -747,7 +747,7 @@ chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour d
 - Rien n'est publié ni généré : une future génération ne lira que des photos `approved`.
 - `/annonce-photos` (`OWNER_DISCORD_ID` seulement, refus privé sinon) publie dans le salon courant l'appel aux portraits,
   sans mention, embed illustré par `assets/banners/annonce-photos.jpg` (joint si le bot a *Joindre des fichiers*, sinon
-  sans image ; illustration 16:9, hors des dix bannières DA), avec le bouton **📸 Upload photo** (`activity:open:photos`)
+  sans image ; illustration 16:9, hors des onze bannières DA), avec le bouton **📸 Upload photo** (`activity:open:photos`)
   qui ouvre *Mon profil → Mes photos* pour qui clique. Aperçu dans ⚙️ Admin → *Aperçus Discord*.
 
 ## Mon profil (vue Activity `me`)

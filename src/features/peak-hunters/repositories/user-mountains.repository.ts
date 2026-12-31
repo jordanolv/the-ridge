@@ -1,3 +1,4 @@
+import type { PipelineStage } from 'mongoose';
 import UserMountainsModel, { IUserMountainsDoc, type ExpeditionLaunchReceipt, type PackOpeningReceipt } from '../models/user-mountains.model';
 import type { MountainRarity, ExpeditionTier } from '../types/peak-hunters.types';
 import { FRAGMENTS_PER_EXPEDITION } from '../constants/peak-hunters.constants';
@@ -307,22 +308,120 @@ export class UserMountainsRepository {
     ]);
   }
 
-  static async collectionRanking(): Promise<{ userId: string; total: number; byRarity: Record<MountainRarity, number> }[]> {
-    const docs = await UserMountainsModel.find(
-      { 'unlockedMountains.0': { $exists: true } },
-      { _id: 0, userId: 1, 'unlockedMountains.rarity': 1 },
-    ).lean();
-    return docs
-      .map(doc => {
-        const byRarity: Record<MountainRarity, number> = { legendary: 0, epic: 0, rare: 0, common: 0 };
-        for (const mountain of doc.unlockedMountains ?? []) {
-          const rarity = (mountain.rarity as MountainRarity | undefined) ?? 'common';
-          if (rarity in byRarity) byRarity[rarity] += 1;
-        }
-        return { userId: doc.userId, total: doc.unlockedMountains?.length ?? 0, byRarity };
-      })
-      .filter(entry => entry.total > 0)
-      .sort((a, b) => b.total - a.total || a.userId.localeCompare(b.userId));
+  static async collectionRankingPage(
+    requestedPage: number,
+    pageSize: number,
+    requesterId?: string,
+  ): Promise<{
+    totalEntries: number;
+    page: number;
+    entries: { userId: string; total: number; byRarity: Record<MountainRarity, number> }[];
+    requesterStanding: { rank: number; total: number; neighborTotal: number | null } | null;
+  }> {
+    const safePageSize = Math.max(1, Math.floor(pageSize));
+    const hasMountains = { 'unlockedMountains.0': { $exists: true } };
+    const [totalCount, requesterRows] = await Promise.all([
+      UserMountainsModel.countDocuments(hasMountains),
+      requesterId
+        ? UserMountainsModel.aggregate<{ total: number }>([
+            { $match: { userId: requesterId } },
+            { $project: { _id: 0, total: { $size: { $ifNull: ['$unlockedMountains', []] } } } },
+          ])
+        : Promise.resolve([]),
+    ]);
+
+    if (totalCount === 0) {
+      return { totalEntries: 0, page: 1, entries: [], requesterStanding: null };
+    }
+
+    const totalPages = Math.max(1, Math.ceil(totalCount / safePageSize));
+    const currentPage = Number.isFinite(requestedPage)
+      ? Math.min(Math.max(1, Math.floor(requestedPage)), totalPages)
+      : 1;
+    const start = (currentPage - 1) * safePageSize;
+    const myTotal = requesterRows[0]?.total ?? 0;
+
+    interface FacetResult {
+      total: { count: number }[];
+      page: { userId: string; total: number }[];
+      ahead?: { count: number }[];
+      prev?: { total: number }[];
+      second?: { total: number }[];
+    }
+
+    const facet: Record<string, PipelineStage.FacetPipelineStage[]> = {
+      total: [{ $count: 'count' }],
+      page: [{ $skip: start }, { $limit: safePageSize }],
+    };
+
+    if (requesterId && myTotal > 0) {
+      const aheadMatch = { $or: [{ total: { $gt: myTotal } }, { total: myTotal, userId: { $lt: requesterId } }] };
+      facet.ahead = [{ $match: aheadMatch }, { $count: 'count' }];
+      facet.prev = [{ $match: aheadMatch }, { $sort: { total: 1, userId: -1 } }, { $limit: 1 }, { $project: { _id: 0, total: 1 } }];
+      if (currentPage > 1) {
+        facet.second = [{ $skip: 1 }, { $limit: 1 }, { $project: { _id: 0, total: 1 } }];
+      }
+    }
+
+    const basePipeline: PipelineStage[] = [
+      { $match: hasMountains },
+      { $project: { _id: 0, userId: 1, total: { $size: { $ifNull: ['$unlockedMountains', []] } } } },
+      { $match: { total: { $gt: 0 } } },
+      { $sort: { total: -1, userId: 1 } },
+    ];
+
+    const [result] = await UserMountainsModel.aggregate<FacetResult>([...basePipeline, { $facet: facet }]);
+    const actualTotal = result?.total[0]?.count ?? 0;
+    if (actualTotal === 0) {
+      return { totalEntries: 0, page: 1, entries: [], requesterStanding: null };
+    }
+
+    let effectivePage = currentPage;
+    let pageRows = result?.page ?? [];
+    if (pageRows.length === 0 && start >= actualTotal) {
+      effectivePage = Math.max(1, Math.ceil(actualTotal / safePageSize));
+      const clampedStart = (effectivePage - 1) * safePageSize;
+      pageRows = await UserMountainsModel.aggregate<{ userId: string; total: number }>([
+        ...basePipeline,
+        { $skip: clampedStart },
+        { $limit: safePageSize },
+      ]);
+    }
+
+    const pageUserIds = pageRows.map(row => row.userId);
+    const rarityDocs = pageUserIds.length > 0
+      ? await UserMountainsModel.find(
+          { userId: { $in: pageUserIds } },
+          { _id: 0, userId: 1, 'unlockedMountains.rarity': 1 },
+        ).lean()
+      : [];
+
+    const rarityByUser = new Map<string, Record<MountainRarity, number>>();
+    for (const doc of rarityDocs) {
+      const byRarity: Record<MountainRarity, number> = { legendary: 0, epic: 0, rare: 0, common: 0 };
+      for (const mountain of doc.unlockedMountains ?? []) {
+        const rarity = (mountain.rarity as MountainRarity | undefined) ?? 'common';
+        if (rarity in byRarity) byRarity[rarity] += 1;
+      }
+      rarityByUser.set(doc.userId, byRarity);
+    }
+
+    const entries = pageRows.map(row => ({
+      userId: row.userId,
+      total: row.total,
+      byRarity: rarityByUser.get(row.userId) ?? { legendary: 0, epic: 0, rare: 0, common: 0 },
+    }));
+
+    let requesterStanding: { rank: number; total: number; neighborTotal: number | null } | null = null;
+    if (requesterId && myTotal > 0) {
+      const rank = (result?.ahead?.[0]?.count ?? 0) + 1;
+      const neighborTotal = rank === 1
+        ? (effectivePage === 1 ? (entries[1]?.total ?? null) : (result?.second?.[0]?.total ?? null))
+        : (result?.prev?.[0]?.total ?? null);
+      requesterStanding = { rank, total: myTotal, neighborTotal };
+    }
+
+    return { totalEntries: actualTotal, page: effectivePage, entries, requesterStanding };
   }
 
   /** Membres concernés par une conversion : un stock non nul, au moins une montagne, ou déjà convertis avec ce reçu. */
