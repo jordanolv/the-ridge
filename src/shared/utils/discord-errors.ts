@@ -12,8 +12,18 @@ const SILENT_CODES = new Set<number>([
   RESTJSONErrorCodes.UnknownInteraction,
   RESTJSONErrorCodes.UnknownMessage,
   RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged,
+  RESTJSONErrorCodes.InvalidWebhookToken,
+]);
+
+const ATTACHMENT_REJECTED_CODES = new Set<number>([
+  RESTJSONErrorCodes.MissingPermissions,
+  RESTJSONErrorCodes.RequestEntityTooLarge,
 ]);
 
 export function isSilentDiscordError(error: unknown): boolean {
   return error instanceof DiscordAPIError && SILENT_CODES.has(Number(error.code));
+}
+
+export function isAttachmentRejectedDiscordError(error: unknown): boolean {
+  return error instanceof DiscordAPIError && ATTACHMENT_REJECTED_CODES.has(Number(error.code));
 }

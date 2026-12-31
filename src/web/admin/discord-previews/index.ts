@@ -7,13 +7,14 @@ import arenaMatchday from './previews/arena-matchday.preview';
 import daily from './previews/daily.preview';
 import gamesHub from './previews/games-hub.preview';
 import help from './previews/help.preview';
+import leaderboard from './previews/leaderboard.preview';
 import memberPhotosCall from './previews/member-photos-call.preview';
 import patchnotes from './previews/patchnotes.preview';
 import refuge from './previews/refuge.preview';
 import { sendEmbedsPreviews } from './previews/send-embeds.preview';
 import weeklyRecap from './previews/weekly-recap.preview';
 
-export const DISCORD_PREVIEWS: readonly DiscordPreviewDefinition[] = [refuge, patchnotes, gamesHub, weeklyRecap, arena, arenaMatchday, ...sendEmbedsPreviews, memberPhotosCall, daily, help];
+export const DISCORD_PREVIEWS: readonly DiscordPreviewDefinition[] = [refuge, patchnotes, gamesHub, weeklyRecap, arena, arenaMatchday, ...sendEmbedsPreviews, memberPhotosCall, daily, leaderboard, help];
 
 export type AttachmentUrl = (previewId: string, file: PanelFile) => string;
 

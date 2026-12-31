@@ -4,9 +4,11 @@ import { debitUnlessVoided, logBurnOnce, playerBalance, voidUnpaidDebit } from '
 import { LogService } from '../../../shared/logs/logs.service';
 import { peakHuntersGateway, type MountainRarity } from '../../../shared/peak-hunters';
 import { activityPublicationChannel } from '../../../shared/refuge/peak-hunters-channel';
+import { contextualTargetOf, withRefugeContextualButtons } from '../../../shared/refuge/refuge-contextual-buttons';
 import { tcgGateway } from '../../../shared/tcg';
 import { ExpeditionConfigRepository } from '../repositories/expedition-config.repository';
 import { ExpeditionRunRepository } from '../repositories/expedition-run.repository';
+import { ExpeditionDepartureService } from './expedition-departure.service';
 import {
   ExpeditionPublicationNotSentError,
   ExpeditionPublicationRefusedError,
@@ -16,7 +18,7 @@ import type { ExpeditionCardDeps } from './expedition-cards';
 import { ExpeditionAdminService } from './expedition-admin.service';
 import { ExpeditionService, type ExpeditionWallet } from './expedition.service';
 import { EXPEDITION_CATEGORY_META } from '../expedition.types';
-import { expeditionReturnPayload, type ExpeditionMountainView, type ExpeditionRarityLabel } from './expedition.view';
+import { expeditionDeparturePayload, expeditionReturnPayload, type ExpeditionMountainView, type ExpeditionRarityLabel } from './expedition.view';
 
 const LOG = { feature: 'expedition', title: '🏔️ Expéditions' };
 
@@ -83,15 +85,33 @@ export function expeditions(): ExpeditionService {
 
 const isDefinitive = (error: unknown) => error instanceof DiscordAPIError && error.status >= 400 && error.status < 500 && error.status !== 429;
 
-async function publicationChannel(client: Client, channelId: string): Promise<SendableChannels> {
+async function publicationChannel(client: Client, channelId: string, requireEmbedLinks = true): Promise<SendableChannels> {
   const channel = await client.channels.fetch(channelId).catch(error => {
     throw isDefinitive(error) ? new ExpeditionPublicationRefusedError(`Salon <#${channelId}> introuvable`) : error;
   });
   if (!channel?.isSendable() || channel.isDMBased() || !client.user) throw new ExpeditionPublicationRefusedError(`Le salon <#${channelId}> n'accepte pas les publications`);
   const send = channel.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
-  const missing = channel.permissionsFor(client.user)?.missing([PermissionFlagsBits.ViewChannel, send, PermissionFlagsBits.EmbedLinks]);
+  const required = requireEmbedLinks ? [PermissionFlagsBits.ViewChannel, send, PermissionFlagsBits.EmbedLinks] : [PermissionFlagsBits.ViewChannel, send];
+  const missing = channel.permissionsFor(client.user)?.missing(required);
   if (!missing || missing.length > 0) throw new ExpeditionPublicationRefusedError(`Permissions manquantes dans <#${channelId}> : ${missing?.join(', ') ?? 'inconnues'}`);
+  if (channel.isThread() && channel.archived && !channel.locked) await channel.setArchived(false, 'Expédition').catch(() => undefined);
   return channel;
+}
+
+let departures: ExpeditionDepartureService | null = null;
+
+export function expeditionDepartures(client: Client): ExpeditionDepartureService {
+  departures ??= new ExpeditionDepartureService({
+    channelId: activityPublicationChannel,
+    async send(channelId, run) {
+      const channel = await publicationChannel(client, channelId, false);
+      const payload = expeditionDeparturePayload(run);
+      const components = await withRefugeContextualButtons(payload.components, 'expedition', contextualTargetOf(channel));
+      return (await channel.send({ ...payload, components })).id;
+    },
+    warn: message => LogService.warning(message, LOG),
+  });
+  return departures;
 }
 
 let publications: ExpeditionPublicationService | null = null;

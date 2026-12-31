@@ -16,6 +16,8 @@ import type {
   ShopWalletInfo,
 } from '../activity.types';
 import { hexColor } from './hex-color';
+import { shopPublications } from './shop-publication.runtime';
+import type { PublishedShopPurchase } from './shop-publication.view';
 import { tcgGateway } from '../../../shared/tcg';
 
 export interface ActivityShopDeps {
@@ -25,6 +27,7 @@ export interface ActivityShopDeps {
   resolveMember(userId: string): Promise<GuildMember | null>;
   packsRetired?(): Promise<boolean>;
   tcgOpen?(): Promise<boolean>;
+  publishPurchase?(purchase: PublishedShopPurchase): Promise<unknown>;
 }
 
 function serializeWallet(wallet: ShopWalletSnapshot): ShopWalletInfo {
@@ -58,6 +61,7 @@ export function activityShopDeps(client: BotClient): ActivityShopDeps {
       const guild = await guildFromClient(client);
       return guild ? guild.members.fetch(userId).catch(() => null) : null;
     },
+    publishPurchase: purchase => shopPublications(client).publish(purchase),
   };
 }
 
@@ -172,6 +176,22 @@ export class ActivityShopService {
         reason: result.reason,
         ...(wallet ? { wallet: serializeWallet(wallet) } : {}),
       };
+    }
+
+    if (!result.replayed && deps.publishPurchase) {
+      void Promise.resolve()
+        .then(() =>
+          deps.publishPurchase!({
+            userId,
+            requestId: input.requestId,
+            item: result.item,
+            variant: result.variant,
+            quantity: result.quantity,
+            total: result.total,
+            expiresAt: result.expiresAt,
+          }),
+        )
+        .catch(error => console.error('[Activity] écho d’achat boutique :', error));
     }
 
     const packStock = await deps.peakHunters.packStock(userId).catch(() => ({ sentier: 0, falaise: 0, sommet: 0 }));

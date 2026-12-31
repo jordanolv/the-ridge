@@ -51,9 +51,9 @@ export function discordEchoPublisher(client: () => Client): RefugeEchoPublisher 
       if (!channel) return { ok: false, reason: 'missing' };
       if (channel.isDMBased() || !channel.isSendable()) return { ok: false, reason: 'unsupported' };
 
-      const message = build({ inThread: channel.isThread() });
       const me = channel.guild.members.me ?? (await channel.guild.members.fetchMe());
       const granted = channel.permissionsFor(me);
+      const message = build({ inThread: channel.isThread(), canAttachFiles: granted?.has(PermissionFlagsBits.AttachFiles) ?? false });
       const missing = requiredEchoPermissions(message, channel.isThread()).filter(permission => !granted?.has(PermissionFlagsBits[permission]));
       if (missing.length) return { ok: false, reason: 'forbidden', detail: missingPermissionsDetail(missing) };
 

@@ -36,3 +36,8 @@ test('les horodatages Discord sont rendus à l’heure de Paris, relatifs à l�
   assert.equal(formatTimestamp(inAnHour, 't', context), '13:00');
   assert.equal(formatTimestamp(inAnHour, 'D', context), '28 décembre 2026');
 });
+
+test('les caractères markdown échappés par backslash restent du texte brut', () => {
+  const inline = parseInline('**Sherpa\\_Max**', context);
+  assert.deepEqual(inline, [{ kind: 'bold', children: [{ kind: 'text', text: 'Sherpa' }, { kind: 'text', text: '_' }, { kind: 'text', text: 'Max' }] }]);
+});

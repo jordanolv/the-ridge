@@ -94,7 +94,8 @@ test('toutes les routes /api/refuge exigent le jeton admin', async () => {
 test('GET : config par défaut, statut du panneau, salons et catalogue', async () => {
   const res = await call('GET', '/api/refuge/config');
   assert.equal(res.status, 200);
-  assert.equal(res.body.config.actions.daily.publicEcho, 'milestone_only');
+  assert.equal(res.body.config.actions.daily.publicEcho, 'always');
+  assert.equal(res.body.config.actions['rl-tournaments'].publicEcho, 'always');
   assert.deepEqual(res.body.panel, { configuredChannelId: null, published: false, channelId: null, messageId: null, upToDate: false });
   assert.deepEqual(res.body.targets.rocketLeagueChannelId, { channelId: CHANNEL_RL, source: 'fallback' });
   assert.deepEqual(res.body.channels, CHANNELS);

@@ -14,8 +14,8 @@ function jpegSize(data: Buffer): { width: number; height: number } {
   throw new Error('JPEG sans en-tête de trame');
 }
 
-test('les dix bannières sont des JPEG 1200×360 légers, nommés d’après leur contenu', () => {
-  assert.deepEqual(BANNER_IDS, ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'bienvenue', 'reglement', 'roles', 'gaming', 'daily']);
+test('les onze bannières sont des JPEG 1200×360 légers, nommés d’après leur contenu', () => {
+  assert.deepEqual(BANNER_IDS, ['refuge', 'patchnotes', 'jeux', 'champions', 'arene', 'bienvenue', 'reglement', 'roles', 'gaming', 'daily', 'leaderboard']);
   for (const id of BANNER_IDS) {
     const file = bannerFile(id);
     assert.ok(file.data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])), id);

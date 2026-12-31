@@ -103,6 +103,14 @@ export const peakHuntersGateway: PeakHuntersGateway = {
 
   totalMountains: () => MountainService.count,
 
+  async collectionRankingPage(page, pageSize, requesterId) {
+    const result = await UserMountainsRepository.collectionRankingPage(page, pageSize, requesterId);
+    return {
+      totalMountains: MountainService.count,
+      ...result,
+    };
+  },
+
   mountainById: id => {
     const mountain = MountainService.getById(id);
     return mountain ? toSharedMountain(mountain) : undefined;

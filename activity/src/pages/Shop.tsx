@@ -24,6 +24,8 @@ import type {
   ShopVariantInfo,
 } from '../../../src/features/activity/activity.types';
 import { Logo } from '../components/Logo';
+import { CardThemePreview } from '../components/shop/CardThemePreview';
+import { partitionCosmetics, type CardThemeGroup } from '../components/shop/card-theme-shop';
 import { Badge, Card, CardTitle, LoadFailure, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { buyShopItem, fetchShop } from '../lib/api';
 import { useBranding } from '../lib/branding';
@@ -576,23 +578,69 @@ function VariantCosmeticCard({
   );
 }
 
-function ForeverThemeCard({
-  item,
-  forever,
+function CardThemeCard({
+  group,
   shop,
+  user,
   delay,
   navigate,
   onRequestBuy,
 }: {
-  item: ShopItemInfo;
-  forever: NonNullable<ShopItemInfo['forever']>;
+  group: CardThemeGroup;
   shop: ShopSummary;
+  user: ActivityUser;
   delay: number;
   navigate: Navigate;
   onRequestBuy: (pending: PendingPurchase) => void;
 }) {
   const { currencySymbol } = useBranding();
-  const insufficientFunds = item.price > shop.wallet.balance;
+  const [selectedKey, setSelectedKey] = useState<string>(group.offers[0]?.key ?? '');
+  const [quantity, setQuantity] = useState(1);
+
+  const selected = group.offers.find(offer => offer.key === selectedKey) ?? group.offers[0] ?? null;
+
+  if (!selected) {
+    const fallback = group.fallbackItem;
+    return (
+      <Card delay={delay} className="flex flex-col gap-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="flex items-center gap-2 text-lg font-black tracking-tight">
+                <Sparkles size={18} className="text-glow-cyan" />
+                {group.title}
+              </h3>
+              <Badge className="text-amber-200">Bientôt disponible</Badge>
+            </div>
+            {fallback && <p className="mt-1 text-sm text-white/55">{fallback.description}</p>}
+          </div>
+          {fallback && (
+            <Badge className="shrink-0 text-white/80">
+              {formatNumber(fallback.price)} {currencySymbol}
+              {fallback.durationDays ? ` / ${fallback.durationDays} j` : ''}
+            </Badge>
+          )}
+        </div>
+
+        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs text-white/50">
+          Aucun design payant n’est encore configuré sur ce serveur.
+        </p>
+
+        <div className="mt-auto">
+          <button
+            type="button"
+            disabled
+            className="w-full rounded-xl bg-white/10 py-2.5 text-sm font-semibold text-white/40 disabled:cursor-not-allowed"
+          >
+            Bientôt disponible
+          </button>
+        </div>
+      </Card>
+    );
+  }
+
+  const total = selected.kind === 'forever' ? selected.price : selected.price * quantity;
+  const insufficientFunds = total > shop.wallet.balance;
 
   return (
     <Card delay={delay} className="flex flex-col gap-4">
@@ -601,19 +649,69 @@ function ForeverThemeCard({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="flex items-center gap-2 text-lg font-black tracking-tight">
               <Sparkles size={18} className="text-glow-cyan" />
-              {item.label}
+              {group.title}
             </h3>
-            {forever.owned && <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">À toi pour toujours</Badge>}
+            {selected.kind === 'forever' && selected.owned && (
+              <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">À toi pour toujours</Badge>
+            )}
+            {selected.kind === 'rental' && selected.activeExpiresAt && (
+              <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">
+                Actif · jusqu’au {formatDate(selected.activeExpiresAt)}
+              </Badge>
+            )}
           </div>
-          <p className="mt-1 text-sm text-white/55">{item.description}</p>
+          <p className="mt-1 text-sm text-white/55">{selected.description}</p>
         </div>
         <Badge className="shrink-0 text-white/80">
-          {formatNumber(item.price)} {currencySymbol} · à vie
+          {selected.kind === 'forever'
+            ? `${formatNumber(selected.price)} ${currencySymbol} · à vie`
+            : `${formatNumber(selected.price)} ${currencySymbol} / ${selected.durationDays} j`}
         </Badge>
       </div>
 
-      <div className="mt-auto">
-        {forever.owned ? (
+      <CardThemePreview offer={selected} user={user} />
+
+      <div className="flex flex-wrap gap-2">
+        {group.offers.map(offer => {
+          const active = offer.key === selected.key;
+          const ownedOrActive = offer.kind === 'forever' ? offer.owned : offer.activeExpiresAt !== null;
+          return (
+            <button
+              key={offer.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setSelectedKey(offer.key);
+                setQuantity(1);
+              }}
+              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                active
+                  ? 'border-white bg-white/15 text-white'
+                  : 'border-white/10 bg-white/[0.04] text-white/70 hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <span className="h-3 w-3 rounded-full border border-white/30" style={{ backgroundColor: offer.color }} />
+              <span>{offer.label}</span>
+              <span className="text-[11px] font-medium text-white/55">
+                {offer.kind === 'forever' ? 'À vie' : `${offer.durationDays} j`}
+              </span>
+              {ownedOrActive && <CheckCircle2 size={13} className="text-emerald-300" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-auto flex flex-col gap-3">
+        {selected.kind === 'rental' && (
+          <QuantityControl
+            value={quantity}
+            max={shop.maxQuantity}
+            label={quantityText(selected.item, quantity)}
+            onChange={setQuantity}
+          />
+        )}
+
+        {selected.kind === 'forever' && selected.owned ? (
           <button
             type="button"
             onClick={() => navigate('inventory')}
@@ -626,14 +724,27 @@ function ForeverThemeCard({
           <button
             type="button"
             disabled={!shop.open || insufficientFunds}
-            onClick={() => onRequestBuy({ item, quantity: 1, requestId: crypto.randomUUID() })}
+            onClick={() =>
+              selected.kind === 'forever'
+                ? onRequestBuy({ item: selected.item, quantity: 1, requestId: crypto.randomUUID() })
+                : onRequestBuy({
+                    item: selected.item,
+                    quantity,
+                    variantId: selected.variant.id,
+                    variantLabel: selected.variant.label,
+                    previewColor: selected.variant.color,
+                    requestId: crypto.randomUUID(),
+                  })
+            }
             className="w-full rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet py-2.5 text-sm font-semibold text-night-950 transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-white/40"
           >
             {!shop.open
               ? 'Boutique fermée'
               : insufficientFunds
-                ? `Manque ${formatNumber(item.price - shop.wallet.balance)} ${currencySymbol}`
-                : `Acheter à vie — ${formatNumber(item.price)} ${currencySymbol}`}
+                ? `Manque ${formatNumber(total - shop.wallet.balance)} ${currencySymbol}`
+                : selected.kind === 'forever'
+                  ? `Acheter à vie — ${formatNumber(selected.price)} ${currencySymbol}`
+                  : `Acheter (${quantityText(selected.item, quantity)}) — ${formatNumber(total)} ${currencySymbol}`}
           </button>
         )}
       </div>
@@ -1023,6 +1134,7 @@ export function Shop({
 
   const itemsOf = (category: ActivityShopCategoryId) => shop.items.filter(item => item.category === category);
   const packs = itemsOf('packs');
+  const cosmetics = partitionCosmetics(itemsOf('cosmetics'));
 
   return (
     <div className="flex flex-col gap-5">
@@ -1078,13 +1190,21 @@ export function Shop({
 
       <ShopSection category="cosmetics">
         <div className="grid gap-4 lg:grid-cols-2">
-          {itemsOf('cosmetics').map((item, index) =>
-            item.colorPicker ? (
-              <ColorRoleCard key={item.id} item={item} shop={shop} user={user} delay={100 + index * 60} onRequestBuy={setPending} />
-            ) : item.forever ? (
-              <ForeverThemeCard key={item.id} item={item} forever={item.forever} shop={shop} delay={100 + index * 60} navigate={navigate} onRequestBuy={setPending} />
+          {cosmetics.map((entry, index) =>
+            entry.kind === 'card-themes' ? (
+              <CardThemeCard
+                key="card-themes"
+                group={entry.group}
+                shop={shop}
+                user={user}
+                delay={100 + index * 60}
+                navigate={navigate}
+                onRequestBuy={setPending}
+              />
+            ) : entry.item.colorPicker ? (
+              <ColorRoleCard key={entry.item.id} item={entry.item} shop={shop} user={user} delay={100 + index * 60} onRequestBuy={setPending} />
             ) : (
-              <VariantCosmeticCard key={item.id} item={item} shop={shop} delay={100 + index * 60} onRequestBuy={setPending} />
+              <VariantCosmeticCard key={entry.item.id} item={entry.item} shop={shop} delay={100 + index * 60} onRequestBuy={setPending} />
             ),
           )}
         </div>

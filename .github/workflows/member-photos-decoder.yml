@@ -18,7 +18,7 @@ jobs:
     name: Build dist + décodeur dans l'image de prod
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: node:22-slim
+    container: public.ecr.aws/docker/library/node:22-slim
 
     steps:
       - run: apt-get update && apt-get install -y python3 make g++

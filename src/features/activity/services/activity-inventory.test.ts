@@ -231,6 +231,31 @@ test('claimActivityDaily refuse un ancien membre et évite tout double gain sur 
   assert.deepEqual(member.economyLogs, [{ userId: 'alice', money: 6 }]);
 });
 
+test('claimActivityDaily publie l’écho public une seule fois sur succès et reste non bloquant en cas d’erreur', async () => {
+  const echoed: string[] = [];
+  const member = fakeInventoryFixture({
+    accounts: { alice: { money: 100, exp: 0, totalDailies: 0, dailyStreak: 3, lastDailyClaimDate: null, cardTheme: null } },
+  });
+  member.deps.publishDailyEcho = async userId => {
+    echoed.push(userId);
+  };
+
+  const [a, b] = await Promise.all([claimActivityDaily(ALICE, member.deps), claimActivityDaily(ALICE, member.deps)]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal([a, b].filter(r => r.ok).length, 1);
+  assert.deepEqual(echoed, ['alice']);
+
+  const broken = fakeInventoryFixture({
+    accounts: { alice: { money: 100, exp: 0, totalDailies: 0, dailyStreak: 3, lastDailyClaimDate: null, cardTheme: null } },
+  });
+  broken.deps.publishDailyEcho = async () => {
+    throw new Error('Discord indisponible');
+  };
+  const resilient = await claimActivityDaily(ALICE, broken.deps);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(resilient.ok, true);
+});
+
 test('un design acheté à vie s’équipe, se retire et se rééquipe sans location, et l’inventaire le montre sans échéance', async () => {
   const { accounts, deps } = fakeInventoryFixture({
     accounts: {

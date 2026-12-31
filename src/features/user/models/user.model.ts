@@ -160,6 +160,10 @@ class UserInfos {
 }
 
 @index({ discordId: 1 }, { unique: true })
+@index({ 'stats.totalMsg': -1, discordId: 1 })
+@index({ 'stats.voiceTime': -1, discordId: 1 })
+@index({ 'stats.dailyStreak': -1, discordId: 1 })
+@index({ 'stats.partyParticipated': -1, discordId: 1 })
 export class User {
   @prop({ required: true })
   discordId!: string;

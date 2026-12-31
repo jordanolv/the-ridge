@@ -492,7 +492,7 @@ const nextMondayTimestamp = () => {
 const sampleShopState: ShopSummary = {
   open: true,
   wallet: {
-    balance: 185,
+    balance: 950,
     packBudget: {
       spent: 70,
       remaining: 130,
@@ -582,12 +582,12 @@ const sampleShopState: ShopSummary = {
       description: 'Un autre design pour les images de tes commandes (/me, /rl), visible par tout le salon.',
       price: 50,
       durationDays: 30,
-      soon: false,
+      soon: true,
       packTier: null,
       packCards: null,
       ownedPacks: null,
       colorPicker: false,
-      variants: [{ id: 'aurore', label: 'Aurore boréale', color: '#1abc9c' }],
+      variants: [],
       activeRental: null,
       forever: null,
     },

@@ -24,13 +24,13 @@ export const PHOTO_CALL_BUTTON_ID = activityLaunchButtonId('photos');
 export const PHOTO_CALL_BANNER_NAME = 'annonce-photos.jpg';
 
 const ACCENT = 0x4db2f0;
-const PUBLISHABLE_CHANNELS = new Set<ChannelType>([ChannelType.GuildText, ChannelType.GuildVoice]);
+const PUBLISHABLE_CHANNELS = new Set<ChannelType>([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice]);
 const REQUIRED_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks];
 const PERMISSION_CODES = new Set<number>([RESTJSONErrorCodes.MissingAccess, RESTJSONErrorCodes.MissingPermissions]);
 
 export const PHOTO_CALL_REPLIES = {
   refused: 'Cette commande est réservée au propriétaire du bot.',
-  unsupportedChannel: 'Lance la commande dans un salon textuel ou vocal : le bouton ne peut pas ouvrir l’Activity dans un fil.',
+  unsupportedChannel: 'Lance la commande dans un salon textuel, d’annonces ou vocal : le bouton ne peut pas ouvrir l’Activity dans un fil.',
   missingPermission: 'Il me manque *Voir le salon*, *Envoyer des messages* ou *Intégrer des liens* dans ce salon.',
   published: 'Annonce publiée dans ce salon, sans mention.',
 };

@@ -10,7 +10,9 @@ gardent leurs noms historiques (`user_mountains`, préfixe `mountain:`, vue `pea
    Sans expédition en cours : carte privée avec les trois catégories, un bouton chacune
    (`expedition:launch:<catégorie>`). Deuxième clic = départ.
 2. Départ : la carte devient le suivi (destination floutée, rareté, barre de progression, temps restant) et
-   s'efface après 10 s. Un reclic sur Expédition pendant l'expédition rend le même suivi, effacé après 10 s.
+   s'efface après 10 s. Une annonce de départ (catégorie, durée, heure de retour, sans révéler la destination ni
+   notifier le joueur) est publiée en arrière-plan dans le salon d'activité (`activityPublicationChannel`, jamais
+   le salon du panneau). Un reclic sur Expédition pendant l'expédition rend le même suivi, effacé après 10 s.
    Un bouton de catégorie resté affiché ne relance rien : il montre l'expédition en cours.
 3. Retour automatique (`ExpeditionCron`, toutes les 15 s) : montagne ajoutée à la collection, gains versés,
    puis annonce dans le salon d'activité du Refuge (`activityPublicationChannel`, jamais le salon du
