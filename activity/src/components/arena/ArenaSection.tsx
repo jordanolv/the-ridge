@@ -74,7 +74,7 @@ function EditionBanner({ summary, busy, onRegistration }: { summary: ArenaSummar
               <Users size={12} /> {edition.status === 'registration' ? edition.entrants.length : edition.entrants.filter(entrant => !entrant.isBot).length} / {edition.size}
             </Badge>
             <Badge>
-              <Trophy size={12} /> {edition.rewards.champion} · {edition.rewards.finalist} · {edition.rewards.semifinalist} {currencySymbol}
+              <Trophy size={12} /> {edition.rewards.champion} · {edition.rewards.finalist}{edition.size >= 3 && ` · ${edition.rewards.semifinalist}`} {currencySymbol}
             </Badge>
           </div>
           {next && (
@@ -106,7 +106,7 @@ function Registered({ edition, module }: { edition: ArenaEditionView; module: Ar
   return (
     <Card>
       <p className="mb-3 text-sm text-white/60">{edition.formatSummary}</p>
-      <p className="mb-3 text-sm text-white/60">Le tirage se fera {dateLabel(edition.startsAt)}, complété par des bots. Inscrits pour l’instant :</p>
+      <p className="mb-3 text-sm text-white/60">Le tirage se fera {dateLabel(edition.startsAt)}{edition.fillBots === false ? ' sans bots, dès 2 inscrits. Le format s’adaptera au nombre d’inscrits' : ', complété par des bots'}. Inscrits pour l’instant :</p>
       {edition.entrants.length === 0 ? (
         <p className="text-sm text-white/45">Personne… pour l’instant.</p>
       ) : (
@@ -264,7 +264,7 @@ export function ArenaSection({ session, discipline, module, focus, onFocusUsed }
         {current === 'classements' && (
           <div className="flex flex-col gap-4">
             {summary.leaderboards && pastBoard}
-            <ArenaLeaderboards boards={summary.leaderboards} hallOfFame={summary.hallOfFame} module={module} onRevealFinal={editionId => reveal({ finalOf: editionId })} />
+            <ArenaLeaderboards size={board?.size ?? 0} boards={summary.leaderboards} hallOfFame={summary.hallOfFame} module={module} onRevealFinal={editionId => reveal({ finalOf: editionId })} />
           </div>
         )}
       </div>

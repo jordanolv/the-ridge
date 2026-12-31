@@ -377,6 +377,7 @@ export function editionView<Profile, Settings>(edition: ArenaEditionRecord<Setti
     status: edition.status,
     startsAt: edition.startsAt.toISOString(),
     size: edition.size,
+    fillBots: edition.fillBots !== false,
     format: edition.format,
     formatSummary: describeFormat(edition.format, edition.size),
     settingsSummary: discipline.describeSettings(edition.settings),

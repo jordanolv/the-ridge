@@ -69,6 +69,7 @@ async function runEdition(
     status: 'registration',
     startsAt,
     size,
+    fillBots: true,
     matchHours: DEFAULT_MATCH_HOURS,
     format,
     settings: DEFAULT_SETTINGS,

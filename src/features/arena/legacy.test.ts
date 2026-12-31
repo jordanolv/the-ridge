@@ -66,6 +66,7 @@ const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 for (const fixture of FIXTURES) {
   test(`édition d’avant l’Arène relue à l’identique : ${fixture.key}`, () => {
     const record = toEditionRecord(fixture.doc, rocketLeague);
+    assert.equal(record.fillBots, true);
     assert.equal(record.discipline, 'rocket-league');
     for (const [name, expected] of Object.entries(fixture.expected.viewers)) {
       const viewer: Viewer = { userId: ME, antiSpoiler: name !== 'off', revealed: new Set(expected.revealed) };

@@ -86,6 +86,7 @@ export function parseLaunchInput<Settings>(raw: unknown, now: Date, parseSetting
   if (!isRecord(raw)) return fail(LAUNCH_ERRORS.startsAt);
   const startsAt = typeof raw.startsAt === 'string' ? new Date(raw.startsAt) : null;
   if (!startsAt || Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= now.getTime()) return fail(LAUNCH_ERRORS.startsAt);
+  if (raw.fillBots !== undefined && typeof raw.fillBots !== 'boolean') return fail('Option de remplissage par des bots invalide.');
   const size = raw.size;
   if (typeof size !== 'number' || !Number.isInteger(size) || size < MIN_ENTRANTS || size > MAX_ENTRANTS) return fail(LAUNCH_ERRORS.size);
   const matchHours = parseMatchHours(raw.matchHours);
@@ -96,5 +97,5 @@ export function parseLaunchInput<Settings>(raw: unknown, now: Date, parseSetting
   if (!settings) return fail(settingsError);
   const rewards = parseRewards(raw.rewards);
   if (!rewards) return fail(LAUNCH_ERRORS.rewards);
-  return { ok: true, input: { startsAt: startsAt.toISOString(), size, matchHours, format: format.format, settings, rewards } };
+  return { ok: true, input: { startsAt: startsAt.toISOString(), size, fillBots: raw.fillBots !== false, matchHours, format: format.format, settings, rewards } };
 }

@@ -159,6 +159,7 @@ export interface ArenaEditionView<Profile = unknown> {
   status: ArenaEditionStatus;
   startsAt: string;
   size: number;
+  fillBots: boolean;
   format: FormatConfig;
   formatSummary: string;
   settingsSummary: string[];
@@ -240,6 +241,7 @@ export interface ArenaChannelSettings {
 export interface ArenaLaunchInput<Settings = unknown> {
   startsAt: string;
   size: number;
+  fillBots: boolean;
   matchHours: number[];
   format: FormatConfig;
   settings: Settings;
@@ -273,6 +275,7 @@ export interface ArenaAdminEdition<Settings = unknown> {
   status: ArenaEditionStatus;
   startsAt: string;
   size: number;
+  fillBots: boolean;
   matchHours: number[];
   format: FormatConfig;
   formatSummary: string;

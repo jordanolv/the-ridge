@@ -1,7 +1,7 @@
 import { DEFAULT_CHANNEL_SETTINGS, DEFAULT_MATCH_HOURS, DEFAULT_REWARDS, isRecord, parseMatchHours, parseRewards } from './arena.rules';
 import type { ArenaAdminSettings, ArenaLaunchInput } from './arena.types';
 import type { ArenaDiscipline } from './discipline';
-import { validateFormat } from './formats/format.rules';
+import { MIN_ENTRANTS, validateFormat } from './formats/format.rules';
 import { legacyStructure } from './legacy';
 
 export function defaultArenaSettings<Settings>(discipline: ArenaDiscipline<unknown, Settings>, now: Date): ArenaAdminSettings<Settings> {
@@ -14,6 +14,7 @@ export function defaultArenaSettings<Settings>(discipline: ArenaDiscipline<unkno
     defaults: {
       startsAt: inThreeDays.toISOString(),
       size: discipline.defaults.size,
+      fillBots: true,
       matchHours: DEFAULT_MATCH_HOURS,
       format: discipline.defaults.format,
       settings: discipline.defaults.settings,
@@ -27,12 +28,13 @@ export function readLaunchDefaults<Settings>(raw: unknown, discipline: ArenaDisc
   const legacy = raw.format === undefined || typeof raw.format === 'string' || 'bracketSize' in raw;
   const structure = legacy ? legacyStructure({ format: 'swiss', config: raw }) : null;
   const size = structure?.size ?? (typeof raw.size === 'number' ? raw.size : fallback.size);
-  const format = validateFormat(structure?.format ?? raw.format, size);
+  const format = size >= MIN_ENTRANTS ? validateFormat(structure?.format ?? raw.format, size) : null;
   return {
     startsAt: typeof raw.startsAt === 'string' ? raw.startsAt : fallback.startsAt,
-    size: format.ok ? size : fallback.size,
+    fillBots: raw.fillBots !== false,
+    size: format?.ok ? size : fallback.size,
     matchHours: parseMatchHours(raw.matchHours) ?? fallback.matchHours,
-    format: format.ok ? format.format : fallback.format,
+    format: format?.ok ? format.format : fallback.format,
     settings: discipline.parseSettings(legacy ? raw : raw.settings) ?? fallback.settings,
     rewards: parseRewards(raw.rewards) ?? fallback.rewards,
   };

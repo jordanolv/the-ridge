@@ -245,10 +245,10 @@ export function ArenaAdminSection({ session }: { session: Session }) {
           </CardTitle>
           <div className="grid gap-2 text-sm text-white/75 sm:grid-cols-2">
             <p>
-              <b>{current.size}</b> {participants}, passages à <b>{hoursLabel(current.matchHours)}</b>
+              <b>{current.size}</b> {participants} · {current.fillBots ? 'remplissage par bots activé' : 'sans bots'}, passages à <b>{hoursLabel(current.matchHours)}</b>
             </p>
             <p>
-              Récompenses : <b>{current.rewards.champion}</b> / <b>{current.rewards.finalist}</b> / <b>{current.rewards.semifinalist}</b>
+              Récompenses : <b>{current.rewards.champion}</b> / <b>{current.rewards.finalist}</b>{current.size >= 3 && <> / <b>{current.rewards.semifinalist}</b></>}
             </p>
             <p>Clôture des inscriptions : {dateLabel(current.startsAt)}</p>
             {current.nextEventAt && <p>Prochaine étape : {dateLabel(current.nextEventAt)}</p>}
@@ -312,12 +312,18 @@ export function ArenaAdminSection({ session }: { session: Session }) {
             <Field label="Clôture des inscriptions" hint="Le premier passage se joue le lendemain.">
               <Input type="datetime-local" value={toLocalInput(draft.startsAt)} onChange={event => event.target.value && setDraft({ ...draft, startsAt: new Date(event.target.value).toISOString() })} data-testid="arena-admin-starts" />
             </Field>
-            <Field label="Taille du tournoi" hint={`Entre ${MIN_ENTRANTS} et ${MAX_ENTRANTS} ${participants}, complété par des bots.`}>
+            <Field label="Places disponibles" hint={`Entre ${MIN_ENTRANTS} et ${MAX_ENTRANTS} ${participants}.`}>
               <Input type="number" min={MIN_ENTRANTS} max={MAX_ENTRANTS} value={draft.size} onChange={event => setSize(Number(event.target.value))} data-testid="arena-admin-size" />
             </Field>
             {discipline.settingFields.map(field => (
               <SettingSelect key={field.key} field={field} value={draft.settings[field.key]} onChange={value => setDraft({ ...draft, settings: { ...draft.settings, [field.key]: value } })} />
             ))}
+          </div>
+          <div className="mt-3">
+            <CheckRow checked={draft.fillBots} onChange={fillBots => setDraft({ ...draft, fillBots })}>
+              Compléter avec des bots
+            </CheckRow>
+            {!draft.fillBots && <p className="mt-1 text-xs text-white/60">Le format s’adapte au tirage. Avec moins de 2 inscrits, l’édition est annulée sans récompense.</p>}
           </div>
           <div className="mt-3">
             <Field label="Heures des passages" hint={`Heure de Paris, ${MAX_MATCH_HOURS} par jour au plus : chaque passage joue un tour.`}>
