@@ -1,3 +1,4 @@
+import { IRON_MAN_SKIN, SKIN_OFFER } from '../../shared/ascension/skins';
 import { listPaidThemes } from '../user/services/profile-card/engine/themes';
 import { customEmoji } from '../../shared/discord/custom-emojis';
 
@@ -39,6 +40,7 @@ export interface ShopItem {
   soon?: boolean;
   /** Design de carte débloqué à vie : un seul achat, ni location, ni expiration. */
   cardTheme?: string;
+  ascensionSkin?: string;
 }
 
 /** Designs vendus à vie et leur prix, réglés ici seulement : la location `profile-theme` n'en dépend pas. */
@@ -80,6 +82,12 @@ export const SHOP_ITEMS: ShopItem[] = [
     get emoji() { return customEmoji('sommetTier', '🏔️'); },
     description: '5 cartes, la dernière Épique ou Légendaire garantie.',
     price: 45,
+  },
+  {
+    ...SKIN_OFFER,
+    category: 'cosmetics',
+    emoji: '🧗',
+    ascensionSkin: IRON_MAN_SKIN.id,
   },
   {
     id: 'profile-theme',
@@ -143,6 +151,8 @@ export function findCategory(id: string | undefined): ShopCategory {
 export function itemsOf(category: ShopCategoryId): ShopItem[] {
   return SHOP_ITEMS.filter(i => i.category === category);
 }
+
+export const permanentId = (item: ShopItem) => item.ascensionSkin ?? item.cardTheme;
 
 export function findItem(id: string): ShopItem | undefined {
   return SHOP_ITEMS.find(i => i.id === id);

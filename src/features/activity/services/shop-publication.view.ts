@@ -43,7 +43,7 @@ function itemSummary(item: ShopItem, variant: ShopVariant | undefined): string {
 
 function purchaseMeta({ item, quantity, total, expiresAt }: PublishedShopPurchase): string {
   const parts = [`**${total.toLocaleString('fr-FR')}** ${rc()}`];
-  if (item.cardTheme) {
+  if (item.cardTheme || item.ascensionSkin) {
     parts.push('débloqué à vie');
   } else if (item.durationDays) {
     parts.push(quantityLabel(item, quantity));

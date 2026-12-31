@@ -9,6 +9,7 @@ import type {
   AscensionMenu,
   AscensionRunStart,
 } from '../ascension.types';
+import { skinOwnership } from '../../../shared/ascension/skin-ownership';
 import { characterById, DEFAULT_CHARACTER_ID } from '../characters';
 import { PIXELS_PER_METER } from '../game/constants';
 import { courseById, COURSES, type AscensionCourse } from '../game/courses';
@@ -52,10 +53,19 @@ export interface AscensionPlayer {
   displayName: string;
 }
 
+async function resolveCharacter(userId: string) {
+  const [stored, ownedSkinIds] = await Promise.all([AscensionProfileRepository.characterOf(userId), skinOwnership.ownedIds(userId)]);
+  if (stored && stored !== DEFAULT_CHARACTER_ID && !ownedSkinIds.includes(stored)) {
+    await AscensionProfileRepository.resetIfEquipped(userId, stored);
+    return { characterId: DEFAULT_CHARACTER_ID, ownedSkinIds };
+  }
+  return { characterId: stored ?? DEFAULT_CHARACTER_ID, ownedSkinIds };
+}
+
 export class AscensionService {
   static async menu(player: AscensionPlayer): Promise<AscensionMenu> {
-    const [characterId, courses] = await Promise.all([AscensionProfileRepository.characterOf(player.id), Promise.all(COURSES.map(course => this.summary(player.id, course)))]);
-    return { characterId: characterById(characterId)?.id ?? DEFAULT_CHARACTER_ID, courses };
+    const [selection, courses] = await Promise.all([resolveCharacter(player.id), Promise.all(COURSES.map(course => this.summary(player.id, course)))]);
+    return { ...selection, courses };
   }
 
   private static async summary(userId: string, course: AscensionCourse): Promise<AscensionCourseSummary> {
@@ -75,11 +85,13 @@ export class AscensionService {
     };
   }
 
-  static async setCharacter(player: AscensionPlayer, characterId: unknown): Promise<boolean> {
+  static async setCharacter(player: AscensionPlayer, characterId: unknown): Promise<'unknown' | 'locked' | 'ok'> {
     const character = characterById(characterId);
-    if (!character) return false;
+    if (!character) return 'unknown';
+    const { ownedSkinIds } = await resolveCharacter(player.id);
+    if (character.id !== DEFAULT_CHARACTER_ID && !ownedSkinIds.includes(character.id)) return 'locked';
     await AscensionProfileRepository.setCharacter(player.id, character.id);
-    return true;
+    return 'ok';
   }
 
   static start(player: AscensionPlayer, courseId: unknown): AscensionRunStart | null {
@@ -105,11 +117,10 @@ export class AscensionService {
       return { ok: false, reason: verdict.reason };
     }
 
-    const [characterId, previousTop] = await Promise.all([
-      AscensionProfileRepository.characterOf(player.id),
+    const [{ characterId: resolvedCharacterId }, previousTop] = await Promise.all([
+      resolveCharacter(player.id),
       AscensionRecordRepository.top(course, 1),
     ]);
-    const resolvedCharacterId = characterId ?? DEFAULT_CHARACTER_ID;
     const previousLeader = previousTop[0] ?? null;
     const previousLeaderBestMs = previousLeader?.bestMs ?? null;
     const { bestMs, previousBestMs, improved } = await AscensionRecordRepository.recordFinish(

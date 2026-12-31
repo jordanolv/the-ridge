@@ -1,4 +1,5 @@
 import type { ClimberLook } from '../../../../../src/features/ascension/characters';
+import { drawIronManBack, drawIronManFront } from './iron-man-sprite';
 
 export type PoseKind = 'hang' | 'reach' | 'stand' | 'walk' | 'air' | 'summit';
 
@@ -163,6 +164,16 @@ export function drawClimberBack(ctx: CanvasRenderingContext2D, look: ClimberLook
   ctx.rotate(tilt);
   ctx.translate(0, -hipY);
 
+  if (look.outfit === 'iron-man') {
+    drawIronManBack(ctx, { shoulderY, hipY, headY, handL, handR, footL, footR, legBend, time, airborne: pose.kind === 'air' });
+    if (tools && (pose.kind === 'hang' || pose.kind === 'reach')) {
+      iceAxe(ctx, handL, -1);
+      iceAxe(ctx, handR, 1);
+    }
+    ctx.restore();
+    return;
+  }
+
   const pants = look.pants;
   const hipL: Point = [-3.5, hipY];
   const hipR: Point = [3.5, hipY];
@@ -239,6 +250,11 @@ export function drawClimberFront(ctx: CanvasRenderingContext2D, look: ClimberLoo
 
   const shoulderY = 14 + breathe * 0.3;
   const hipY = 30;
+  if (look.outfit === 'iron-man') {
+    drawIronManFront(ctx, time);
+    ctx.restore();
+    return;
+  }
   limb(ctx, [-3.5, hipY], [-5, 46], 0.06, 4.6, look.pants);
   limb(ctx, [3.5, hipY], [5, 46], -0.06, 4.6, look.pants);
   ctx.fillStyle = look.boots;

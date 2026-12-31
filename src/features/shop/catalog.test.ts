@@ -128,3 +128,14 @@ test('le design équipé survit à une location tant qu’il est loué ou achet�
   assert.equal(cardThemeAfterPurchase('crepuscule', 'aurore'), null);
   assert.equal(cardThemeAfterPurchase('2026', 'aurore', ['2026']), '2026');
 });
+
+test('un seul skin à vie, masqué à l’achat si aucun prix valide', () => {
+  const skins = SHOP_ITEMS.filter(item => item.ascensionSkin);
+  assert.equal(skins.length, 1);
+  const [skin] = skins;
+  assert.equal(skin.category, 'cosmetics');
+  assert.equal(skin.ascensionSkin, 'iron-man');
+  assert.equal(skin.durationDays, undefined);
+  assert.equal(skin.variants, undefined);
+  assert.equal(skin.soon, !Number.isSafeInteger(skin.price) || skin.price <= 0);
+});

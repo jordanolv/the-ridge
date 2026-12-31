@@ -71,13 +71,14 @@ export class ActivityShopService {
   }
 
   static async summaryWith(deps: ActivityShopDeps, userId: string): Promise<ShopSummary> {
-    const [open, wallet, rentals, packStock, activeCardTheme, ownedCardThemes, guild, packsRetired, tcgOpen] = await Promise.all([
+    const [open, wallet, rentals, packStock, activeCardTheme, ownedCardThemes, ownedSkinIds, guild, packsRetired, tcgOpen] = await Promise.all([
       deps.shop.isOpen(),
       deps.shop.wallet(userId),
       deps.shop.activeRentals(userId),
       deps.peakHunters.packStock(userId),
       deps.shop.activeCardTheme(userId),
       deps.shop.ownedCardThemes(userId),
+      deps.shop.ownedSkinIds(userId),
       deps.resolveGuild(),
       deps.packsRetired?.() ?? false,
       deps.tcgOpen?.() ?? false,
@@ -125,6 +126,7 @@ export class ActivityShopService {
                 expiresAt: rental.expiresAt.getTime(),
               }
             : null,
+          ...(item.ascensionSkin ? { ascensionSkin: { id: item.ascensionSkin, owned: ownedSkinIds.includes(item.ascensionSkin) } } : {}),
           forever: item.cardTheme ? { themeId: item.cardTheme, owned: ownedCardThemes.includes(item.cardTheme) } : null,
         };
       }),
@@ -208,7 +210,8 @@ export class ActivityShopService {
       quantity: result.quantity,
       total: result.total,
       expiresAt: result.expiresAt ? result.expiresAt.getTime() : null,
-      forever: Boolean(result.item.cardTheme),
+      forever: Boolean(result.item.cardTheme || result.item.ascensionSkin),
+      ...(result.item.ascensionSkin ? { ascensionSkin: result.item.ascensionSkin } : {}),
       packTier,
       wallet: serializeWallet(result.wallet),
       packStock,

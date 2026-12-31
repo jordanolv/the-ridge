@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createCanvas } from '@napi-rs/canvas';
+import { IRON_MAN_SKIN, CHARACTERS, LEGACY_CHARACTERS, characterById, DEFAULT_CHARACTER_ID, type ClimberLook } from './characters';
+import { drawClimberBack, drawClimberFront } from '../../../activity/src/game/ascension/render/climber-sprite';
 import { GameAudio } from '../../../activity/src/game/ascension/audio';
 import { PressQueue } from '../../../activity/src/game/ascension/controls';
 import { KEY_LABELS, layoutFromKey, layoutFromLanguages } from '../../../activity/src/game/ascension/keyboard-layout';
@@ -162,5 +165,34 @@ test('quitter le jeu ferme le contexte audio, le geste suivant en rouvre un neuf
     assert.equal(contexts[1].closed, false);
   } finally {
     (globalThis as { window?: unknown }).window = previous;
+  }
+});
+
+test('Aube et le skin sont distincts, les anciens restent dans les records', () => {
+  assert.equal(DEFAULT_CHARACTER_ID, 'aube');
+  assert.deepEqual(CHARACTERS.map(character => character.id), ['aube', 'iron-man']);
+  for (const id of ['givre', 'lichen', 'braise', 'orage', 'silex']) {
+    assert.ok(characterById(id));
+    assert.ok(!CHARACTERS.some(character => character.id === id));
+  }
+  assert.equal(characterById('givre')?.look.jacket, '#5fd4ec');
+});
+
+test('l’armure a une silhouette propre de face et de dos, sans modifier la tenue classique', () => {
+  for (const character of [CHARACTERS[0], ...LEGACY_CHARACTERS]) assert.equal(character.look.outfit, undefined);
+  const render = (look: ClimberLook, front: boolean) => {
+    const canvas = createCanvas(160, 260);
+    const ctx = canvas.getContext('2d') as unknown as CanvasRenderingContext2D;
+    ctx.translate(80, 52);
+    ctx.scale(4, 4);
+    if (front) drawClimberFront(ctx, look, 1);
+    else drawClimberBack(ctx, look, { kind: 'reach', reach: { dx: 0.8, dy: 0.6, progress: 0.5 }, time: 1, tools: true, facing: 1 });
+    return canvas.data();
+  };
+  for (const front of [true, false]) {
+    const pixels = render(IRON_MAN_SKIN.look, front);
+    const classic = render({ ...IRON_MAN_SKIN.look, outfit: undefined }, front);
+    assert.ok(pixels.some((value, i) => i % 4 === 3 && value > 0 && classic[i] === 0));
+    assert.ok(pixels.equals(render({ ...IRON_MAN_SKIN.look, skin: '#00ff00', hair: '#00ff00', accessory: 'scarf' }, front)));
   }
 });

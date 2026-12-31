@@ -209,6 +209,7 @@ test('ActivityShopService.buyWith publie un écho uniquement sur achat neuf et n
       activeRentals: async () => [],
       activeCardTheme: async () => null,
       ownedCardThemes: async () => [],
+      ownedSkinIds: async () => [],
       supportsGradient: () => true,
       purchase: async () => ({
         ok: true,

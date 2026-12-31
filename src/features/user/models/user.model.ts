@@ -27,6 +27,9 @@ class UserProfil {
   @prop({ type: () => [String], default: undefined })
   ownedCardThemes?: string[];
 
+  @prop({ type: () => [String], default: undefined })
+  ownedAscensionSkins?: string[];
+
   @prop({ default: 0 })
   exp!: number;
 

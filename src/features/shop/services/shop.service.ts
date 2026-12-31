@@ -1,3 +1,4 @@
+import { skinOwnership } from '../../../shared/ascension/skin-ownership';
 import { Guild, GuildMember } from 'discord.js';
 import UserModel from '../../user/models/user.model';
 import { UserService } from '../../user/services/user.service';
@@ -14,6 +15,7 @@ import {
   cardThemeAfterPurchase,
   findItem,
   packTierOf,
+  permanentId,
   type ShopItem,
   type ShopVariant,
   type ShopWallet,
@@ -121,6 +123,7 @@ export class ShopService {
         reservePackBudget: (userId, weekKey, amount, cap) => PackBudgetRepository.reserve(userId, weekKey, amount, cap),
         releasePackBudget: (userId, weekKey, amount) => PackBudgetRepository.release(userId, weekKey, amount),
         tryDebit: (userId, amount) => UserService.tryDebit(userId, amount),
+        buyAscensionSkinForever: skinOwnership.buyForever,
         buyCardThemeForever: (userId, themeId, amount, receipt) => UserService.buyCardThemeForever(userId, themeId, amount, receipt),
         refund: async (userId, amount) => {
           await UserModel.updateOne({ discordId: userId }, { $inc: { 'profil.money': amount } });
@@ -140,7 +143,7 @@ export class ShopService {
             ? LogService.economyOnce(userId, amount, reason, LOG_FEATURE, 'burn', shopReceipt(requestId))
             : LogService.economy(userId, amount, reason, LOG_FEATURE, 'burn'),
         findCommitted: async (userId, requestId, targetItem) => {
-          if (targetItem.cardTheme) return (await UserService.hasDebitReceipt(userId, shopReceipt(requestId))) ? { expiresAt: null } : null;
+          if (permanentId(targetItem)) return (await UserService.hasDebitReceipt(userId, shopReceipt(requestId))) ? { expiresAt: null } : null;
           const committed = await LogService.hasEconomyRef(userId, `shop:${requestId}`, 'burn');
           if (!committed) return null;
           if (!targetItem.durationDays) return { expiresAt: null };
@@ -183,13 +186,14 @@ export class ShopService {
   }
 
   static async catalogState(userId: string) {
-    const [wallet, ownedCardThemes, packsRetired, tcgOpen] = await Promise.all([
+    const [wallet, ownedCardThemes, ownedSkinIds, packsRetired, tcgOpen] = await Promise.all([
       this.getWallet(userId),
       this.ownedCardThemes(userId),
+      skinOwnership.ownedIds(userId),
       tcgGateway.peakHuntersRetired(),
       tcgGateway.tcgOpen().catch(() => false),
     ]);
-    return { wallet, ownedCardThemes, packsRetired, tcgOpen };
+    return { wallet, ownedCardThemes, ownedSkinIds, packsRetired, tcgOpen };
   }
 
   static async getWallet(userId: string): Promise<ShopWallet> {

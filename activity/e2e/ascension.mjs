@@ -78,8 +78,8 @@ async function menus(browser, problems) {
 
   await page.getByTestId('menu-character').click();
   await page.getByTestId('ascension-character').waitFor();
-  await page.getByTestId('character-givre').click();
-  assert.equal(await page.getByTestId('character-givre').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.getByTestId('character-givre').count(), 0);
+  assert.equal(await page.getByTestId('character-aube').getAttribute('aria-pressed'), 'true');
   await settle(page);
   await page.screenshot({ path: `${OUT}/02-personnages.png` });
   await page.getByRole('button', { name: '← Menu' }).click();
