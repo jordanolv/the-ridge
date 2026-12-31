@@ -9,6 +9,7 @@ export type EchoDelivery = { ok: true } | { ok: false; reason: EchoRefusal; deta
 
 export interface EchoDestination {
   inThread: boolean;
+  canAttachFiles?: boolean;
 }
 
 export interface RefugeEchoPublisher {
@@ -23,6 +24,7 @@ export interface RefugeEchoRequest {
   target: RefugeTargetChannel;
   headline: string;
   card: RefugeCard;
+  fallbackCard?: RefugeCard;
   milestone?: boolean;
 }
 
@@ -80,7 +82,7 @@ export class RefugeEchoService {
     }
   }
 
-  private async tryPublish({ config, key, userId, target, headline, card, milestone }: RefugeEchoRequest): Promise<EchoOutcome> {
+  private async tryPublish({ config, key, userId, target, headline, card, fallbackCard, milestone }: RefugeEchoRequest): Promise<EchoOutcome> {
     const { settings, guildId } = config;
     const rule = settings.actions[key];
     if (rule.publicEcho === 'off') return skipped('off');
@@ -97,9 +99,10 @@ export class RefugeEchoService {
     if (!lease) return skipped('cooldown');
 
     try {
-      const delivery = await this.deps.publisher.publish(channelId, ({ inThread }) =>
-        publicMessage(card, headline, this.deps.components?.({ key, settings, inThread, existing: card.components ?? [] }) ?? []),
-      );
+      const delivery = await this.deps.publisher.publish(channelId, ({ inThread, canAttachFiles = true }) => {
+        const chosen = !canAttachFiles && fallbackCard ? fallbackCard : card;
+        return publicMessage(chosen, headline, this.deps.components?.({ key, settings, inThread, existing: chosen.components ?? [] }) ?? []);
+      });
       if (delivery.ok === false) {
         lease.release();
         const detail = delivery.detail ? ` (${delivery.detail})` : '';

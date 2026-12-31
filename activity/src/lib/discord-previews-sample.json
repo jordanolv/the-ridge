@@ -1264,6 +1264,220 @@
       ]
     },
     {
+      "id": "leaderboard",
+      "label": "Classement",
+      "location": "Salon où /leaderboard est lancée, en privé depuis le Refuge, ou écho public dans #activité",
+      "trigger": "/leaderboard, ou le bouton Classement du Refuge (écho public sans bannière)",
+      "banner": "leaderboard",
+      "messages": [
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 12,
+                  "items": [
+                    {
+                      "media": {
+                        "url": "attachment://leaderboard-c94c7e8116.jpg"
+                      },
+                      "description": "Classement du serveur : les membres en tête"
+                    }
+                  ]
+                },
+                {
+                  "type": 10,
+                  "content": "## 💬 Messages\n-# Top 10 sur 24 membres classés"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "🥇 **Lyra** — **7 935 msg**\n🥈 **Sherpa\\_Max** — **6 420 msg**\n🥉 **Névé** — **5 110 msg**"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "`#4` **__Cordée__** *(toi)* — **4 820 msg**\n`#5` **Soren** — 4 105 msg\n`#6` **Milo** — 3 640 msg\n`#7` **Nora** — 3 120 msg\n`#8` **Téo** — 2 890 msg\n`#9` **Camille** — 2 450 msg\n`#10` **Lina** — 1 940 msg"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "-# Ton rang : **#4** · **4 820 msg** (à 290 msg du #3) · Page 1/3"
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 3,
+                      "custom_id": "leaderboard:category",
+                      "placeholder": "Catégorie : Messages",
+                      "options": [
+                        {
+                          "label": "Messages",
+                          "value": "messages",
+                          "description": "Total de messages envoyés sur le serveur",
+                          "emoji": {
+                            "name": "💬",
+                            "animated": false
+                          },
+                          "default": true
+                        },
+                        {
+                          "label": "Temps Vocal",
+                          "value": "vocal",
+                          "description": "Temps cumulé dans les salons vocaux",
+                          "emoji": {
+                            "name": "🎤",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Streak",
+                          "value": "streak",
+                          "description": "Série actuelle de dailies consécutifs",
+                          "emoji": {
+                            "name": "🔥",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Expédition",
+                          "value": "mountains",
+                          "description": "Sommets débloqués dans la collection",
+                          "emoji": {
+                            "name": "🏔️",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Soirées",
+                          "value": "parties",
+                          "description": "Participations aux soirées vocales",
+                          "emoji": {
+                            "name": "🎉",
+                            "animated": false
+                          },
+                          "default": false
+                        },
+                        {
+                          "label": "Arcade",
+                          "value": "arcade",
+                          "description": "Victoires cumulées aux mini-jeux",
+                          "emoji": {
+                            "name": "🎮",
+                            "animated": false
+                          },
+                          "default": false
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": 1,
+                  "components": [
+                    {
+                      "type": 2,
+                      "custom_id": "leaderboard:prev:messages:1",
+                      "label": "◀ Précédent",
+                      "style": 2,
+                      "disabled": true
+                    },
+                    {
+                      "type": 2,
+                      "custom_id": "leaderboard:next:messages:2",
+                      "label": "Suivant ▶",
+                      "style": 2,
+                      "disabled": false
+                    },
+                    {
+                      "type": 2,
+                      "emoji": {
+                        "name": "📊",
+                        "animated": false
+                      },
+                      "custom_id": "activity:open:leaderboards?board=messages",
+                      "label": "Classements (app)",
+                      "style": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": [
+            {
+              "name": "leaderboard-c94c7e8116.jpg",
+              "url": "sample:leaderboard-c94c7e8116.jpg"
+            }
+          ]
+        },
+        {
+          "componentsV2": true,
+          "components": [
+            {
+              "type": 17,
+              "accent_color": 5092080,
+              "components": [
+                {
+                  "type": 10,
+                  "content": "## 💬 Messages\n-# Top 10 sur 24 membres classés"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "🥇 **Lyra** — **7 935 msg**\n🥈 **Sherpa\\_Max** — **6 420 msg**\n🥉 **Névé** — **5 110 msg**"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "`#4` **__Cordée__** — **4 820 msg**\n`#5` **Soren** — 4 105 msg\n`#6` **Milo** — 3 640 msg\n`#7` **Nora** — 3 120 msg\n`#8` **Téo** — 2 890 msg\n`#9` **Camille** — 2 450 msg\n`#10` **Lina** — 1 940 msg"
+                },
+                {
+                  "type": 14,
+                  "divider": true,
+                  "spacing": 1
+                },
+                {
+                  "type": 10,
+                  "content": "-# <@410000000000000004> est **#4** · **4 820 msg** (à 290 msg du #3)"
+                }
+              ]
+            }
+          ],
+          "embeds": [],
+          "attachments": []
+        }
+      ]
+    },
+    {
       "id": "aide",
       "label": "Aide",
       "location": "Réponse visible par le seul membre qui lance /help",

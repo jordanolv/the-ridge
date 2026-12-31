@@ -6,7 +6,7 @@ import { refugeActionButtonId } from '../refuge-action-id';
 import type { RefugeActionKey, RefugeActivityButtonKey, RefugeSettings } from '../refuge.types';
 import type { EchoComponents } from './refuge-echo.service';
 
-export const CONTEXTUAL_PUBLICATIONS = ['profile', 'leaderboard', 'rl-rank', 'rl-leaderboard', 'rl-podium', 'rl-shop', 'rl-tournament', 'collection', 'daily'] as const;
+export const CONTEXTUAL_PUBLICATIONS = ['profile', 'balance', 'leaderboard', 'rl-rank', 'rl-leaderboard', 'rl-podium', 'rl-shop', 'rl-tournament', 'collection', 'daily', 'expedition'] as const;
 export type ContextualPublication = (typeof CONTEXTUAL_PUBLICATIONS)[number];
 
 export const DISCORD_LIMITS = { buttonsPerRow: 5, actionRows: 5, customIdLength: 100 } as const;
@@ -19,6 +19,7 @@ const action = (key: RefugeActionKey, emoji: string, label: string): ContextualB
 const activity = (view: string, emoji: string, label: string): ContextualButton => ({ kind: 'activity', view, emoji, label });
 
 const MY_PROFILE = action('profile', '👤', 'Mon profil');
+const MY_BALANCE = action('balance', '💰', 'Mon solde');
 const LEADERBOARD = action('leaderboard', '🏆', 'Classement');
 const OPEN_THE_RIDGE: ContextualButton = {
   kind: 'activity',
@@ -28,23 +29,23 @@ const OPEN_THE_RIDGE: ContextualButton = {
     return `Ouvrir ${getBranding().brandName}`;
   },
 };
+const OPEN_SHOP: ContextualButton = { kind: 'activity', view: 'shop', emoji: '🛒', label: 'Boutique', panelButton: 'shop' };
+const OPEN_LEADERBOARDS = activity('leaderboards', '📊', 'Classements (app)');
 const MY_RL_RANK = action('rl-rank', '🚗', 'Mon rank');
 const RL_LEADERBOARD = action('rl-leaderboard', '📊', 'Classement RL');
 const OPEN_RL = activity('rocket-league', '📱', 'Espace RL (app)');
 const RL_ACTIONS = new Set<RefugeActionKey>(['rl-rank', 'rl-leaderboard', 'rl-tournaments']);
 
-const DAILY_CARD: ContextualButton[] = [
-  OPEN_THE_RIDGE,
-  activity('inventory', '🎒', 'Inventaire'),
-  { kind: 'activity', view: 'shop', emoji: '🛒', label: 'Boutique', panelButton: 'shop' },
-];
+const DAILY_CARD: ContextualButton[] = [OPEN_THE_RIDGE, activity('inventory', '🎒', 'Inventaire'), OPEN_SHOP];
+const BALANCE_CARD: ContextualButton[] = [MY_BALANCE, OPEN_SHOP, OPEN_THE_RIDGE];
 
 const SERVER_CARD = [MY_PROFILE, LEADERBOARD, OPEN_THE_RIDGE];
 const RL_CARD = [MY_RL_RANK, RL_LEADERBOARD, OPEN_RL];
 
 export const CONTEXTUAL_BUTTONS: Record<ContextualPublication, readonly ContextualButton[]> = {
   profile: SERVER_CARD,
-  leaderboard: SERVER_CARD,
+  balance: BALANCE_CARD,
+  leaderboard: [LEADERBOARD, OPEN_LEADERBOARDS],
   'rl-rank': RL_CARD,
   'rl-leaderboard': RL_CARD,
   'rl-podium': RL_CARD,
@@ -52,10 +53,12 @@ export const CONTEXTUAL_BUTTONS: Record<ContextualPublication, readonly Contextu
   'rl-tournament': [OPEN_RL],
   collection: [activity('packs', '📦', 'Ouvrir un booster'), activity('collection', '🃏', 'Ma collection')],
   daily: DAILY_CARD,
+  expedition: [action('expedition', '🏔️', 'Partir en expédition')],
 };
 
 export const ECHO_PUBLICATIONS: Partial<Record<RefugeActionKey, ContextualPublication>> = {
   profile: 'profile',
+  balance: 'balance',
   leaderboard: 'leaderboard',
   'rl-rank': 'rl-rank',
   'rl-leaderboard': 'rl-leaderboard',

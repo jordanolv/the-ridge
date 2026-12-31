@@ -26,14 +26,14 @@ const DISABLED_BY_DEFAULT: readonly RefugeActionKey[] = ['rl-tournaments'];
 
 const DEFAULT_ECHO: Record<RefugeActionKey, PublicEchoMode> = {
   profile: 'always',
-  balance: 'off',
-  daily: 'milestone_only',
+  balance: 'always',
+  daily: 'always',
   roles: 'off',
   expedition: 'off',
   leaderboard: 'always',
   'rl-rank': 'always',
   'rl-leaderboard': 'always',
-  'rl-tournaments': 'off',
+  'rl-tournaments': 'always',
 };
 
 export const SNOWFLAKE = /^\d{17,20}$/;

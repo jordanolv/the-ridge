@@ -8,7 +8,7 @@ import { PackTheater } from './components/theater/PackTheater';
 import { ErrorScreen, SplashScreen } from './components/Screens';
 import { fetchHome, fetchLaunchTarget } from './lib/api';
 import { ARENA_VIEW_ID } from './lib/arena-disciplines';
-import { arenaLiveLabel } from './lib/arena-live-label';
+import { arenaLiveLabel, hasArenaSpotlight } from './lib/arena-live-label';
 import { ArenaSpotlightsProvider, useArenaSpotlightsLoader } from './lib/arena-live';
 import { BOOT_BRANDING, DEFAULT_ACTIVITY_FEATURES, InstanceConfigProvider } from './lib/branding';
 import { useHasUnreadChangelog } from './lib/changelog-seen';
@@ -73,7 +73,7 @@ export function App() {
   const session = state.status === 'ready' ? state.session : null;
   const user = state.status === 'ready' ? state.home.user : null;
   const arena = useArenaSpotlightsLoader(session, features);
-  const arenaLive = arena.spotlights.length > 0;
+  const arenaLive = hasArenaSpotlight(arena.spotlights);
 
   useEffect(() => {
     if (session && user) return startLive(session, user);

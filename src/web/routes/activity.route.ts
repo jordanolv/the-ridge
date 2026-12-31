@@ -2,6 +2,7 @@ import { Router, type Response } from 'express';
 import type { User } from 'discord.js';
 import { BotClient } from '../../bot/client';
 import { ActivityAuthService } from '../../features/activity/services/activity-auth.service';
+import { logActivityLaunch } from '../../features/activity/services/activity-launch-log.runtime';
 import type { ActivityConfig } from '../../features/activity/activity.types';
 import { getBranding } from '../../shared/config/branding';
 import { getInstanceFeatures } from '../../shared/config/features';
@@ -21,12 +22,19 @@ async function sendAvatar(res: Response, user: User | null): Promise<void> {
   res.set('Cache-Control', 'public, max-age=600').type('png').send(image);
 }
 
+export interface ActivityRouteDeps {
+  exchangeCode?: (code: string) => Promise<string | null>;
+  logLaunch?: (accessToken: string) => Promise<unknown>;
+}
+
 /**
  * API de l'Activity Discord. Tout passe par ce domaine, y compris les images : la CSP
  * d'une Activity bloque les requêtes vers des domaines non déclarés dans ses URL mappings.
  */
-export default function activityRoute(client: BotClient): Router {
+export default function activityRoute(client: BotClient, deps: ActivityRouteDeps = {}): Router {
   const router = Router();
+  const exchangeCode = deps.exchangeCode ?? (code => ActivityAuthService.exchangeCode(code));
+  const logLaunch = deps.logLaunch ?? logActivityLaunch;
 
   router.get('/api/activity/config', (_req, res) => {
     const config: ActivityConfig = {
@@ -40,12 +48,15 @@ export default function activityRoute(client: BotClient): Router {
 
   router.post('/api/activity/token', async (req, res) => {
     const code = typeof req.body?.code === 'string' ? req.body.code : null;
-    const accessToken = code ? await ActivityAuthService.exchangeCode(code).catch(() => null) : null;
+    const accessToken = code ? await exchangeCode(code).catch(() => null) : null;
     if (!accessToken) {
       res.status(400).json({ error: 'Code Discord invalide' });
       return;
     }
     res.json({ access_token: accessToken });
+    Promise.resolve()
+      .then(() => logLaunch(accessToken))
+      .catch(() => undefined);
   });
 
   router.get('/api/activity/brand/logo', (_req, res) => {

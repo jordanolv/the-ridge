@@ -12,6 +12,7 @@ import {
 import { GROUP_DESC_MODAL_PREFIX, GROUP_TIME_MODAL_PREFIX } from '../../group/services/group-ui.service';
 import { GROUP_NOTIFS_SELECT_ID } from '../../group/slash/group-notifs';
 import { HELP_CATEGORY_SELECT_ID } from '../services/help.view';
+import { LEADERBOARD_CATEGORY_SELECT_ID } from '../../stats/services/leaderboard.view';
 import { VOC_CONFIG_BUTTON_ID, VOC_INVITE_USER_SELECT_ID } from '../../voice/services/voice.service';
 import {
   handleVocConfigButton,
@@ -99,7 +100,7 @@ export default {
       else if (interaction.isButton()) {
         if (interaction.customId.startsWith(GROUP_BUTTON_PREFIX + ':')) {
           await handleGroupButton(interaction, client);
-        } else if (interaction.customId.startsWith('leaderboard_')) {
+        } else if (interaction.customId.startsWith('leaderboard:') || interaction.customId.startsWith('leaderboard_')) {
           const leaderboardCommand = client.slashCommands.get('leaderboard');
           if (leaderboardCommand && typeof leaderboardCommand.handleButtonInteraction === 'function') {
             await leaderboardCommand.handleButtonInteraction(interaction, client);
@@ -144,6 +145,9 @@ export default {
         } else if (interaction.customId === HELP_CATEGORY_SELECT_ID) {
           const helpCommand = client.slashCommands.get('help');
           if (helpCommand?.handleSelect) await helpCommand.handleSelect(interaction, client);
+        } else if (interaction.customId === LEADERBOARD_CATEGORY_SELECT_ID) {
+          const leaderboardCommand = client.slashCommands.get('leaderboard');
+          if (leaderboardCommand?.handleSelectInteraction) await leaderboardCommand.handleSelectInteraction(interaction, client);
         } else if (interaction.customId.startsWith(GROUP_BUTTON_PREFIX + ':')) {
           await handleGroupSelectMenu(interaction, client);
         } else if (interaction.customId.startsWith('bet:winner:')) {

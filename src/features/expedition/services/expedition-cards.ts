@@ -7,6 +7,7 @@ export interface ExpeditionPrivateCard {
   components: ExpeditionComponent[];
   /** Carte de suivi : effacée après ce délai. `null` : le choix des catégories reste affiché. */
   expiresAfterMs: number | null;
+  startedRun?: ExpeditionRun;
 }
 
 export interface ExpeditionCardDeps {
@@ -47,5 +48,6 @@ export async function expeditionEntryCard(deps: ExpeditionCardDeps, guildId: str
 export async function launchExpeditionCard(deps: ExpeditionCardDeps, guildId: string, userId: string, category: ExpeditionCategory): Promise<ExpeditionPrivateCard> {
   const launch = await deps.service.launch(guildId, userId, category);
   if (!('run' in launch)) return { components: expeditionFundsNotice(launch.category, launch.price, launch.balance), expiresAfterMs: EXPEDITION_PRIVATE_TTL_MS };
-  return progressCard(deps, launch.run, launch.status === 'started');
+  const justStarted = launch.status === 'started';
+  return { ...progressCard(deps, launch.run, justStarted), ...(justStarted ? { startedRun: launch.run } : {}) };
 }

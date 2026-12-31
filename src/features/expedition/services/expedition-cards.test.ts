@@ -33,6 +33,7 @@ test('deuxième clic : départ et suivi privé illustré, effacé après 10 s', 
   const started = await launchExpeditionCard(cards(world), GUILD, 'alice', 'falaise');
   assert.equal(started.expiresAfterMs, EXPEDITION_PRIVATE_TTL_MS);
   assert.ok(json(started.components).includes('C’est parti'));
+  assert.equal(started.startedRun?.category, 'falaise');
   assert.equal((await world.service.active(GUILD, 'alice'))?.category, 'falaise');
 });
 
@@ -53,6 +54,7 @@ test('reclic pendant l’expédition : barre de progression, temps restant, dest
 
   const again = await launchExpeditionCard(cards(world), GUILD, 'alice', 'sommet');
   assert.ok(json(again.components).includes('Expédition Sentier en cours'), 'un bouton de catégorie resté affiché ne lance pas une seconde expédition');
+  assert.equal(again.startedRun, undefined, 'aucun nouveau départ annoncé quand une expédition est déjà en cours');
   assert.equal(world.store.runs.size, 1);
 });
 
@@ -79,6 +81,7 @@ test('débit de test : tarif de chaque catégorie et solde affichés avant le ch
 
   const refused = await launchExpeditionCard(cards(world), GUILD, 'alice', 'falaise');
   assert.equal(refused.expiresAfterMs, EXPEDITION_PRIVATE_TTL_MS);
+  assert.equal(refused.startedRun, undefined);
   const notice = json(refused.components);
   assert.ok(notice.includes('Solde insuffisant') && notice.includes('**20**') && notice.includes('**15**') && notice.includes('Rien n’a été débité'));
 

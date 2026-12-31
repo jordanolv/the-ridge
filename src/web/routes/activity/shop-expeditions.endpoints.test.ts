@@ -206,6 +206,11 @@ test('boutique de l’Activity : packs, puis Peak Hunters retiré sans renvoi ta
   assert.equal(after.packsReplacedByTcg, true);
   assert.equal(after.categories.some(category => category.id === 'packs'), false);
   assert.equal(after.items.some(item => item.packTier), false);
+
+  const design2026 = after.items.find(item => item.id === 'card-theme-2026');
+  assert.ok(design2026);
+  assert.equal(design2026.price, 750);
+  assert.deepEqual(design2026.forever, { themeId: '2026', owned: false });
 });
 
 test('ActivityExpeditionsService.summary et launch renvoient les tickets, l’état quotidien et le tirage', async () => {

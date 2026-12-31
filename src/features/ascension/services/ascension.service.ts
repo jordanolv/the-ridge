@@ -105,11 +105,40 @@ export class AscensionService {
       return { ok: false, reason: verdict.reason };
     }
 
-    const characterId = (await AscensionProfileRepository.characterOf(player.id)) ?? DEFAULT_CHARACTER_ID;
-    const { bestMs, improved } = await AscensionRecordRepository.recordFinish(player.id, course, player.displayName, characterId, verdict.timeMs, new Date(now));
+    const [characterId, previousTop] = await Promise.all([
+      AscensionProfileRepository.characterOf(player.id),
+      AscensionRecordRepository.top(course, 1),
+    ]);
+    const resolvedCharacterId = characterId ?? DEFAULT_CHARACTER_ID;
+    const previousLeader = previousTop[0] ?? null;
+    const previousLeaderBestMs = previousLeader?.bestMs ?? null;
+    const { bestMs, previousBestMs, improved } = await AscensionRecordRepository.recordFinish(
+      player.id,
+      course,
+      player.displayName,
+      resolvedCharacterId,
+      verdict.timeMs,
+      new Date(now),
+    );
     const [faster, players] = await Promise.all([AscensionRecordRepository.countFaster(course, bestMs), AscensionRecordRepository.countRanked(course)]);
     const rank = faster + 1;
-    BotEventBus.emit('ascension:run:finished', { courseId: course.id, userId: player.id, rank, improved });
+    const serverRecord = improved && rank === 1 && (previousLeaderBestMs === null || bestMs < previousLeaderBestMs);
+    const dethronedUserId = serverRecord && previousLeader && previousLeader.userId !== player.id ? previousLeader.userId : null;
+    BotEventBus.emit('ascension:run:finished', {
+      courseId: course.id,
+      courseName: course.name,
+      difficulty: course.difficulty,
+      userId: player.id,
+      rank,
+      improved,
+      timeMs: bestMs,
+      previousBestMs,
+      players,
+      characterId: resolvedCharacterId,
+      serverRecord,
+      previousServerBestMs: serverRecord ? previousLeaderBestMs : null,
+      dethronedUserId,
+    });
     return { ok: true, timeMs: verdict.timeMs, bestMs, improved, rank, players };
   }
 

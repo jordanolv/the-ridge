@@ -18,7 +18,7 @@ export function dailyEchoPlan(highlights: Pick<RefugeHighlights, 'dailyStreakMil
   return { echo: true, streakMilestone, milestone: streakMilestone || facts.specialReward };
 }
 
-function dailyHeadline(userId: string, streak: number, streakMilestone: boolean, specialReward: boolean): string {
+export function dailyHeadline(userId: string, streak: number, streakMilestone: boolean, specialReward: boolean): string {
   if (streakMilestone) return `🔥 <@${userId}> atteint **${streak} jours** de série et récupère son daily !`;
   if (specialReward) return `🌟 <@${userId}> décroche une montagne légendaire avec son daily !`;
   return `🎁 <@${userId}> a récupéré son daily`;
