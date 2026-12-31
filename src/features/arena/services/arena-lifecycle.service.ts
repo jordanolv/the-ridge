@@ -12,6 +12,7 @@ import type {
 import { rewardsTotal } from '../arena.rules';
 import type { ArenaLaunchInput, ArenaLifecycleStep } from '../arena.types';
 import type { ArenaDiscipline } from '../discipline';
+import { formatForDraw } from '../formats/format.rules';
 import { plannedStepCount, planFormat } from '../formats/phases';
 import { drawFormat, placements } from '../formats/tournament';
 import { parisDayAt, stepSchedule } from '../schedule';
@@ -60,6 +61,7 @@ export class ArenaLifecycleService<Profile = unknown, Settings = unknown> {
       status: 'registration',
       startsAt: new Date(startsAt),
       size,
+      fillBots: input.fillBots !== false,
       matchHours,
       format,
       settings: disciplineSettings,
@@ -124,21 +126,25 @@ export class ArenaLifecycleService<Profile = unknown, Settings = unknown> {
   }
 
   private async draw(edition: ArenaEditionRecord<Settings, Profile>, now: Date): Promise<LifecycleStep> {
-    if (edition.registrations.length === 0) {
+    if (edition.registrations.length < (edition.fillBots === false ? 2 : 1)) {
       const cancelled: ArenaEditionRecord<Settings, Profile> = { ...edition, status: 'cancelled', finishedAt: now };
       if (await this.deps.editions.save(cancelled)) await this.announce('cancelled', cancelled);
       return 'cancelled';
     }
     const entrants = drawEntrants(edition, this.deps.discipline);
+    const size = entrants.length;
+    const format = size === edition.size ? edition.format : formatForDraw(edition.format, size);
     const matches = drawFormat(
-      edition.format,
+      format,
       entrants.map(entrant => entrant.id),
     );
     const closesAt = now < edition.startsAt ? now : edition.startsAt;
-    const schedule = stepSchedule(closesAt, edition.matchHours, plannedStepCount(planFormat(edition.format, edition.size)));
+    const schedule = stepSchedule(closesAt, edition.matchHours, plannedStepCount(planFormat(format, size)));
     const drawn: ArenaEditionRecord<Settings, Profile> = {
       ...edition,
       status: 'running',
+      size,
+      format,
       startsAt: closesAt,
       entrants,
       matches,

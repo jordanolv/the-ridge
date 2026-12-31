@@ -10,7 +10,7 @@ import type {
   ArenaSettingsPatch,
 } from '../../../src/features/arena/arena.types';
 import { adminDiscipline, type AnyDiscipline } from '../../../src/features/arena/discipline';
-import { describeFormat, FORMAT_PRESETS } from '../../../src/features/arena/formats/format.rules';
+import { describeFormat, formatForDraw, FORMAT_PRESETS } from '../../../src/features/arena/formats/format.rules';
 import { rocketLeague } from '../../../src/features/arena/modules/rocket-league/rocket-league.module';
 import { plannedStepNames } from '../../../src/features/arena/services/arena-view';
 import { adminCall } from './admin-sections-api';
@@ -76,6 +76,11 @@ function previewForce({ view }: PreviewState): ArenaLifecycleStep {
   if (!current) return 'idle';
   if (current.status === 'registration') {
     const { matchHours } = current;
+    if (!current.fillBots) {
+      current.size = current.humans.length;
+      current.format = formatForDraw(current.format, current.size);
+      current.formatSummary = describeFormat(current.format, current.size);
+    }
     current.status = 'running';
     current.startsAt = new Date().toISOString();
     current.schedule = plannedStepNames(current).map((name, index) => {

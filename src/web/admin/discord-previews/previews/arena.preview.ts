@@ -35,6 +35,7 @@ export function sampleFinishedEdition(now: Date): ArenaEditionRecord {
     status: 'finished',
     startsAt: new Date(now.getTime() - 3 * 86_400_000),
     size: entrants.length,
+    fillBots: true,
     matchHours: [21],
     format: FORMAT,
     settings: {},

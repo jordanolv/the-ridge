@@ -36,6 +36,7 @@ function sampleLeagueEdition(now: Date): ArenaEditionRecord {
     status: 'running',
     startsAt: rounds[0].resolvesAt,
     size: entrants.length,
+    fillBots: true,
     matchHours: [21],
     format: FORMAT,
     settings: {},

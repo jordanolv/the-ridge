@@ -1,6 +1,6 @@
 # arena.md — Arène
 
-Socle commun des tournois simulés : une édition, des inscrits complétés par des bots, un format
+Socle commun des tournois simulés : une édition, des inscrits éventuellement complétés par des bots, un format
 composé de phases, des passages planifiés où les matchs sont simulés, puis un palmarès.
 
 ## Formats (`src/features/arena/formats/`)
@@ -17,9 +17,17 @@ suite de 1 à 3 phases (`FormatConfig.phases`) et une liste de départages (`tie
 | `double-elimination` | BO, reset de grande finale | le podium |
 
 Règles (`format.rules.ts`, `validateFormat`) : chaque type sert une fois, une phase à élimination
-termine le tournoi, une phase de groupes est toujours suivie d'une autre, 4 à 32 participants,
+termine le tournoi, une phase de groupes est toujours suivie d'une autre, 4 à 32 places au lancement,
 48 passages au plus. `FORMAT_PRESETS` donne les combinaisons usuelles (groupes → simple,
 groupes → double, suisse → double, ligue seule, ligue → playoffs).
+
+Dans l’admin, **Compléter avec des bots** est activé par défaut, y compris pour les anciennes
+éditions. Sans bots (`fillBots: false`), 0 ou 1 inscrit entraîne l’annulation sans récompense.
+À 2, seule la finale se joue. À 3, le tableau est simple avec une exemption ou double si prévu.
+Dès 4, le tirage conserve le format valide, sinon ajuste groupes et qualifiés (`fitFormat`).
+Si la structure reste impossible, il garde la dernière phase jouable ou passe en élimination simple.
+Le tirage enregistre le format retenu et remplace le plafond `size` par l’effectif réel pour le
+calendrier et les vues. La récurrence conserve le plafond et le format du lancement.
 
 - **Seeding** : la phase 0 reçoit les participants dans l'ordre du tirage (inscrits mélangés, puis
   bots). Chaque phase suivante reçoit les qualifiés classés de la précédente (`phaseQualifiers`) :

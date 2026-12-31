@@ -15,6 +15,7 @@ export interface ArenaEditionRecord<Settings = unknown, Profile = unknown> {
   status: ArenaEditionStatus;
   startsAt: Date;
   size: number;
+  fillBots: boolean;
   matchHours: number[];
   format: FormatConfig;
   settings: Settings;

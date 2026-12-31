@@ -12,6 +12,7 @@ export class ArenaEditionDoc {
   @prop({ required: true, type: String }) status!: ArenaEditionStatus;
   @prop({ required: true }) startsAt!: Date;
   @prop() size?: number;
+  @prop({ default: true }) fillBots!: boolean;
   @prop({ type: [Number], default: undefined }) matchHours?: number[];
   @prop({ type: Object }) formatConfig?: FormatConfig;
   @prop({ type: Object }) settings?: unknown;
