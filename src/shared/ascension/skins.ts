@@ -32,7 +32,7 @@ export interface AscensionSkin extends AscensionCharacter {
 export const IRON_MAN_SKIN: AscensionSkin = {
   id: 'iron-man',
   name: 'Iron Man',
-  price: null,
+  price: 750,
   motto: 'Armure Mark VII. Paré pour le sommet.',
   look: { jacket: '#c81d28', jacketShade: '#760c14', pants: '#24181e', boots: '#c81d28', pack: '#f2be42', headwear: 'helmet', headColor: '#f2be42', rope: '#46f3ff', skin: '#f2be42', hair: '#760c14', accessory: 'none', accent: '#46f3ff', outfit: 'iron-man' },
 };
