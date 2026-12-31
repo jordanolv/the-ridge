@@ -22,7 +22,7 @@ import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig, type Refug
 import { FAILED_MESSAGE, RefugeActionRegistry } from '../services/refuge-action.registry';
 import { contextualEchoRows } from '../services/refuge-contextual-buttons';
 import { ACTIVITY_CHANNEL, echoHarness, GUILD, REFUGE_CHANNEL, enableAllActions, refugeConfigWith, RL_CHANNEL, setEcho, type EchoHarness } from '../testing/refuge-echo-fakes';
-import { BALANCE_BANNER_NAME, balanceText } from './balance.action';
+import { BALANCE_BANNER_NAME, BALANCE_ECHO_THUMBNAIL_NAME, balanceText } from './balance.action';
 import { dailyEchoPlan } from './daily.action';
 import { registerRefugeActions } from './index';
 import { NO_PROFILE_MESSAGE } from './profile.action';
@@ -88,6 +88,7 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
     profile: async () => ({ reply: { files: [picture()], components: [tabsRow()] }, share: { files: [picture()] } }),
     balance: async () => ({ money: 1234, level: 5, xp: { current: 40, required: 200 }, daily: { canClaim: true, nextAvailableAt: null }, streak: 3 }),
     balanceBanner: async money => Buffer.from(`jpeg ${money}`),
+    balanceThumbnail: async money => Buffer.from(`thumb ${money}`),
     claimDaily: async () => ({
       status: 'claimed',
       reply: { components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('# 🎁 Daily récupéré'))], files: [picture()], componentsV2: true },
@@ -281,7 +282,14 @@ test('tournois RL et daily ordinaire publient en V2 par défaut', async () => {
   assert.equal(dailyHeadline.toJSON().content, '🎁 <@u1> a récupéré son daily');
 });
 
-type Json = { type: number; content?: string; custom_id?: string; items?: { media: { url: string }; description?: string }[]; components?: Json[] };
+type Json = {
+  type: number;
+  content?: string;
+  custom_id?: string;
+  items?: { media: { url: string }; description?: string }[];
+  accessory?: { type: number; media?: { url: string }; description?: string };
+  components?: Json[];
+};
 
 function balanceReply(interaction: FakeButton) {
   const [reply] = interaction.edits();
@@ -320,18 +328,22 @@ test('solde : carte privée avec la bannière du vrai montant, bouton Boutique e
   assert.equal(headline.toJSON().content, '💰 <@u1> fait le point sur son solde');
   const cardJson = card.toJSON() as unknown as Json;
   const cardBlocks = cardJson.components ?? [];
-  assert.deepEqual(
-    cardBlocks.find(block => block.items)?.items,
-    [{ media: { url: `attachment://${BALANCE_BANNER_NAME}` }, description: 'Solde : 1 234 RC' }],
-  );
-  const cardText = cardBlocks.filter(block => block.content).map(block => block.content).join('\n');
-  assert.match(cardText, /Niveau \*\*5\*\*/);
+  assert.equal(cardBlocks.find(block => block.items), undefined);
+  const section = cardBlocks.find(block => block.type === ComponentType.Section);
+  assert.ok(section, 'section compacte avec miniature attendue');
+  assert.deepEqual(section.accessory, {
+    type: ComponentType.Thumbnail,
+    media: { url: `attachment://${BALANCE_ECHO_THUMBNAIL_NAME}` },
+    description: 'Solde : 1 234 RC',
+  });
+  const cardText = (section.components ?? []).filter(block => block.content).map(block => block.content).join('\n');
+  assert.match(cardText, /### \*\*1\s234\*\*/);
+  assert.match(cardText, /Niveau \*\*5\*\* · 40 \/ 200 XP · 🔥 Série : 3 jours/);
   assert.match(cardText, /🎁 Daily : \*\*disponible\*\*/);
   assert.doesNotMatch(cardText, /récupère-le avec le bouton/);
-  assert.deepEqual(cardBlocks.flatMap(block => block.components ?? []), []);
   assert.deepEqual(
     ((post.message.files as AttachmentBuilder[] | undefined) ?? []).map(file => [file.name, String(file.attachment)]),
-    [[BALANCE_BANNER_NAME, 'jpeg 1234']],
+    [[BALANCE_ECHO_THUMBNAIL_NAME, 'thumb 1234']],
   );
   assert.deepEqual(buttonIdsOf([actionRow]), ['refuge:action:balance', 'activity:open:shop', 'activity:open:home']);
 });
@@ -356,7 +368,7 @@ test('solde : chaque clic relit le solde et redessine son montant', async () => 
 });
 
 test('solde : rendu en échec, le montant part en texte en privé comme dans l écho public', async () => {
-  const h = harness({ sources: { balanceBanner: async () => null } });
+  const h = harness({ sources: { balanceBanner: async () => null, balanceThumbnail: async () => null } });
   const { files, gallery, text, buttons } = balanceReply(await h.click('balance'));
   assert.deepEqual(files, []);
   assert.equal(gallery, undefined);
@@ -367,8 +379,8 @@ test('solde : rendu en échec, le montant part en texte en privé comme dans l �
   assert.equal(post.message.files, undefined);
   const [, card] = post.message.components as [TextDisplayBuilder, ContainerBuilder];
   const cardBlocks = (card.toJSON() as unknown as Json).components ?? [];
-  assert.equal(cardBlocks.find(block => block.items), undefined);
-  assert.match(cardBlocks.filter(block => block.content).map(block => block.content).join('\n'), /💰 \*\*1\s234\*\*/);
+  assert.equal(cardBlocks.find(block => block.type === ComponentType.Section), undefined);
+  assert.match(cardBlocks.filter(block => block.content).map(block => block.content).join('\n'), /### \*\*1\s234\*\*/);
 });
 
 test('solde : pas de bouton Boutique si le dashboard l a retiré ou dans un fil (privé et écho)', async () => {

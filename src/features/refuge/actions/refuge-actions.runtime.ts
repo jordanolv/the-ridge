@@ -5,7 +5,7 @@ import { contextualEchoRows } from '../services/refuge-contextual-buttons';
 import { RefugeCooldowns } from '../services/refuge-cooldowns';
 import { discordEchoPublisher } from '../services/refuge-echo.discord';
 import { RefugeEchoService } from '../services/refuge-echo.service';
-import { renderBalanceBanner } from '../services/balance-banner.renderer';
+import { renderBalanceBanner, renderBalanceThumbnail } from '../services/balance-banner.renderer';
 import { refugeActions, refugeConfig } from '../services/refuge.runtime';
 import { FIRST_PAGES } from '../roles/refuge-roles.rules';
 import { refugeRoles } from '../roles/refuge-roles.runtime';
@@ -21,6 +21,7 @@ export const refugeEcho = new RefugeEchoService({
 });
 
 let bannerFailing = false;
+let thumbnailFailing = false;
 
 const sources: RefugeActionSources = {
   ...refugeActionSources,
@@ -33,6 +34,17 @@ const sources: RefugeActionSources = {
     } catch (error) {
       if (!bannerFailing) await LogService.warning(`Bannière du solde illisible, solde envoyé en texte : ${(error as Error).message}`, { feature: 'refuge', title: 'Solde' }).catch(() => undefined);
       bannerFailing = true;
+      return null;
+    }
+  },
+  balanceThumbnail: async money => {
+    try {
+      const thumbnail = await renderBalanceThumbnail(money);
+      thumbnailFailing = false;
+      return thumbnail;
+    } catch (error) {
+      if (!thumbnailFailing) await LogService.warning(`Vignette du solde illisible, écho envoyé en texte : ${(error as Error).message}`, { feature: 'refuge', title: 'Solde' }).catch(() => undefined);
+      thumbnailFailing = true;
       return null;
     }
   },

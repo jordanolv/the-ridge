@@ -1,4 +1,4 @@
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ContainerBuilder, MediaGalleryItemBuilder } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ContainerBuilder, MediaGalleryItemBuilder, SectionBuilder, ThumbnailBuilder } from 'discord.js';
 import { rc } from '../../../shared/economy/currency';
 import { REFUGE_BUTTONS, type RefugePanelButton } from '../refuge-panel.catalog';
 import type { RefugeSettings } from '../refuge.types';
@@ -11,6 +11,7 @@ import { NO_PROFILE_MESSAGE } from './profile.action';
 import { days } from './refuge-format';
 
 export const BALANCE_BANNER_NAME = 'solde.jpg';
+export const BALANCE_ECHO_THUMBNAIL_NAME = 'solde-echo.jpg';
 
 const SHOP_BUTTON = REFUGE_BUTTONS.find((button): button is Extract<RefugePanelButton, { kind: 'activity' }> => button.kind === 'activity' && button.key === 'shop')!;
 
@@ -59,18 +60,48 @@ export function balanceCard(balance: BalanceSnapshot, banner: Buffer | null, sho
   };
 }
 
+export function balanceEchoCard(balance: BalanceSnapshot, thumbnail: Buffer | null): RefugeCard {
+  const summary = [
+    `### **${amount(balance.money)}** ${rc()}`,
+    `⭐ Niveau **${balance.level}** · ${amount(balance.xp.current)} / ${amount(balance.xp.required)} XP · 🔥 Série : ${days(balance.streak)}`,
+    dailyLine(balance.daily, 'public'),
+  ].join('\n');
+  const container = new ContainerBuilder().setAccentColor(REFUGE_ACCENT_COLOR);
+  if (thumbnail) {
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(text => text.setContent(summary))
+        .setThumbnailAccessory(
+          new ThumbnailBuilder()
+            .setURL(`attachment://${BALANCE_ECHO_THUMBNAIL_NAME}`)
+            .setDescription(`Solde : ${balanceLabel(balance.money)}`),
+        ),
+    );
+  } else {
+    container.addTextDisplayComponents(text => text.setContent(summary));
+  }
+  return {
+    components: [container],
+    componentsV2: true,
+    files: thumbnail ? [new AttachmentBuilder(thumbnail, { name: BALANCE_ECHO_THUMBNAIL_NAME })] : undefined,
+  };
+}
+
 export const balanceAction =
-  (sources: Pick<RefugeActionSources, 'balance' | 'balanceBanner'>): RefugeAction =>
+  (sources: Pick<RefugeActionSources, 'balance' | 'balanceBanner' | 'balanceThumbnail'>): RefugeAction =>
   async ({ requester, settings }) => {
     const balance = await sources.balance(requester.user.id);
     if (!balance) return { reply: textCard(NO_PROFILE_MESSAGE) };
-    const banner = await sources.balanceBanner(balance.money);
+    const [banner, thumbnail] = await Promise.all([
+      sources.balanceBanner(balance.money),
+      sources.balanceThumbnail(balance.money),
+    ]);
     return {
       reply: balanceCard(balance, banner, showsShopButton(settings, requester), 'self'),
       echo: {
         target: 'activityChannelId',
         headline: `💰 <@${requester.user.id}> fait le point sur son solde`,
-        card: balanceCard(balance, banner, false, 'public'),
+        card: balanceEchoCard(balance, thumbnail),
       },
     };
   };
