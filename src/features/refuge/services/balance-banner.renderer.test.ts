@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
-import { BALANCE_BANNER_HEIGHT, BALANCE_BANNER_WIDTH, BALANCE_THUMBNAIL_SIZE, MOUNTAIN_FOOT_X } from './balance-banner.layout';
-import { BALANCE_BACKGROUND_PATH, balanceBannerBackground, balanceBannerRenderer, balanceThumbnailRenderer, renderBalanceBanner, renderBalanceThumbnail } from './balance-banner.renderer';
+import { BALANCE_BANNER_HEIGHT, BALANCE_BANNER_WIDTH, MOUNTAIN_FOOT_X } from './balance-banner.layout';
+import { BALANCE_BACKGROUND_PATH, balanceBannerBackground, balanceBannerRenderer, renderBalanceBanner } from './balance-banner.renderer';
 
 const AMOUNTS = [0, 7, 2450, 99_999, 1_234_567, 999_999_999_999];
 
@@ -48,17 +48,4 @@ test('bannière du solde : le même montant sort du cache, un autre montant est 
   await render(3000);
   await render(4000);
   assert.notEqual(await render(2450), first);
-});
-
-test('miniature du solde : JPEG carré 256×256 pour l écho compact, mise en cache par montant', async () => {
-  for (const money of AMOUNTS) {
-    const jpeg = await renderBalanceThumbnail(money);
-    assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff], `${money}`);
-    const image = await loadImage(jpeg);
-    assert.deepEqual([image.width, image.height], [BALANCE_THUMBNAIL_SIZE, BALANCE_THUMBNAIL_SIZE]);
-  }
-  const render = balanceThumbnailRenderer(balanceBannerBackground, 2);
-  const first = await render(1234);
-  assert.equal(await render(1234.4), first);
-  assert.notEqual(await render(1235), first);
 });

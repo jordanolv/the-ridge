@@ -40,7 +40,6 @@ export interface RefugeActionSources {
   balance(userId: string): Promise<BalanceSnapshot | null>;
   /** `null` si le rendu échoue : le solde part alors en texte. */
   balanceBanner(money: number): Promise<Buffer | null>;
-  balanceThumbnail(money: number): Promise<Buffer | null>;
   claimDaily(requester: RefugeRequester, settings: RefugeSettings): Promise<DailyClaim>;
   roles(requester: RefugeRequester): Promise<RolesOutcome>;
   expedition(requester: RefugeRequester): Promise<ExpiringCard>;

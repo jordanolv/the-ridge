@@ -1,18 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  BALANCE_THUMBNAIL_SIZE,
-  balanceGroups,
-  balanceLabel,
-  balanceLayout,
-  balanceThumbnailLayout,
-  fittedFontSize,
-  MAX_FONT_SIZE,
-  MOUNTAIN_FOOT_X,
-  SLANT,
-  THUMBNAIL_ART_TOP_Y,
-  type BalanceFonts,
-} from './balance-banner.layout';
+import { balanceGroups, balanceLabel, balanceLayout, fittedFontSize, MAX_FONT_SIZE, MOUNTAIN_FOOT_X, SLANT, type BalanceFonts } from './balance-banner.layout';
 
 const monospaced: BalanceFonts = { capHeight: 0.8, width: (text, fontSize) => text.length * fontSize * 0.5 };
 
@@ -49,17 +37,5 @@ test('balanceLayout : chiffres puis RC sur une ligne, sans dépasser la montagne
     const unitTop = unit.baseline - monospaced.capHeight * unit.fontSize;
     const rightEdge = unit.x + monospaced.width('RC', unit.fontSize, 0) + SLANT * (slantOrigin - unitTop);
     assert.ok(rightEdge <= MOUNTAIN_FOOT_X + 0.5, `${money} : ${rightEdge}`);
-  }
-});
-
-test('balanceThumbnailLayout : centré dans le carré 256×256 au-dessus de la montagne, sans déborder', () => {
-  for (const money of [0, 2450, 1_234_567, 999_999_999_999]) {
-    const { digits, unit, slantOrigin } = balanceThumbnailLayout(balanceGroups(money), monospaced);
-    assert.equal(digits.map(group => group.text).join(' '), balanceGroups(money).join(' '));
-    assert.ok(digits[0].x >= 14, `${money} : x=${digits[0].x}`);
-    assert.ok(slantOrigin < THUMBNAIL_ART_TOP_Y, `${money} : baseline=${slantOrigin}`);
-    const unitTop = unit.baseline - monospaced.capHeight * unit.fontSize;
-    const rightEdge = unit.x + monospaced.width('RC', unit.fontSize, 0) + SLANT * (slantOrigin - unitTop);
-    assert.ok(rightEdge <= BALANCE_THUMBNAIL_SIZE - 13.5, `${money} : ${rightEdge}`);
   }
 });

@@ -22,7 +22,7 @@ import { REFUGE_ACTION_KEYS, type RefugeActionKey, type RefugeConfig, type Refug
 import { FAILED_MESSAGE, RefugeActionRegistry } from '../services/refuge-action.registry';
 import { contextualEchoRows } from '../services/refuge-contextual-buttons';
 import { ACTIVITY_CHANNEL, echoHarness, GUILD, REFUGE_CHANNEL, enableAllActions, refugeConfigWith, RL_CHANNEL, setEcho, type EchoHarness } from '../testing/refuge-echo-fakes';
-import { BALANCE_BANNER_NAME, BALANCE_ECHO_THUMBNAIL_NAME, balanceText } from './balance.action';
+import { BALANCE_BANNER_NAME, balanceText } from './balance.action';
 import { dailyEchoPlan } from './daily.action';
 import { registerRefugeActions } from './index';
 import { NO_PROFILE_MESSAGE } from './profile.action';
@@ -88,7 +88,6 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
     profile: async () => ({ reply: { files: [picture()], components: [tabsRow()] }, share: { files: [picture()] } }),
     balance: async () => ({ money: 1234, level: 5, xp: { current: 40, required: 200 }, daily: { canClaim: true, nextAvailableAt: null }, streak: 3 }),
     balanceBanner: async money => Buffer.from(`jpeg ${money}`),
-    balanceThumbnail: async money => Buffer.from(`thumb ${money}`),
     claimDaily: async () => ({
       status: 'claimed',
       reply: { components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('# 🎁 Daily récupéré'))], files: [picture()], componentsV2: true },
@@ -322,30 +321,21 @@ test('solde : carte privée avec la bannière du vrai montant, bouton Boutique e
   assert.equal((noteBlocks.at(-1) as TextDisplayBuilder).data.content, `-# 📣 Partagé dans <#${ACTIVITY_CHANNEL}>`);
 
   const [post] = h.publisher.in(ACTIVITY_CHANNEL);
-  assert.equal(post.message.flags, MessageFlags.IsComponentsV2);
+  assert.equal(post.message.flags, undefined);
+  assert.equal(post.message.content, '💰 <@u1> fait le point sur son solde');
   assert.deepEqual(post.message.allowedMentions, { parse: [] });
-  const [headline, card, actionRow] = post.message.components as [TextDisplayBuilder, ContainerBuilder, ActionRowBuilder<ButtonBuilder>];
-  assert.equal(headline.toJSON().content, '💰 <@u1> fait le point sur son solde');
-  const cardJson = card.toJSON() as unknown as Json;
-  const cardBlocks = cardJson.components ?? [];
-  assert.equal(cardBlocks.find(block => block.items), undefined);
-  const section = cardBlocks.find(block => block.type === ComponentType.Section);
-  assert.ok(section, 'section compacte avec miniature attendue');
-  assert.deepEqual(section.accessory, {
-    type: ComponentType.Thumbnail,
-    media: { url: `attachment://${BALANCE_ECHO_THUMBNAIL_NAME}` },
-    description: 'Solde : 1 234 RC',
-  });
-  const cardText = (section.components ?? []).filter(block => block.content).map(block => block.content).join('\n');
-  assert.match(cardText, /### \*\*1\s234\*\*/);
-  assert.match(cardText, /Niveau \*\*5\*\* · 40 \/ 200 XP · 🔥 Série : 3 jours/);
-  assert.match(cardText, /🎁 Daily : \*\*disponible\*\*/);
-  assert.doesNotMatch(cardText, /récupère-le avec le bouton/);
+  const [embed] = (post.message.embeds ?? []) as EmbedBuilder[];
+  const embedJson = embed.toJSON();
+  assert.equal(embedJson.color, 0x4db2f0);
+  assert.equal(embedJson.image?.url, `attachment://${BALANCE_BANNER_NAME}`);
+  assert.match(embedJson.description ?? '', /Niveau \*\*5\*\* · 40 \/ 200 XP · 🔥 Série : 3 jours/);
+  assert.match(embedJson.description ?? '', /🎁 Daily : \*\*disponible\*\*/);
+  assert.doesNotMatch(embedJson.description ?? '', /récupère-le avec le bouton/);
   assert.deepEqual(
     ((post.message.files as AttachmentBuilder[] | undefined) ?? []).map(file => [file.name, String(file.attachment)]),
-    [[BALANCE_ECHO_THUMBNAIL_NAME, 'thumb 1234']],
+    [[BALANCE_BANNER_NAME, 'jpeg 1234']],
   );
-  assert.deepEqual(buttonIdsOf([actionRow]), ['refuge:action:balance', 'activity:open:shop', 'activity:open:home']);
+  assert.deepEqual(buttonIdsOf(post.message.components), ['refuge:action:balance', 'activity:open:shop', 'activity:open:home']);
 });
 
 test('solde : chaque clic relit le solde et redessine son montant', async () => {
@@ -367,8 +357,8 @@ test('solde : chaque clic relit le solde et redessine son montant', async () => 
   assert.equal(balanceReply(second).gallery?.items?.[0].description, 'Mon solde : 1 250 RC');
 });
 
-test('solde : rendu en échec, le montant part en texte en privé comme dans l écho public', async () => {
-  const h = harness({ sources: { balanceBanner: async () => null, balanceThumbnail: async () => null } });
+test('solde : rendu en échec ou sans droit de pièce jointe, l écho part en embed texte sans image', async () => {
+  const h = harness({ sources: { balanceBanner: async () => null } });
   const { files, gallery, text, buttons } = balanceReply(await h.click('balance'));
   assert.deepEqual(files, []);
   assert.equal(gallery, undefined);
@@ -377,28 +367,31 @@ test('solde : rendu en échec, le montant part en texte en privé comme dans l �
 
   const [post] = h.publisher.in(ACTIVITY_CHANNEL);
   assert.equal(post.message.files, undefined);
-  const [, card] = post.message.components as [TextDisplayBuilder, ContainerBuilder];
-  const cardBlocks = (card.toJSON() as unknown as Json).components ?? [];
-  assert.equal(cardBlocks.find(block => block.type === ComponentType.Section), undefined);
-  assert.match(cardBlocks.filter(block => block.content).map(block => block.content).join('\n'), /### \*\*1\s234\*\*/);
+  const [embed] = (post.message.embeds ?? []) as EmbedBuilder[];
+  assert.equal(embed.toJSON().image, undefined);
+  assert.match(embed.toJSON().description ?? '', /\*\*1\s234\*\*/);
+
+  const noAttach = harness({ contextual: true });
+  noAttach.publisher.noAttachFiles.add(ACTIVITY_CHANNEL);
+  await noAttach.click('balance');
+  const [fallbackPost] = noAttach.publisher.in(ACTIVITY_CHANNEL);
+  assert.equal(fallbackPost.message.files, undefined);
+  const [fallbackEmbed] = (fallbackPost.message.embeds ?? []) as EmbedBuilder[];
+  assert.equal(fallbackEmbed.toJSON().image, undefined);
+  assert.match(fallbackEmbed.toJSON().description ?? '', /\*\*1\s234\*\*/);
+  assert.deepEqual(buttonIdsOf(fallbackPost.message.components), ['refuge:action:balance', 'activity:open:shop', 'activity:open:home']);
 });
 
 test('solde : pas de bouton Boutique si le dashboard l a retiré ou dans un fil (privé et écho)', async () => {
   const hidden = harness({ contextual: true, config: refugeConfigWith(settings => void (settings.activityButtons.shop = false)) });
   assert.deepEqual(balanceReply(await hidden.click('balance')).buttons, []);
-  const hiddenRows = (hidden.publisher.in(ACTIVITY_CHANNEL)[0].message.components as unknown[]).filter(
-    (c): c is ActionRowBuilder<ButtonBuilder> => c instanceof ActionRowBuilder,
-  );
-  assert.deepEqual(buttonIdsOf(hiddenRows), ['refuge:action:balance', 'activity:open:home']);
+  assert.deepEqual(buttonIdsOf(hidden.publisher.in(ACTIVITY_CHANNEL)[0].message.components), ['refuge:action:balance', 'activity:open:home']);
 
   const inThread = harness({ contextual: true });
   inThread.publisher.threads.add(ACTIVITY_CHANNEL);
   const interaction = await inThread.click('balance', 'u1', REFUGE_CHANNEL, button => Object.assign(button, { channel: { isThread: () => true } }));
   assert.deepEqual(balanceReply(interaction).buttons, []);
-  const threadRows = (inThread.publisher.in(ACTIVITY_CHANNEL)[0].message.components as unknown[]).filter(
-    (c): c is ActionRowBuilder<ButtonBuilder> => c instanceof ActionRowBuilder,
-  );
-  assert.deepEqual(buttonIdsOf(threadRows), ['refuge:action:balance']);
+  assert.deepEqual(buttonIdsOf(inThread.publisher.in(ACTIVITY_CHANNEL)[0].message.components), ['refuge:action:balance']);
 });
 
 test('solde : anti-spam sur l écho public, puis publication possible pour un autre membre', async () => {
@@ -410,8 +403,7 @@ test('solde : anti-spam sur l écho public, puis publication possible pour un au
 
   await h.click('balance', 'u2');
   assert.equal(h.publisher.in(ACTIVITY_CHANNEL).length, 2);
-  const [headline] = h.publisher.in(ACTIVITY_CHANNEL)[1].message.components as [TextDisplayBuilder];
-  assert.equal(headline.toJSON().content, '💰 <@u2> fait le point sur son solde');
+  assert.equal(h.publisher.in(ACTIVITY_CHANNEL)[1].message.content, '💰 <@u2> fait le point sur son solde');
 });
 
 test('solde : écho coupé au dashboard, salon absent, salon du Refuge ou erreur Discord restent non bloquants', async () => {

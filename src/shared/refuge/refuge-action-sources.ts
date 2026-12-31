@@ -28,7 +28,7 @@ function toRlCards(result: RlCardResult, inThread: boolean): RlCards {
 
 const rlCards = () => new RlRankCards(rlRankServices());
 
-export const refugeActionSources: Omit<RefugeActionSources, 'roles' | 'balanceBanner' | 'balanceThumbnail'> = {
+export const refugeActionSources: Omit<RefugeActionSources, 'roles' | 'balanceBanner'> = {
   async expedition({ guild, user }) {
     const { components, expiresAfterMs } = await expeditionEntryCard(expeditionCardDeps(), guild.id, user.id);
     return { card: { components, componentsV2: true }, expiresAfterMs };
