@@ -99,7 +99,7 @@ function fakeSources(overrides: Partial<RefugeActionSources> = {}): RefugeAction
     leaderboard: async () => ({ reply: { components: [container('Classement — Tu es #2')], componentsV2: true }, share: { components: [container('Classement — <@u1> est #2')], componentsV2: true } }),
     rlRank: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Ranks')] }, share: { embeds: [new EmbedBuilder().setTitle('Ranks')] } }),
     rlLeaderboard: async () => ({ status: 'ok', reply: { embeds: [new EmbedBuilder().setTitle('Classement RL')] }, share: { embeds: [new EmbedBuilder().setTitle('Classement RL')] } }),
-    rlTournaments: async () => ({ embeds: [new EmbedBuilder().setTitle('🏅 Prochains tournois Rocket League')] }),
+    rlTournaments: async () => ({ components: [container('## 🏅 Prochains tournois Rocket League')], componentsV2: true }),
     roles: async () => ({ status: 'ok', card: container('🎭 Mes rôles'), failures: [] }),
     expedition: async () => ({ card: { components: [container('🏔️ Expédition')], componentsV2: true }, expiresAfterMs: null }),
     ...overrides,
@@ -260,12 +260,27 @@ test('écho du classement : sans bannière jointe, boutons contextuels allégés
   assert.deepEqual(buttonIdsOf(rowsOf(thread.publisher.in(ACTIVITY_CHANNEL)[0].message.components)), ['refuge:action:leaderboard']);
 });
 
-test('solde, tournois et daily ordinaire restent privés avec les échos par défaut', async () => {
-  const h = harness({ config: refugeConfigWith(enableAllActions) });
+test('solde reste privé par défaut ; tournois RL et daily ordinaire publient en V2 par défaut', async () => {
+  const h = harness({ contextual: true, config: refugeConfigWith(enableAllActions) });
   await h.click('balance');
-  await h.click('rl-tournaments');
-  await h.click('daily');
   assert.equal(h.publisher.sent.length, 0);
+
+  await h.click('rl-tournaments');
+  assert.equal(h.publisher.in(RL_CHANNEL).length, 1);
+  const [rlPost] = h.publisher.in(RL_CHANNEL);
+  assert.equal(rlPost.message.flags, MessageFlags.IsComponentsV2);
+  assert.deepEqual(rlPost.message.allowedMentions, { parse: [] });
+  const [rlHeadline] = rlPost.message.components as [TextDisplayBuilder];
+  assert.equal(rlHeadline.toJSON().content, '🏅 <@u1> regarde les prochains tournois Rocket League');
+  const rlRows = (rlPost.message.components as unknown[]).filter((c): c is ActionRowBuilder<ButtonBuilder> => c instanceof ActionRowBuilder);
+  assert.deepEqual(buttonIdsOf(rlRows), ['activity:open:rocket-league']);
+
+  await h.click('daily');
+  assert.equal(h.publisher.in(ACTIVITY_CHANNEL).length, 1);
+  const [dailyPost] = h.publisher.in(ACTIVITY_CHANNEL);
+  assert.equal(dailyPost.message.flags, MessageFlags.IsComponentsV2);
+  const [dailyHeadline] = dailyPost.message.components as [TextDisplayBuilder];
+  assert.equal(dailyHeadline.toJSON().content, '🎁 <@u1> a récupéré son daily');
 });
 
 type Json = { type: number; content?: string; custom_id?: string; items?: { media: { url: string }; description?: string }[]; components?: Json[] };
@@ -423,27 +438,44 @@ test('daily sur palier : écho public si la Vie du serveur ne l a pas annoncé',
   assert.equal(always.publisher.sent.length, 0);
 });
 
-test('daily avec une montagne légendaire : compte comme un jalon', async () => {
-  const h = harness({ sources: { claimDaily: async () => ({ status: 'claimed', reply: { embeds: [new EmbedBuilder()] }, share: { embeds: [new EmbedBuilder()] }, streak: 2, specialReward: true, streakAnnounced: false }) } });
+test('daily avec une montagne légendaire : compte comme un jalon même en milestone_only', async () => {
+  const h = harness({
+    config: refugeConfigWith(settings => setEcho(settings, 'daily', 'milestone_only')),
+    sources: { claimDaily: async () => ({ status: 'claimed', reply: { embeds: [new EmbedBuilder()] }, share: { embeds: [new EmbedBuilder()] }, streak: 2, specialReward: true, streakAnnounced: false }) },
+  });
   await h.click('daily');
   assert.equal(h.publisher.sent[0]?.message.content, '🌟 <@u1> décroche une montagne légendaire avec son daily !');
 });
 
 test('daily en always hors palier : écho ordinaire', async () => {
-  const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'daily', 'always')) });
+  const h = harness();
   await h.click('daily');
   const [headline] = (h.publisher.sent[0]?.message.components ?? []) as TextDisplayBuilder[];
   assert.equal(headline.toJSON().content, '🎁 <@u1> a récupéré son daily');
   assert.equal(h.publisher.sent[0]?.message.flags, MessageFlags.IsComponentsV2);
 });
 
-test('tournois : publiés dans le salon RL si le dashboard l active', async () => {
-  const h = harness({ config: refugeConfigWith(settings => {
-    enableAllActions(settings);
-    setEcho(settings, 'rl-tournaments', 'always');
-  }) });
-  await h.click('rl-tournaments');
+test('tournois RL : écho V2 par défaut dans le salon RL, anti-spam, boutons contextuels et erreurs non bloquantes', async () => {
+  const h = harness({ contextual: true, config: refugeConfigWith(enableAllActions) });
+  const [first, second] = await Promise.all([h.click('rl-tournaments', 'u1'), h.click('rl-tournaments', 'u1')]);
+  assert.ok(first.edits().length >= 1 && second.edits().length >= 1);
   assert.equal(h.publisher.in(RL_CHANNEL).length, 1);
+
+  const thread = harness({ contextual: true, config: refugeConfigWith(enableAllActions) });
+  thread.publisher.threads.add(RL_CHANNEL);
+  await thread.click('rl-tournaments');
+  const threadRows = (thread.publisher.in(RL_CHANNEL)[0].message.components as unknown[]).filter(
+    (c): c is ActionRowBuilder<ButtonBuilder> => c instanceof ActionRowBuilder,
+  );
+  assert.deepEqual(threadRows, []);
+
+  const locked = harness({ config: refugeConfigWith(enableAllActions) });
+  locked.publisher.refusals.set(RL_CHANNEL, { ok: false, reason: 'forbidden' });
+  const interaction = await locked.click('rl-tournaments');
+  assert.equal(interaction.edits().length, 1);
+  assert.equal(locked.publisher.sent.length, 0);
+  assert.deepEqual(locked.errors, []);
+  assert.equal(locked.warnings.length, 1);
 });
 
 test('panne d un service métier : message d échec en éphémère, erreur journalisée, aucun écho', async () => {

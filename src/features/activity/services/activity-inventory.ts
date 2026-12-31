@@ -7,6 +7,7 @@ import {
   parseColorVariant,
   parseHex,
   type DailyClaimExecution,
+  type DailyClaimOutcome,
   type DailyStatusSnapshot,
   type MemberPeakHuntersStock,
   type MemberRentalSnapshot,
@@ -36,6 +37,7 @@ export interface ActivityInventoryDeps {
   canManageColorRole: (userId: string) => Promise<boolean>;
   readDailyStatus: (userId: string, now: Date) => Promise<DailyStatusSnapshot>;
   claimDaily: (userId: string, displayName: string) => Promise<DailyClaimExecution>;
+  publishDailyEcho?: (userId: string, execution: DailyClaimOutcome) => Promise<unknown>;
   readStock: (userId: string) => Promise<MemberPeakHuntersStock>;
   readRentals: (userId: string, now: Date) => Promise<MemberRentalSnapshot[]>;
   findActiveRental: (userId: string, itemId: string, now: Date) => Promise<{ variantId?: string; expiresAt: Date } | null>;
@@ -177,6 +179,12 @@ export async function claimActivityDaily(user: ActivityUser, deps: ActivityInven
   const execution = await deps.claimDaily(user.id, user.displayName);
   if ('reason' in execution) {
     return { ok: false, reason: execution.reason, daily: execution.status };
+  }
+
+  if (deps.publishDailyEcho) {
+    void Promise.resolve()
+      .then(() => deps.publishDailyEcho!(user.id, execution))
+      .catch(error => console.error('[Activity] écho du daily :', error));
   }
 
   const mountain = execution.mountain

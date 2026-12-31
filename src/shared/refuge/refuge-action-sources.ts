@@ -5,7 +5,7 @@ import { expeditionCardDeps } from '../../features/expedition/services/expeditio
 import { RlConfigRepository } from '../../features/rocket-league/repositories/rl-config.repository';
 import { RlTournamentRepository } from '../../features/rocket-league/repositories/rl-tournament.repository';
 import { RlRankCards, type RlCardResult } from '../../features/rocket-league/services/rl-rank.replies';
-import { upcomingTournamentsEmbed } from '../../features/rocket-league/services/rl-views';
+import { upcomingTournamentsCard } from '../../features/rocket-league/services/rl-views';
 import { rlRankServices } from '../../features/rocket-league/services/rl.runtime';
 import { isFollowedTournament } from '../../features/rocket-league/services/schedule.rules';
 import { loadLeaderboardData, renderLeaderboardCard } from '../../features/stats/services/leaderboard.view';
@@ -105,6 +105,9 @@ export const refugeActionSources: Omit<RefugeActionSources, 'roles' | 'balanceBa
   async rlTournaments({ guild }) {
     const nowS = Math.floor(Date.now() / 1000);
     const [settings, active] = await Promise.all([RlConfigRepository.get(), RlTournamentRepository.findActive(nowS, TOURNAMENTS_FETCHED)]);
-    return { embeds: [upcomingTournamentsEmbed(active.filter(tournament => isFollowedTournament(tournament, settings)), guild.id)] };
+    return {
+      components: [upcomingTournamentsCard(active.filter(tournament => isFollowedTournament(tournament, settings)), guild.id)],
+      componentsV2: true,
+    };
   },
 };
