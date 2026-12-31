@@ -8,7 +8,7 @@ import { RlRankCards, type RlCardResult } from '../../features/rocket-league/ser
 import { upcomingTournamentsEmbed } from '../../features/rocket-league/services/rl-views';
 import { rlRankServices } from '../../features/rocket-league/services/rl.runtime';
 import { isFollowedTournament } from '../../features/rocket-league/services/schedule.rules';
-import { buildLeaderboardContainer } from '../../features/stats/services/leaderboard.view';
+import { loadLeaderboardData, renderLeaderboardCard } from '../../features/stats/services/leaderboard.view';
 import { DailyService } from '../../features/user/services/daily.service';
 import { dailyRefusalMessage, dailyRewardCard, nextStreakMilestone } from '../../features/user/services/daily.view';
 import { buildTabMessage, resolveTarget } from '../../features/user/services/me-ui.service';
@@ -72,13 +72,26 @@ export const refugeActionSources: Omit<RefugeActionSources, 'roles' | 'balanceBa
     };
   },
 
-  async leaderboard({ user }) {
+  async leaderboard({ user, inThread }, settings) {
     const client = BotClient.getInstance();
-    const [reply, share] = await Promise.all([
-      buildLeaderboardContainer(user, client, GENERAL_LEADERBOARD),
-      buildLeaderboardContainer(user, client, GENERAL_LEADERBOARD, { navigation: false, audience: 'public' }),
-    ]);
-    return { reply: { components: [reply], componentsV2: true }, share: { components: [share], componentsV2: true } };
+    const data = await loadLeaderboardData(user, client, GENERAL_LEADERBOARD, 1);
+    const reply = renderLeaderboardCard(data, {
+      page: 1,
+      navigation: true,
+      audience: 'self',
+      showActivityButton: !inThread && settings.contextualButtonsEnabled,
+    });
+    const share = renderLeaderboardCard(data, {
+      page: 1,
+      navigation: false,
+      audience: 'public',
+      banner: null,
+      showActivityButton: false,
+    });
+    return {
+      reply: { components: [reply.container], files: discordFiles(reply.files), componentsV2: true },
+      share: { components: [share.container], componentsV2: true },
+    };
   },
 
   async rlRank({ guild, user, inThread }) {

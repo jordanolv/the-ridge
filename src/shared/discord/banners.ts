@@ -16,6 +16,7 @@ export const BANNER_DESCRIPTIONS = {
   roles: 'Les rôles du serveur',
   gaming: 'Le coin gaming',
   daily: 'Daily : ta récompense du jour au sommet',
+  leaderboard: 'Classement du serveur : les membres en tête',
 } as const;
 
 export type BannerId = keyof typeof BANNER_DESCRIPTIONS;

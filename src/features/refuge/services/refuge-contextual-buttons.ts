@@ -28,6 +28,7 @@ const OPEN_THE_RIDGE: ContextualButton = {
     return `Ouvrir ${getBranding().brandName}`;
   },
 };
+const OPEN_LEADERBOARDS = activity('leaderboards', '📊', 'Classements (app)');
 const MY_RL_RANK = action('rl-rank', '🚗', 'Mon rank');
 const RL_LEADERBOARD = action('rl-leaderboard', '📊', 'Classement RL');
 const OPEN_RL = activity('rocket-league', '📱', 'Espace RL (app)');
@@ -44,7 +45,7 @@ const RL_CARD = [MY_RL_RANK, RL_LEADERBOARD, OPEN_RL];
 
 export const CONTEXTUAL_BUTTONS: Record<ContextualPublication, readonly ContextualButton[]> = {
   profile: SERVER_CARD,
-  leaderboard: SERVER_CARD,
+  leaderboard: [LEADERBOARD, OPEN_LEADERBOARDS],
   'rl-rank': RL_CARD,
   'rl-leaderboard': RL_CARD,
   'rl-podium': RL_CARD,

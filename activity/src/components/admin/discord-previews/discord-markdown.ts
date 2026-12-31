@@ -22,7 +22,7 @@ export interface MarkdownContext {
 }
 
 const INLINE =
-  /`([^`]+)`|<t:(-?\d+)(?::([tTdDfFR]))?>|<@!?(\d+)>|<@&(\d+)>|<#(\d+)>|<a?:(\w+):\d+>|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\w])_([^_\s][^_]*?)_(?![\w])|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+  /\\([\\*_~`|])|`([^`]+)`|<t:(-?\d+)(?::([tTdDfFR]))?>|<@!?(\d+)>|<@&(\d+)>|<#(\d+)>|<a?:(\w+):\d+>|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\w])_([^_\s][^_]*?)_(?![\w])|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
 
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 86_400],
@@ -65,9 +65,10 @@ export function parseInline(text: string, context: MarkdownContext): Inline[] {
     const index = match.index ?? 0;
     if (index > cursor) result.push({ kind: 'text', text: text.slice(cursor, index) });
     cursor = index + match[0].length;
-    const [, code, stamp, stampStyle, user, role, channel, emoji, bold, underline, strike, star, underscore, linkText, href] = match;
+    const [, escaped, code, stamp, stampStyle, user, role, channel, emoji, bold, underline, strike, star, underscore, linkText, href] = match;
     const nested = (inner: string) => parseInline(inner, context);
-    if (code !== undefined) result.push({ kind: 'code', text: code });
+    if (escaped !== undefined) result.push({ kind: 'text', text: escaped });
+    else if (code !== undefined) result.push({ kind: 'code', text: code });
     else if (stamp !== undefined) result.push({ kind: 'timestamp', text: formatTimestamp(Number(stamp), stampStyle ?? 'f', context) });
     else if (user !== undefined) result.push({ kind: 'mention', text: `@${context.mentions.users[user] ?? 'membre'}` });
     else if (role !== undefined) result.push({ kind: 'mention', text: `@${context.mentions.roles[role] ?? 'rôle'}` });
