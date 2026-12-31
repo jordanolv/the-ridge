@@ -157,6 +157,34 @@ export function expeditionFundsNotice(category: ExpeditionCategory, price: numbe
   ];
 }
 
+export const expeditionDepartureNonce = (runId: string) => `d${runId.slice(0, 24)}`;
+
+export function expeditionDeparture(run: ExpeditionRun): ContainerBuilder {
+  const meta = EXPEDITION_CATEGORY_META[run.category];
+  const durationMinutes = Math.max(0, Math.round((run.endsAt.getTime() - run.startedAt.getTime()) / 60_000));
+  return new ContainerBuilder()
+    .setAccentColor(meta.color)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        [
+          `## ${meta.emoji} Départ en expédition ${meta.label}`,
+          `<@${run.userId}> part en expédition pour **${formatDuration(durationMinutes)}**.`,
+          `-# ⏳ Retour <t:${seconds(run.endsAt)}:R>`,
+        ].join('\n'),
+      ),
+    );
+}
+
+export function expeditionDeparturePayload(run: ExpeditionRun) {
+  return {
+    components: [expeditionDeparture(run)],
+    flags: MessageFlags.IsComponentsV2 as const,
+    allowedMentions: { parse: [] },
+    nonce: expeditionDepartureNonce(run.runId),
+    enforceNonce: true,
+  };
+}
+
 export interface ExpeditionReturnInput {
   run: ExpeditionRun;
   mountain: ExpeditionMountainView;
