@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, TextDisplayBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, EmbedBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder } from 'discord.js';
 import { DEFAULT_COLOR } from '../../../shared/constants';
 import { getBranding } from '../../../shared/config/branding';
 import { activityLaunchButtonId } from '../../../shared/activity/launch-button';
@@ -51,18 +51,34 @@ function upcomingBlock(tournament: StoredTournament, guildId: string): string {
   return announcementText(tournament) + link;
 }
 
-export function upcomingTournamentsEmbed(tournaments: StoredTournament[], guildId: string): EmbedBuilder {
+function upcomingBlocks(tournaments: StoredTournament[], guildId: string): string[] {
   const blocks: string[] = [];
   for (const tournament of tournaments.slice(0, UPCOMING_SHOWN_MAX)) {
     const block = upcomingBlock(tournament, guildId);
     if ([...blocks, block].join('\n\n').length > UPCOMING_DESCRIPTION_MAX) break;
     blocks.push(block);
   }
+  return blocks;
+}
+
+export function upcomingTournamentsEmbed(tournaments: StoredTournament[], guildId: string): EmbedBuilder {
+  const blocks = upcomingBlocks(tournaments, guildId);
   return new EmbedBuilder()
     .setColor(Number.parseInt(DEFAULT_COLOR.slice(1), 16))
     .setTitle('🏅 Prochains tournois Rocket League')
     .setDescription(blocks.length ? blocks.join('\n\n') : NO_UPCOMING_TOURNAMENT)
     .setFooter({ text: `${getBranding().brandName} · Tournois Rocket League` });
+}
+
+export function upcomingTournamentsCard(tournaments: StoredTournament[], guildId: string): ContainerBuilder {
+  const blocks = upcomingBlocks(tournaments, guildId);
+  const body = blocks.length ? blocks.join('\n\n') : NO_UPCOMING_TOURNAMENT;
+  return new ContainerBuilder()
+    .setAccentColor(Number.parseInt(DEFAULT_COLOR.slice(1), 16))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## 🏅 Prochains tournois Rocket League'))
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(body))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${getBranding().brandName} · Tournois Rocket League`));
 }
 
 export function tournamentComponents(

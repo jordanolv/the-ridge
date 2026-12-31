@@ -22,6 +22,7 @@ import {
   computeDailyStatus,
   type DailyClaimDeps,
   type DailyClaimExecution,
+  type DailyClaimOutcome,
   type DailyStatusSnapshot,
 } from '../../features/user/services/daily.service';
 import { defaultTheme, listThemes, type ProfileTheme } from '../../features/user/services/profile-card/engine/themes';
@@ -29,7 +30,7 @@ import { ProfileCardService } from '../../features/user/services/profile-card/pr
 import { profileTab, type ProfileData } from '../../features/user/services/profile-card/tabs/profile.tab';
 import { SAMPLES } from '../../features/user/services/profile-card/tabs/samples';
 
-export type { DailyClaimDeps, DailyClaimExecution, DailyStatusSnapshot, ProfileTheme, ShopVariant };
+export type { DailyClaimDeps, DailyClaimExecution, DailyClaimOutcome, DailyStatusSnapshot, ProfileTheme, ShopVariant };
 
 export interface MemberPeakHuntersStock {
   packs: Record<ExpeditionTier, number>;
