@@ -96,13 +96,21 @@ test('refus Discord à l envoi : refusé ; autre erreur : remontée', async () =
   await assert.rejects(discordEchoPublisher(clientWith(async () => broken.channel)).publish('1', () => withFile), /Service Unavailable/);
 });
 
-test('le message est construit selon le salon : fil ou salon textuel', async () => {
-  const seen: boolean[] = [];
-  const build = ({ inThread }: { inThread: boolean }) => {
-    seen.push(inThread);
-    return withFile;
+test('le message est construit selon le salon : fil ou salon textuel et droit de joindre des fichiers', async () => {
+  const seen: { inThread: boolean; canAttachFiles?: boolean }[] = [];
+  const build = ({ inThread, canAttachFiles }: { inThread: boolean; canAttachFiles?: boolean }) => {
+    seen.push({ inThread, canAttachFiles });
+    return canAttachFiles ? withFile : { content: 'sans fichier' };
   };
   await discordEchoPublisher(clientWith(async () => fakeChannel({ thread: true }).channel)).publish('1', build);
   await discordEchoPublisher(clientWith(async () => fakeChannel().channel)).publish('1', build);
-  assert.deepEqual(seen, [true, false]);
+  const noAttach = fakeChannel({ granted: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks] });
+  const delivery = await discordEchoPublisher(clientWith(async () => noAttach.channel)).publish('1', build);
+  assert.deepEqual(delivery, { ok: true });
+  assert.deepEqual(noAttach.log, ['send:sans fichier']);
+  assert.deepEqual(seen, [
+    { inThread: true, canAttachFiles: true },
+    { inThread: false, canAttachFiles: true },
+    { inThread: false, canAttachFiles: false },
+  ]);
 });

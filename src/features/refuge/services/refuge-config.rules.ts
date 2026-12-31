@@ -26,7 +26,7 @@ const DISABLED_BY_DEFAULT: readonly RefugeActionKey[] = ['rl-tournaments'];
 
 const DEFAULT_ECHO: Record<RefugeActionKey, PublicEchoMode> = {
   profile: 'always',
-  balance: 'off',
+  balance: 'always',
   daily: 'always',
   roles: 'off',
   expedition: 'off',

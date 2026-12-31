@@ -14,6 +14,7 @@ export class FakeEchoPublisher implements RefugeEchoPublisher {
   readonly sent: { channelId: string; message: MessageCreateOptions }[] = [];
   readonly refusals = new Map<string, EchoDelivery>();
   readonly threads = new Set<string>();
+  readonly noAttachFiles = new Set<string>();
   failWith: Error | null = null;
 
   async publish(channelId: string, build: (destination: EchoDestination) => MessageCreateOptions): Promise<EchoDelivery> {
@@ -21,7 +22,7 @@ export class FakeEchoPublisher implements RefugeEchoPublisher {
     if (this.failWith) throw this.failWith;
     const refusal = this.refusals.get(channelId);
     if (refusal) return refusal;
-    this.sent.push({ channelId, message: build({ inThread: this.threads.has(channelId) }) });
+    this.sent.push({ channelId, message: build({ inThread: this.threads.has(channelId), canAttachFiles: !this.noAttachFiles.has(channelId) }) });
     return { ok: true };
   }
 

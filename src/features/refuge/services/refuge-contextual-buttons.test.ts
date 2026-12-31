@@ -31,12 +31,14 @@ const row = (...customIds: string[]) => new ActionRowBuilder<ButtonBuilder>().ad
 const rowIds = (rows: ActionRowBuilder<ButtonBuilder>[]) => rows.map(r => r.components.map(b => (b.toJSON() as APIButtonComponentWithCustomId).custom_id));
 
 const SERVER_IDS = ['refuge:action:profile', 'refuge:action:leaderboard', 'activity:open:home'];
+const BALANCE_IDS = ['refuge:action:balance', 'activity:open:shop', 'activity:open:home'];
 const LEADERBOARD_IDS = ['refuge:action:leaderboard', 'activity:open:leaderboards'];
 const DAILY_IDS = ['activity:open:home', 'activity:open:inventory', 'activity:open:shop'];
 const RL_IDS = ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard', 'activity:open:rocket-league'];
 
-test('jeux de boutons par publication : profil, classement, ranks RL, podium, boutique, tournois, collection, daily', () => {
+test('jeux de boutons par publication : profil, solde, classement, ranks RL, podium, boutique, tournois, collection, daily', () => {
   assert.deepEqual(ids('profile'), SERVER_IDS);
+  assert.deepEqual(ids('balance'), BALANCE_IDS);
   assert.deepEqual(ids('leaderboard'), LEADERBOARD_IDS);
   for (const publication of ['rl-rank', 'rl-leaderboard', 'rl-podium'] as const) assert.deepEqual(ids(publication), RL_IDS, publication);
   assert.deepEqual(ids('rl-shop'), ['refuge:action:rl-rank', 'activity:open:rocket-league']);
@@ -46,15 +48,17 @@ test('jeux de boutons par publication : profil, classement, ranks RL, podium, bo
   assert.deepEqual(ids('expedition'), ['refuge:action:expedition']);
 });
 
-test('boutique retirée du panneau : pas de bouton Boutique sous le daily, le reste ne bouge pas', () => {
+test('boutique retirée du panneau : pas de bouton Boutique sous le daily ni sous le solde, le reste ne bouge pas', () => {
   const settings = settingsWith(s => { s.activityButtons.shop = false; });
   assert.deepEqual(ids('daily', settings), ['activity:open:home', 'activity:open:inventory']);
+  assert.deepEqual(ids('balance', settings), ['refuge:action:balance', 'activity:open:home']);
   assert.deepEqual(ids('profile', settings), SERVER_IDS);
 });
 
 test('libellés attendus sous les cartes', () => {
   const labels = (publication: ContextualPublication) => contextualButtons(publication, settingsWith(), OUTSIDE).map(b => `${b.emoji} ${b.label}`);
   assert.deepEqual(labels('profile'), ['👤 Mon profil', '🏆 Classement', '🚀 Ouvrir The Ridge']);
+  assert.deepEqual(labels('balance'), ['💰 Mon solde', '🛒 Boutique', '🚀 Ouvrir The Ridge']);
   assert.deepEqual(labels('leaderboard'), ['🏆 Classement', '📊 Classements (app)']);
   assert.deepEqual(labels('rl-rank'), ['🚗 Mon rank', '📊 Classement RL', '📱 Espace RL (app)']);
   assert.deepEqual(labels('collection'), ['📦 Ouvrir un booster', '🃏 Ma collection']);
@@ -125,7 +129,8 @@ test('écho public : boutons selon l action, rien pour celles sans carte à refa
   assert.deepEqual(echoIds('rl-rank'), RL_IDS);
   assert.deepEqual(echoIds('rl-leaderboard', true), ['refuge:action:rl-rank', 'refuge:action:rl-leaderboard']);
   assert.deepEqual(echoIds('rl-tournaments'), ['activity:open:rocket-league']);
-  assert.deepEqual(echoIds('balance'), []);
+  assert.deepEqual(echoIds('balance'), BALANCE_IDS);
+  assert.deepEqual(echoIds('balance', true), ['refuge:action:balance']);
   assert.deepEqual(echoIds('daily'), DAILY_IDS);
   assert.deepEqual(echoIds('daily', true), []);
   assert.deepEqual(echoIds('roles'), []);

@@ -26,6 +26,7 @@ export interface RefugeEcho {
   target: RefugeTargetChannel;
   headline: string;
   card: RefugeCard;
+  fallbackCard?: RefugeCard;
   milestone?: boolean;
 }
 
