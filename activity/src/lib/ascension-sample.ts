@@ -8,7 +8,7 @@ const SAMPLE_NAMES = ['Chamois', 'Bouquetin', 'Marmotte', 'Gypaète', 'Edelweiss
 const SAMPLE_BASE_MS: Record<string, number> = { meleze: 62_000, ridge: 128_000, 'dent-du-givre': 214_000 };
 const SAMPLE_ME_ID = '0';
 
-let sampleCharacterId = DEFAULT_CHARACTER_ID;
+let sampleCharacterId: string = DEFAULT_CHARACTER_ID;
 const sampleBest = new Map<string, number>([['ridge', 167_330]]);
 
 function sampleTop(courseId: string) {
@@ -26,6 +26,7 @@ function sampleTop(courseId: string) {
 
 export function sampleAscensionMenu(): AscensionMenu {
   return {
+    activeSkin: { id: 'glacier', expiresAt: Date.now() + 18 * 86_400_000 },
     characterId: sampleCharacterId,
     courses: COURSES.map(course => {
       const top = sampleTop(course.id);

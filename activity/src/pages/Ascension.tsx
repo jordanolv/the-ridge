@@ -19,14 +19,15 @@ interface AscensionProps {
   me: ActivityUser;
   params: Record<string, string>;
   guardLeave: GuardLeave;
+  onShop: () => void;
   onQuit: () => void;
 }
 
-export function Ascension({ session, me, params, guardLeave, onQuit }: AscensionProps) {
+export function Ascension({ session, me, params, guardLeave, onShop, onQuit }: AscensionProps) {
   return (
     <GameBoundary onExit={onQuit}>
       <Suspense fallback={<Loading />}>
-        <AscensionApp session={session} me={me} params={params} guardLeave={guardLeave} onQuit={onQuit} />
+        <AscensionApp session={session} me={me} params={params} guardLeave={guardLeave} onShop={onShop} onQuit={onQuit} />
       </Suspense>
     </GameBoundary>
   );

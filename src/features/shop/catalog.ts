@@ -1,3 +1,4 @@
+import { SKINS, SKIN_ITEM } from '../../shared/ascension/skins';
 import { listPaidThemes } from '../user/services/profile-card/engine/themes';
 import { customEmoji } from '../../shared/discord/custom-emojis';
 
@@ -56,6 +57,12 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 40,
     durationDays: 30,
     colorPicker: true,
+  },
+  {
+    ...SKIN_ITEM,
+    category: 'cosmetics',
+    emoji: '🧗',
+    variants: SKINS.map(({ id, name, emoji, look }) => ({ id, label: name, emoji, color: parseInt(look.jacket.slice(1), 16) })),
   },
   {
     id: 'pack-sentier',

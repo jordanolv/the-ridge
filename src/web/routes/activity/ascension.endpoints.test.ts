@@ -1,3 +1,5 @@
+import { AscensionProfileRepository } from '../../../features/ascension/repositories/ascension-profile.repository';
+import { ShopRentalRepository } from '../../../features/shop/repositories/shop-rental.repository';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
@@ -9,7 +11,7 @@ import ascensionEndpoints from './ascension.endpoints';
 stubDiscordIdentity();
 process.env.GUILD_ID = GUILD;
 
-async function startRun(token: string, courseId: string = 'ridge') {
+async function post(token: string, endpoint: 'start' | 'character', payload: Record<string, unknown>) {
   const app = express();
   app.use(express.json());
   const router = express.Router();
@@ -18,16 +20,18 @@ async function startRun(token: string, courseId: string = 'ridge') {
   const listening = app.listen(0);
   await new Promise(resolve => listening.once('listening', resolve));
   try {
-    const response = await realFetch(`http://127.0.0.1:${(listening.address() as AddressInfo).port}/api/activity/ascension/start`, {
+    const response = await realFetch(`http://127.0.0.1:${(listening.address() as AddressInfo).port}/api/activity/ascension/${endpoint}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ courseId }),
+      body: JSON.stringify(payload),
     });
     return { status: response.status, cache: response.headers.get('cache-control'), body: await response.json() };
   } finally {
     listening.close();
   }
 }
+
+const startRun = (token: string, courseId = 'ridge') => post(token, 'start', { courseId });
 
 test('une course Ascension est réservée aux membres du serveur', async () => {
   const outsider = await startRun('jeton-intrus');
@@ -43,4 +47,24 @@ test('une course Ascension est réservée aux membres du serveur', async () => {
 test('une course se lance sur une montagne connue', async () => {
   const unknown = await startRun('jeton-alice', 'mont-inconnu');
   assert.equal(unknown.status, 400);
+});
+
+test('équipement réservé à Aube et à la variante active, même avant le cron', async t => {
+  let stored = 'givre';
+  const rental = { variantId: 'glacier', expiresAt: new Date(Date.now() + 60_000) };
+  t.mock.method(ShopRentalRepository, 'findActive', async () => rental);
+  t.mock.method(AscensionProfileRepository, 'characterOf', async () => stored);
+  t.mock.method(AscensionProfileRepository, 'resetIfEquipped', async () => { stored = 'aube'; });
+  t.mock.method(AscensionProfileRepository, 'setCharacter', async (_id: string, id: string) => { stored = id; });
+  const equip = async (id: string) => (await post('jeton-alice', 'character', { characterId: id })).status;
+  assert.equal(await equip('inconnu'), 400);
+  assert.equal(await equip('givre'), 403);
+  assert.equal(stored, 'aube');
+  assert.equal(await equip('volcan'), 403);
+  assert.equal(await equip('glacier'), 200);
+  assert.equal(stored, 'glacier');
+  rental.expiresAt = new Date(0);
+  assert.equal(await equip('glacier'), 403);
+  assert.equal(stored, 'aube');
+  assert.equal(await equip('aube'), 200);
 });

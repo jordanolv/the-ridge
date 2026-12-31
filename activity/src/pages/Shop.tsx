@@ -1,3 +1,5 @@
+import { ClimberPreview } from '../game/ascension/render/ClimberPreview';
+import { SKINS, SKIN_ITEM } from '../../../src/shared/ascension/skins';
 import {
   AlertTriangle,
   Backpack,
@@ -484,6 +486,7 @@ function VariantCosmeticCard({
   );
   const [quantity, setQuantity] = useState(1);
 
+  const skin = item.id === SKIN_ITEM.id ? SKINS.find(entry => entry.id === selectedId) : null;
   const selected: ShopVariantInfo | undefined = item.variants.find(v => v.id === selectedId);
   const total = item.price * quantity;
   const insufficientFunds = total > shop.wallet.balance;
@@ -512,6 +515,12 @@ function VariantCosmeticCard({
         </Badge>
       </div>
 
+      {skin && (
+        <div className="flex items-center gap-3 rounded-xl bg-night-950/40">
+          <ClimberPreview look={skin.look} size={96} />
+          <div><strong>{skin.name}</strong><p className="text-sm text-white/65">{skin.motto}</p></div>
+        </div>
+      )}
       {item.variants.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {item.variants.map(variant => {
@@ -875,6 +884,7 @@ function PurchaseReceiptBanner({
   const { currencySymbol } = useBranding();
   const hasInventoryView = useMemo(() => VIEWS.some(view => view.id === 'inventory'), []);
   const isPack = receipt.packTier !== null;
+  const isSkin = receipt.itemId === SKIN_ITEM.id;
   const isCardTheme = receipt.itemId === 'profile-theme' || receipt.forever;
 
   return (
@@ -899,7 +909,8 @@ function PurchaseReceiptBanner({
                 <span className="font-mono">/rl</span>.
               </p>
             )}
-            {!isPack && !isCardTheme && !hasInventoryView && (
+            {isSkin && <p className="mt-1 text-xs text-white/60">Équipe ton skin dans Ascension → Personnage.</p>}
+            {!isPack && !isSkin && !isCardTheme && !hasInventoryView && (
               <p className="mt-1 text-xs text-white/60">
                 Retrouve tes cosmétiques actifs dans <span className="font-mono">/me</span> (onglet Inventaire).
               </p>
@@ -917,14 +928,14 @@ function PurchaseReceiptBanner({
               <Package size={16} />
               Ouvrir mes packs
             </button>
-          ) : hasInventoryView ? (
+          ) : isSkin || hasInventoryView ? (
             <button
               type="button"
-              onClick={() => navigate('inventory')}
+              onClick={() => navigate(isSkin ? 'ascension' : 'inventory')}
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-4 py-2 text-sm font-bold text-night-950 transition hover:brightness-110"
             >
               <Backpack size={16} />
-              {isCardTheme ? 'Équiper dans l’inventaire' : 'Voir mon inventaire'}
+              {isSkin ? 'Ouvrir Ascension' : isCardTheme ? 'Équiper dans l’inventaire' : 'Voir mon inventaire'}
             </button>
           ) : (
             <button

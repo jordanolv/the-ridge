@@ -18,6 +18,7 @@ export interface AscensionCourseSummary extends AscensionCourseInfo {
 }
 
 export interface AscensionMenu {
+  activeSkin: { id: string; expiresAt: number } | null;
   characterId: string;
   courses: AscensionCourseSummary[];
 }

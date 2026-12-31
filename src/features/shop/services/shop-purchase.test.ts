@@ -1,3 +1,4 @@
+import { nextExpiry } from './rental-expiry';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PACK_WEEKLY_BUDGET, findItem, permanentThemeItemId } from '../catalog';
@@ -113,7 +114,7 @@ function harness(options: {
       grants.push({ userId, itemId: item.id, variantId: variant?.id, qty });
     },
     async extendRental(userId, itemId, variantId, days) {
-      const expiresAt = new Date(now.getTime() + days * 86_400_000);
+      const expiresAt = nextExpiry(rentals.get(`${userId}:${itemId}`)?.expiresAt, now, days);
       rentals.set(`${userId}:${itemId}`, { variantId, expiresAt });
       return expiresAt;
     },
@@ -518,4 +519,29 @@ test('design 2026 à vie : double clic avec la même clé pendant l’achat : un
   assert.equal(h.balance(), 1250);
   assert.deepEqual(h.burns.map(burn => burn.amount), [-750]);
   assert.equal(h.records.get('alice:design-double')?.state, 'completed');
+});
+
+test('un skin coûte 40 RC, remplace la variante et conserve les jours restants', async () => {
+  const h = harness({ balance: 80 });
+  const item = findItem('ascension-skin')!;
+  const buy = (variantId: string) => executeShopPurchase(h.deps, { userId: 'alice', item, variantId, requestId: variantId });
+  assert.equal((await buy('givre')).ok, false);
+  assert.equal((await buy('glacier')).ok, true);
+  const first = h.rentals.get('alice:ascension-skin')!.expiresAt;
+  assert.equal((await buy('volcan')).ok, true);
+  assert.equal(h.balance(), 0);
+  assert.equal(h.rentals.size, 1);
+  assert.deepEqual(h.rentals.get('alice:ascension-skin'), {
+    variantId: 'volcan', expiresAt: new Date(first.getTime() + 30 * 86_400_000),
+  });
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-40, -40]);
+});
+
+test('échec de livraison du skin, aucun burn et solde intact', async () => {
+  const h = harness({ balance: 40, failGrant: true });
+  const result = await executeShopPurchase(h.deps, { userId: 'alice', item: findItem('ascension-skin')!, variantId: 'volcan' });
+  assert.equal(result.ok, false);
+  assert.equal(h.balance(), 40);
+  assert.equal(h.burns.length, 0);
+  assert.equal(h.rentals.size, 0);
 });

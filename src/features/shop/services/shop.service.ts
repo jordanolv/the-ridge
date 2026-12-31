@@ -1,3 +1,5 @@
+import { prepareSkinRental, revokeSkin } from '../../../shared/ascension/skin-rental';
+import { SKIN_ITEM } from '../../../shared/ascension/skins';
 import { Guild, GuildMember } from 'discord.js';
 import UserModel from '../../user/models/user.model';
 import { UserService } from '../../user/services/user.service';
@@ -61,6 +63,8 @@ async function grantForUser(
   if (packTier) return peakHuntersGateway.grantPacks(userId, packTier as ExpeditionTier, qty);
 
   switch (item.id) {
+    case SKIN_ITEM.id:
+      return prepareSkinRental(userId, variant!.id);
     case 'role-color':
       if (!member) throw new Error(`Membre Discord introuvable pour appliquer le rôle coloré de ${userId}`);
       await ColorRoleService.apply(member, variant!);
@@ -80,6 +84,9 @@ async function grantForUser(
 
 async function revokeItem(guild: Guild, userId: string, itemId: string, variantId: string | undefined): Promise<void> {
   switch (itemId) {
+    case SKIN_ITEM.id:
+      if (variantId) await revokeSkin(userId, variantId);
+      return;
     case 'role-color': {
       const member = await guild.members.fetch(userId).catch(() => null);
       await ColorRoleService.revoke(guild, userId, member);
@@ -212,8 +219,7 @@ export class ShopService {
     for (const rental of due) {
       try {
         await revokeItem(guild, rental.userId, rental.itemId, rental.variantId);
-        await ShopRentalRepository.remove(rental.userId, rental.itemId);
-        revoked++;
+        if (await ShopRentalRepository.removeExpired(rental)) revoked++;
       } catch (err) {
         console.error(`[Shop] Expiration échouée pour ${rental.userId}/${rental.itemId}:`, err);
       }

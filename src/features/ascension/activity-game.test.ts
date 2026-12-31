@@ -1,3 +1,4 @@
+import { CHARACTERS, characterById, DEFAULT_CHARACTER_ID } from './characters';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameAudio } from '../../../activity/src/game/ascension/audio';
@@ -163,4 +164,14 @@ test('quitter le jeu ferme le contexte audio, le geste suivant en rouvre un neuf
   } finally {
     (globalThis as { window?: unknown }).window = previous;
   }
+});
+
+test('Aube et les six skins sont visibles, les anciens restent dans les records', () => {
+  assert.equal(DEFAULT_CHARACTER_ID, 'aube');
+  assert.equal(CHARACTERS.length, 7);
+  for (const id of ['givre', 'lichen', 'braise', 'orage', 'silex']) {
+    assert.ok(characterById(id));
+    assert.ok(!CHARACTERS.some(character => character.id === id));
+  }
+  assert.equal(characterById('givre')?.look.jacket, '#5fd4ec');
 });

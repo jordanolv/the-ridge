@@ -84,6 +84,7 @@ Référence de revenu : **paie médiane 237 RC / semaine**, soit ~1 030 / mois.
 
 | Article | Prix | Durée | Statut |
 |---|---:|---|---|
+| Skin Ascension | 40 | 30 j | ✅ validé |
 | Rôle coloré perso | 40 | 30 j | ✅ validé |
 | Pack Sentier — 3 cartes | 15 | consommable | ✅ validé |
 | Pack Falaise — 5 cartes | 25 | consommable | ✅ validé |

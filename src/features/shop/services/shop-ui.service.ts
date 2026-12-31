@@ -15,6 +15,7 @@ import {
   ThumbnailBuilder,
   User,
 } from 'discord.js';
+import { SKIN_ITEM } from '../../../shared/ascension/skins';
 import {
   COLOR_PRESETS,
   MAX_QUANTITY,
@@ -242,7 +243,7 @@ export function buildItemContainer(
   ];
 
   if (owned) lines.push('', `-# ✅ ${ALREADY_OWNED_HINT}`);
-  else if (needsVariant) lines.push('', item.colorPicker ? '-# Choisis une couleur toute prête, ou tape la tienne.' : '-# Choisis une couleur ci-dessous.');
+  else if (needsVariant) lines.push('', item.colorPicker ? '-# Choisis une couleur toute prête, ou tape la tienne.' : '-# Choisis une variante ci-dessous.');
   else if (!affordable) lines.push('', `-# ❌ Il te manque **${total - balance}** ${rc()}.`);
 
   const container = new ContainerBuilder()
@@ -298,7 +299,7 @@ function addVariantSelect(
     variantSelect(
       item,
       qty,
-      selected ? selected.label : 'Choisir une couleur',
+      selected ? selected.label : 'Choisir une variante',
       variants.map(v =>
         new StringSelectMenuOptionBuilder()
           .setValue(v.id)
@@ -411,6 +412,7 @@ export function buildResultContainer(
   if (packTier) {
     lines.push('', '-# Tes packs t\'attendent dans `/me onglet:Inventaire`, tu peux les ouvrir quand tu veux.', packBudgetLine(wallet.packBudgetLeft));
   }
+  if (item.id === SKIN_ITEM.id) lines.push('', '-# Équipe ton skin dans l’Activity → Ascension → Personnage.');
   if (item.id === 'profile-theme' || item.cardTheme) {
     lines.push('', '-# Pas encore équipé : choisis-le dans l\'inventaire de l\'Activity (🎒) pour habiller `/me` et `/rl`.');
   }

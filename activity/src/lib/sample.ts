@@ -1,3 +1,4 @@
+import { SKINS, SKIN_ITEM } from '../../../src/shared/ascension/skins';
 import type {
   ChangelogSummary,
   CollectionMountain,
@@ -573,6 +574,18 @@ const sampleShopState: ShopSummary = {
         variantLabel: 'Océan',
         expiresAt: Date.now() + 18 * DAY,
       },
+      forever: null,
+    },
+    {
+      ...SKIN_ITEM,
+      category: 'cosmetics',
+      soon: false,
+      packTier: null,
+      packCards: null,
+      ownedPacks: null,
+      colorPicker: false,
+      variants: SKINS.map(({ id, name, look }) => ({ id, label: name, color: look.jacket })),
+      activeRental: { variantId: 'glacier', variantLabel: 'Glacier', expiresAt: Date.now() + 18 * DAY },
       forever: null,
     },
     {

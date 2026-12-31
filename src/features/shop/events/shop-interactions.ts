@@ -20,7 +20,7 @@ const failureMessage = (reason: PurchaseFailure): string => ({
   closed: "🔧 La boutique ouvre dans quelques minutes, reviens d'ici peu.",
   limit: `🧗 Ça dépasse ta limite de packs de la semaine (${PACK_WEEKLY_BUDGET} ${rc()}). Elle repart à zéro lundi.`,
   soon: "⏳ Cet article n'est pas encore disponible.",
-  variant: "❌ Choisis une couleur avant d'acheter.",
+  variant: "❌ Choisis une variante avant d'acheter.",
   funds: '❌ Solde insuffisant — un autre achat est peut-être passé avant celui-ci.',
   grant: '❌ La livraison a échoué, tu as été remboursé. Préviens un admin si ça se reproduit.',
   owned: "✅ Ce design est déjà à toi, rien n'a été débité : équipe-le dans l'inventaire de l'Activity (🎒).",

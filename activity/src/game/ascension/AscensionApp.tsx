@@ -27,6 +27,7 @@ interface AscensionAppProps {
   me: ActivityUser;
   params: Record<string, string>;
   guardLeave: GuardLeave;
+  onShop: () => void;
   onQuit: () => void;
 }
 
@@ -59,7 +60,7 @@ function initialScreen(params: Record<string, string>, demo: Autoplay | null): S
   return demo ? { kind: 'run', courseId: DEFAULT_COURSE.id, attempt: 0 } : { kind: 'title' };
 }
 
-export default function AscensionApp({ session, me, params, guardLeave, onQuit }: AscensionAppProps) {
+export default function AscensionApp({ session, me, params, guardLeave, onShop, onQuit }: AscensionAppProps) {
   const demo = useMemo(() => previewAutoplay(session, params), [session, params]);
   const [screen, setScreen] = useState<Screen>(() => initialScreen(params, demo));
   const latestPackShow = useLive().shows.filter(show => show.opener.id === me.id).at(-1)?.id ?? null;
@@ -82,6 +83,12 @@ export default function AscensionApp({ session, me, params, guardLeave, onQuit }
   }, [session]);
 
   useEffect(refreshMenu, [refreshMenu]);
+  useEffect(() => {
+    if (!menu?.activeSkin) return;
+    const remaining = menu.activeSkin.expiresAt - Date.now();
+    const timer = window.setTimeout(refreshMenu, remaining <= 0 ? 60_000 : Math.min(remaining, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [menu, refreshMenu]);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,7 +106,7 @@ export default function AscensionApp({ session, me, params, guardLeave, onQuit }
     setCharacterId(id);
     setSaving(true);
     saveAscensionCharacter(session, id)
-      .catch(() => setCharacterId(previous))
+      .catch(() => { setCharacterId(previous); refreshMenu(); })
       .finally(() => setSaving(false));
   };
 
@@ -147,7 +154,7 @@ export default function AscensionApp({ session, me, params, guardLeave, onQuit }
       )}
       {screen.kind === 'solo' && <SoloScreen courses={menu?.courses ?? null} failed={menuFailed} onRetry={refreshMenu} onPick={courseId => setScreen({ kind: 'run', courseId, attempt: Date.now() })} onBack={title} />}
       {screen.kind === 'leaderboard' && <LeaderboardScreen session={session} initialCourse={screen.courseId} onBack={title} />}
-      {screen.kind === 'character' && <CharacterScreen selected={characterId} avatar={avatar} playerName={me.displayName} saving={saving} onPick={pickCharacter} onBack={title} />}
+      {screen.kind === 'character' && <CharacterScreen selected={characterId} activeSkin={menu?.activeSkin ?? null} onShop={onShop} avatar={avatar} playerName={me.displayName} saving={saving} onPick={pickCharacter} onBack={title} />}
       {screen.kind === 'options' && <OptionsScreen options={options} onChange={setOptions} onBack={title} />}
     </div>
   );
