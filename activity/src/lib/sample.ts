@@ -1,4 +1,4 @@
-import { ARMOR_SKIN, SKIN_OFFER } from '../../../src/shared/ascension/skins';
+import { IRON_MAN_SKIN, SKIN_OFFER } from '../../../src/shared/ascension/skins';
 import type {
   ChangelogSummary,
   CollectionMountain,
@@ -587,7 +587,7 @@ const sampleShopState: ShopSummary = {
       variants: [],
       activeRental: null,
       forever: null,
-      ascensionSkin: { id: ARMOR_SKIN.id, owned: false },
+      ascensionSkin: { id: IRON_MAN_SKIN.id, owned: false },
     },
     {
       id: 'profile-theme',

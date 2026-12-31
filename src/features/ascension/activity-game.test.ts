@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
-import { ARMOR_SKIN, CHARACTERS, LEGACY_CHARACTERS, characterById, DEFAULT_CHARACTER_ID, type ClimberLook } from './characters';
+import { IRON_MAN_SKIN, CHARACTERS, LEGACY_CHARACTERS, characterById, DEFAULT_CHARACTER_ID, type ClimberLook } from './characters';
 import { drawClimberBack, drawClimberFront } from '../../../activity/src/game/ascension/render/climber-sprite';
 import { GameAudio } from '../../../activity/src/game/ascension/audio';
 import { PressQueue } from '../../../activity/src/game/ascension/controls';
@@ -170,7 +170,7 @@ test('quitter le jeu ferme le contexte audio, le geste suivant en rouvre un neuf
 
 test('Aube et le skin sont distincts, les anciens restent dans les records', () => {
   assert.equal(DEFAULT_CHARACTER_ID, 'aube');
-  assert.deepEqual(CHARACTERS.map(character => character.id), ['aube', 'armure-rouge']);
+  assert.deepEqual(CHARACTERS.map(character => character.id), ['aube', 'iron-man']);
   for (const id of ['givre', 'lichen', 'braise', 'orage', 'silex']) {
     assert.ok(characterById(id));
     assert.ok(!CHARACTERS.some(character => character.id === id));
@@ -190,9 +190,9 @@ test('l’armure a une silhouette propre de face et de dos, sans modifier la ten
     return canvas.data();
   };
   for (const front of [true, false]) {
-    const pixels = render(ARMOR_SKIN.look, front);
-    const classic = render({ ...ARMOR_SKIN.look, outfit: undefined }, front);
+    const pixels = render(IRON_MAN_SKIN.look, front);
+    const classic = render({ ...IRON_MAN_SKIN.look, outfit: undefined }, front);
     assert.ok(pixels.some((value, i) => i % 4 === 3 && value > 0 && classic[i] === 0));
-    assert.ok(pixels.equals(render({ ...ARMOR_SKIN.look, skin: '#00ff00', hair: '#00ff00', accessory: 'scarf' }, front)));
+    assert.ok(pixels.equals(render({ ...IRON_MAN_SKIN.look, skin: '#00ff00', hair: '#00ff00', accessory: 'scarf' }, front)));
   }
 });

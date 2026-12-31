@@ -14,7 +14,7 @@ export interface ClimberLook {
   hair: string;
   accessory: Accessory;
   accent: string;
-  outfit?: 'alpine-armor';
+  outfit?: 'iron-man';
 }
 
 export interface AscensionCharacter {
@@ -29,20 +29,20 @@ export interface AscensionSkin extends AscensionCharacter {
   price: number | null;
 }
 
-export const ARMOR_SKIN: AscensionSkin = {
-  id: 'armure-rouge',
-  name: 'Armure rouge',
+export const IRON_MAN_SKIN: AscensionSkin = {
+  id: 'iron-man',
+  name: 'Iron Man',
   price: null,
-  motto: 'Sous la neige, le cœur de la montagne.',
-  look: { jacket: '#bd2434', jacketShade: '#74152d', pants: '#38223d', boots: '#90232b', pack: '#e5a436', headwear: 'helmet', headColor: '#f5bc41', rope: '#7df9ff', skin: '#bd805e', hair: '#291c2c', accessory: 'goggles', accent: '#36edff', outfit: 'alpine-armor' },
+  motto: 'Armure Mark VII. Paré pour le sommet.',
+  look: { jacket: '#c81d28', jacketShade: '#760c14', pants: '#24181e', boots: '#c81d28', pack: '#f2be42', headwear: 'helmet', headColor: '#f2be42', rope: '#46f3ff', skin: '#f2be42', hair: '#760c14', accessory: 'none', accent: '#46f3ff', outfit: 'iron-man' },
 };
 
-export const SKINS: readonly AscensionSkin[] = [ARMOR_SKIN];
+export const SKINS: readonly AscensionSkin[] = [IRON_MAN_SKIN];
 
 export const SKIN_OFFER = {
   id: 'ascension-skin',
-  label: `Skin Ascension · ${ARMOR_SKIN.name}`,
+  label: `Skin Ascension · ${IRON_MAN_SKIN.name}`,
   description: 'À toi pour toujours. Équipe ce skin dans Ascension → Personnage.',
-  price: ARMOR_SKIN.price ?? 0,
-  soon: !Number.isSafeInteger(ARMOR_SKIN.price) || (ARMOR_SKIN.price ?? 0) <= 0,
+  price: IRON_MAN_SKIN.price ?? 0,
+  soon: !Number.isSafeInteger(IRON_MAN_SKIN.price) || (IRON_MAN_SKIN.price ?? 0) <= 0,
 };

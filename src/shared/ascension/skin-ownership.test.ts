@@ -15,17 +15,17 @@ const player = { id: 'alice', displayName: 'Alice' };
 
 test('le menu conserve les droits à vie et corrige les anciens profils', async t => {
   let stored = 'givre';
-  const owned = ['armure-rouge', 'givre'];
+  const owned = ['iron-man', 'givre'];
   t.mock.method(profiles, 'characterOf', async () => stored);
   t.mock.method(profiles, 'resetIfEquipped', async () => { stored = 'aube'; });
   t.mock.method(UserService, 'ownedAscensionSkins', async () => owned);
   t.mock.method(records, 'find', async () => null);
   t.mock.method(records, 'countRanked', async () => 0);
   const menu = await AscensionService.menu(player);
-  assert.deepEqual(menu.ownedSkinIds, ['armure-rouge']);
+  assert.deepEqual(menu.ownedSkinIds, ['iron-man']);
   assert.equal(menu.characterId, 'aube');
   assert.equal(stored, 'aube');
-  stored = 'armure-rouge';
+  stored = 'iron-man';
   assert.equal((await AscensionService.menu(player)).characterId, stored);
 });
 
@@ -33,7 +33,7 @@ test('la fin de course enregistre et annonce Aube sans droit sur le skin', async
   const run = AscensionService.start(player, DEFAULT_COURSE.id)!;
   const now = Date.now();
   t.mock.method(Date, 'now', () => now + 600_000);
-  t.mock.method(profiles, 'characterOf', async () => 'armure-rouge');
+  t.mock.method(profiles, 'characterOf', async () => 'iron-man');
   t.mock.method(profiles, 'resetIfEquipped', async () => {});
   t.mock.method(UserService, 'ownedAscensionSkins', async () => []);
   t.mock.method(records, 'top', async () => []);

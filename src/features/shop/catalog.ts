@@ -1,4 +1,4 @@
-import { ARMOR_SKIN, SKIN_OFFER } from '../../shared/ascension/skins';
+import { IRON_MAN_SKIN, SKIN_OFFER } from '../../shared/ascension/skins';
 import { listPaidThemes } from '../user/services/profile-card/engine/themes';
 import { customEmoji } from '../../shared/discord/custom-emojis';
 
@@ -87,7 +87,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     ...SKIN_OFFER,
     category: 'cosmetics',
     emoji: '🧗',
-    ascensionSkin: ARMOR_SKIN.id,
+    ascensionSkin: IRON_MAN_SKIN.id,
   },
   {
     id: 'profile-theme',

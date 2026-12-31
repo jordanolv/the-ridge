@@ -23,7 +23,7 @@ import type {
   ShopSummary,
   ShopVariantInfo,
 } from '../../../src/features/activity/activity.types';
-import { ARMOR_SKIN } from '../../../src/shared/ascension/skins';
+import { IRON_MAN_SKIN } from '../../../src/shared/ascension/skins';
 import { ClimberPreview } from '../game/ascension/render/ClimberPreview';
 import { Logo } from '../components/Logo';
 import { CardThemePreview } from '../components/shop/CardThemePreview';
@@ -488,7 +488,7 @@ function AscensionSkinCard({ item, shop, navigate, onRequestBuy }: {
           <Badge className="shrink-0 border-amber-300/25 bg-amber-300/10 text-amber-200">{owned ? 'Possédé' : 'À vie'}</Badge>
         </div>
         <div className="flex flex-1 items-center justify-center rounded-xl bg-radial from-red-400/15 to-night-950/60">
-          <ClimberPreview look={ARMOR_SKIN.look} size={172} />
+          <ClimberPreview look={IRON_MAN_SKIN.look} size={172} />
         </div>
         <p className="text-sm text-white/70">{item.description}</p>
         <button type="button" disabled={!owned && (item.soon || !shop.open || missing > 0)}

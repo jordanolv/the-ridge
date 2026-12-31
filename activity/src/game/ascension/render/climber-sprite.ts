@@ -1,4 +1,5 @@
 import type { ClimberLook } from '../../../../../src/features/ascension/characters';
+import { drawIronManBack, drawIronManFront } from './iron-man-sprite';
 
 export type PoseKind = 'hang' | 'reach' | 'stand' | 'walk' | 'air' | 'summit';
 
@@ -41,177 +42,6 @@ function dot(ctx: CanvasRenderingContext2D, [x, y]: Point, r: number, color: str
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
-}
-
-function alpineBeacon(ctx: CanvasRenderingContext2D, look: ClimberLook, y: number, time: number): void {
-  ctx.save();
-  ctx.translate(0, y);
-  ctx.strokeStyle = look.headColor;
-  ctx.lineWidth = 0.65;
-  ctx.fillStyle = '#14253c';
-  roundRect(ctx, -3.8, -2.8, 7.6, 5.6, 1.4);
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = look.accent;
-  ctx.lineWidth = 0.9;
-  ctx.shadowColor = look.accent;
-  ctx.shadowBlur = 3 + Math.sin(time * 3);
-  ctx.beginPath();
-  ctx.moveTo(-2.6, 1);
-  ctx.lineTo(-0.7, -1.3);
-  ctx.lineTo(0.5, 0.25);
-  ctx.lineTo(1.5, -0.75);
-  ctx.lineTo(2.6, 1);
-  ctx.stroke();
-  ctx.restore();
-}
-
-const graphite = '#131d30';
-const steel = '#36435b';
-
-function plate(ctx: CanvasRenderingContext2D, color: string, ...points: Point[]): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(...points[0]);
-  for (let i = 1; i < points.length; i++) ctx.lineTo(...points[i]);
-  ctx.closePath();
-  ctx.fill();
-}
-
-function panel(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.fillStyle = color;
-  roundRect(ctx, x, y, w, h, r);
-  ctx.fill();
-}
-
-function shell(ctx: CanvasRenderingContext2D, look: ClimberLook, a: Point, b: Point, width: number, gold: boolean): void {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const length = Math.hypot(dx, dy);
-  const w = width / 2;
-  ctx.save();
-  ctx.translate(...a);
-  ctx.rotate(Math.atan2(-dx, dy));
-  ctx.scale(1, length / 8);
-  plate(ctx, gold ? '#aa5b20' : look.jacketShade, [-w, 0.6], [w, 0.6], [w * 0.8, 6.7], [0, 7.7], [-w * 0.8, 6.7]);
-  plate(ctx, gold ? look.headColor : look.jacket, [-w, 0.6], [w * 0.65, 0.6], [w * 0.4, 5.6], [-w * 0.8, 6.7]);
-  plate(ctx, gold ? '#fff1aa' : '#ff6951', [-w, 0.6], [w * 0.65, 0.6], [-w * 0.6, 1.6], [-w * 0.8, 4.7]);
-  panel(ctx, graphite, -w * 0.8, 5.2, 1.6 * w, 0.7, 0.3);
-  ctx.restore();
-}
-
-function armoredLimb(ctx: CanvasRenderingContext2D, look: ClimberLook, start: Point, end: Point, bend: number, arm: boolean): void {
-  const width = arm ? 4.3 : 5.1;
-  const joint = limb(ctx, start, end, bend, width - 0.7, graphite);
-  shell(ctx, look, start, joint, width, false);
-  shell(ctx, look, joint, end, width + 0.4, arm);
-  dot(ctx, joint, width * 0.48, graphite);
-  dot(ctx, joint, width * 0.33, arm ? steel : look.headColor);
-  dot(ctx, joint, 0.61, arm ? look.accent : look.jacketShade);
-  const [x, y] = end;
-  if (arm) {
-    dot(ctx, end, 2.25, graphite);
-    panel(ctx, look.jacket, x - 1.8, y - 1.35, 3.6, 2.6, 1);
-    panel(ctx, look.accent, x - 1, y - 0.7, 2, 0.65, 0.3);
-  } else {
-    panel(ctx, graphite, x - 3.2, y - 2.4, 6.4, 4.6, 1.4);
-    panel(ctx, look.jacket, x - 2.9, y - 2.2, 5.8, 2.8, 1.1);
-    panel(ctx, look.accent, x - 1.7, y + 0.9, 3.4, 0.55, 0.25);
-  }
-}
-
-function alpineHelmet(ctx: CanvasRenderingContext2D, look: ClimberLook, headY: number, front: boolean): void {
-  ctx.save();
-  ctx.translate(0, headY);
-  panel(ctx, graphite, -7, -6.9, 14, 14, 5.6);
-  panel(ctx, look.jacketShade, -6.6, -6.5, 13.2, 12.4, 5.1);
-  panel(ctx, look.jacket, -6.45, -6.45, 12.9, 10.1, 4.7);
-  plate(ctx, '#ff7155', [-5.7, -3.4], [-4.6, -5.2], [-2.4, -6.1], [1.2, -6.1], [-3.6, -5]);
-  for (const side of [-1, 1]) {
-    const x = side * 6.4;
-    panel(ctx, graphite, x - 1.1, -1.7, 2.2, 5.2, 0.9);
-    panel(ctx, look.headColor, x - 0.77, -1.25, 1.54, 3.7, 0.6);
-    dot(ctx, [x, 1.5], 0.43, graphite);
-  }
-  if (front) {
-    panel(ctx, graphite, -6.4, -3.6, 12.8, 7.9, 3.3);
-    const lens = ctx.createLinearGradient(0, -3, 0, 3.6);
-    lens.addColorStop(0, '#88fdff');
-    lens.addColorStop(0.35, '#119bbd');
-    lens.addColorStop(1, '#102844');
-    ctx.fillStyle = lens;
-    roundRect(ctx, -5.85, -3, 11.7, 6.7, 2.8);
-    ctx.fill();
-    plate(ctx, '#133453', [-5.6, 1.6], [-2.1, -0.8], [-0.5, 0.7], [1.8, -1.2], [5.4, 1.9], [3.8, 3.1], [-3.6, 3.1]);
-    plate(ctx, '#adf9ff', [-3.7, 0.3], [-2.1, -0.8], [-1, 0.25], [-2.2, -0.1]);
-    plate(ctx, '#c6ffff', [0.35, 0], [1.8, -1.2], [3.4, 0.2], [1.7, -0.38]);
-    panel(ctx, '#e1ffff', -4.1, -2.35, 4.7, 0.55, 0.25);
-    for (const x of [-1.6, 0, 1.6]) panel(ctx, steel, x - 0.45, 4.6, 0.9, 1.6, 0.4);
-  } else {
-    plate(ctx, look.headColor, [-2.1, -6.5], [2.1, -6.5], [1.25, 0], [-1.25, 0]);
-    panel(ctx, graphite, -5.9, -0.8, 11.8, 3.2, 1.2);
-    panel(ctx, look.accent, -3.4, 0.25, 6.8, 0.85, 0.4);
-    for (const x of [-3, 3]) panel(ctx, look.pack, x - 1.1, 3.1, 2.2, 0.8, 0.4);
-  }
-  ctx.restore();
-}
-
-interface ArmorPose {
-  front: boolean;
-  shoulderY: number;
-  hipY: number;
-  headY: number;
-  handL: Point;
-  handR: Point;
-  footL: Point;
-  footR: Point;
-  legBend: number;
-  time: number;
-}
-
-function alpineArmor(ctx: CanvasRenderingContext2D, look: ClimberLook, pose: ArmorPose): void {
-  const { shoulderY, hipY, headY, front, handL, handR, footL, footR, legBend, time } = pose;
-  armoredLimb(ctx, look, [-3.5, hipY], footL, legBend, false);
-  armoredLimb(ctx, look, [3.5, hipY], footR, -legBend, false);
-  armoredLimb(ctx, look, [-8, shoulderY], handL, front ? 0.14 : -0.12, true);
-  armoredLimb(ctx, look, [8, shoulderY], handR, front ? -0.14 : 0.12, true);
-
-  ctx.save();
-  ctx.translate(0, shoulderY);
-  const waist = hipY - shoulderY;
-  panel(ctx, graphite, -6.7, -2.2, 13.4, waist + 4, 3);
-  for (let y = waist - 2.3; y > 7; y -= 2.5) {
-    plate(ctx, look.jacketShade, [-6.4, y - 1.6], [0, y - 0.6], [6.4, y - 1.6], [6.2, y], [0, y + 1.1], [-6.2, y]);
-    plate(ctx, look.jacket, [-5.9, y - 1.6], [0, y - 0.6], [5.9, y - 1.6], [0, y + 0.2]);
-  }
-  panel(ctx, look.headColor, -2, waist - 1.25, 4, 2.5, 0.6);
-  panel(ctx, graphite, -1.25, waist - 0.55, 2.5, 1.1, 0.3);
-  for (const side of [-1, 1]) {
-    ctx.save();
-    ctx.scale(side, 1);
-    plate(ctx, graphite, [4, -2.9], [9, -3.2], [11.6, -0.8], [11.9, 3], [7, 4.4], [4, 2]);
-    plate(ctx, look.jacket, [4.5, -2.4], [8.8, -2.6], [11, -0.6], [11.3, 2.5], [7.6, 3.4]);
-    plate(ctx, look.headColor, [6.4, -2.6], [8.7, -2.6], [11, -0.6], [11.2, 0.7], [8.2, -1.4], [6.4, -1.4]);
-    plate(ctx, look.jacket, [0, 0], [7.6, -1], [8.1, 5], [6.4, 9.3], [0, 11.3]);
-    plate(ctx, look.jacketShade, [7.6, 0], [6.1, 7.4], [0, 11.3], [6.4, 9.3], [8.1, 5]);
-    if (front) {
-      plate(ctx, look.headColor, [7.4, 2.4], [6.8, 5.4], [2.8, 8.3], [2.8, 6.6]);
-    } else {
-      panel(ctx, graphite, 3.1, 1.4, 3.9, 10.7, 1.8);
-      panel(ctx, look.pack, 3.6, 1.8, 2.9, 6.9, 1.2);
-      panel(ctx, look.accent, 4, 9.4, 2.1, 1.5, 0.7);
-    }
-    ctx.restore();
-  }
-  if (front) {
-    alpineBeacon(ctx, look, 6.2, time);
-  } else {
-    panel(ctx, steel, -2.7, 2, 5.4, 11, 1.5);
-    for (const y of [4, 6.6, 9.2]) panel(ctx, graphite, -2.2, y, 4.4, 1.4, 0.6);
-    panel(ctx, look.accent, -0.5, 3.6, 1, 7.3, 0.4);
-  }
-  ctx.restore();
-  alpineHelmet(ctx, look, headY, front);
 }
 
 function iceAxe(ctx: CanvasRenderingContext2D, [x, y]: Point, side: -1 | 1): void {
@@ -334,8 +164,8 @@ export function drawClimberBack(ctx: CanvasRenderingContext2D, look: ClimberLook
   ctx.rotate(tilt);
   ctx.translate(0, -hipY);
 
-  if (look.outfit === 'alpine-armor') {
-    alpineArmor(ctx, look, { front: false, shoulderY, hipY, headY, handL, handR, footL, footR, legBend, time });
+  if (look.outfit === 'iron-man') {
+    drawIronManBack(ctx, { shoulderY, hipY, headY, handL, handR, footL, footR, legBend, time, airborne: pose.kind === 'air' });
     if (tools && (pose.kind === 'hang' || pose.kind === 'reach')) {
       iceAxe(ctx, handL, -1);
       iceAxe(ctx, handR, 1);
@@ -420,11 +250,8 @@ export function drawClimberFront(ctx: CanvasRenderingContext2D, look: ClimberLoo
 
   const shoulderY = 14 + breathe * 0.3;
   const hipY = 30;
-  if (look.outfit === 'alpine-armor') {
-    alpineArmor(ctx, look, {
-      front: true, shoulderY, hipY, headY: 5.7 + breathe * 0.2, time,
-      handL: [-10, 28], handR: [10, 28], footL: [-5, 46], footR: [5, 46], legBend: 0.06,
-    });
+  if (look.outfit === 'iron-man') {
+    drawIronManFront(ctx, time);
     ctx.restore();
     return;
   }

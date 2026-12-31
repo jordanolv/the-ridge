@@ -120,7 +120,7 @@ test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200
       activeRentals: async () => [],
       activeCardTheme: async () => null,
       ownedCardThemes: async () => [],
-      ownedSkinIds: async () => ['armure-rouge'],
+      ownedSkinIds: async () => ['iron-man'],
       supportsGradient: () => true,
       purchase: async req => {
         const item = findItem(req.itemId)!;
@@ -152,7 +152,7 @@ test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200
 
   const summary = await ActivityShopService.summaryWith(deps, 'alice');
   assert.equal(summary.open, true);
-  assert.deepEqual(summary.items.find(item => item.id === 'ascension-skin')?.ascensionSkin, { id: 'armure-rouge', owned: true });
+  assert.deepEqual(summary.items.find(item => item.id === 'ascension-skin')?.ascensionSkin, { id: 'iron-man', owned: true });
   assert.deepEqual(
     summary.categories.map(c => c.id),
     ['packs', 'cosmetics'],

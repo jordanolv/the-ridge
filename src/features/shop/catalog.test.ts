@@ -134,7 +134,7 @@ test('un seul skin à vie, masqué à l’achat si aucun prix valide', () => {
   assert.equal(skins.length, 1);
   const [skin] = skins;
   assert.equal(skin.category, 'cosmetics');
-  assert.equal(skin.ascensionSkin, 'armure-rouge');
+  assert.equal(skin.ascensionSkin, 'iron-man');
   assert.equal(skin.durationDays, undefined);
   assert.equal(skin.variants, undefined);
   assert.equal(skin.soon, !Number.isSafeInteger(skin.price) || skin.price <= 0);
