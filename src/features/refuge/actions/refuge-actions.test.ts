@@ -260,9 +260,8 @@ test('écho du classement : sans bannière jointe, boutons contextuels allégés
   assert.deepEqual(buttonIdsOf(rowsOf(thread.publisher.in(ACTIVITY_CHANNEL)[0].message.components)), ['refuge:action:leaderboard']);
 });
 
-test('solde, tournois et daily ordinaire restent privés avec les échos par défaut', async () => {
+test('tournois et daily ordinaire restent privés avec les échos par défaut', async () => {
   const h = harness({ config: refugeConfigWith(enableAllActions) });
-  await h.click('balance');
   await h.click('rl-tournaments');
   await h.click('daily');
   assert.equal(h.publisher.sent.length, 0);
@@ -283,8 +282,8 @@ function balanceReply(interaction: FakeButton) {
   };
 }
 
-test('solde : carte privée avec la bannière du vrai montant et le bouton Boutique', async () => {
-  const h = harness();
+test('solde : carte privée avec la bannière du vrai montant, bouton Boutique et écho public par défaut', async () => {
+  const h = harness({ contextual: true });
   const interaction = await h.click('balance');
   assert.deepEqual(interaction.calls[0], { via: 'defer', payload: { flags: MessageFlags.Ephemeral } });
   const { reply, files, gallery, text, buttons } = balanceReply(interaction);
@@ -292,9 +291,35 @@ test('solde : carte privée avec la bannière du vrai montant et le bouton Bouti
   assert.deepEqual(files.map(file => [file.name, String(file.attachment)]), [[BALANCE_BANNER_NAME, 'jpeg 1234']]);
   assert.deepEqual(gallery?.items, [{ media: { url: `attachment://${BALANCE_BANNER_NAME}` }, description: 'Mon solde : 1 234 RC' }]);
   assert.match(text, /Niveau \*\*5\*\*/);
+  assert.match(text, /récupère-le avec le bouton 🎁 Daily/);
   assert.doesNotMatch(text, /💰/);
   assert.deepEqual(buttons, ['activity:open:shop']);
-  assert.equal(h.publisher.sent.length, 0);
+
+  const [, note] = interaction.edits();
+  const noteBlocks = note.components as unknown[];
+  assert.equal((noteBlocks.at(-1) as TextDisplayBuilder).data.content, `-# 📣 Partagé dans <#${ACTIVITY_CHANNEL}>`);
+
+  const [post] = h.publisher.in(ACTIVITY_CHANNEL);
+  assert.equal(post.message.flags, MessageFlags.IsComponentsV2);
+  assert.deepEqual(post.message.allowedMentions, { parse: [] });
+  const [headline, card, actionRow] = post.message.components as [TextDisplayBuilder, ContainerBuilder, ActionRowBuilder<ButtonBuilder>];
+  assert.equal(headline.toJSON().content, '💰 <@u1> fait le point sur son solde');
+  const cardJson = card.toJSON() as unknown as Json;
+  const cardBlocks = cardJson.components ?? [];
+  assert.deepEqual(
+    cardBlocks.find(block => block.items)?.items,
+    [{ media: { url: `attachment://${BALANCE_BANNER_NAME}` }, description: 'Solde : 1 234 RC' }],
+  );
+  const cardText = cardBlocks.filter(block => block.content).map(block => block.content).join('\n');
+  assert.match(cardText, /Niveau \*\*5\*\*/);
+  assert.match(cardText, /🎁 Daily : \*\*disponible\*\*/);
+  assert.doesNotMatch(cardText, /récupère-le avec le bouton/);
+  assert.deepEqual(cardBlocks.flatMap(block => block.components ?? []), []);
+  assert.deepEqual(
+    ((post.message.files as AttachmentBuilder[] | undefined) ?? []).map(file => [file.name, String(file.attachment)]),
+    [[BALANCE_BANNER_NAME, 'jpeg 1234']],
+  );
+  assert.deepEqual(buttonIdsOf([actionRow]), ['refuge:action:balance', 'activity:open:shop', 'activity:open:home']);
 });
 
 test('solde : chaque clic relit le solde et redessine son montant', async () => {
@@ -316,27 +341,80 @@ test('solde : chaque clic relit le solde et redessine son montant', async () => 
   assert.equal(balanceReply(second).gallery?.items?.[0].description, 'Mon solde : 1 250 RC');
 });
 
-test('solde : rendu en échec, le montant part en texte et la Boutique reste', async () => {
+test('solde : rendu en échec, le montant part en texte en privé comme dans l écho public', async () => {
   const h = harness({ sources: { balanceBanner: async () => null } });
   const { files, gallery, text, buttons } = balanceReply(await h.click('balance'));
   assert.deepEqual(files, []);
   assert.equal(gallery, undefined);
   assert.match(text, /💰 \*\*1\s234\*\*/);
   assert.deepEqual(buttons, ['activity:open:shop']);
+
+  const [post] = h.publisher.in(ACTIVITY_CHANNEL);
+  assert.equal(post.message.files, undefined);
+  const [, card] = post.message.components as [TextDisplayBuilder, ContainerBuilder];
+  const cardBlocks = (card.toJSON() as unknown as Json).components ?? [];
+  assert.equal(cardBlocks.find(block => block.items), undefined);
+  assert.match(cardBlocks.filter(block => block.content).map(block => block.content).join('\n'), /💰 \*\*1\s234\*\*/);
 });
 
-test('solde : pas de bouton Boutique si le dashboard l a retiré ou dans un fil', async () => {
-  const hidden = harness({ config: refugeConfigWith(settings => void (settings.activityButtons.shop = false)) });
+test('solde : pas de bouton Boutique si le dashboard l a retiré ou dans un fil (privé et écho)', async () => {
+  const hidden = harness({ contextual: true, config: refugeConfigWith(settings => void (settings.activityButtons.shop = false)) });
   assert.deepEqual(balanceReply(await hidden.click('balance')).buttons, []);
+  const hiddenRows = (hidden.publisher.in(ACTIVITY_CHANNEL)[0].message.components as unknown[]).filter(
+    (c): c is ActionRowBuilder<ButtonBuilder> => c instanceof ActionRowBuilder,
+  );
+  assert.deepEqual(buttonIdsOf(hiddenRows), ['refuge:action:balance', 'activity:open:home']);
 
-  const inThread = harness();
+  const inThread = harness({ contextual: true });
+  inThread.publisher.threads.add(ACTIVITY_CHANNEL);
   const interaction = await inThread.click('balance', 'u1', REFUGE_CHANNEL, button => Object.assign(button, { channel: { isThread: () => true } }));
   assert.deepEqual(balanceReply(interaction).buttons, []);
+  const threadRows = (inThread.publisher.in(ACTIVITY_CHANNEL)[0].message.components as unknown[]).filter(
+    (c): c is ActionRowBuilder<ButtonBuilder> => c instanceof ActionRowBuilder,
+  );
+  assert.deepEqual(buttonIdsOf(threadRows), ['refuge:action:balance']);
 });
 
-test('solde : publié si le dashboard l active', async () => {
-  const h = harness({ config: refugeConfigWith(settings => setEcho(settings, 'balance', 'always')) });
-  await h.click('balance');
+test('solde : anti-spam sur l écho public, puis publication possible pour un autre membre', async () => {
+  const h = harness({ contextual: true });
+  const [first, second] = await Promise.all([h.click('balance', 'u1'), h.click('balance', 'u1')]);
+  assert.ok(first.edits().length >= 1 && second.edits().length >= 1);
+  assert.equal(h.publisher.in(ACTIVITY_CHANNEL).length, 1);
+  assert.equal([first, second].filter(interaction => interaction.edits().length === 2).length, 1);
+
+  await h.click('balance', 'u2');
+  assert.equal(h.publisher.in(ACTIVITY_CHANNEL).length, 2);
+  const [headline] = h.publisher.in(ACTIVITY_CHANNEL)[1].message.components as [TextDisplayBuilder];
+  assert.equal(headline.toJSON().content, '💰 <@u2> fait le point sur son solde');
+});
+
+test('solde : écho coupé au dashboard, salon absent, salon du Refuge ou erreur Discord restent non bloquants', async () => {
+  const off = harness({ config: refugeConfigWith(settings => setEcho(settings, 'balance', 'off')) });
+  const unset = harness({ config: refugeConfigWith(settings => { settings.activityChannelId = null; }) });
+  const refuge = harness({ config: refugeConfigWith(settings => { settings.activityChannelId = REFUGE_CHANNEL; }) });
+  const locked = harness();
+  locked.publisher.refusals.set(ACTIVITY_CHANNEL, { ok: false, reason: 'forbidden' });
+  const broken = harness();
+  broken.publisher.failWith = new Error('Discord 503');
+
+  for (const h of [off, unset, refuge, locked, broken]) {
+    const interaction = await h.click('balance');
+    assert.equal(interaction.edits().length, 1);
+    assert.equal(h.publisher.sent.length, 0);
+    assert.deepEqual(h.errors, []);
+  }
+  assert.equal(locked.warnings.length, 1);
+  assert.equal(broken.warnings.length, 1);
+});
+
+test('solde : clic dans le salon d activité, écho seul puis carte privée pendant le cooldown', async () => {
+  const h = harness({ contextual: true });
+  const first = await h.click('balance', 'u1', ACTIVITY_CHANNEL);
+  assert.deepEqual(first.calls.map(call => call.via), ['defer', 'delete']);
+  assert.equal(h.publisher.in(ACTIVITY_CHANNEL).length, 1);
+
+  const second = await h.click('balance', 'u1', ACTIVITY_CHANNEL);
+  assert.deepEqual(second.calls.map(call => call.via), ['defer', 'edit']);
   assert.equal(h.publisher.in(ACTIVITY_CHANNEL).length, 1);
 });
 

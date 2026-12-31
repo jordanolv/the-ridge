@@ -75,7 +75,7 @@ let refugeConfig: RefugeSettings = {
   actions: Object.fromEntries(
     REFUGE_ACTION_KEYS.map(key => [
       key,
-      { enabled: true, publicEcho: key === 'daily' ? 'milestone_only' : key === 'balance' ? 'off' : 'always', cooldownSeconds: 600 },
+      { enabled: true, publicEcho: key === 'daily' ? 'milestone_only' : 'always', cooldownSeconds: 600 },
     ]),
   ) as Record<RefugeActionKey, { enabled: boolean; publicEcho: 'off' | 'always' | 'milestone_only'; cooldownSeconds: number }>,
   contextualButtonsEnabled: true,
