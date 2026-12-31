@@ -110,4 +110,17 @@ test('prochains tournois : inscrits et lien vers l annonce, au plus 5, message c
   assert.match(v2, /https:\/\/discord\.com\/channels\/41\/42\/43/);
   assert.match(v2, /3v3 Hoops/);
   assert.match(cardText([]), new RegExp(NO_UPCOMING_TOURNAMENT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+
+  const crowded = Array.from({ length: 4 }, (_, index) =>
+    tournament({
+      title: `2v2 Soccar #${index + 1}`,
+      participants: Array.from({ length: 45 }, (_, i) => `1000000000000000${String(i).padStart(2, '0')}`),
+      secondChanceParticipants: Array.from({ length: 45 }, (_, i) => `2000000000000000${String(i).padStart(2, '0')}`),
+      announcementChannelId: '42',
+      announcementMessageId: '43',
+      announcedAt: NOW,
+    }),
+  );
+  const totalV2Chars = cardText(crowded).length;
+  assert.ok(totalV2Chars <= 3800, `carte V2 trop longue pour Discord (${totalV2Chars} caractères)`);
 });
