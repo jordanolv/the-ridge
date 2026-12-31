@@ -13,6 +13,7 @@ import type {
   ArenaSettingField,
 } from '../../../../../src/features/arena/arena.types';
 import { fitFormat, MAX_ENTRANTS, MIN_ENTRANTS, validateFormat } from '../../../../../src/features/arena/formats/format.rules';
+import { podiumSize } from '../../../../../src/features/arena/formats/phases';
 import type { GuildMeta } from '../../../../../src/web/admin/admin-sections.types';
 import { adminApi, errorText } from '../../../lib/admin-sections-api';
 import { arenaAdminApi } from '../../../lib/arena-admin-api';
@@ -248,7 +249,7 @@ export function ArenaAdminSection({ session }: { session: Session }) {
               <b>{current.size}</b> {participants} · {current.fillBots ? 'remplissage par bots activé' : 'sans bots'}, passages à <b>{hoursLabel(current.matchHours)}</b>
             </p>
             <p>
-              Récompenses : <b>{current.rewards.champion}</b> / <b>{current.rewards.finalist}</b>{current.size >= 3 && <> / <b>{current.rewards.semifinalist}</b></>}
+              Récompenses : <b>{current.rewards.champion}</b> / <b>{current.rewards.finalist}</b>{podiumSize(current) >= 3 && <> / <b>{current.rewards.semifinalist}</b></>}
             </p>
             <p>Clôture des inscriptions : {dateLabel(current.startsAt)}</p>
             {current.nextEventAt && <p>Prochaine étape : {dateLabel(current.nextEventAt)}</p>}

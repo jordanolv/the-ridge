@@ -3,14 +3,15 @@ import { test } from 'node:test';
 import { readLaunchDefaults } from '../arena-settings';
 import { fitFormat, FORMAT_PRESETS, validateFormat } from '../formats/format.rules';
 import type { FormatConfig } from '../formats/format.types';
-import { planFormat } from '../formats/phases';
+import { planFormat, podiumSize } from '../formats/phases';
 import { disciplineHarness } from '../testing/arena-fakes';
 import { duelDiscipline } from '../testing/duel.module';
 import { ArenaAdminService } from './arena-admin.service';
 import { awardsMessage, drawMessage, trackerMessage } from './arena-channel.views';
 import { awardsOf } from './arena-lifecycle.service';
 import { calendarMessages, matchDays } from './arena-matchday.views';
-import { allMatchViews, editionView } from './arena-view';
+import { rewardsLine } from './arena.views';
+import { allMatchViews, editionView, leaderboards } from './arena-view';
 
 const preset = (id: string) => FORMAT_PRESETS.find(candidate => candidate.id === id)!.format;
 const single: FormatConfig = { ...preset('groups-single'), phases: preset('groups-single').phases.slice(1) };
@@ -63,13 +64,14 @@ for (const count of [0, 1]) {
   });
 }
 
-const cases: [number, FormatConfig][] = [
+const cases: [number, FormatConfig, number?][] = [
+  [4, preset('league-playoffs'), 2], [5, preset('swiss-double'), 3],
   [13, preset('swiss-double')], [13, preset('groups-single')], [13, single], [13, preset('league')],
   [9, preset('groups-single')], [5, preset('groups-single')], [4, preset('groups-double')],
   [3, preset('groups-single')], [3, preset('swiss-double')], [2, preset('groups-single')], [2, preset('swiss-double')],
 ];
 
-for (const [count, format] of cases) {
+for (const [count, format, places = Math.min(count, 4)] of cases) {
   test(`sans bots, ${count}/16 en ${format.phases.map(p => p.kind).join(' → ')} jusqu’au palmarès`, async () => {
     const { edition, admin, settings, lifecycle, editions, prizes } = await draw(count, format);
     assert.equal(settings.settings.defaults.size, 16);
@@ -90,6 +92,14 @@ for (const [count, format] of cases) {
     assert.equal(board.fillBots, false);
     assert.equal(board.size, count);
     assert.equal(current.size, count);
+    assert.equal(podiumSize(board), places);
+    assert.equal(podiumSize(current), places);
+    const rewards = rewardsLine(edition);
+    if (places === 2) assert.doesNotMatch(rewards, /🥉|15/);
+    if (places === 3) {
+      assert.match(rewards, /🥉 3e [*]{2}15/);
+      assert.doesNotMatch(rewards, /4e/);
+    }
     assert.deepEqual(current.schedule, board.schedule);
     assert.deepEqual(board.schedule.map(s => s.name), planFormat(edition.format, count).flatMap(p => p.stepNames));
     if (count === 13 && format === single) assert.equal(edition.matches.length, 12);
@@ -105,8 +115,11 @@ for (const [count, format] of cases) {
     const finished = (await editions.latest())!;
     assert.equal(finished.status, 'finished');
     assert.deepEqual(prizes.awards, awardsOf(finished, duelDiscipline));
-    assert.deepEqual(prizes.awards.map(a => a.money), [50, 30, 15, 15].slice(0, count));
+    assert.deepEqual(prizes.awards.map(a => a.money), [50, 30, 15, 15].slice(0, places));
     assert.equal(new Set(prizes.awards.map(a => a.userId)).size, prizes.awards.length);
-    if (count < 4) assert.doesNotMatch(JSON.stringify(awardsMessage(finished, duelDiscipline, null)), /4e/);
+    const { podium } = leaderboards(finished, duelDiscipline, [], viewer);
+    const visible = [podium.champion, podium.finalist, podium.third, podium.fourth].slice(0, podiumSize(board));
+    assert.deepEqual(visible.map(e => e?.id), prizes.awards.map(a => a.userId));
+    if (places < 4) assert.doesNotMatch(JSON.stringify(awardsMessage(finished, duelDiscipline, null)), /4e/);
   });
 }

@@ -1,6 +1,7 @@
 import { CalendarClock, Gauge, ListOrdered, Trophy, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ArenaEditionView, ArenaMatchView, ArenaSummary } from '../../../../src/features/arena/arena.types';
+import { podiumSize } from '../../../../src/features/arena/formats/phases';
 import { concealArena, fetchArena, registerArena, revealArena, saveArenaProfile, setArenaSpoiler, type RevealTarget } from '../../lib/arena-api';
 import { editionMatches, focusedTab, matchFocus, type ArenaFocus, type ArenaTab } from '../../lib/arena-focus';
 import { useBranding } from '../../lib/branding';
@@ -74,7 +75,7 @@ function EditionBanner({ summary, busy, onRegistration }: { summary: ArenaSummar
               <Users size={12} /> {edition.status === 'registration' ? edition.entrants.length : edition.entrants.filter(entrant => !entrant.isBot).length} / {edition.size}
             </Badge>
             <Badge>
-              <Trophy size={12} /> {edition.rewards.champion} · {edition.rewards.finalist}{edition.size >= 3 && ` · ${edition.rewards.semifinalist}`} {currencySymbol}
+              <Trophy size={12} /> {edition.rewards.champion} · {edition.rewards.finalist}{podiumSize(edition) >= 3 && ` · ${edition.rewards.semifinalist}`} {currencySymbol}
             </Badge>
           </div>
           {next && (
@@ -264,7 +265,7 @@ export function ArenaSection({ session, discipline, module, focus, onFocusUsed }
         {current === 'classements' && (
           <div className="flex flex-col gap-4">
             {summary.leaderboards && pastBoard}
-            <ArenaLeaderboards size={board?.size ?? 0} boards={summary.leaderboards} hallOfFame={summary.hallOfFame} module={module} onRevealFinal={editionId => reveal({ finalOf: editionId })} />
+            <ArenaLeaderboards places={board ? podiumSize(board) : 0} boards={summary.leaderboards} hallOfFame={summary.hallOfFame} module={module} onRevealFinal={editionId => reveal({ finalOf: editionId })} />
           </div>
         )}
       </div>

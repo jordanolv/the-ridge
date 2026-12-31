@@ -84,13 +84,13 @@ function HallOfFame({ entries, onRevealFinal, module }: { entries: ArenaHallEntr
 
 export interface ArenaLeaderboardsProps {
   boards: Boards | null;
-  size: number;
+  places: number;
   hallOfFame: ArenaHallEntry[];
   module: Module;
   onRevealFinal: (editionId: string) => void;
 }
 
-export function ArenaLeaderboards({ boards, size, hallOfFame, module, onRevealFinal }: ArenaLeaderboardsProps) {
+export function ArenaLeaderboards({ boards, places, hallOfFame, module, onRevealFinal }: ArenaLeaderboardsProps) {
   return (
     <div className="flex flex-col gap-4" data-testid="arena-leaderboards">
       {boards && (
@@ -100,8 +100,8 @@ export function ArenaLeaderboards({ boards, size, hallOfFame, module, onRevealFi
             <div className="flex items-end gap-2">
               <PodiumStep entrant={boards.podium.finalist} place="2" height="h-12" module={module} />
               <PodiumStep entrant={boards.podium.champion} place="1" height="h-20" module={module} />
-              {size >= 3 && <PodiumStep entrant={boards.podium.third} place="3" height="h-8" module={module} />}
-              {size >= 4 && <PodiumStep entrant={boards.podium.fourth} place="4" height="h-6" module={module} />}
+              {places >= 3 && <PodiumStep entrant={boards.podium.third} place="3" height="h-8" module={module} />}
+              {places >= 4 && <PodiumStep entrant={boards.podium.fourth} place="4" height="h-6" module={module} />}
             </div>
             {boards.scope === 'revealed' && <p className="mt-3 text-xs text-white/45">Anti-spoiler : seuls les matchs que tu as révélés comptent.</p>}
           </Card>

@@ -5,6 +5,7 @@ import { rc } from '../../../shared/economy/currency';
 import type { ArenaAnnouncement, ArenaEditionRecord } from '../arena.ports';
 import type { AnyDiscipline } from '../discipline';
 import { describeFormat } from '../formats/format.rules';
+import { podiumSize } from '../formats/phases';
 import { placements } from '../formats/tournament';
 import { nextEventAt, scheduleView, tournamentOf } from './arena-view';
 
@@ -26,7 +27,7 @@ export function entrantLabel(edition: ArenaEditionRecord, id: string | null): st
 export function rewardsLine(edition: ArenaEditionRecord): string {
   const { champion, finalist, semifinalist } = edition.rewards;
   const currency = `${rc()} ${getBranding().currencyName}`;
-  const count = edition.entrants.length || edition.size;
+  const count = podiumSize(edition);
   const bronze = count >= 3 ? ` · 🥉 ${count === 3 ? '3e' : '3e et 4e'} **${semifinalist}**` : '';
   return `🏆 Champion **${champion}** · 🥈 Finaliste **${finalist}**${bronze} — en ${currency}`;
 }
