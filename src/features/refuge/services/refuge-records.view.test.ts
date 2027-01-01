@@ -13,12 +13,12 @@ const COURSES: AscensionCourseRecords[] = [
     name: 'Le Mélèze',
     difficulty: 'facile',
     top: [
-      { rank: 1, displayName: 'Alex', characterName: 'Aube', time: '0:45.12', achievedAt: SET_AT },
-      { rank: 2, displayName: 'Bob', characterName: 'Givre', time: '0:47.00', achievedAt: null },
-      { rank: 3, displayName: 'Céline', characterName: 'Lichen', time: '0:50.33', achievedAt: null },
+      { rank: 1, displayName: 'Alex', characterId: 'aube', characterName: 'Aube', time: '0:45.12', achievedAt: SET_AT },
+      { rank: 2, displayName: 'Bob', characterId: 'givre', characterName: 'Givre', time: '0:47.00', achievedAt: null },
+      { rank: 3, displayName: 'Céline', characterId: 'lichen', characterName: 'Lichen', time: '0:50.33', achievedAt: null },
     ],
   },
-  { name: 'Le Ridge', difficulty: 'moyen', top: [{ rank: 1, displayName: 'Dana', characterName: 'Braise', time: '1:23.45', achievedAt: SET_AT }] },
+  { name: 'Le Ridge', difficulty: 'moyen', top: [{ rank: 1, displayName: 'Dana', characterId: 'braise', characterName: 'Braise', time: '1:23.45', achievedAt: SET_AT }] },
   { name: 'La Dent du Givre', difficulty: 'difficile', top: [] },
 ];
 
@@ -54,9 +54,9 @@ test('records : des ex aequo partagent la même médaille', () => {
     name: 'Le Ridge',
     difficulty: 'moyen',
     top: [
-      { rank: 1, displayName: 'A', characterName: 'Aube', time: '1:00.00', achievedAt: SET_AT },
-      { rank: 1, displayName: 'B', characterName: 'Givre', time: '1:00.00', achievedAt: SET_AT },
-      { rank: 3, displayName: 'C', characterName: 'Orage', time: '1:02.00', achievedAt: null },
+      { rank: 1, displayName: 'A', characterId: 'aube', characterName: 'Aube', time: '1:00.00', achievedAt: SET_AT },
+      { rank: 1, displayName: 'B', characterId: 'givre', characterName: 'Givre', time: '1:00.00', achievedAt: SET_AT },
+      { rank: 3, displayName: 'C', characterId: 'orage', characterName: 'Orage', time: '1:02.00', achievedAt: null },
     ],
   };
   const lines = texts(ascensionRecordsPanel([tied]).toJSON())[1].split('\n').slice(1);
@@ -64,7 +64,7 @@ test('records : des ex aequo partagent la même médaille', () => {
 });
 
 test('records : le pseudo ne casse pas la mise en forme et ne mentionne personne', () => {
-  const course: AscensionCourseRecords = { name: 'Le Ridge', difficulty: 'moyen', top: [{ rank: 2, displayName: '**@everyone**_', characterName: 'Aube', time: '1:00.00', achievedAt: null }] };
+  const course: AscensionCourseRecords = { name: 'Le Ridge', difficulty: 'moyen', top: [{ rank: 2, displayName: '**@everyone**_', characterId: 'aube', characterName: 'Aube', time: '1:00.00', achievedAt: null }] };
   const line = texts(ascensionRecordsPanel([course]).toJSON())[1].split('\n')[1];
   assert.equal(line, '🥈 **\\*\\*@\u200beveryone\\*\\*\\_** · Aube — `1:00.00`');
 });
@@ -88,7 +88,7 @@ test('records : au-delà de 4 voies, celles qui ont des chronos passent d’abor
   const course = (name: string, withRecord: boolean): AscensionCourseRecords => ({
     name,
     difficulty: 'moyen',
-    top: withRecord ? [{ rank: 1, displayName: 'A', characterName: 'Aube', time: '1:00.00', achievedAt: null }] : [],
+    top: withRecord ? [{ rank: 1, displayName: 'A', characterId: 'aube', characterName: 'Aube', time: '1:00.00', achievedAt: null }] : [],
   });
   const many = [course('V1', false), course('V2', true), course('V3', false), course('V4', true), course('V5', false), course('V6', true), course('V7', false)];
   const json = ascensionRecordsPanel(many).toJSON();
@@ -96,4 +96,10 @@ test('records : au-delà de 4 voies, celles qui ont des chronos passent d’abor
   assert.deepEqual([...board.matchAll(/⛰️ (V\d)/g)].map(match => match[1]), ['V1', 'V2', 'V4', 'V6']);
   assert.match(board, /\+ 3 autres voies à découvrir dans Ascension\.$/);
   assert.equal(texts(json).length, 2);
+});
+
+test('bustes avant le rang et repli texte si l’émoji manque', () => {
+  const [, board] = texts(ascensionRecordsPanel(COURSES, id => id === 'givre' ? '<:asc_givre:123>' : undefined).toJSON());
+  assert.ok(board.includes('\n<:asc_givre:123> 🥈 **Bob**'));
+  assert.ok(board.includes('\n👑 **Alex**'));
 });

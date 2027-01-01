@@ -1,4 +1,5 @@
 import { Events, type Client } from 'discord.js';
+import { watchAscensionEmojis } from '../../../shared/refuge/ascension-emojis';
 import { BotEventBus } from '../../../shared/events/bot-event-bus';
 import { LogService } from '../../../shared/logs/logs.service';
 import { warmUpBalanceBanner } from '../services/balance-banner.renderer';
@@ -29,6 +30,7 @@ export default {
     await runDailyEchoMigration().catch(error =>
       LogService.warning(`Activation par défaut de l’écho Daily échouée : ${(error as Error).message}`, { feature: 'refuge', title: 'Le Refuge' }).catch(() => undefined),
     );
+    await watchAscensionEmojis(client, () => void refresh.trigger());
     await syncRefugePanels(client);
   },
 };

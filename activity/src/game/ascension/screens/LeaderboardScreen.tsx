@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AscensionLeaderboard, AscensionLeaderboardEntry } from '../../../../../src/features/ascension/ascension.types';
 import { characterById, CHARACTERS } from '../../../../../src/features/ascension/characters';
 import { COURSES } from '../../../../../src/features/ascension/game/courses';
 import { formatRunTime } from '../../../../../src/features/ascension/game/run-time';
+import { BUST_SIZE, drawClimberBust } from '../../../../../src/shared/ascension/climber-bust';
 import { avatarUrl } from '../../../lib/api';
 import { fetchAscensionLeaderboard } from '../../../lib/ascension-api';
 import type { Session } from '../../../lib/session';
@@ -12,14 +13,20 @@ const MEDALS = ['#f2c94c', '#cfd6e4', '#d08a4c'];
 
 function Row({ entry, mine }: { entry: AscensionLeaderboardEntry; mine: boolean }) {
   const character = characterById(entry.characterId) ?? CHARACTERS[0];
+  const bust = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = bust.current?.getContext('2d');
+    if (ctx) drawClimberBust(ctx, character.look);
+  }, [character]);
+
   return (
     <li className={`flex items-center gap-3 rounded-xl px-3 py-2 ${mine ? 'border border-glow-cyan/50 bg-glow-cyan/10' : 'bg-white/[0.03]'}`}>
       <span className="w-8 text-center text-lg font-black tabular-nums" style={{ color: MEDALS[entry.rank - 1] ?? 'rgba(255,255,255,0.7)' }}>
         {entry.rank}
       </span>
-      <span className="relative size-9 shrink-0">
+      <span className="relative h-9 w-12 shrink-0">
         <img src={avatarUrl(entry.userId)} alt="" className="size-9 rounded-full bg-night-800 object-cover" onError={e => (e.currentTarget.style.visibility = 'hidden')} />
-        <span className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-night-950" style={{ background: character.look.jacket }} title={character.name} />
+        <canvas ref={bust} width={BUST_SIZE} height={BUST_SIZE} aria-hidden="true" className="absolute -bottom-1 right-0 size-7 rounded-lg bg-night-950" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold">{entry.displayName}</span>

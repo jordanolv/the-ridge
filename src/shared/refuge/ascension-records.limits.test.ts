@@ -34,7 +34,8 @@ const fullBoard = (courses: { name: string; difficulty: string }[]): AscensionCo
     top: Array.from({ length: ASCENSION_RECORDS_TOP_SIZE }, (_, i) => ({
       rank: i + 1,
       displayName: '_*'.repeat(DISCORD_DISPLAY_NAME_MAX / 2),
-      characterName: 'Lichen',
+      characterId: 'iron-man',
+      characterName: 'Iron Man',
       time: '29:59.99',
       achievedAt: new Date(),
     })),
@@ -44,7 +45,7 @@ const fictional = (count: number) => Array.from({ length: count }, (_, i) => ({ 
 
 for (const extra of [0, 1, 2, 5, 30]) {
   test(`panneau complet + records de ${COURSES.length} voies réelles et ${extra} fictives : sous 40 composants et 4 000 caractères`, () => {
-    const message: Node[] = [fullestPanel(), ascensionRecordsPanel(fullBoard([...COURSES, ...fictional(extra)])).toJSON()] as unknown as Node[];
+    const message: Node[] = [fullestPanel(), ascensionRecordsPanel(fullBoard([...COURSES, ...fictional(extra)]), () => '<:asc_iron_man:12345678901234567890>').toJSON()] as unknown as Node[];
     const components = message.reduce((sum, container) => sum + countComponents(container), 0);
     const text = message.reduce((sum, container) => sum + textLength(container), 0);
     assert.ok(components <= MAX_MESSAGE_COMPONENTS, `${components} composants`);
