@@ -67,11 +67,8 @@ test('premier lancement concurrent puis redémarrage : uniquement Iron Man, une 
   assert.deepEqual(records[0].expiresAt, tomorrow);
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
   assert.equal(sent[0].flags, undefined);
+  assert.equal(sent[0].content, undefined);
   assert.equal(sent[0].files?.length, 1);
-  assert.match(sent[0].content!, /## 🛒 Nouveauté en boutique/);
-  for (const text of ['750', 'à vie', 'Disparaît <t:1767312000:R>']) {
-    assert.ok(sent[0].content!.includes(text), text);
-  }
   assert.equal(sent[0].embeds?.length, 1);
   assert.equal(sent[0].embeds?.[0].data.image?.url, 'attachment://skin-iron-man.png');
   assert.ok(JSON.stringify(sent[0].components).includes('activity:open:shop'));
@@ -86,7 +83,8 @@ test('nouveau skin avec le même id et location regroupés, article à venir ign
   await publish('panel', next);
   assert.equal(sent.length, 2);
   assert.deepEqual(records[1].itemKeys, ['ascension-skin:glace', 'location']);
-  assert.match(sent[1].content!, /30 jours/);
+  assert.equal(sent[1].content, undefined);
+  assert.equal(sent[1].embeds?.length, 0);
 });
 
 test('salon absent ou envoi refusé : réessai possible', async () => {
