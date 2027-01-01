@@ -1,6 +1,7 @@
 import { CronJob } from 'cron';
 import { BotClient } from '../../../bot/client';
 import { ShopService } from '../services/shop.service';
+import { shopAnnouncementService } from '../services/shop-announcement.service';
 
 const TZ = 'Europe/Paris';
 const CRON_EXPRESSION = '0 0 * * * *';
@@ -26,7 +27,7 @@ export class ShopExpiryCron {
     const guild = BotClient.getGuild();
     if (!guild) return;
 
-    const revoked = await ShopService.expireDue(guild);
+    const [revoked] = await Promise.all([ShopService.expireDue(guild), shopAnnouncementService.expire(guild)]);
     if (revoked > 0) console.log(`[Shop] ${revoked} location(s) expirée(s)`);
   }
 }

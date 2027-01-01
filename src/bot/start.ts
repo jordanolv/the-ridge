@@ -7,6 +7,9 @@ import { Events, REST, Routes } from 'discord.js';
 import chalk from 'chalk';
 import { CronManager } from '../shared/cron/cron-manager';
 import { ensureActivityEntryPoint } from '../features/activity/services/activity-entry-point.service';
+import { refugeConfig } from '../features/refuge/services/refuge.runtime';
+import { shopAnnouncementService } from '../features/shop/services/shop-announcement.service';
+import { loadCurrencyEmoji } from '../shared/economy/currency';
 
 function attachGatewayHealthLogs(client: BotClient): void {
   client.on(Events.ShardDisconnect, (event, shardId) => {
@@ -91,6 +94,14 @@ export async function startBot() {
     console.log(chalk.yellow('⏰ [CRON]') + chalk.green(` Démarré (${Date.now() - cronStart}ms)`));
 
     attachGatewayHealthLogs(client);
+    client.once(Events.ClientReady, () => {
+      const guild = BotClient.getGuild();
+      if (!guild) return;
+      void shopAnnouncementService.expire(guild).catch(error => console.warn('[Boutique] Expiration impossible', error));
+      void Promise.all([loadCurrencyEmoji(client), refugeConfig.load(guild.id)])
+        .then(([, { settings }]) => shopAnnouncementService.publish(guild, settings.panelChannelId))
+        .catch(error => console.warn('[Boutique] Annonce impossible', error));
+    });
 
     const loginStart = Date.now();
     console.log(chalk.blueBright('🔐 [LOGIN]') + chalk.gray(' Connexion à Discord...'));
