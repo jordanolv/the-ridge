@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Guild, MessageCreateOptions, MessageFlags, RESTJSONErrorCodes } from 'discord.js';
+import { Guild, MessageCreateOptions, RESTJSONErrorCodes } from 'discord.js';
 import { IRON_MAN_SKIN } from '../../../shared/ascension/skins';
 import { SHOP_ITEMS } from '../catalog';
 import { ShopAnnouncement } from '../models/shop-announcement.model';
@@ -66,12 +66,15 @@ test('premier lancement concurrent puis redémarrage : uniquement Iron Man, une 
   assert.deepEqual(records[0].itemKeys, ['ascension-skin:iron-man']);
   assert.deepEqual(records[0].expiresAt, tomorrow);
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
-  assert.equal(sent[0].flags, MessageFlags.IsComponentsV2);
+  assert.equal(sent[0].flags, undefined);
   assert.equal(sent[0].files?.length, 1);
-  const content = JSON.stringify(sent[0].components);
-  for (const text of ['750', 'à vie', 'activity:open:shop', 'attachment://skin-iron-man.png', 'Disparaît <t:1767312000:R>']) {
-    assert.ok(content.includes(text), text);
+  assert.match(sent[0].content!, /## 🛒 Nouveauté en boutique/);
+  for (const text of ['750', 'à vie', 'Disparaît <t:1767312000:R>']) {
+    assert.ok(sent[0].content!.includes(text), text);
   }
+  assert.equal(sent[0].embeds?.length, 1);
+  assert.equal(sent[0].embeds?.[0].data.image?.url, 'attachment://skin-iron-man.png');
+  assert.ok(JSON.stringify(sent[0].components).includes('activity:open:shop'));
 });
 
 test('nouveau skin avec le même id et location regroupés, article à venir ignoré', async () => {
@@ -83,7 +86,7 @@ test('nouveau skin avec le même id et location regroupés, article à venir ign
   await publish('panel', next);
   assert.equal(sent.length, 2);
   assert.deepEqual(records[1].itemKeys, ['ascension-skin:glace', 'location']);
-  assert.match(JSON.stringify(sent[1].components), /30 jours/);
+  assert.match(sent[1].content!, /30 jours/);
 });
 
 test('salon absent ou envoi refusé : réessai possible', async () => {
