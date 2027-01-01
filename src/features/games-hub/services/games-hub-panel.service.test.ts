@@ -210,6 +210,20 @@ test('démarrage : réédite un panneau périmé, oublie un panneau supprimé, i
   assert.equal(messages.log.filter(entry => entry.startsWith('post:')).length, 2);
 });
 
+test('un gagnant connu réédite la ligne du jour en place, sans notifier personne', async () => {
+  await config.update(GUILD, { channelId: HUB_CHANNEL });
+  await service.publishOrUpdatePanel(GUILD);
+  const [[messageId, posted]] = messages.inChannel(HUB_CHANNEL);
+  assert.deepEqual(posted.options?.allowedMentions, { parse: [] });
+  assert.doesNotMatch(posted.body, /<@/);
+
+  data = samplePanelData({ week: samplePanelData().week.map(day => (day.date === '2026-12-16' ? { ...day, winnerId: 'ada' } : day)) });
+  assert.deepEqual(await service.syncPublishedPanels(), []);
+
+  assert.equal(messages.inChannel(HUB_CHANNEL).length, 1);
+  assert.match(messages.messages.get(messageId)!.body, /Mercredi — aujourd'hui\*\* · 💰 Juste Prix · 12h · 🏆 <@ada>/);
+});
+
 test('retirer le panneau', async () => {
   await config.update(GUILD, { channelId: HUB_CHANNEL });
   await service.publishOrUpdatePanel(GUILD);

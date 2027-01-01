@@ -1,26 +1,49 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, SeparatorSpacingSize } from 'discord.js';
 import { withBanner } from '../../../shared/discord/banners';
 import type { PanelFile } from '../../../shared/discord/panel-messages';
+import { toParisDayYMD } from '../../../shared/time/day-split';
 import { gamesHubButtonId } from '../games-hub-ids';
-import { HUB_GAME_LABELS, type HubGame } from '../games-hub.types';
+import { HUB_GAME_LABELS, type ActiveHubGame, type HubGame, type HubResult } from '../games-hub.types';
+import { settledResults } from './games-hub-replies';
 
 export const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const ACCENT_COLOR = 0xf4a261;
 
+export interface GamesHubPanelDay {
+  date: string;
+  game: HubGame | null;
+  winnerId?: string | null;
+}
+
 export interface GamesHubPanelData {
   today: string;
   /** Lundi → dimanche, `game` absent les jours sans jeu planifié. */
-  week: { date: string; game: HubGame | null }[];
+  week: GamesHubPanelDay[];
   gameHours: Record<HubGame, string>;
   quiz: { enabled: boolean; postHour: number; revealHour: number };
 }
 
+export function withWeekWinners(
+  week: readonly GamesHubPanelDay[],
+  results: readonly HubResult[],
+  active: readonly ActiveHubGame[],
+  now: Date,
+): GamesHubPanelDay[] {
+  const settled = settledResults(results, active, now);
+  return week.map(day => {
+    const wins = settled.filter(result => result.rank === 1 && result.game === day.game && toParisDayYMD(result.at) === day.date);
+    const latest = wins.reduce<HubResult | null>((best, result) => (!best || result.at.getTime() > best.at.getTime() ? result : best), null);
+    return { ...day, winnerId: latest?.userId ?? null };
+  });
+}
+
 export function weekProgramLines(data: GamesHubPanelData): string[] {
-  return data.week.map(({ date, game }, index) => {
+  return data.week.map(({ date, game, winnerId }, index) => {
     const day = DAY_LABELS[index] ?? date;
-    if (date < data.today) return `-# ~~${day}~~`;
+    const winner = game && winnerId ? ` · 🏆 <@${winnerId}>` : '';
+    if (date < data.today) return game && winner ? `-# ~~${day}~~ · ${HUB_GAME_LABELS[game]}${winner}` : `-# ~~${day}~~`;
     const slot = game ? `${HUB_GAME_LABELS[game]} · ${data.gameHours[game]}` : '*repos*';
-    return date === data.today ? `▶️ **${day} — aujourd'hui** · ${slot}` : `**${day}** · ${slot}`;
+    return date === data.today ? `▶️ **${day} — aujourd'hui** · ${slot}${winner}` : `**${day}** · ${slot}${winner}`;
   });
 }
 

@@ -4,8 +4,10 @@ import { GAME_HOURS, weekDays } from '../../../../features/arcade/schedule/servi
 import { gamesHubPanel } from '../../../../features/games-hub/services/games-hub-panel.view';
 import type { HubGame } from '../../../../features/games-hub/games-hub.types';
 import { defineDiscordPreview } from '../discord-preview';
+import { CORDEE, LYRA, MAX, NEVE } from '../samples';
 
 const WEEK: (HubGame | null)[] = ['bingo', 'justePrix', 'avalanche', 'enigme', 'bingo', null, null];
+const WINNERS = [LYRA, MAX, NEVE, CORDEE, LYRA, null, null];
 
 export default defineDiscordPreview({
   id: 'jeux',
@@ -15,10 +17,11 @@ export default defineDiscordPreview({
   banner: 'jeux',
   build: async ({ now }) => {
     const banner = bannerFile('jeux');
+    const today = toParisDayYMD(now);
     const panel = gamesHubPanel(
       {
-        today: toParisDayYMD(now),
-        week: weekDays(now).map((date, index) => ({ date, game: WEEK[index] })),
+        today,
+        week: weekDays(now).map((date, index) => ({ date, game: WEEK[index], winnerId: date < today ? WINNERS[index] : null })),
         gameHours: GAME_HOURS,
         quiz: { enabled: true, postHour: 13, revealHour: 22 },
       },

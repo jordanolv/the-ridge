@@ -40,6 +40,10 @@ export class GameResultRepository {
     return GameResultModel.find().sort({ at: -1 }).limit(limit).select('game userId rank at').lean<GameResult[]>();
   }
 
+  static async winnersSince(from: Date): Promise<GameResult[]> {
+    return GameResultModel.find({ rank: 1, at: { $gte: from } }).sort({ at: 1 }).select('game userId rank at').lean<GameResult[]>();
+  }
+
   static async lastWinsOf(userId: string): Promise<Partial<Record<ResultGame, Date>>> {
     const rows = await GameResultModel.aggregate<{ _id: ResultGame; at: Date }>([
       { $match: { userId, rank: 1 } },

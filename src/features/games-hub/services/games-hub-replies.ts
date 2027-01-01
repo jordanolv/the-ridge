@@ -18,7 +18,7 @@ export function revealedQuiz(quiz: HubQuizState, now: Date): RevealedQuiz | null
   return last;
 }
 
-export function settledResults(results: HubResult[], active: ActiveHubGame[], now: Date): HubResult[] {
+export function settledResults(results: readonly HubResult[], active: readonly ActiveHubGame[], now: Date): HubResult[] {
   return results.filter(result => {
     if (result.at.getTime() > now.getTime()) return false;
     const running = active.find(game => game.game === result.game);

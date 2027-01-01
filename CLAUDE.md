@@ -553,7 +553,10 @@ place. Réglé dans le dashboard (*Jeux du jour → Salon unique des jeux*, `/ap
   cours dans le salon : les messages des joueurs y sont retirés (anti-spoiler, comme le post forum).
   Bingo y pose la lenteur de 5 min et la retire en fin de partie.
 - **Panneau** : programme de la semaine (planning réel, jour mis en avant), créneau du quiz, quatre boutons
-  éphémères `games-hub:winners|quiz|faq|notifications`. Pas de bouton Activity.
+  éphémères `games-hub:winners|quiz|faq|notifications`. Pas de bouton Activity. Une partie terminée ajoute
+  « 🏆 <@gagnant> » à la ligne de son jour (rang 1 de `game_results` pour le jeu planifié, caché tant que la partie
+  tourne, comme « Gagnants ») jusqu'au lundi suivant ; le panneau est réédité 5 s après `signalHubActivityChanged()`
+  et posté sans `allowedMentions` : personne n'est notifié.
 - **Notifications** : une carte éphémère avec Oui / Non par jeu (`games-hub:notif:<jeu>:on|off`), éditée en place ;
   les rôles viennent de `gamesPingRoles` (`src/shared/games/games-notification-roles.ts`). Rôle absent : boutons
   désactivés ; refus Discord (*Gérer les rôles*, hiérarchie) : message clair et avertissement journalisé. Données via `src/shared/games/games-hub-sources.ts`.

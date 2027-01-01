@@ -7,7 +7,9 @@ import { GameResultRepository } from '../../features/arcade/results/repositories
 import { ArcadeScheduleService, GAME_HOURS, weekDays } from '../../features/arcade/schedule/services/arcade-schedule.service';
 import type { BotClient } from '../../bot/client';
 import type { GamesHubSources } from '../../features/games-hub/services/games-hub-buttons.service';
-import type { ActiveHubGame, HubQuizState } from '../../features/games-hub/games-hub.types';
+import type { ActiveHubGame, HubQuizState, HubResult } from '../../features/games-hub/games-hub.types';
+import { withWeekWinners } from '../../features/games-hub/services/games-hub-panel.view';
+import type { GameResult } from '../../features/arcade/results/models/game-result.model';
 import { QUIZ_POST_HOUR, QUIZ_REVEAL_HOUR } from '../../features/quiz/cron/quiz.cron';
 import { QuizConfigRepository } from '../../features/quiz/repositories/quiz-config.repository';
 import { loadQuizOverrides } from '../../features/quiz/repositories/quiz-reports.repository';
@@ -51,21 +53,29 @@ async function quizState(): Promise<HubQuizState> {
   };
 }
 
+const toHubResult = (row: GameResult): HubResult => ({ game: row.game, userId: row.userId, rank: row.rank, at: new Date(row.at) });
+
 export function gamesHubSources(client: Client): GamesHubSources {
   return {
     async panelData() {
       const now = new Date();
-      const [week, quiz] = await Promise.all([ArcadeScheduleService.getOrCreateWeek(client as BotClient), quizState()]);
+      const days = weekDays(now);
+      const [week, quiz, results, active] = await Promise.all([
+        ArcadeScheduleService.getOrCreateWeek(client as BotClient),
+        quizState(),
+        GameResultRepository.winnersSince(parisMidnightUTC(days[0])),
+        activeGames(),
+      ]);
+      const program = days.map(date => ({ date, game: week.days?.[date] ?? null }));
       return {
         today: toParisDayYMD(now),
-        week: weekDays(now).map(date => ({ date, game: week.days?.[date] ?? null })),
+        week: withWeekWinners(program, results.map(toHubResult), active, now),
         gameHours: GAME_HOURS,
         quiz: { enabled: quiz.enabled, postHour: quiz.postHour, revealHour: quiz.revealHour },
       };
     },
     async recentResults(limit) {
-      const rows = await GameResultRepository.latest(limit);
-      return rows.map(row => ({ game: row.game, userId: row.userId, rank: row.rank, at: new Date(row.at) }));
+      return (await GameResultRepository.latest(limit)).map(toHubResult);
     },
     activeGames,
     quiz: quizState,
