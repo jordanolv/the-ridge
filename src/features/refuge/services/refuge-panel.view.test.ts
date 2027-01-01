@@ -211,7 +211,7 @@ function componentCount(component: { components?: unknown[]; accessory?: unknown
 test('tout activé, scène complète et records : sous la limite de 40 composants d’un message Discord', () => {
   const settings = defaultRefugeSettings();
   for (const key of REFUGE_ACTION_KEYS) settings.actions[key].enabled = true;
-  const records = ascensionRecordsPanel([{ name: 'Le Ridge', difficulty: 'moyen', top: [{ rank: 1, displayName: 'A', characterName: 'B', time: '1:00.00', achievedAt: null }] }]);
+  const records = ascensionRecordsPanel([{ name: 'Le Ridge', difficulty: 'moyen', top: [{ rank: 1, displayName: 'A', characterId: 'aube', characterName: 'B', time: '1:00.00', achievedAt: null }] }]);
   const total = [refugePanel(settings, REFUGE_SECTIONS, SCENE), records].reduce((sum, container) => sum + componentCount(container.toJSON()), 0);
   assert.ok(total <= 40, `${total} composants`);
 });

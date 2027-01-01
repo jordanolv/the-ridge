@@ -1,3 +1,4 @@
+import { characterEmoji } from '../../../shared/refuge/ascension-emojis';
 import type { ButtonInteraction, Client } from 'discord.js';
 import { discordPanelMessages, isMissingPermission, UnsupportedPanelChannelError } from '../../../shared/discord/panel-messages';
 import { LogService } from '../../../shared/logs/logs.service';
@@ -41,6 +42,10 @@ export function refugePanels(client: Client): RefugePanelService {
     messages: discordPanelMessages(client),
     render: refugePanelRenderer({
       records: ascensionRecordsSource,
+      characterEmoji: (guildId, id) => {
+        const guild = client.guilds.cache.get(guildId);
+        return guild && characterEmoji(guild.emojis, id);
+      },
       program: refugeDayProgramSource(client),
       banner: refugeBanner,
       canAttachFiles: discordCanAttachFiles(client),

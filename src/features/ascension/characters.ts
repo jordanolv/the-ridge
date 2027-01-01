@@ -13,6 +13,8 @@ export const CHARACTERS: readonly AscensionCharacter[] = [
   ...SKINS,
 ];
 
+export const leaderboardCharacter = (id: string) => CHARACTERS.find(character => character.id === id) ?? CHARACTERS[0];
+
 export const LEGACY_CHARACTERS: readonly AscensionCharacter[] = [
   {
     id: 'givre',

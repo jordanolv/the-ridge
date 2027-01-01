@@ -10,6 +10,7 @@ export type RefugePanelBlock = 'records' | 'program' | 'banner';
 
 export interface RefugePanelSources {
   records: AscensionRecordsSource;
+  characterEmoji?: (guildId: string, characterId: string) => string | undefined;
   program: RefugeProgramSource;
   banner: RefugeBannerSource;
   canAttachFiles: (guildId: string, channelId: string) => boolean;
@@ -39,7 +40,7 @@ export function refugePanelRenderer(sources: RefugePanelSources): RefugePanelRen
       settings.ascensionRecordsEnabled ? attempt('records', () => sources.records(ASCENSION_RECORDS_TOP_SIZE)) : null,
     ]);
     const panel = refugePanel(settings, undefined, { now, bannerName: banner?.name ?? null, program });
-    const containers: ContainerBuilder[] = board ? [panel, ascensionRecordsPanel(board)] : [panel];
+    const containers: ContainerBuilder[] = board ? [panel, ascensionRecordsPanel(board, id => sources.characterEmoji?.(guildId, id))] : [panel];
     return banner ? { containers, files: [banner] } : containers;
   };
 }
