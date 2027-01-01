@@ -46,7 +46,7 @@ export class ShopAnnouncementService {
       const itemKeys = fresh.map(announcementKey);
       const expiresAt = new Date(now.getTime() + DAY_MS);
       const nonce = createHash('sha256').update(JSON.stringify([guild.id, ...itemKeys])).digest('hex').slice(0, 24);
-      const message = await channel.send({ ...announcementView(fresh, expiresAt), nonce, enforceNonce: true });
+      const message = await channel.send({ ...announcementView(fresh), nonce, enforceNonce: true });
       const recorded = await this.recordWithRetry({ guildId: guild.id, channelId, messageId: message.id, itemKeys, postedAt: now, expiresAt });
       if (recorded.ok === false) {
         this.warn(`Serveur ${guild.id}, salon ${channelId} : annonce boutique ${message.id} envoyée mais non enregistrée (${recorded.error}) — suppression manuelle à prévoir.`);
