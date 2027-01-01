@@ -7,6 +7,7 @@ import { ShopAnnouncement } from '../models/shop-announcement.model';
 import { INITIAL_KEYS } from '../repositories/shop-announcement.repository';
 import { renderSkinPreview } from './shop-announcement.renderer';
 import { ShopAnnouncementService } from './shop-announcement.service';
+import { announcementView } from './shop-announcement.view';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const tomorrow = new Date('2026-01-02T00:00:00Z');
@@ -71,6 +72,7 @@ test('premier lancement concurrent puis redémarrage : uniquement Iron Man, une 
   assert.equal(sent[0].files?.length, 1);
   assert.equal(sent[0].embeds?.length, 1);
   assert.equal(sent[0].embeds?.[0].data.image?.url, 'attachment://skin-iron-man.png');
+  assert.equal(sent[0].embeds?.[0].data.title, '🛒 Nouveauté en boutique');
   assert.ok(JSON.stringify(sent[0].components).includes('activity:open:shop'));
 });
 
@@ -134,6 +136,17 @@ test('aperçu PNG Iron Man 1080 × 540', () => {
   assert.equal(png.readUInt32BE(16), 1080);
   assert.equal(png.readUInt32BE(20), 540);
   assert.ok(png.length > 10_000);
+});
+
+test('titre « Nouveauté(s) en boutique » sur le premier embed uniquement', () => {
+  const single = announcementView([iron]);
+  assert.equal(single.embeds?.length, 1);
+  assert.equal(single.embeds?.[0].data.title, '🛒 Nouveauté en boutique');
+
+  const multiple = announcementView([iron, { ...iron, id: 'skin-2' }]);
+  assert.equal(multiple.embeds?.length, 2);
+  assert.equal(multiple.embeds?.[0].data.title, '🛒 Nouveautés en boutique');
+  assert.equal(multiple.embeds?.[1].data.title, undefined);
 });
 
 test('record transitoire retenté puis succès', async () => {
