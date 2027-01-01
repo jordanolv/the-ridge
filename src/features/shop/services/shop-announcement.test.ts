@@ -143,7 +143,6 @@ test('titre « Nouveauté(s) en boutique » sur le premier embed uniquement', ()
   assert.equal(single.embeds?.length, 1);
   assert.equal(single.embeds?.[0].data.title, '🛒 Nouveauté en boutique');
 
-  // Deux articles → titre au pluriel sur le 1er embed, absent des suivants.
   const multiple = announcementView([iron, { ...iron, id: 'skin-2' }]);
   assert.equal(multiple.embeds?.length, 2);
   assert.equal(multiple.embeds?.[0].data.title, '🛒 Nouveautés en boutique');
