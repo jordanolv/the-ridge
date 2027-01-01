@@ -217,7 +217,7 @@ test('un gagnant connu réédite la ligne du jour en place, sans notifier person
   assert.deepEqual(posted.options?.allowedMentions, { parse: [] });
   assert.doesNotMatch(posted.body, /<@/);
 
-  data = samplePanelData({ week: samplePanelData().week.map(day => (day.date === '2026-12-16' ? { ...day, winnerId: 'ada' } : day)) });
+  data = samplePanelData({ week: samplePanelData().week.map(day => (day.date === '2026-12-16' ? { ...day, winners: [{ userId: 'ada', rank: 1 }] } : day)) });
   assert.deepEqual(await service.syncPublishedPanels(), []);
 
   assert.equal(messages.inChannel(HUB_CHANNEL).length, 1);

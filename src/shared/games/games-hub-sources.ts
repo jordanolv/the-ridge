@@ -63,7 +63,7 @@ export function gamesHubSources(client: Client): GamesHubSources {
       const [week, quiz, results, active] = await Promise.all([
         ArcadeScheduleService.getOrCreateWeek(client as BotClient),
         quizState(),
-        GameResultRepository.winnersSince(parisMidnightUTC(days[0])),
+        GameResultRepository.resultsSince(parisMidnightUTC(days[0])),
         activeGames(),
       ]);
       const program = days.map(date => ({ date, game: week.days?.[date] ?? null }));
