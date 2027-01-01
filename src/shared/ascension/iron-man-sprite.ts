@@ -1,3 +1,4 @@
+import type { SpriteContext } from './sprite-context';
 type Point = [number, number];
 
 const RED = '#c81d28';
@@ -10,19 +11,19 @@ const DARK = '#24181e';
 const CYAN = '#46f3ff';
 const CYAN_CORE = '#dcfdff';
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+function roundRect(ctx: SpriteContext, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
 
-function dot(ctx: CanvasRenderingContext2D, [x, y]: Point, r: number, color: string): void {
+function dot(ctx: SpriteContext, [x, y]: Point, r: number, color: string): void {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
 }
 
-function segment(ctx: CanvasRenderingContext2D, a: Point, b: Point, width: number, color: string): void {
+function segment(ctx: SpriteContext, a: Point, b: Point, width: number, color: string): void {
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.beginPath();
@@ -37,7 +38,7 @@ function kneeFor(from: Point, to: Point, bend: number): Point {
   return [(from[0] + to[0]) / 2 - dy * bend, (from[1] + to[1]) / 2 + dx * bend];
 }
 
-function rotatedPlate(ctx: CanvasRenderingContext2D, a: Point, b: Point, w: number, hRatio: number, color: string, highlight: string | null, r: number): void {
+function rotatedPlate(ctx: SpriteContext, a: Point, b: Point, w: number, hRatio: number, color: string, highlight: string | null, r: number): void {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const plen = Math.hypot(dx, dy) * hRatio;
@@ -54,7 +55,7 @@ function rotatedPlate(ctx: CanvasRenderingContext2D, a: Point, b: Point, w: numb
   ctx.restore();
 }
 
-function drawArcReactor(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, time: number): void {
+function drawArcReactor(ctx: SpriteContext, x: number, y: number, r: number, time: number): void {
   ctx.save();
   ctx.translate(x, y);
   const pulse = 0.88 + Math.sin(time * 4) * 0.12;
@@ -89,7 +90,7 @@ function drawArcReactor(ctx: CanvasRenderingContext2D, x: number, y: number, r: 
   ctx.restore();
 }
 
-function drawRepulsorGlow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha = 0.9): void {
+function drawRepulsorGlow(ctx: SpriteContext, x: number, y: number, r: number, alpha = 0.9): void {
   ctx.save();
   const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.1);
   g.addColorStop(0, `rgba(255,255,255,${alpha})`);
@@ -103,7 +104,7 @@ function drawRepulsorGlow(ctx: CanvasRenderingContext2D, x: number, y: number, r
   ctx.restore();
 }
 
-function drawThrusterJet(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, w: number): void {
+function drawThrusterJet(ctx: SpriteContext, x: number, y: number, len: number, w: number): void {
   ctx.save();
   const grad = ctx.createLinearGradient(x, y, x, y + len);
   grad.addColorStop(0, 'rgba(255,255,255,0.95)');
@@ -120,7 +121,7 @@ function drawThrusterJet(ctx: CanvasRenderingContext2D, x: number, y: number, le
   ctx.restore();
 }
 
-function drawShoulderPauldron(ctx: CanvasRenderingContext2D, x: number, y: number, side: -1 | 1): void {
+function drawShoulderPauldron(ctx: SpriteContext, x: number, y: number, side: -1 | 1): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(side, 1);
@@ -153,7 +154,7 @@ function drawShoulderPauldron(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
-function drawHelmetFront(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+function drawHelmetFront(ctx: SpriteContext, cx: number, cy: number): void {
   ctx.save();
   ctx.translate(cx, cy);
 
@@ -311,7 +312,7 @@ function drawHelmetFront(ctx: CanvasRenderingContext2D, cx: number, cy: number):
   ctx.restore();
 }
 
-function drawHelmetBack(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+function drawHelmetBack(ctx: SpriteContext, cx: number, cy: number): void {
   ctx.save();
   ctx.translate(cx, cy);
 
@@ -373,7 +374,7 @@ export interface IronManBackPose {
   airborne: boolean;
 }
 
-export function drawIronManFront(ctx: CanvasRenderingContext2D, time: number): void {
+export function drawIronManFront(ctx: SpriteContext, time: number): void {
   const breathe = Math.sin(time * 2.2) * 0.4;
   const shoulderY = 14 + breathe * 0.3;
   const hipY = 30;
@@ -535,7 +536,7 @@ export function drawIronManFront(ctx: CanvasRenderingContext2D, time: number): v
   drawHelmetFront(ctx, 0, headY);
 }
 
-export function drawIronManBack(ctx: CanvasRenderingContext2D, pose: IronManBackPose): void {
+export function drawIronManBack(ctx: SpriteContext, pose: IronManBackPose): void {
   const { shoulderY, hipY, headY, handL, handR, footL, footR, legBend, time, airborne } = pose;
   const jetLen = airborne ? 9.5 + Math.sin(time * 20) * 1.6 : 4.2 + Math.sin(time * 12) * 0.7;
   drawThrusterJet(ctx, footL[0], footL[1] + 1.8, jetLen, 1.9);

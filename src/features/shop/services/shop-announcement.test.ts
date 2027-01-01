@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Guild, MessageCreateOptions, MessageFlags, RESTJSONErrorCodes } from 'discord.js';
+import { IRON_MAN_SKIN } from '../../../shared/ascension/skins';
+import { SHOP_ITEMS } from '../catalog';
+import { ShopAnnouncement } from '../models/shop-announcement.model';
+import { INITIAL_KEYS } from '../repositories/shop-announcement.repository';
+import { renderSkinPreview } from './shop-announcement.renderer';
+import { ShopAnnouncementService } from './shop-announcement.service';
+
+const now = new Date('2026-01-01T00:00:00Z');
+const tomorrow = new Date('2026-01-02T00:00:00Z');
+const iron = SHOP_ITEMS.find(item => item.ascensionSkin === 'iron-man')!;
+
+function fixture() {
+  const known = new Set(INITIAL_KEYS);
+  const records: ShopAnnouncement[] = [];
+  const sent: MessageCreateOptions[] = [];
+  const warnings: string[] = [];
+  const removed: string[] = [];
+  let locked = false;
+  const channel = {
+    guildId: 'guild', isSendable: () => true,
+    async send(payload: MessageCreateOptions) {
+      sent.push(payload);
+      return { id: String(sent.length) };
+    },
+  };
+  const rest = { async delete(path: string) { removed.push(path); } };
+  const guild = { id: 'guild', channels: { fetch: async () => channel }, client: { rest } } as unknown as Guild;
+  const service = new ShopAnnouncementService({
+    async claim() {
+      if (locked) return null;
+      locked = true;
+      return [...known];
+    },
+    async record(message) { records.push(message); },
+    async finish(_, __, keys) { keys.forEach(key => known.add(key)); locked = false; },
+    async due(id, date) { return records.filter(r => r.guildId === id && !r.deletedAt && r.expiresAt <= date); },
+    async claimDeletion(id, date) {
+      const row = records.find(r => r.messageId === id)!;
+      if (row.deletionClaimedAt) return false;
+      row.deletionClaimedAt = date;
+      return true;
+    },
+    async finishDeletion(id, date, done) {
+      const row = records.find(r => r.messageId === id)!;
+      assert.equal(row.deletionClaimedAt, date);
+      if (done) row.deletedAt = date;
+      delete row.deletionClaimedAt;
+    },
+  }, message => warnings.push(message));
+  const publish = (channelId: string | null = 'panel', items = SHOP_ITEMS) => service.publish(guild, channelId, items, now);
+  const expire = (date = tomorrow) => service.expire(guild, date);
+  return { publish, expire, known, sent, records, warnings, channel, rest, removed };
+}
+
+test('premier lancement concurrent puis redémarrage : uniquement Iron Man, une fois', async () => {
+  const { publish, records, sent } = fixture();
+  await Promise.all([publish(), publish()]);
+  await publish();
+  assert.equal(sent.length, 1);
+  assert.deepEqual(records[0].itemKeys, ['ascension-skin:iron-man']);
+  assert.deepEqual(records[0].expiresAt, tomorrow);
+  assert.deepEqual(sent[0].allowedMentions, { parse: [] });
+  assert.equal(sent[0].flags, MessageFlags.IsComponentsV2);
+  assert.equal(sent[0].files?.length, 1);
+  const content = JSON.stringify(sent[0].components);
+  for (const text of ['750', 'à vie', 'activity:open:shop', 'attachment://skin-iron-man.png', 'Disparaît <t:1767312000:R>']) {
+    assert.ok(content.includes(text), text);
+  }
+});
+
+test('nouveau skin avec le même id et location regroupés, article à venir ignoré', async () => {
+  const { publish, records, sent } = fixture();
+  await publish();
+  const next = [...SHOP_ITEMS, { ...iron, ascensionSkin: 'glace' },
+    { ...SHOP_ITEMS[0], id: 'location' }, { ...iron, ascensionSkin: 'feu', soon: true }];
+  await publish('panel', next);
+  await publish('panel', next);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(records[1].itemKeys, ['ascension-skin:glace', 'location']);
+  assert.match(JSON.stringify(sent[1].components), /30 jours/);
+});
+
+test('salon absent ou envoi refusé : réessai possible', async () => {
+  const { publish, channel, known, warnings } = fixture();
+  await publish(null);
+  const send = channel.send;
+  channel.send = async () => { throw new Error('Missing Permissions'); };
+  await publish();
+  assert.equal(warnings.length, 2);
+  assert.deepEqual([...known], INITIAL_KEYS);
+  channel.send = send;
+  await publish();
+  assert.ok(known.has('ascension-skin:iron-man'));
+});
+
+test('expiration à 24 h, erreur transitoire puis reprise concurrente', async () => {
+  const { publish, expire, records, rest, removed } = fixture();
+  await publish();
+  await expire(new Date(+tomorrow - 1));
+  assert.equal(removed.length, 0);
+  const remove = rest.delete;
+  rest.delete = async () => { throw new Error('timeout'); };
+  await expire();
+  assert.equal(records[0].deletedAt, undefined);
+  assert.equal(records[0].deletionClaimedAt, undefined);
+  rest.delete = remove;
+  await Promise.all([expire(), expire()]);
+  assert.deepEqual(removed, ['/channels/panel/messages/1']);
+  assert.equal(records[0].deletedAt, tomorrow);
+});
+
+for (const [name, warn] of [['UnknownMessage', false], ['UnknownChannel', false], ['MissingPermissions', true], ['MissingAccess', true]] as const) {
+  test(`expiration : ${name} traité une seule fois`, async () => {
+    const { publish, expire, records, rest, warnings } = fixture();
+    await publish();
+    rest.delete = async () => { throw { code: RESTJSONErrorCodes[name] }; };
+    await expire();
+    await expire();
+    assert.equal(records[0].deletedAt, tomorrow);
+    assert.equal(warnings.length, Number(warn));
+  });
+}
+
+test('aperçu PNG Iron Man 1080 × 540', () => {
+  const png = renderSkinPreview(IRON_MAN_SKIN, iron.price);
+  assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16), 1080);
+  assert.equal(png.readUInt32BE(20), 540);
+  assert.ok(png.length > 10_000);
+});
