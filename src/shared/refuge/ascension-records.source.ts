@@ -1,4 +1,4 @@
-import { characterById, DEFAULT_CHARACTER_ID } from '../../features/ascension/characters';
+import { leaderboardCharacter } from '../../features/ascension/characters';
 import { COURSES } from '../../features/ascension/game/courses';
 import { formatRunTime } from '../../features/ascension/game/run-time';
 import { AscensionRecordRepository } from '../../features/ascension/repositories/ascension-record.repository';
@@ -6,7 +6,7 @@ import { rankRecords } from '../../features/ascension/services/ascension.service
 import type { AscensionRecordsSource } from '../../features/refuge/refuge-records.types';
 
 function recordCharacter(id: string) {
-  const character = characterById(id) ?? characterById(DEFAULT_CHARACTER_ID)!;
+  const character = leaderboardCharacter(id);
   return { characterId: character.id, characterName: character.name };
 }
 

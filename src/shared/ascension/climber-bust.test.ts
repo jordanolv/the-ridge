@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { CHARACTERS, LEGACY_CHARACTERS } from '../../features/ascension/characters';
+import { CHARACTERS } from '../../features/ascension/characters';
 import { renderClimberBust } from './climber-bust.renderer';
 
 test('PNG 128 × 128 distincts, fond transparent, tête et torse visibles', async () => {
   const images = new Set<string>();
-  for (const { look } of [...CHARACTERS, ...LEGACY_CHARACTERS]) {
+  for (const { look } of CHARACTERS) {
     const png = renderClimberBust(look);
     const image = await loadImage(png);
     assert.deepEqual([image.width, image.height], [128, 128]);

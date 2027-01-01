@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AscensionLeaderboard, AscensionLeaderboardEntry } from '../../../../../src/features/ascension/ascension.types';
-import { characterById, CHARACTERS } from '../../../../../src/features/ascension/characters';
+import { leaderboardCharacter } from '../../../../../src/features/ascension/characters';
 import { COURSES } from '../../../../../src/features/ascension/game/courses';
 import { formatRunTime } from '../../../../../src/features/ascension/game/run-time';
 import { BUST_SIZE, drawClimberBust } from '../../../../../src/shared/ascension/climber-bust';
@@ -12,7 +12,7 @@ import { DIFFICULTY_LABEL, ScreenFrame } from './ui';
 const MEDALS = ['#f2c94c', '#cfd6e4', '#d08a4c'];
 
 function Row({ entry, mine }: { entry: AscensionLeaderboardEntry; mine: boolean }) {
-  const character = characterById(entry.characterId) ?? CHARACTERS[0];
+  const character = leaderboardCharacter(entry.characterId);
   const bust = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = bust.current?.getContext('2d');

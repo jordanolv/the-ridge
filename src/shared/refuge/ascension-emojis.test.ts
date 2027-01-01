@@ -12,11 +12,11 @@ function store() {
   return { cache, created, create };
 }
 
-test('synchro idempotente, skins et anciens personnages, recréation après suppression', async () => {
+test('synchro idempotente, personnages actifs uniquement, recréation après suppression', async () => {
   const emojis = store();
   const sync = () => syncAscensionEmojis(emojis, async message => assert.fail(message));
   await sync();
-  assert.deepEqual(emojis.created.sort(), ['asc_aube', 'asc_braise', 'asc_givre', 'asc_iron_man', 'asc_lichen', 'asc_orage', 'asc_silex']);
+  assert.deepEqual(emojis.created.sort(), ['asc_aube', 'asc_iron_man']);
   emojis.created.length = 0;
   await sync();
   assert.deepEqual(emojis.created, []);

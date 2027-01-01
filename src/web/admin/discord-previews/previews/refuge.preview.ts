@@ -30,8 +30,8 @@ export default defineDiscordPreview({
           name: 'Le Mélèze',
           difficulty: 'Facile',
           top: [
-            { rank: 1, displayName: 'Lyra', characterId: 'aube', characterName: 'Guide', time: '1:12.40', achievedAt: new Date(now.getTime() - 26 * HOUR) },
-            { rank: 2, displayName: 'Sherpa_Max', characterId: 'givre', characterName: 'Alpiniste', time: '1:15.02', achievedAt: null },
+            { rank: 1, displayName: 'Lyra', characterId: 'aube', characterName: 'Aube', time: '1:12.40', achievedAt: new Date(now.getTime() - 26 * HOUR) },
+            { rank: 2, displayName: 'Sherpa_Max', characterId: 'iron-man', characterName: 'Iron Man', time: '1:15.02', achievedAt: null },
           ],
         },
       ],

@@ -14,11 +14,11 @@ const COURSES: AscensionCourseRecords[] = [
     difficulty: 'facile',
     top: [
       { rank: 1, displayName: 'Alex', characterId: 'aube', characterName: 'Aube', time: '0:45.12', achievedAt: SET_AT },
-      { rank: 2, displayName: 'Bob', characterId: 'givre', characterName: 'Givre', time: '0:47.00', achievedAt: null },
-      { rank: 3, displayName: 'Céline', characterId: 'lichen', characterName: 'Lichen', time: '0:50.33', achievedAt: null },
+      { rank: 2, displayName: 'Bob', characterId: 'iron-man', characterName: 'Iron Man', time: '0:47.00', achievedAt: null },
+      { rank: 3, displayName: 'Céline', characterId: 'aube', characterName: 'Aube', time: '0:50.33', achievedAt: null },
     ],
   },
-  { name: 'Le Ridge', difficulty: 'moyen', top: [{ rank: 1, displayName: 'Dana', characterId: 'braise', characterName: 'Braise', time: '1:23.45', achievedAt: SET_AT }] },
+  { name: 'Le Ridge', difficulty: 'moyen', top: [{ rank: 1, displayName: 'Dana', characterId: 'aube', characterName: 'Aube', time: '1:23.45', achievedAt: SET_AT }] },
   { name: 'La Dent du Givre', difficulty: 'difficile', top: [] },
 ];
 
@@ -41,11 +41,11 @@ test('records : toutes les voies dans un seul bloc de texte, 👑 pour le record
     [
       '**⛰️ Le Mélèze** · facile',
       `👑 **Alex** · Aube — \`0:45.12\` · <t:${SET_AT.getTime() / 1000}:R>`,
-      '🥈 **Bob** · Givre — `0:47.00`',
-      '🥉 **Céline** · Lichen — `0:50.33`',
+      '🥈 **Bob** · Iron Man — `0:47.00`',
+      '🥉 **Céline** · Aube — `0:50.33`',
     ].join('\n'),
   );
-  assert.match(ridge, /^\*\*⛰️ Le Ridge\*\* · moyen\n👑 \*\*Dana\*\* · Braise — `1:23\.45`/);
+  assert.match(ridge, /^\*\*⛰️ Le Ridge\*\* · moyen\n👑 \*\*Dana\*\* · Aube — `1:23\.45`/);
   assert.equal(dent, '**⛰️ La Dent du Givre** · difficile\n-# Aucun chrono pour l’instant : la voie est libre.');
 });
 
@@ -55,8 +55,8 @@ test('records : des ex aequo partagent la même médaille', () => {
     difficulty: 'moyen',
     top: [
       { rank: 1, displayName: 'A', characterId: 'aube', characterName: 'Aube', time: '1:00.00', achievedAt: SET_AT },
-      { rank: 1, displayName: 'B', characterId: 'givre', characterName: 'Givre', time: '1:00.00', achievedAt: SET_AT },
-      { rank: 3, displayName: 'C', characterId: 'orage', characterName: 'Orage', time: '1:02.00', achievedAt: null },
+      { rank: 1, displayName: 'B', characterId: 'iron-man', characterName: 'Iron Man', time: '1:00.00', achievedAt: SET_AT },
+      { rank: 3, displayName: 'C', characterId: 'aube', characterName: 'Aube', time: '1:02.00', achievedAt: null },
     ],
   };
   const lines = texts(ascensionRecordsPanel([tied]).toJSON())[1].split('\n').slice(1);
@@ -99,7 +99,7 @@ test('records : au-delà de 4 voies, celles qui ont des chronos passent d’abor
 });
 
 test('bustes avant le rang et repli texte si l’émoji manque', () => {
-  const [, board] = texts(ascensionRecordsPanel(COURSES, id => id === 'givre' ? '<:asc_givre:123>' : undefined).toJSON());
-  assert.ok(board.includes('\n<:asc_givre:123> 🥈 **Bob**'));
+  const [, board] = texts(ascensionRecordsPanel(COURSES, id => id === 'iron-man' ? '<:asc_iron_man:123>' : undefined).toJSON());
+  assert.ok(board.includes('\n<:asc_iron_man:123> 🥈 **Bob**'));
   assert.ok(board.includes('\n👑 **Alex**'));
 });
