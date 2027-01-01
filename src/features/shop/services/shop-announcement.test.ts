@@ -12,7 +12,7 @@ const now = new Date('2026-01-01T00:00:00Z');
 const tomorrow = new Date('2026-01-02T00:00:00Z');
 const iron = SHOP_ITEMS.find(item => item.ascensionSkin === 'iron-man')!;
 
-function fixture() {
+function fixture(options?: { record?: (message: ShopAnnouncement) => Promise<void> }) {
   const known = new Set(INITIAL_KEYS);
   const records: ShopAnnouncement[] = [];
   const sent: MessageCreateOptions[] = [];
@@ -34,7 +34,10 @@ function fixture() {
       locked = true;
       return [...known];
     },
-    async record(message) { records.push(message); },
+    async record(message) {
+      if (options?.record) return options.record(message);
+      records.push(message);
+    },
     async finish(_, __, keys) { keys.forEach(key => known.add(key)); locked = false; },
     async due(id, date) { return records.filter(r => r.guildId === id && !r.deletedAt && r.expiresAt <= date); },
     async claimDeletion(id, date) {
@@ -49,7 +52,7 @@ function fixture() {
       if (done) row.deletedAt = date;
       delete row.deletionClaimedAt;
     },
-  }, message => warnings.push(message));
+  }, message => warnings.push(message), 0);
   const publish = (channelId: string | null = 'panel', items = SHOP_ITEMS) => service.publish(guild, channelId, items, now);
   const expire = (date = tomorrow) => service.expire(guild, date);
   return { publish, expire, known, sent, records, warnings, channel, rest, removed };
@@ -130,4 +133,37 @@ test('aperçu PNG Iron Man 1080 × 540', () => {
   assert.equal(png.readUInt32BE(16), 1080);
   assert.equal(png.readUInt32BE(20), 540);
   assert.ok(png.length > 10_000);
+});
+
+test('record transitoire retenté puis succès', async () => {
+  let attempts = 0;
+  const saved: ShopAnnouncement[] = [];
+  const { publish, known, warnings } = fixture({
+    async record(message) {
+      attempts++;
+      if (attempts < 3) throw new Error('mongo blip');
+      saved.push(message);
+    },
+  });
+  await publish();
+  assert.equal(attempts, 3);
+  assert.equal(saved.length, 1);
+  assert.equal(warnings.length, 0);
+  assert.ok(known.has('ascension-skin:iron-man'));
+});
+
+test('record en échec persistant journalise messageId et salon', async () => {
+  let attempts = 0;
+  const { publish, known, warnings } = fixture({
+    async record() {
+      attempts++;
+      throw new Error('mongo down');
+    },
+  });
+  await publish();
+  assert.equal(attempts, 3);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /salon panel/);
+  assert.match(warnings[0], /annonce boutique 1 envoyée mais non enregistrée/);
+  assert.ok(!known.has('ascension-skin:iron-man'));
 });

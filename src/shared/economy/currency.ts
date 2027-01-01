@@ -13,12 +13,20 @@ let currency = FALLBACK;
  */
 export const rc = (): string => currency;
 
-export async function loadCurrencyEmoji(client: Client): Promise<void> {
-  const emojiName = getCurrencyEmojiName();
-  const emojis = await client.application?.emojis.fetch().catch(() => null);
-  const found = emojis?.find(emoji => emoji.name === emojiName);
-  if (found) currency = found.toString();
-  else console.warn(`[Currency] Émote d'application « ${emojiName} » introuvable, repli sur ${FALLBACK}`);
+const loadingByClient = new WeakMap<Client, Promise<void>>();
+
+export function loadCurrencyEmoji(client: Client): Promise<void> {
+  const existing = loadingByClient.get(client);
+  if (existing) return existing;
+  const pending = (async () => {
+    const emojiName = getCurrencyEmojiName();
+    const emojis = await client.application?.emojis.fetch().catch(() => null);
+    const found = emojis?.find(emoji => emoji.name === emojiName);
+    if (found) currency = found.toString();
+    else console.warn(`[Currency] Émote d'application « ${emojiName} » introuvable, repli sur ${FALLBACK}`);
+  })();
+  loadingByClient.set(client, pending);
+  return pending;
 }
 
 /** Pour les textes écrits à l'avance (patchnotes) : leurs 💰 deviennent l'émote. */

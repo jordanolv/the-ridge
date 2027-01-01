@@ -3,9 +3,21 @@ import { drawClimberBack, drawClimberFront } from '../../../shared/ascension/cli
 import { AscensionSkin } from '../../../shared/ascension/skins';
 import { DISPLAY_FONT_FILE, fontPath } from '../../../shared/visual-identity/fonts';
 
+let fontsRegistered = false;
+
+function ensureFonts(): void {
+  if (fontsRegistered) return;
+  if (!GlobalFonts.registerFromPath(fontPath(DISPLAY_FONT_FILE), 'ShopDisplay')) {
+    throw new Error(`Police ${DISPLAY_FONT_FILE} illisible`);
+  }
+  if (!GlobalFonts.registerFromPath(fontPath('Roboto-Bold.ttf'), 'ShopBold')) {
+    throw new Error('Police Roboto-Bold.ttf illisible');
+  }
+  fontsRegistered = true;
+}
+
 export function renderSkinPreview(skin: AscensionSkin, price: number): Buffer {
-  GlobalFonts.registerFromPath(fontPath(DISPLAY_FONT_FILE), 'ShopDisplay');
-  GlobalFonts.registerFromPath(fontPath('Roboto-Bold.ttf'), 'ShopBold');
+  ensureFonts();
   const canvas = createCanvas(1080, 540);
   const ctx = canvas.getContext('2d');
   const sky = ctx.createRadialGradient(790, 225, 20, 790, 225, 720);
