@@ -26,7 +26,7 @@ function Row({ entry, mine }: { entry: AscensionLeaderboardEntry; mine: boolean 
       </span>
       <span className="relative h-9 w-12 shrink-0">
         <img src={avatarUrl(entry.userId)} alt="" className="size-9 rounded-full bg-night-800 object-cover" onError={e => (e.currentTarget.style.visibility = 'hidden')} />
-        <canvas ref={bust} width={BUST_SIZE} height={BUST_SIZE} aria-hidden="true" className="absolute -bottom-1 right-0 size-7 rounded-lg bg-night-950" />
+        <canvas ref={bust} width={BUST_SIZE} height={BUST_SIZE} aria-hidden="true" style={{ width: 28, height: 28 }} className="absolute -bottom-1 right-0 rounded-lg bg-night-950" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold">{entry.displayName}</span>

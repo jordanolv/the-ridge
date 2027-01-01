@@ -148,7 +148,7 @@ export default function AscensionApp({ session, me, params, guardLeave, onShop, 
       )}
       {screen.kind === 'solo' && <SoloScreen courses={menu?.courses ?? null} failed={menuFailed} onRetry={refreshMenu} onPick={courseId => setScreen({ kind: 'run', courseId, attempt: Date.now() })} onBack={title} />}
       {screen.kind === 'leaderboard' && <LeaderboardScreen session={session} initialCourse={screen.courseId} onBack={title} />}
-      {screen.kind === 'character' && <CharacterScreen onShop={onShop} ownedSkinIds={menu?.ownedSkinIds ?? []} selected={characterId} avatar={avatar} playerName={me.displayName} saving={saving} onPick={pickCharacter} onBack={title} />}
+      {screen.kind === 'character' && <CharacterScreen onShop={onShop} ownedSkinIds={menu?.ownedSkinIds ?? []} selected={characterId} saving={saving} onPick={pickCharacter} onBack={title} />}
       {screen.kind === 'options' && <OptionsScreen options={options} onChange={setOptions} onBack={title} />}
     </div>
   );
