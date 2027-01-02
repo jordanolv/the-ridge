@@ -2,6 +2,7 @@ import { Package, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
   defaultTcgBoosterSlots,
+  guaranteedTcgSlot,
   TCG_BOOSTER_KIND_LABELS,
   TCG_BOOSTER_KINDS,
   TCG_BOOSTER_STATUS_LABELS,
@@ -29,9 +30,9 @@ type Notify = (tone: NoticeTone, text: string) => void;
 const STATUS_TONES = { draft: 'warn', active: 'ok', retired: 'off' } as const;
 
 const KIND_HINTS: Record<TcgBoosterView['kind'], string> = {
-  standard: 'Booster d’une extension : vendu tant qu’il est en vente, même après la suivante.',
-  exceptional: 'Garanties possibles : un emplacement qui ne contient que des raretés hautes est une garantie.',
-  archive: 'Booster permanent des anciennes saisonnières, avec des taux plus faibles.',
+  standard: 'Booster d’une extension : vendu tant qu’il est en vente, même après la suivante. Aucune Rare garantie.',
+  exceptional: 'Seul type qui peut garantir : un emplacement qui ne contient que des Rares ou mieux est une garantie.',
+  archive: 'Booster permanent des anciennes saisonnières, avec des taux plus faibles. Aucune Rare garantie.',
 };
 
 interface BoosterDraft {
@@ -219,7 +220,11 @@ function BoosterForm({
         </div>
         <p className="text-xs text-white/50">
           {locked
-            ? 'Taux figés depuis la mise en vente : les boosters déjà achetés s’ouvrent avec les chances affichées. Crée un nouveau booster pour d’autres taux.'
+            ? `Taux figés depuis la mise en vente : les boosters déjà achetés s’ouvrent avec les chances affichées. Crée un nouveau booster pour d’autres taux.${
+                guaranteedTcgSlot(draft.slots, draft.kind) >= 0
+                  ? ` Ce booster garantit une ${TCG_RARITY_LABELS[TCG_GUARANTEE_CAP]} ou mieux, désormais réservé à l’exceptionnel : retire-le de la vente et remplace-le.`
+                  : ''
+              }`
             : `Chaque carte tire sa rareté selon des poids relatifs ; la chance s’affiche sous chaque poids. Une rareté absente de la série est remplacée par la plus proche. Garantir une ${TCG_RARITY_LABELS[TCG_GUARANTEE_CAP]} ou mieux est réservé au booster exceptionnel.`}
         </p>
         {draft.slots.map((slot, index) => (
@@ -418,6 +423,7 @@ export function TcgBoostersPanel({
             <span className="min-w-0 truncate font-bold">{candidate.name}</span>
             <span className="text-white/55">{candidate.price === null ? 'hors boutique' : candidate.price}</span>
             <StatusPill tone={STATUS_TONES[candidate.status]}>{TCG_BOOSTER_STATUS_LABELS[candidate.status]}</StatusPill>
+            {candidate.status === 'active' && guaranteedTcgSlot(candidate.slots, candidate.kind) >= 0 && <StatusPill tone="warn">Rare garantie</StatusPill>}
           </button>
         ))}
         <ActionButton variant="ghost" size="sm" icon={<Plus size={13} />} disabled={selected === 'new'} onClick={() => setSelected('new')}>

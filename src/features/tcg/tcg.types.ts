@@ -262,7 +262,7 @@ export const isFreeChoiceBooster = (booster: { kind: TcgBoosterKind; status: Tcg
 export const TCG_BOOSTER_CARDS = 5;
 export const TCG_SWITCH_CACHE_MS = 10_000;
 
-export const TCG_GUARANTEE_CAP: TcgRarity = 'legendary';
+export const TCG_GUARANTEE_CAP: TcgRarity = 'rare';
 export const TCG_SLOT_WEIGHT_MAX = 1_000_000;
 
 export interface TcgRarityWeight {
@@ -278,14 +278,19 @@ const slot = (weights: Partial<Record<TcgRarity, number>>): TcgBoosterSlot => ({
   weights: TCG_RARITIES.flatMap(rarity => (weights[rarity] ? [{ rarity, weight: weights[rarity]! }] : [])),
 });
 
-/** 3 Commune / Peu commune, 1 Rare garantie, 1 slot chance : Holo ~1/3, Ultra ~1/15, Illustration ~1/25, Spéciale ~1/80, Secrète ~1/150. */
 export const defaultTcgBoosterSlots = (): TcgBoosterSlot[] => [
   slot({ common: 70, uncommon: 30 }),
   slot({ common: 70, uncommon: 30 }),
   slot({ common: 70, uncommon: 30 }),
-  slot({ rare: 1 }),
-  slot({ rare: 5408, holo: 3333, epic: 667, illustration: 400, legendary: 125, secret: 67 }),
+  slot({ uncommon: 30, rare: 70 }),
+  slot({ uncommon: 3000, rare: 2408, holo: 3333, epic: 667, illustration: 400, legendary: 125, secret: 67 }),
 ];
+
+export function guaranteedTcgSlot(slots: readonly TcgBoosterSlot[], kind: TcgBoosterKind): number {
+  if (kind === 'exceptional') return -1;
+  const floor = tcgRarityRank(TCG_GUARANTEE_CAP);
+  return slots.findIndex(slot => slot.weights.every(({ rarity }) => tcgRarityRank(rarity) >= floor));
+}
 
 export const tcgPoolRarities = (cards: readonly { rarity: TcgRarity }[]): TcgRarity[] => {
   const present = new Set(cards.map(card => card.rarity));
