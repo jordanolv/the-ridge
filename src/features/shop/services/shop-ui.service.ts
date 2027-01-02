@@ -61,8 +61,8 @@ function buyId(itemId: string, variantId: string | undefined, qty: number): stri
 }
 
 function priceLine(item: ShopItem): string {
-  if (item.ascensionSkin && item.soon) return 'Bientôt · à vie';
-  return `**${item.price}** ${rc()}${item.durationDays ? ` · ${item.durationDays} jours` : ''}${permanentId(item) ? ' · à vie' : ''}`;
+  if (item.ascensionSkin && item.soon) return 'Bientôt';
+  return `**${item.price}** ${rc()}${item.durationDays ? ` · ${item.durationDays} jours` : ''}`;
 }
 
 function relative(date: Date): string {
@@ -241,7 +241,7 @@ export function buildItemContainer(
     `-# ${item.description}`,
     '',
     ...(item.colorPicker && variant ? [colorLine(variant)] : []),
-    permanentId(item) ? 'Achat unique, **à vie**' : `Quantité : **${quantityLabel(item, quantity)}**`,
+    ...(permanentId(item) ? [] : [`Quantité : **${quantityLabel(item, quantity)}**`]),
     item.soon ? 'Bientôt disponible' : `Total : **${total}** ${rc()}  ·  solde **${balance}** ${rc()}`,
   ];
 
@@ -404,11 +404,9 @@ export function buildResultContainer(
   const packTier = packTierOf(item);
   const lines = [
     `## ✅ ${label}`,
-    expiresAt
-      ? `-# Actif jusqu'au ${relative(expiresAt)}`
-      : permanentId(item)
-        ? '-# À toi pour toujours, sans expiration.'
-        : `-# ${quantityLabel(item, qty)} ajouté à ton inventaire.`,
+    ...(expiresAt
+      ? [`-# Actif jusqu'au ${relative(expiresAt)}`]
+      : permanentId(item) ? [] : [`-# ${quantityLabel(item, qty)} ajouté à ton inventaire.`]),
     '',
     `Il te reste **${wallet.balance}** ${rc()}`,
   ];

@@ -1,6 +1,8 @@
 import type { SpriteContext } from './sprite-context';
-import type { ClimberLook } from './skins';
+import type { ClimberLook, Outfit } from './skins';
+import { drawAstronautBack, drawAstronautFront } from './astronaut-sprite';
 import { drawIronManBack, drawIronManFront } from './iron-man-sprite';
+import { dot, roundRect, type OutfitBackPose, type Point } from './sprite-primitives';
 
 export type PoseKind = 'hang' | 'reach' | 'stand' | 'walk' | 'air' | 'summit';
 
@@ -15,7 +17,10 @@ export interface Pose {
   wind?: number;
 }
 
-type Point = [number, number];
+const OUTFITS: Record<Outfit, { front(ctx: SpriteContext, time: number): void; back(ctx: SpriteContext, pose: OutfitBackPose): void }> = {
+  'iron-man': { front: drawIronManFront, back: drawIronManBack },
+  astronaute: { front: drawAstronautFront, back: drawAstronautBack },
+};
 
 function limb(ctx: SpriteContext, from: Point, to: Point, bend: number, width: number, color: string): Point {
   const mx = (from[0] + to[0]) / 2;
@@ -31,18 +36,6 @@ function limb(ctx: SpriteContext, from: Point, to: Point, bend: number, width: n
   ctx.lineTo(to[0], to[1]);
   ctx.stroke();
   return knee;
-}
-
-function dot(ctx: SpriteContext, [x, y]: Point, r: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function roundRect(ctx: SpriteContext, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
 }
 
 function iceAxe(ctx: SpriteContext, [x, y]: Point, side: -1 | 1): void {
@@ -165,8 +158,8 @@ export function drawClimberBack(ctx: SpriteContext, look: ClimberLook, pose: Pos
   ctx.rotate(tilt);
   ctx.translate(0, -hipY);
 
-  if (look.outfit === 'iron-man') {
-    drawIronManBack(ctx, { shoulderY, hipY, headY, handL, handR, footL, footR, legBend, time, airborne: pose.kind === 'air' });
+  if (look.outfit) {
+    OUTFITS[look.outfit].back(ctx, { shoulderY, hipY, headY, handL, handR, footL, footR, legBend, time, airborne: pose.kind === 'air' });
     if (tools && (pose.kind === 'hang' || pose.kind === 'reach')) {
       iceAxe(ctx, handL, -1);
       iceAxe(ctx, handR, 1);
@@ -251,8 +244,8 @@ export function drawClimberFront(ctx: SpriteContext, look: ClimberLook, time: nu
 
   const shoulderY = 14 + breathe * 0.3;
   const hipY = 30;
-  if (look.outfit === 'iron-man') {
-    drawIronManFront(ctx, time);
+  if (look.outfit) {
+    OUTFITS[look.outfit].front(ctx, time);
     ctx.restore();
     return;
   }

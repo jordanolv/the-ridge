@@ -153,6 +153,10 @@ test('ActivityShopService.summaryWith et buyWith exposent catégories, jauge 200
   const summary = await ActivityShopService.summaryWith(deps, 'alice');
   assert.equal(summary.open, true);
   assert.deepEqual(summary.items.find(item => item.id === 'ascension-skin')?.ascensionSkin, { id: 'iron-man', owned: true });
+  const astronaut = summary.items.find(item => item.id === 'ascension-skin-astronaute');
+  assert.deepEqual(astronaut?.ascensionSkin, { id: 'astronaute', owned: false });
+  assert.equal(astronaut?.price, 500);
+  assert.equal(astronaut?.soon, false);
   assert.deepEqual(
     summary.categories.map(c => c.id),
     ['packs', 'cosmetics'],

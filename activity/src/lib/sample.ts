@@ -1,4 +1,4 @@
-import { IRON_MAN_SKIN, SKIN_OFFER } from '../../../src/shared/ascension/skins';
+import { SKINS, skinOffer } from '../../../src/shared/ascension/skins';
 import type {
   ChangelogSummary,
   CollectionMountain,
@@ -14,6 +14,7 @@ import type {
   PartiesSummary,
   PartyCard,
   ShopBuyResult,
+  ShopItemInfo,
   ShopSummary,
   ShowCard,
   StatScope,
@@ -576,8 +577,8 @@ const sampleShopState: ShopSummary = {
       },
       forever: null,
     },
-    {
-      ...SKIN_OFFER,
+    ...SKINS.map((skin): ShopItemInfo => ({
+      ...skinOffer(skin),
       category: 'cosmetics',
       durationDays: null,
       packTier: null,
@@ -587,8 +588,8 @@ const sampleShopState: ShopSummary = {
       variants: [],
       activeRental: null,
       forever: null,
-      ascensionSkin: { id: IRON_MAN_SKIN.id, owned: false },
-    },
+      ascensionSkin: { id: skin.id, owned: false },
+    })),
     {
       id: 'profile-theme',
       category: 'cosmetics',
@@ -609,7 +610,7 @@ const sampleShopState: ShopSummary = {
       id: 'card-theme-2026',
       category: 'cosmetics',
       label: 'Design 2026',
-      description: 'Un autre design pour les images de tes commandes (/me, /rl), à toi pour toujours : équipe-le ou retire-le à volonté.',
+      description: 'Un autre design pour les images de tes commandes (/me, /rl) : équipe-le ou retire-le à volonté.',
       price: 750,
       durationDays: null,
       soon: false,

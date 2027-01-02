@@ -218,7 +218,7 @@ test('écho Ascension non bloquant : salon absent, refus Discord ou erreur inatt
 });
 
 test('les échos conservent le nom des anciens personnages et des skins', async () => {
-  for (const [characterId, name] of [['givre', 'Givre'], ['iron-man', 'Iron Man']]) {
+  for (const [characterId, name] of [['givre', 'Givre'], ['iron-man', 'Iron Man'], ['astronaute', 'Astronaute']]) {
     const h = harness();
     await h.service.announce(runEvent({ characterId }));
     assert.ok(cardDetails(h.sent[0].message).text.includes(name));

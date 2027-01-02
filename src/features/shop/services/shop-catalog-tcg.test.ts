@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { User } from 'discord.js';
-import { findItem, SHOP_CATEGORIES } from '../catalog';
-import { buildCatalogContainer, buildItemContainer } from './shop-ui.service';
+import { findItem, permanentThemeItemId, SHOP_CATEGORIES } from '../catalog';
+import { buildCatalogContainer, buildItemContainer, buildResultContainer } from './shop-ui.service';
 
 const TCG_BOOSTERS_BUTTON = 'activity:open:tcg?section=boosters';
 const user = { displayName: 'Alice', displayAvatarURL: () => 'https://cdn.example/alice.png' } as unknown as User;
@@ -41,17 +41,34 @@ test('/shop TCG ouvert, dans un fil : le renvoi reste en texte, sans bouton Acti
   assert.ok(json.includes('Ridge TCG'));
 });
 
-test('/shop distingue le skin permanent, bientôt ou possédé, sans quantité', () => {
-  const item = findItem('ascension-skin')!;
+test('/shop distingue chaque skin, bientôt ou possédé, sans quantité', () => {
   const catalog = JSON.stringify(buildCatalogContainer(user, wallet, 'cosmetics', 1).toJSON());
-  assert.ok(catalog.includes(item.label));
-  const pending = JSON.stringify(buildItemContainer(500, { ...item, soon: true }, undefined, 5).toJSON());
-  assert.ok(pending.includes('Bientôt'));
-  assert.ok(!pending.includes('Acheter'));
-  const ready = { ...item, price: 7, soon: false };
-  const detail = JSON.stringify(buildItemContainer(500, ready, undefined, 5).toJSON());
-  assert.ok(detail.includes('buy:ascension-skin:_:1'));
-  assert.ok(!detail.includes('Quantité'));
-  const owned = JSON.stringify(buildItemContainer(500, ready, undefined, 1, [item.ascensionSkin!]).toJSON());
-  assert.ok(owned.includes('Déjà à toi'));
+  for (const id of ['ascension-skin', 'ascension-skin-astronaute']) {
+    const item = findItem(id)!;
+    assert.ok(catalog.includes(item.label));
+    const pending = JSON.stringify(buildItemContainer(500, { ...item, soon: true }, undefined, 5).toJSON());
+    assert.ok(pending.includes('Bientôt'));
+    assert.ok(!pending.includes('Acheter'));
+    const ready = { ...item, price: 7, soon: false };
+    const detail = JSON.stringify(buildItemContainer(500, ready, undefined, 5).toJSON());
+    assert.ok(detail.includes(`buy:${id}:_:1`));
+    assert.ok(!detail.includes('Quantité'));
+    const owned = JSON.stringify(buildItemContainer(500, ready, undefined, 1, [item.ascensionSkin!]).toJSON());
+    assert.ok(owned.includes('Déjà à toi'));
+  }
+});
+
+test('/shop ne précise la durée que pour une location', () => {
+  const catalog = JSON.stringify(buildCatalogContainer(user, wallet, 'cosmetics', 1).toJSON());
+  assert.doesNotMatch(catalog, /à vie|permanent|pour toujours/i);
+  assert.ok(catalog.includes('30 jours'));
+  for (const id of ['ascension-skin-astronaute', permanentThemeItemId('2026')]) {
+    const item = findItem(id)!;
+    const detail = JSON.stringify(buildItemContainer(1000, item, undefined, 1).toJSON());
+    assert.doesNotMatch(detail, /à vie|permanent|pour toujours/i, id);
+    const result = JSON.stringify(buildResultContainer(item, undefined, 1, wallet, 'alice').toJSON());
+    assert.doesNotMatch(result, /à vie|permanent|pour toujours/i, id);
+  }
+  const rental = JSON.stringify(buildItemContainer(1000, findItem('role-color')!, undefined, 1).toJSON());
+  assert.ok(rental.includes('1 mois'));
 });

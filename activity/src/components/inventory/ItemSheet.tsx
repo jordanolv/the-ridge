@@ -114,7 +114,6 @@ function ThemeDetails({
     <>
       <ThemePreview session={session} theme={theme} user={user} />
       {theme.expiresAt && <Stat label="Actif jusqu’au" value={formatDate(theme.expiresAt)} />}
-      {theme.forever && <Stat label="Durée" value="À vie" />}
       <FeedbackLine feedback={feedback} />
       <div className="flex gap-2">
         {theme.isDefault ? (
