@@ -97,7 +97,6 @@ export async function startBot() {
     client.once(Events.ClientReady, () => {
       const guild = BotClient.getGuild();
       if (!guild) return;
-      void shopAnnouncementService.expire(guild).catch(error => console.warn('[Boutique] Expiration impossible', error));
       void Promise.all([loadCurrencyEmoji(client), refugeConfig.load(guild.id)])
         .then(([, { settings }]) => shopAnnouncementService.publish(guild, settings.panelChannelId))
         .catch(error => console.warn('[Boutique] Annonce impossible', error));
