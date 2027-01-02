@@ -55,7 +55,16 @@ export function announcementTemplates({ ownerId }: TemplateContext = {}): readon
   ];
 }
 
-export const ANNOUNCEMENT_TEMPLATE_CHOICES = announcementTemplates().map(({ id, label }) => ({ name: label, value: id }));
+export const ANNOUNCEMENT_BATCH_ID = 'les-3';
+export const ANNOUNCEMENT_BATCH_TEMPLATE_IDS = ['expedition', 'photos-tcg', 'ascension'] as const;
+
+export const ANNOUNCEMENT_TEMPLATE_CHOICES = [
+  { name: 'Les 3 annonces (Expédition, Photos TCG, Ascension)', value: ANNOUNCEMENT_BATCH_ID },
+  ...announcementTemplates().map(({ id, label }) => ({ name: label, value: id })),
+];
+
+export const announcementBatchTemplates = (context: TemplateContext = {}) =>
+  ANNOUNCEMENT_BATCH_TEMPLATE_IDS.map(id => announcementTemplate(id, context)!);
 
 export const announcementTemplate = (id: string, context: TemplateContext = {}) => announcementTemplates(context).find(template => template.id === id) ?? null;
 

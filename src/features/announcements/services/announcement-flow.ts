@@ -10,8 +10,8 @@ import {
 import { announcementButton } from '../../../shared/announcements/announcement-buttons';
 import type { PanelFile } from '../../../shared/discord/panel-messages';
 import { ANNOUNCEMENT_BANNER_MAX_BYTES, BANNER_FORMATS_LABEL, bannerFromBytes, uploadedBannerRefusal } from './announcement-banner';
-import type { AnnouncementDraft, AnnouncementDraftStore, DraftBanner } from './announcement-drafts';
-import { announcementModal, announcementNotice, parseAnnouncementCustomId, previewPayload, publicationPayload } from './announcement-message';
+import type { AnnouncementBatch, AnnouncementDraft, AnnouncementDraftStore, DraftBanner, DraftStore } from './announcement-drafts';
+import { announcementModal, announcementNotice, parseAnnouncementCustomId, previewPayload, publicationPayload, type AnnouncementAction } from './announcement-message';
 import { announcementTemplate, type AnnouncementTemplate } from './announcement-templates';
 
 export const ANNOUNCEMENT_CHANNEL_TYPES = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice] as const;
@@ -26,6 +26,7 @@ export interface AnnouncementChannel {
 
 export interface AnnouncementDeps {
   drafts: AnnouncementDraftStore;
+  batches: DraftStore<AnnouncementBatch>;
   ownerId(): string | undefined;
   channel(guildId: string, channelId: string): Promise<AnnouncementChannel | null>;
   download(url: string): Promise<Buffer>;
@@ -55,7 +56,7 @@ const NOTES = {
   bannerMissing: 'Bannière par défaut introuvable : l’annonce partira sans.',
 };
 
-const ephemeral = (content: string) => ({ content, flags: MessageFlags.Ephemeral as const, allowedMentions: { parse: [] as [] } });
+export const ephemeral = (content: string) => ({ content, flags: MessageFlags.Ephemeral as const, allowedMentions: { parse: [] as [] } });
 
 function chosenButton(template: AnnouncementTemplate, choice: string | null): string | null {
   if (!choice || choice === TEMPLATE_BUTTON) return template.buttonId;
@@ -73,7 +74,7 @@ const addNote = (draft: AnnouncementDraft, note: string) => {
   if (!draft.notes.includes(note)) draft.notes.push(note);
 };
 
-async function resolveBanner(draft: AnnouncementDraft, deps: AnnouncementDeps): Promise<PanelFile | null> {
+export async function resolveBanner(draft: AnnouncementDraft, deps: AnnouncementDeps): Promise<PanelFile | null> {
   const banner = draft.banner;
   if (banner.kind === 'none') return null;
   if (banner.kind === 'ready') return banner.file;
@@ -88,26 +89,32 @@ async function resolveBanner(draft: AnnouncementDraft, deps: AnnouncementDeps): 
   return file;
 }
 
-export async function startAnnouncement(interaction: ChatInputCommandInteraction, deps: AnnouncementDeps): Promise<void> {
+/** Droits, salon et permissions du bot, communs aux deux modes : `null` quand la commande a déjà répondu un refus. */
+export async function announcementTarget(interaction: ChatInputCommandInteraction, deps: AnnouncementDeps): Promise<string | null> {
   if (!interaction.inGuild() || !interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
     await interaction.reply(ephemeral(ANNOUNCEMENT_REPLIES.refused));
-    return;
+    return null;
   }
-
-  const template = announcementTemplate(interaction.options.getString('modele', true), { ownerId: deps.ownerId() });
-  if (!template) {
-    await interaction.reply(ephemeral(ANNOUNCEMENT_REPLIES.unknownTemplate));
-    return;
-  }
-
   const channel = interaction.options.getChannel('salon', true);
   if (!(ANNOUNCEMENT_CHANNEL_TYPES as readonly ChannelType[]).includes(channel.type)) {
     await interaction.reply(ephemeral(ANNOUNCEMENT_REPLIES.unsupportedChannel));
-    return;
+    return null;
   }
   const target = await deps.channel(interaction.guildId, channel.id);
   if (!target?.canPost) {
     await interaction.reply(ephemeral(ANNOUNCEMENT_REPLIES.missingPermission(channel.id)));
+    return null;
+  }
+  return channel.id;
+}
+
+export async function startAnnouncement(interaction: ChatInputCommandInteraction, deps: AnnouncementDeps): Promise<void> {
+  const channelId = await announcementTarget(interaction, deps);
+  if (!channelId || !interaction.inGuild()) return;
+
+  const template = announcementTemplate(interaction.options.getString('modele', true), { ownerId: deps.ownerId() });
+  if (!template) {
+    await interaction.reply(ephemeral(ANNOUNCEMENT_REPLIES.unknownTemplate));
     return;
   }
 
@@ -122,7 +129,7 @@ export async function startAnnouncement(interaction: ChatInputCommandInteraction
   const draft = deps.drafts.create({
     userId: interaction.user.id,
     guildId: interaction.guildId,
-    channelId: channel.id,
+    channelId,
     templateId: template.id,
     title: template.title,
     body: template.body,
@@ -186,9 +193,11 @@ async function publish(interaction: ButtonInteraction, deps: AnnouncementDeps, d
   await deps.published(draft, url).catch(() => undefined);
 }
 
+const INDIVIDUAL_BUTTONS = new Set<AnnouncementAction>(['publish', 'edit', 'cancel']);
+
 export async function handleAnnouncementButton(interaction: ButtonInteraction, deps: AnnouncementDeps): Promise<void> {
   const parsed = parseAnnouncementCustomId(interaction.customId);
-  if (!parsed || parsed.action === 'modal') return;
+  if (!parsed || !INDIVIDUAL_BUTTONS.has(parsed.action)) return;
   const draft = authorDraft(deps, parsed.draftId, interaction.user.id);
   if (typeof draft === 'string') {
     await interaction.reply(ephemeral(refusalText(draft)));

@@ -2,10 +2,11 @@ import { PermissionFlagsBits, type Client } from 'discord.js';
 import { getOwnerDiscordId } from '../../../shared/config/branding';
 import { LogService } from '../../../shared/logs/logs.service';
 import { defaultBanner, downloadBanner } from './announcement-banner';
-import { AnnouncementDraftStore } from './announcement-drafts';
+import { AnnouncementDraftStore, DraftStore, type AnnouncementBatch } from './announcement-drafts';
 import { ANNOUNCEMENT_CHANNEL_TYPES, type AnnouncementChannel, type AnnouncementDeps } from './announcement-flow';
 
 const drafts = new AnnouncementDraftStore();
+const batches = new DraftStore<AnnouncementBatch>();
 
 async function announcementChannel(client: Client, guildId: string, channelId: string): Promise<AnnouncementChannel | null> {
   const channel = await client.channels.fetch(channelId).catch(() => null);
@@ -29,6 +30,7 @@ const warnMissingBanner = (file: string) => (error: unknown) =>
 export function announcementDeps(client: Client): AnnouncementDeps {
   return {
     drafts,
+    batches,
     ownerId: getOwnerDiscordId,
     channel: (guildId, channelId) => announcementChannel(client, guildId, channelId),
     download: url => downloadBanner(url),
