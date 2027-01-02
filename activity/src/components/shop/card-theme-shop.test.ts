@@ -40,12 +40,12 @@ const EMPTY_RENTAL = cosmetic({
 const DESIGN_2026 = cosmetic({
   id: 'card-theme-2026',
   label: 'Design 2026',
-  description: 'Un autre design pour les images de tes commandes (/me, /rl), à toi pour toujours : équipe-le ou retire-le à volonté.',
+  description: 'Un autre design pour les images de tes commandes (/me, /rl) : équipe-le ou retire-le à volonté.',
   price: 750,
   forever: { themeId: '2026', owned: false },
 });
 
-test('config serveur actuelle : une seule carte « Design de carte » avec Design 2026 à 750 RC à vie, sans doublon Bientôt disponible', () => {
+test('config serveur actuelle : une seule carte « Design de carte » avec Design 2026 à 750 RC, sans doublon Bientôt disponible', () => {
   const entries = partitionCosmetics([ROLE_COLOR, EMPTY_RENTAL, DESIGN_2026]);
 
   assert.equal(entries.length, 2);

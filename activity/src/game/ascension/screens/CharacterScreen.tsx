@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { CHARACTERS, DEFAULT_CHARACTER_ID, SKIN_OFFER } from '../../../../../src/features/ascension/characters';
+import { CHARACTERS, DEFAULT_CHARACTER_ID, SKINS, skinOffer } from '../../../../../src/features/ascension/characters';
 import { ClimberPreview } from '../render/ClimberPreview';
 import { ScreenFrame } from './ui';
 
@@ -20,6 +20,8 @@ export function CharacterScreen({ selected, ownedSkinIds, onShop, saving, onPick
           const active = character.id === selected;
           const free = character.id === DEFAULT_CHARACTER_ID;
           const locked = !free && !ownedSkinIds.includes(character.id);
+          const skin = SKINS.find(entry => entry.id === character.id);
+          const offer = skin && skinOffer(skin);
           return (
             <button
               key={character.id}
@@ -37,9 +39,8 @@ export function CharacterScreen({ selected, ownedSkinIds, onShop, saving, onPick
               <ClimberPreview look={character.look} size={152} className="max-w-full object-contain" />
               <span className="text-sm font-black uppercase tracking-wider">{character.name}</span>
               <span className="mt-1 text-center text-xs text-white/75">
-                {locked ? SKIN_OFFER.soon ? 'Bientôt · Boutique' : `Boutique · ${SKIN_OFFER.price} RC à vie` : active ? 'Équipé' : 'Débloqué'}
+                {locked ? !offer || offer.soon ? 'Bientôt · Boutique' : `Boutique · ${offer.price} RC` : active ? 'Équipé' : 'Débloqué'}
                 {free && ' · Gratuit'}
-                {!free && !locked && ' · À vie'}
               </span>
               <span className="mt-2 flex gap-1">
                 {[character.look.jacket, character.look.headColor, character.look.pack].map((color, i) => (

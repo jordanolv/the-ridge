@@ -16,13 +16,14 @@ test('synchro idempotente, personnages actifs uniquement, recréation après sup
   const emojis = store();
   const sync = () => syncAscensionEmojis(emojis, async message => assert.fail(message));
   await sync();
-  assert.deepEqual(emojis.created.sort(), ['asc_aube', 'asc_iron_man']);
+  assert.deepEqual(emojis.created.sort(), ['asc_astronaute', 'asc_aube', 'asc_iron_man']);
   emojis.created.length = 0;
   await sync();
   assert.deepEqual(emojis.created, []);
   emojis.cache.delete('asc_iron_man');
+  emojis.cache.delete('asc_astronaute');
   await sync();
-  assert.deepEqual(emojis.created, ['asc_iron_man']);
+  assert.deepEqual(emojis.created, ['asc_iron_man', 'asc_astronaute']);
 });
 
 test('permission refusée : un seul avertissement, sans bloquer le panneau', async () => {

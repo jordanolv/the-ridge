@@ -85,6 +85,7 @@ Référence de revenu : **paie médiane 237 RC / semaine**, soit ~1 030 / mois.
 | Article | Prix | Durée | Statut |
 |---|---:|---|---|
 | Skin Ascension — Iron Man | 750 | permanent | ✅ validé (Jordan, 31/12/2026) |
+| Skin Ascension — Astronaute | 500 | permanent | ✅ validé (Jordan, 02/01/2027) |
 | Rôle coloré perso | 40 | 30 j | ✅ validé |
 | Pack Sentier — 3 cartes | 15 | consommable | ✅ validé |
 | Pack Falaise — 5 cartes | 25 | consommable | ✅ validé |
@@ -93,6 +94,11 @@ Référence de revenu : **paie médiane 237 RC / semaine**, soit ~1 030 / mois.
 | Design 2026 | 750 | permanent | ✅ validé (Jordan, 29/12/2026) |
 | Emoji perso | 300 | permanent | 🟡 proposé |
 | Le Sommet | 10 000+ | permanent, unique | 🟡 proposé (§7) |
+
+**Libellés : la durée ne s'affiche que pour un article temporaire** (Jordan, 02/01/2027). Un article acheté
+à vie (skin, design) montre son prix et rien d'autre : ni « à vie », ni « permanent », ni « à toi pour
+toujours », que ce soit dans `/shop`, dans la boutique de l'Activity, dans l'annonce de la boutique ou
+dans l'écho d'achat. Une location garde sa durée (« 30 jours », « 1 mois »), un consommable sa quantité.
 
 ### Les packs
 
@@ -281,6 +287,24 @@ design équipé est acheté à vie (`cardThemeAfterPurchase`). À l'expiration d
 Une idée de bannière libre uploadée par le joueur a été écartée : une image arbitraire
 sur une carte publique demande une file de modération, c'est-à-dire une feature, pas
 un article.
+
+### Les skins Ascension
+
+Purement cosmétiques : ni la hitbox ni le moteur ne changent, le classement reste équitable. Chaque skin
+est une entrée de `SKINS` (`src/shared/ascension/skins.ts` : id, prix, article de boutique) et devient un
+article `cosmetics` ; le rendu Canvas 2D (face, dos en grimpe, buste des classements) vit dans un fichier
+par tenue (`iron-man-sprite.ts`, `astronaut-sprite.ts`), branché par `outfit` dans `climber-sprite.ts`.
+
+| Skin | Article | Prix |
+|---|---|---:|
+| Iron Man | `ascension-skin` | 750 |
+| Astronaute | `ascension-skin-astronaute` | 500 |
+
+L'id de l'article d'Iron Man reste `ascension-skin` : reçus et annonces déjà enregistrés s'y réfèrent.
+Comme un design à vie, le débit, le droit (`profil.ownedAscensionSkins`) et le reçu `shop:<requestId>`
+s'écrivent dans **une seule** mise à jour refusée si le droit existe déjà
+(`UserService.buyAscensionSkinForever`). Un skin acheté s'équipe dans Ascension → Personnage. Un nouveau
+skin est annoncé 24 h dans le salon du Refuge ; deux skins annoncés ensemble partagent une seule image.
 
 ---
 

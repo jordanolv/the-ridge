@@ -1,5 +1,5 @@
 import type { SpriteContext } from './sprite-context';
-type Point = [number, number];
+import { dot, kneeFor, roundRect, segment, type OutfitBackPose, type Point } from './sprite-primitives';
 
 const RED = '#c81d28';
 const RED_HI = '#ea3844';
@@ -10,33 +10,6 @@ const GOLD_DK = '#b37d18';
 const DARK = '#24181e';
 const CYAN = '#46f3ff';
 const CYAN_CORE = '#dcfdff';
-
-function roundRect(ctx: SpriteContext, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-}
-
-function dot(ctx: SpriteContext, [x, y]: Point, r: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function segment(ctx: SpriteContext, a: Point, b: Point, width: number, color: string): void {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  ctx.moveTo(a[0], a[1]);
-  ctx.lineTo(b[0], b[1]);
-  ctx.stroke();
-}
-
-function kneeFor(from: Point, to: Point, bend: number): Point {
-  const dx = to[0] - from[0];
-  const dy = to[1] - from[1];
-  return [(from[0] + to[0]) / 2 - dy * bend, (from[1] + to[1]) / 2 + dx * bend];
-}
 
 function rotatedPlate(ctx: SpriteContext, a: Point, b: Point, w: number, hRatio: number, color: string, highlight: string | null, r: number): void {
   const dx = b[0] - a[0];
@@ -361,19 +334,6 @@ function drawHelmetBack(ctx: SpriteContext, cx: number, cy: number): void {
   ctx.restore();
 }
 
-export interface IronManBackPose {
-  shoulderY: number;
-  hipY: number;
-  headY: number;
-  handL: Point;
-  handR: Point;
-  footL: Point;
-  footR: Point;
-  legBend: number;
-  time: number;
-  airborne: boolean;
-}
-
 export function drawIronManFront(ctx: SpriteContext, time: number): void {
   const breathe = Math.sin(time * 2.2) * 0.4;
   const shoulderY = 14 + breathe * 0.3;
@@ -536,7 +496,7 @@ export function drawIronManFront(ctx: SpriteContext, time: number): void {
   drawHelmetFront(ctx, 0, headY);
 }
 
-export function drawIronManBack(ctx: SpriteContext, pose: IronManBackPose): void {
+export function drawIronManBack(ctx: SpriteContext, pose: OutfitBackPose): void {
   const { shoulderY, hipY, headY, handL, handR, footL, footR, legBend, time, airborne } = pose;
   const jetLen = airborne ? 9.5 + Math.sin(time * 20) * 1.6 : 4.2 + Math.sin(time * 12) * 0.7;
   drawThrusterJet(ctx, footL[0], footL[1] + 1.8, jetLen, 1.9);

@@ -1,4 +1,4 @@
-import { IRON_MAN_SKIN, SKIN_OFFER } from '../../shared/ascension/skins';
+import { SKINS, skinOffer } from '../../shared/ascension/skins';
 import { listPaidThemes } from '../user/services/profile-card/engine/themes';
 import { customEmoji } from '../../shared/discord/custom-emojis';
 
@@ -83,12 +83,12 @@ export const SHOP_ITEMS: ShopItem[] = [
     description: '5 cartes, la dernière Épique ou Légendaire garantie.',
     price: 45,
   },
-  {
-    ...SKIN_OFFER,
+  ...SKINS.map((skin): ShopItem => ({
+    ...skinOffer(skin),
     category: 'cosmetics',
-    emoji: '🧗',
-    ascensionSkin: IRON_MAN_SKIN.id,
-  },
+    emoji: skin.emoji,
+    ascensionSkin: skin.id,
+  })),
   {
     id: 'profile-theme',
     category: 'cosmetics',
@@ -115,7 +115,7 @@ function permanentThemeItems(): ShopItem[] {
       category: 'cosmetics',
       label: `Design ${theme.label}`,
       emoji: '🪪',
-      description: 'Un autre design pour les images de tes commandes (/me, /rl), à toi pour toujours : équipe-le ou retire-le à volonté.',
+      description: 'Un autre design pour les images de tes commandes (/me, /rl) : équipe-le ou retire-le à volonté.',
       price: PERMANENT_CARD_THEME_PRICES[theme.id],
       cardTheme: theme.id,
     }));

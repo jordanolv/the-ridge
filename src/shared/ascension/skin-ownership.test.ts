@@ -10,19 +10,20 @@ import { levelFor } from '../../features/ascension/game/level';
 import UserModel from '../../features/user/models/user.model';
 import { UserService } from '../../features/user/services/user.service';
 import { BotEventBus } from '../events/bot-event-bus';
+import { skinOwnership } from './skin-ownership';
 
 const player = { id: 'alice', displayName: 'Alice' };
 
 test('le menu conserve les droits à vie et corrige les anciens profils', async t => {
   let stored = 'givre';
-  const owned = ['iron-man', 'givre'];
+  const owned = ['astronaute', 'iron-man', 'givre'];
   t.mock.method(profiles, 'characterOf', async () => stored);
   t.mock.method(profiles, 'resetIfEquipped', async () => { stored = 'aube'; });
   t.mock.method(UserService, 'ownedAscensionSkins', async () => owned);
   t.mock.method(records, 'find', async () => null);
   t.mock.method(records, 'countRanked', async () => 0);
   const menu = await AscensionService.menu(player);
-  assert.deepEqual(menu.ownedSkinIds, ['iron-man']);
+  assert.deepEqual(menu.ownedSkinIds, ['iron-man', 'astronaute']);
   assert.equal(menu.characterId, 'aube');
   assert.equal(stored, 'aube');
   stored = 'iron-man';
@@ -56,4 +57,12 @@ test('le débit, le reçu et la possession du skin sont écrits ensemble, sans t
     { discordId: 'alice', 'profil.money': { $gte: 7 }, 'profil.ownedAscensionSkins': { $ne: 'test' } },
     { $inc: { 'profil.money': -7 }, $addToSet: { 'profil.ownedAscensionSkins': 'test', debitReceipts: 'shop:essai' } },
   ]);
+});
+
+test('l’Astronaute s’achète à 500 RC seulement, avec la même écriture atomique', async t => {
+  const buy = t.mock.method(UserService, 'buyAscensionSkinForever', async () => 'bought' as const);
+  assert.throws(() => skinOwnership.buyForever('alice', 'astronaute', 750, 'shop:faux'), /indisponible/);
+  assert.throws(() => skinOwnership.buyForever('alice', 'inconnu', 500, 'shop:faux'), /indisponible/);
+  assert.equal(await skinOwnership.buyForever('alice', 'astronaute', 500, 'shop:astro'), 'bought');
+  assert.deepEqual(buy.mock.calls.map(call => call.arguments), [['alice', 'astronaute', 500, 'shop:astro']]);
 });

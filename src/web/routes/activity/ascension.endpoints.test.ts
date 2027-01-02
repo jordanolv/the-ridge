@@ -66,4 +66,9 @@ test('équipement réservé à Aube et aux skins achetés à vie', async t => {
   assert.equal(stored, 'iron-man');
   assert.equal(await equip('aube'), 200);
   assert.equal(await equip('iron-man'), 200);
+  assert.equal(await equip('astronaute'), 403);
+  assert.equal(stored, 'iron-man');
+  owned.push('astronaute');
+  assert.equal(await equip('astronaute'), 200);
+  assert.equal(stored, 'astronaute');
 });
