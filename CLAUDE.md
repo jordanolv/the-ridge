@@ -760,6 +760,11 @@ chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour d
 préremplis (`services/announcement-templates.ts` : Expédition, Photos TCG, Ascension, Message libre), texte modifiable dans
 une modale, aperçu éphémère (bouton désactivé) puis **Publier / Modifier le texte / Annuler**. Rien ne part sans « Publier ».
 
+- **Les 3 annonces** (`modele: les-3`, `services/announcement-batch.ts`) : sans modale, un aperçu éphémère groupé des trois
+  modèles (textes, bannières et boutons des modèles ; `bouton` et `banniere` ignorés, `sans_banniere` respecté) puis
+  **Publier les 3 / Annuler**. Envoi dans l'ordre, un nonce par annonce (`annonce-<lot>-<rang>`) ; chaque annonce
+  partie est notée dans le lot : après un échec, le lot est rendu et « Publier les N restantes » n'envoie que les manquantes.
+
 - Brouillon en mémoire (`AnnouncementDraftStore`, 30 min, perdu au redémarrage), réservé à son auteur. « Publier » retire
   le brouillon avant l'envoi (double clic = un message) et envoie avec `nonce` + `enforceNonce` ; un échec le rend tel quel.
 - Toujours `allowedMentions: { parse: [] }` : une mention écrite s'affiche sans notifier, l'aperçu le signale.

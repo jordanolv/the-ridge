@@ -27,19 +27,30 @@ export interface AnnouncementDraft {
 
 export type NewAnnouncementDraft = Omit<AnnouncementDraft, 'id' | 'expiresAt' | 'notes'>;
 
-export class AnnouncementDraftStore {
-  private readonly drafts = new Map<string, AnnouncementDraft>();
+export interface AnnouncementBatch {
+  id: string;
+  userId: string;
+  guildId: string;
+  channelId: string;
+  items: AnnouncementDraft[];
+  publishedUrls: (string | null)[];
+  notes: string[];
+  expiresAt: number;
+}
+
+export class DraftStore<T extends { id: string; expiresAt: number }> {
+  private readonly drafts = new Map<string, T>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  create(input: NewAnnouncementDraft): AnnouncementDraft {
+  add(input: Omit<T, 'id' | 'expiresAt'>): T {
     this.sweep();
-    const draft: AnnouncementDraft = { ...input, id: randomBytes(9).toString('base64url'), notes: [], expiresAt: this.now() + ANNOUNCEMENT_DRAFT_TTL_MS };
+    const draft = { ...input, id: randomBytes(9).toString('base64url'), expiresAt: this.now() + ANNOUNCEMENT_DRAFT_TTL_MS } as T;
     this.drafts.set(draft.id, draft);
     return draft;
   }
 
-  get(id: string): AnnouncementDraft | null {
+  get(id: string): T | null {
     const draft = this.drafts.get(id);
     if (!draft) return null;
     if (draft.expiresAt <= this.now()) {
@@ -50,13 +61,13 @@ export class AnnouncementDraftStore {
   }
 
   /** Retire le brouillon avant l'envoi : un double clic sur « Publier » ne trouve plus rien à publier. */
-  take(id: string): AnnouncementDraft | null {
+  take(id: string): T | null {
     const draft = this.get(id);
     if (draft) this.drafts.delete(id);
     return draft;
   }
 
-  restore(draft: AnnouncementDraft): void {
+  restore(draft: T): void {
     this.drafts.set(draft.id, { ...draft, expiresAt: this.now() + ANNOUNCEMENT_DRAFT_TTL_MS });
   }
 
@@ -67,5 +78,11 @@ export class AnnouncementDraftStore {
   private sweep(): void {
     const now = this.now();
     for (const [id, draft] of this.drafts) if (draft.expiresAt <= now) this.drafts.delete(id);
+  }
+}
+
+export class AnnouncementDraftStore extends DraftStore<AnnouncementDraft> {
+  create(input: NewAnnouncementDraft): AnnouncementDraft {
+    return this.add({ ...input, notes: [] });
   }
 }

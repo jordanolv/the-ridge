@@ -23,15 +23,15 @@ export const ANNOUNCEMENT_BODY_MAX = 1800;
 export const ANNOUNCEMENT_BUTTON_LABEL_MAX = 80;
 
 const ACCENT = 0x4db2f0;
-const NO_MENTIONS = { parse: [] as [] };
+export const NO_MENTIONS = { parse: [] as [] };
 const MENTION = /@everyone|@here|<@[!&]?\d+>/;
 
-export type AnnouncementAction = 'modal' | 'publish' | 'edit' | 'cancel';
+export type AnnouncementAction = 'modal' | 'publish' | 'edit' | 'cancel' | 'publish-batch' | 'cancel-batch';
 
 export const announcementCustomId = (action: AnnouncementAction, draftId: string) => `${ANNOUNCEMENT_ID_PREFIX}${action}:${draftId}`;
 
 export function parseAnnouncementCustomId(customId: string): { action: AnnouncementAction; draftId: string } | null {
-  const match = /^annonce:(modal|publish|edit|cancel):([\w-]+)$/.exec(customId);
+  const match = /^annonce:(modal|publish|edit|cancel|publish-batch|cancel-batch):([\w-]+)$/.exec(customId);
   return match ? { action: match[1] as AnnouncementAction, draftId: match[2] } : null;
 }
 
@@ -64,12 +64,12 @@ export function announcementContainer(draft: AnnouncementDraft, banner: PanelFil
   return container;
 }
 
-const files = (banner: PanelFile | null) => (banner ? [{ attachment: banner.data, name: banner.name }] : []);
+export const announcementFiles = (banner: PanelFile | null) => (banner ? [{ attachment: banner.data, name: banner.name }] : []);
 
 export function publicationPayload(draft: AnnouncementDraft, banner: PanelFile | null): MessageCreateOptions {
   return {
     components: [announcementContainer(draft, banner, { preview: false })],
-    files: files(banner),
+    files: announcementFiles(banner),
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: NO_MENTIONS,
     nonce: announcementNonce(draft.id),
@@ -92,7 +92,7 @@ export function previewPayload(draft: AnnouncementDraft, banner: PanelFile | nul
   );
   return {
     components: [new TextDisplayBuilder().setContent(header), announcementContainer(draft, banner, { preview: true }), actions],
-    files: files(banner),
+    files: announcementFiles(banner),
     attachments: [],
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: NO_MENTIONS,

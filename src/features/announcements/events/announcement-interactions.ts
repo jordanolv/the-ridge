@@ -1,7 +1,8 @@
 import { Events, MessageFlags, type ButtonInteraction, type Interaction, type ModalSubmitInteraction } from 'discord.js';
 import { LogService } from '../../../shared/logs/logs.service';
 import { isSilentDiscordError } from '../../../shared/utils/discord-errors';
-import { ANNOUNCEMENT_ID_PREFIX } from '../services/announcement-message';
+import { handleAnnouncementBatchButton } from '../services/announcement-batch';
+import { ANNOUNCEMENT_ID_PREFIX, parseAnnouncementCustomId } from '../services/announcement-message';
 import { handleAnnouncementButton, submitAnnouncementModal } from '../services/announcement-flow';
 import { announcementDeps } from '../services/announcement.runtime';
 
@@ -20,7 +21,8 @@ export default {
     if (!(interaction.isButton() || interaction.isModalSubmit()) || !interaction.customId.startsWith(ANNOUNCEMENT_ID_PREFIX)) return;
     try {
       const deps = announcementDeps(interaction.client);
-      if (interaction.isButton()) await handleAnnouncementButton(interaction, deps);
+      const batchAction = parseAnnouncementCustomId(interaction.customId)?.action.endsWith('-batch');
+      if (interaction.isButton()) await (batchAction ? handleAnnouncementBatchButton : handleAnnouncementButton)(interaction, deps);
       else await submitAnnouncementModal(interaction, deps);
     } catch (error) {
       await reportFailure(interaction, error);

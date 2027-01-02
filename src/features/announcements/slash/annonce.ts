@@ -1,7 +1,8 @@
 import { ChatInputCommandInteraction, InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { ANNOUNCEMENT_BUTTONS } from '../../../shared/announcements/announcement-buttons';
 import { ANNOUNCEMENT_CHANNEL_TYPES, NO_BUTTON, TEMPLATE_BUTTON, startAnnouncement } from '../services/announcement-flow';
-import { ANNOUNCEMENT_TEMPLATE_CHOICES } from '../services/announcement-templates';
+import { startAnnouncementBatch } from '../services/announcement-batch';
+import { ANNOUNCEMENT_BATCH_ID, ANNOUNCEMENT_TEMPLATE_CHOICES } from '../services/announcement-templates';
 import { announcementDeps } from '../services/announcement.runtime';
 
 const BUTTON_CHOICES = [
@@ -17,7 +18,7 @@ export default {
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .setContexts(InteractionContextType.Guild)
     .addStringOption(option =>
-      option.setName('modele').setDescription('Texte prérempli, modifiable avant publication').setRequired(true).addChoices(...ANNOUNCEMENT_TEMPLATE_CHOICES),
+      option.setName('modele').setDescription('Texte prérempli, ou les 3 annonces d’un coup').setRequired(true).addChoices(...ANNOUNCEMENT_TEMPLATE_CHOICES),
     )
     .addChannelOption(option =>
       option.setName('salon').setDescription('Salon où publier').setRequired(true).addChannelTypes(...ANNOUNCEMENT_CHANNEL_TYPES),
@@ -27,6 +28,7 @@ export default {
     .addBooleanOption(option => option.setName('sans_banniere').setDescription('Publier sans aucune bannière')),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    await startAnnouncement(interaction, announcementDeps(interaction.client));
+    const start = interaction.options.getString('modele', true) === ANNOUNCEMENT_BATCH_ID ? startAnnouncementBatch : startAnnouncement;
+    await start(interaction, announcementDeps(interaction.client));
   },
 };

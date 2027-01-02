@@ -133,7 +133,7 @@
         },
         {
           "name": "annonce",
-          "description": "Prépare une annonce (modèle Expédition, Photos TCG, Ascension ou texte libre) avec bannière et bouton, aperçu privé puis publication sans mention",
+          "description": "Prépare une annonce (Expédition, Photos TCG, Ascension, texte libre, ou les 3 d'un coup) avec bannière et bouton, aperçu privé puis publication sans mention",
           "usage": "modele:Expédition salon:#annonces"
         },
         {
