@@ -754,6 +754,29 @@ chaque membre dépose 2 à 3 photos de lui (3 emplacements remplaçables) pour d
   sans image ; illustration 16:9, hors des onze bannières DA), avec le bouton **📸 Upload photo** (`activity:open:photos`)
   qui ouvre *Mon profil → Mes photos* pour qui clique. Aperçu dans ⚙️ Admin → *Aperçus Discord*.
 
+## Annonces (`src/features/announcements/`)
+
+`/annonce modele salon [bouton] [banniere] [sans_banniere]` (Administrator, revérifié à l'exécution) : modèles courts
+préremplis (`services/announcement-templates.ts` : Expédition, Photos TCG, Ascension, Message libre), texte modifiable dans
+une modale, aperçu éphémère (bouton désactivé) puis **Publier / Modifier le texte / Annuler**. Rien ne part sans « Publier ».
+
+- **Les 3 annonces** (`modele: les-3`, `services/announcement-batch.ts`) : sans modale, un aperçu éphémère groupé des trois
+  modèles (textes, bannières et boutons des modèles ; `bouton` et `banniere` ignorés, `sans_banniere` respecté) puis
+  **Publier les 3 / Annuler**. Envoi dans l'ordre, un nonce par annonce (`annonce-<lot>-<rang>`) ; chaque annonce
+  partie est notée dans le lot : après un échec, le lot est rendu et « Publier les N restantes » n'envoie que les manquantes.
+
+- Brouillon en mémoire (`AnnouncementDraftStore`, 30 min, perdu au redémarrage), réservé à son auteur. « Publier » retire
+  le brouillon avant l'envoi (double clic = un message) et envoie avec `nonce` + `enforceNonce` ; un échec le rend tel quel.
+- Toujours `allowedMentions: { parse: [] }` : une mention écrite s'affiche sans notifier, l'aperçu le signale.
+- Boutons : catalogue `src/shared/announcements/announcement-buttons.ts` (vues de l'Activity via `activityLaunchButtonId`,
+  actions du Refuge via `refugeActionButtonId`), testé contre les vues et actions existantes. Expédition =
+  `refuge:action:expedition`, jamais `activity:open:expeditions` (ancienne page Peak Hunters). Pas de fil comme cible :
+  les boutons de l'Activity ne s'y ouvrent pas.
+- Bannières par défaut dans `assets/announcements/` (hors des onze bannières DA), remplaçables par une image jointe à la
+  commande : téléchargée depuis le CDN Discord seulement, 8 Mo au plus, format jugé sur les octets (PNG, JPEG, WebP, GIF).
+  Sans *Joindre des fichiers* dans le salon, l'annonce part sans bannière et la confirmation le dit.
+- `/annonce-photos` reste inchangée.
+
 ## Mon profil (vue Activity `me`)
 
 Ouvert en cliquant sur son pseudo / avatar (barre latérale, barre du haut sur mobile), hors du menu (`menu: false`) et du

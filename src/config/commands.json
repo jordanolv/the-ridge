@@ -132,6 +132,11 @@
           "usage": "publier salon:#jeux"
         },
         {
+          "name": "annonce",
+          "description": "Prépare une annonce (Expédition, Photos TCG, Ascension, texte libre, ou les 3 d'un coup) avec bannière et bouton, aperçu privé puis publication sans mention",
+          "usage": "modele:Expédition salon:#annonces"
+        },
+        {
           "name": "annonce-photos",
           "description": "Publie dans ce salon l'appel aux portraits pour les cartes TCG, avec le bouton qui ouvre Mes photos (propriétaire du bot seulement)",
           "usage": ""
