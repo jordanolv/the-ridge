@@ -127,7 +127,7 @@ function harness(options: {
       burns.push({ userId, amount, reason, requestId });
     },
     async findCommitted(userId, requestId, item) {
-      if (item.cardTheme) return debitReceipts.has(`${userId}:${shopReceipt(requestId)}`) ? { expiresAt: null } : null;
+      if (item.cardTheme || item.ascensionSkin) return debitReceipts.has(`${userId}:${shopReceipt(requestId)}`) ? { expiresAt: null } : null;
       const burned = burns.some(b => b.userId === userId && b.requestId === requestId);
       if (!burned) return null;
       if (!item.durationDays) return { expiresAt: null };
@@ -518,4 +518,53 @@ test('design 2026 à vie : double clic avec la même clé pendant l’achat : un
   assert.equal(h.balance(), 1250);
   assert.deepEqual(h.burns.map(burn => burn.amount), [-750]);
   assert.equal(h.records.get('alice:design-double')?.state, 'completed');
+});
+
+test('skin permanent : un débit, un burn, aucune location même en cas de double achat', async () => {
+  const h = harness({ balance: 100 });
+  h.deps.buyAscensionSkinForever = h.deps.buyCardThemeForever;
+  const item = { ...findItem('ascension-skin')!, price: 7, soon: false };
+  const buy = (requestId: string) => executeShopPurchase(h.deps, { userId: 'alice', item, quantity: 3, requestId });
+  const results = await Promise.all([buy('skin-a'), buy('skin-b')]);
+  assert.equal(results.filter(result => result.ok).length, 1);
+  assert.ok(results.some(result => 'reason' in result && result.reason === 'owned'));
+  await buy('skin-a');
+  assert.equal(h.balance(), 93);
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-7]);
+  assert.equal(h.rentals.size, 0);
+});
+
+test('skin Astronaute : 499 RC ne suffisent pas, 500 RC débités une fois pour le skin astronaute, sans location', async () => {
+  const item = findItem('ascension-skin-astronaute')!;
+  const setup = (balance: number) => {
+    const h = harness({ balance });
+    const bought: string[] = [];
+    h.deps.buyAscensionSkinForever = (userId, skinId, amount, receipt) => {
+      bought.push(`${skinId}:${amount}`);
+      return h.deps.buyCardThemeForever!(userId, skinId, amount, receipt);
+    };
+    const buy = (requestId: string) => executeShopPurchase(h.deps, { userId: 'alice', item, quantity: 2, requestId });
+    return { h, bought, buy };
+  };
+  const poor = setup(499);
+  assert.deepEqual(await poor.buy('astro-poor'), { ok: false, reason: 'funds' });
+  assert.equal(poor.h.balance(), 499);
+  assert.equal(poor.h.burns.length, 0);
+
+  const { h, bought, buy } = setup(1000);
+  assert.equal((await buy('astro-a')).ok, true);
+  assert.deepEqual(await buy('astro-b'), { ok: false, reason: 'owned' });
+  assert.equal(h.balance(), 500);
+  assert.deepEqual(h.burns.map(burn => burn.amount), [-500]);
+  assert.equal(h.rentals.size, 0);
+  assert.deepEqual(bought, ['astronaute:500', 'astronaute:500']);
+});
+
+test('skin annoncé bientôt : refus sans débit, réservation ou livraison', async () => {
+  const h = harness();
+  const item = { ...findItem('ascension-skin')!, soon: true };
+  const result = await executeShopPurchase(h.deps, { userId: 'alice', item, requestId: 'skin-soon' });
+  assert.deepEqual(result, { ok: false, reason: 'soon' });
+  assert.equal(h.balance(), 200);
+  assert.equal(h.records.size + h.burns.length + h.grants.length + h.rentals.size, 0);
 });

@@ -1,5 +1,5 @@
 import { DiscordAPIError, RESTJSONErrorCodes } from 'discord.js';
-import { toComponents, toFiles, type PanelContent, type PanelMessages } from '../../../shared/discord/panel-messages';
+import { toComponents, toFiles, type PanelContent, type PanelMessages, type PanelPostOptions } from '../../../shared/discord/panel-messages';
 import {
   DEFAULT_GAMES_HUB_SETTINGS,
   EMPTY_GAMES_HUB_NAMES,
@@ -59,13 +59,13 @@ const bodyOf = (panel: PanelContent) => JSON.stringify(toComponents(panel).map(c
 const fileNames = (panel: PanelContent) => toFiles(panel).map(file => file.name);
 
 export class FakePanelMessages implements PanelMessages {
-  readonly messages = new Map<string, { channelId: string; body: string; files: string[] }>();
+  readonly messages = new Map<string, { channelId: string; body: string; files: string[]; options?: PanelPostOptions }>();
   readonly log: string[] = [];
   private ids = 0;
 
-  async post(channelId: string, panel: PanelContent) {
+  async post(channelId: string, panel: PanelContent, options?: PanelPostOptions) {
     const id = String(900_000 + ++this.ids);
-    this.messages.set(id, { channelId, body: bodyOf(panel), files: fileNames(panel) });
+    this.messages.set(id, { channelId, body: bodyOf(panel), files: fileNames(panel), options });
     this.log.push(`post:${channelId}`);
     return id;
   }

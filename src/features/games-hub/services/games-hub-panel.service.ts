@@ -151,7 +151,7 @@ export class GamesHubPanelService {
       await this.deps.messages.delete(current.channelId!, current.messageId!);
       await this.deps.config.savePanel(guildId, { ...EMPTY_GAMES_HUB_PANEL });
     }
-    const messageId = await this.deps.messages.post(channelId, panel);
+    const messageId = await this.deps.messages.post(channelId, panel, { allowedMentions: { parse: [] } });
     await this.deps.config.savePanel(guildId, { channelId, messageId, signature });
     return moved ? 'moved' : 'created';
   }

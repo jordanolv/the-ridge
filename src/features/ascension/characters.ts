@@ -1,36 +1,21 @@
-export type Headwear = 'helmet' | 'beanie' | 'hood' | 'cap';
-export type Accessory = 'goggles' | 'scarf' | 'beard' | 'none';
+import { DEFAULT_CHARACTER_ID, SKINS, type AscensionCharacter } from '../../shared/ascension/skins';
 
-export interface ClimberLook {
-  jacket: string;
-  jacketShade: string;
-  pants: string;
-  boots: string;
-  pack: string;
-  headwear: Headwear;
-  headColor: string;
-  rope: string;
-  skin: string;
-  hair: string;
-  accessory: Accessory;
-  accent: string;
-}
-
-export interface AscensionCharacter {
-  id: string;
-  name: string;
-  motto: string;
-  look: ClimberLook;
-}
+export * from '../../shared/ascension/skins';
 
 /** Purement cosmétiques : le personnage ne change rien à la grimpe, le classement reste équitable. */
 export const CHARACTERS: readonly AscensionCharacter[] = [
   {
-    id: 'aube',
+    id: DEFAULT_CHARACTER_ID,
     name: 'Aube',
     motto: 'Toujours partie avant le lever du jour.',
     look: { jacket: '#f2843a', jacketShade: '#c0601f', pants: '#2b3350', boots: '#3a2a20', pack: '#24305e', headwear: 'helmet', headColor: '#f4f1ea', rope: '#67e8f9', skin: '#f1c7a1', hair: '#6b3b1f', accessory: 'none', accent: '#ffd27a' },
   },
+  ...SKINS,
+];
+
+export const leaderboardCharacter = (id: string) => CHARACTERS.find(character => character.id === id) ?? CHARACTERS[0];
+
+export const LEGACY_CHARACTERS: readonly AscensionCharacter[] = [
   {
     id: 'givre',
     name: 'Givre',
@@ -63,6 +48,5 @@ export const CHARACTERS: readonly AscensionCharacter[] = [
   },
 ];
 
-export const DEFAULT_CHARACTER_ID = CHARACTERS[0].id;
-
-export const characterById = (id: unknown) => CHARACTERS.find(character => character.id === id) ?? null;
+const historicalCharacters = [...CHARACTERS, ...LEGACY_CHARACTERS];
+export const characterById = (id: unknown) => historicalCharacters.find(character => character.id === id) ?? null;

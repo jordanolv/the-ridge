@@ -164,12 +164,32 @@ export class UserService {
   }
 
   static async buyCardThemeForever(discordId: string, themeId: string, amount: number, receipt: string): Promise<'bought' | 'owned' | 'funds'> {
+    return this.buyCosmeticForever(discordId, 'profil.ownedCardThemes', themeId, amount, receipt);
+  }
+
+  static async buyAscensionSkinForever(discordId: string, skinId: string, amount: number, receipt: string) {
+    return this.buyCosmeticForever(discordId, 'profil.ownedAscensionSkins', skinId, amount, receipt);
+  }
+
+  private static async buyCosmeticForever(
+    discordId: string,
+    field: 'profil.ownedCardThemes' | 'profil.ownedAscensionSkins',
+    id: string,
+    amount: number,
+    receipt: string,
+  ): Promise<'bought' | 'owned' | 'funds'> {
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Prix permanent invalide');
     const res = await UserModel.updateOne(
-      { discordId, 'profil.money': { $gte: amount }, 'profil.ownedCardThemes': { $ne: themeId } },
-      { $inc: { 'profil.money': -amount }, $addToSet: { 'profil.ownedCardThemes': themeId, debitReceipts: receipt } },
+      { discordId, 'profil.money': { $gte: amount }, [field]: { $ne: id } },
+      { $inc: { 'profil.money': -amount }, $addToSet: { [field]: id, debitReceipts: receipt } },
     );
     if (res.modifiedCount === 1) return 'bought';
-    return (await this.ownedCardThemes(discordId)).includes(themeId) ? 'owned' : 'funds';
+    return (await UserModel.exists({ discordId, [field]: id })) ? 'owned' : 'funds';
+  }
+
+  static async ownedAscensionSkins(discordId: string): Promise<string[]> {
+    const user = await UserModel.findOne({ discordId }, { 'profil.ownedAscensionSkins': 1 }).lean();
+    return user?.profil?.ownedAscensionSkins ?? [];
   }
 
   static async ownedCardThemes(discordId: string): Promise<string[]> {

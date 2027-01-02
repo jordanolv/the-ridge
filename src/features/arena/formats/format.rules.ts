@@ -113,7 +113,7 @@ function checkPhase(phase: PhaseConfig, entrants: number, last: boolean): string
 
 export function validateFormat(raw: unknown, size: number): FormatCheck {
   if (!isRecord(raw) || !Array.isArray(raw.phases)) return invalid('Format manquant.');
-  if (!isInteger(size, MIN_ENTRANTS, MAX_ENTRANTS)) return invalid(`Entre ${MIN_ENTRANTS} et ${MAX_ENTRANTS} participants.`);
+  if (!isInteger(size, 2, MAX_ENTRANTS)) return invalid(`Entre 2 et ${MAX_ENTRANTS} participants.`);
   if (raw.phases.length === 0 || raw.phases.length > MAX_PHASES) return invalid(`Entre 1 et ${MAX_PHASES} phases.`);
   const phases = raw.phases.map(parsePhase);
   if (phases.some(phase => phase === null)) return invalid('Une phase est mal réglée.');
@@ -192,4 +192,16 @@ export function fitFormat(format: FormatConfig, size: number): FormatConfig {
     return phase;
   });
   return { ...format, phases };
+}
+
+export function formatForDraw(format: FormatConfig, size: number): FormatConfig {
+  if (validateFormat(format, size).ok) return format;
+  if (size >= MIN_ENTRANTS) {
+    const fitted = fitFormat(format, size);
+    if (validateFormat(fitted, size).ok) return fitted;
+  }
+  const last = format.phases[format.phases.length - 1];
+  const finals = { ...format, phases: [last] };
+  if (validateFormat(finals, size).ok) return finals;
+  return { ...format, phases: [{ kind: 'single-elimination', bestOf: last.bestOf, finalBestOf: last.bestOf }] };
 }

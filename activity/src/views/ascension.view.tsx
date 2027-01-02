@@ -7,6 +7,6 @@ import { defineView } from './view';
 export default defineView(
   meta,
   MountainSnow,
-  ({ session, home, params, navigate, guardLeave }) => <Ascension session={session} me={home.user} params={params} guardLeave={guardLeave} onQuit={() => navigate(HOME_VIEW_ID)} />,
+  ({ session, home, params, navigate, guardLeave }) => <Ascension session={session} me={home.user} params={params} guardLeave={guardLeave} onShop={() => navigate('shop', { section: 'cosmetics' })} onQuit={() => navigate(HOME_VIEW_ID)} />,
   { fullscreen: true },
 );

@@ -1,3 +1,4 @@
+import { skinOwnership } from '../../../shared/ascension/skin-ownership';
 import { ButtonInteraction, MessageFlags, ModalSubmitInteraction, StringSelectMenuInteraction } from 'discord.js';
 import { PACK_WEEKLY_BUDGET, clampQuantity, colorVariantId, findCategory, findItem, findVariant, parseHex, type ShopCategoryId } from '../catalog';
 import { ShopService, type PurchaseFailure } from '../services/shop.service';
@@ -23,7 +24,7 @@ const failureMessage = (reason: PurchaseFailure): string => ({
   variant: "❌ Choisis une couleur avant d'acheter.",
   funds: '❌ Solde insuffisant — un autre achat est peut-être passé avant celui-ci.',
   grant: '❌ La livraison a échoué, tu as été remboursé. Préviens un admin si ça se reproduit.',
-  owned: "✅ Ce design est déjà à toi, rien n'a été débité : équipe-le dans l'inventaire de l'Activity (🎒).",
+  owned: "✅ Cet article est déjà à toi, rien n'a été débité.",
 })[reason];
 
 type ShopInteraction = ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction;
@@ -53,7 +54,7 @@ async function showItem(
   if (!item) return showCatalog(interaction);
   if (interaction.isModalSubmit() && !interaction.isFromMessage()) return;
 
-  const [balance, owned] = await Promise.all([ShopService.getBalance(interaction.user.id), ShopService.ownedCardThemes(interaction.user.id)]);
+  const [balance, owned] = await Promise.all([ShopService.getBalance(interaction.user.id), item.ascensionSkin ? skinOwnership.ownedIds(interaction.user.id) : ShopService.ownedCardThemes(interaction.user.id)]);
   const variant = variantId ? findVariant(item, variantId) : undefined;
 
   await interaction.update({

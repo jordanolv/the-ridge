@@ -72,6 +72,11 @@ function advancingFrom(config: PhaseConfig, entrants: number, last: boolean): nu
   return 1;
 }
 
+export function podiumSize({ format, size }: { format: FormatConfig; size: number }): number {
+  const finalists = format.phases.reduce((entrants, phase, index) => advancingFrom(phase, entrants, index === format.phases.length - 1), size);
+  return Math.min(4, finalists);
+}
+
 export function planFormat(format: FormatConfig, size: number): PhasePlan[] {
   const plans: PhasePlan[] = [];
   let entrants = size;

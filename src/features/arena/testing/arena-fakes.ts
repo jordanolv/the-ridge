@@ -106,5 +106,5 @@ export interface KickoffLaunch {
 
 export function kickoffLaunch({ startsAt, gameSeconds = 150, rewards = DEFAULT_REWARDS, ...config }: KickoffLaunch): ArenaLaunchInput<KickoffSettings> {
   const { size, matchHours, format } = legacyStructure({ format: 'swiss', config: { bracketSize: 16, ...config } });
-  return { startsAt, size, matchHours, format, settings: { gameSeconds }, rewards };
+  return { startsAt, size, fillBots: true, matchHours, format, settings: { gameSeconds }, rewards };
 }

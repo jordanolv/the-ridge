@@ -23,6 +23,8 @@ import type {
   ShopSummary,
   ShopVariantInfo,
 } from '../../../src/features/activity/activity.types';
+import { SKINS } from '../../../src/shared/ascension/skins';
+import { ClimberPreview } from '../game/ascension/render/ClimberPreview';
 import { Logo } from '../components/Logo';
 import { CardThemePreview } from '../components/shop/CardThemePreview';
 import { partitionCosmetics, type CardThemeGroup } from '../components/shop/card-theme-shop';
@@ -61,7 +63,6 @@ function normalizeHex(input: string): string | null {
 }
 
 function quantityText(item: ShopItemInfo, qty: number): string {
-  if (item.forever) return 'À vie';
   if (!item.durationDays) return `×${qty}`;
   const months = Math.round((item.durationDays * qty) / 30);
   return months <= 1 ? '1 mois' : `${months} mois`;
@@ -84,7 +85,7 @@ function failureMessage(reason: ShopBuyFailureReason, packLimit: number, currenc
     case 'busy':
       return 'Cet achat est déjà en cours de traitement. Patiente un instant puis réessaie.';
     case 'owned':
-      return 'Ce design est déjà à toi, rien n’a été débité : équipe-le depuis ton inventaire.';
+      return 'Cet article est déjà à toi, rien n’a été débité.';
     default:
       return 'Article introuvable.';
   }
@@ -467,6 +468,42 @@ function ColorRoleCard({
   );
 }
 
+function AscensionSkinCard({ item, shop, navigate, onRequestBuy }: {
+  item: ShopItemInfo;
+  shop: ShopSummary;
+  navigate: Navigate;
+  onRequestBuy: (pending: PendingPurchase) => void;
+}) {
+  const { currencySymbol } = useBranding();
+  const owned = item.ascensionSkin?.owned;
+  const skin = SKINS.find(entry => entry.id === item.ascensionSkin?.id);
+  const missing = item.price - shop.wallet.balance;
+  const label = owned ? 'Ouvrir Ascension' : item.soon ? 'Bientôt disponible' : !shop.open ? 'Boutique fermée'
+    : missing > 0 ? `Manque ${formatNumber(missing)} ${currencySymbol}` : `Acheter · ${formatNumber(item.price)} ${currencySymbol}`;
+  return (
+    <Card className="flex flex-col gap-4">
+      <div data-testid="ascension-skin" className="flex flex-1 flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-lg font-black tracking-tight">{item.label}</h3>
+          {owned && <Badge className="shrink-0 border-amber-300/25 bg-amber-300/10 text-amber-200">Possédé</Badge>}
+        </div>
+        {skin && (
+          <div className="flex flex-1 items-center justify-center rounded-xl"
+            style={{ backgroundImage: `radial-gradient(circle, ${skin.look.jacket}26, color-mix(in oklab, var(--color-night-950) 60%, transparent))` }}>
+            <ClimberPreview look={skin.look} size={172} />
+          </div>
+        )}
+        <p className="text-sm text-white/70">{item.description}</p>
+        <button type="button" disabled={!owned && (item.soon || !shop.open || missing > 0)}
+          onClick={() => owned ? navigate('ascension') : onRequestBuy({ item, quantity: 1, requestId: crypto.randomUUID() })}
+          className="w-full rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet py-2.5 text-sm font-bold text-night-950 disabled:bg-white/10 disabled:bg-none disabled:text-white/65">
+          {label}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
 function VariantCosmeticCard({
   item,
   shop,
@@ -652,7 +689,7 @@ function CardThemeCard({
               {group.title}
             </h3>
             {selected.kind === 'forever' && selected.owned && (
-              <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">À toi pour toujours</Badge>
+              <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">Possédé</Badge>
             )}
             {selected.kind === 'rental' && selected.activeExpiresAt && (
               <Badge className="border-emerald-400/30 bg-emerald-400/10 text-emerald-200">
@@ -664,7 +701,7 @@ function CardThemeCard({
         </div>
         <Badge className="shrink-0 text-white/80">
           {selected.kind === 'forever'
-            ? `${formatNumber(selected.price)} ${currencySymbol} · à vie`
+            ? `${formatNumber(selected.price)} ${currencySymbol}`
             : `${formatNumber(selected.price)} ${currencySymbol} / ${selected.durationDays} j`}
         </Badge>
       </div>
@@ -692,9 +729,7 @@ function CardThemeCard({
             >
               <span className="h-3 w-3 rounded-full border border-white/30" style={{ backgroundColor: offer.color }} />
               <span>{offer.label}</span>
-              <span className="text-[11px] font-medium text-white/55">
-                {offer.kind === 'forever' ? 'À vie' : `${offer.durationDays} j`}
-              </span>
+              {offer.kind === 'rental' && <span className="text-[11px] font-medium text-white/55">{offer.durationDays} j</span>}
               {ownedOrActive && <CheckCircle2 size={13} className="text-emerald-300" />}
             </button>
           );
@@ -743,7 +778,7 @@ function CardThemeCard({
               : insufficientFunds
                 ? `Manque ${formatNumber(total - shop.wallet.balance)} ${currencySymbol}`
                 : selected.kind === 'forever'
-                  ? `Acheter à vie — ${formatNumber(selected.price)} ${currencySymbol}`
+                  ? `Acheter — ${formatNumber(selected.price)} ${currencySymbol}`
                   : `Acheter (${quantityText(selected.item, quantity)}) — ${formatNumber(total)} ${currencySymbol}`}
           </button>
         )}
@@ -816,11 +851,13 @@ function ConfirmPurchaseModal({
               </dd>
             </div>
           )}
-          <div className="flex items-center justify-between gap-2">
-            <dt className="text-white/55">{pending.item.durationDays || pending.item.forever ? 'Durée' : 'Quantité'}</dt>
-            <dd className="font-semibold">{quantityText(pending.item, pending.quantity)}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+          {!pending.item.forever && !pending.item.ascensionSkin && (
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-white/55">{pending.item.durationDays ? 'Durée' : 'Quantité'}</dt>
+              <dd className="font-semibold">{quantityText(pending.item, pending.quantity)}</dd>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2 border-white/10 not-first:border-t not-first:pt-2.5">
             <dt className="text-white/55">Coût total</dt>
             <dd className="text-base font-black text-amber-300">{formatNumber(total)} {currencySymbol}</dd>
           </div>
@@ -875,7 +912,8 @@ function PurchaseReceiptBanner({
   const { currencySymbol } = useBranding();
   const hasInventoryView = useMemo(() => VIEWS.some(view => view.id === 'inventory'), []);
   const isPack = receipt.packTier !== null;
-  const isCardTheme = receipt.itemId === 'profile-theme' || receipt.forever;
+  const isSkin = Boolean(receipt.ascensionSkin);
+  const isCardTheme = receipt.itemId === 'profile-theme' || (receipt.forever && !isSkin);
 
   return (
     <Card className="border-emerald-400/30 bg-emerald-400/[0.08]">
@@ -891,7 +929,6 @@ function PurchaseReceiptBanner({
             <p className="mt-1 text-sm text-emerald-200/80">
               {formatNumber(receipt.total)} {currencySymbol} débités · Solde actuel : {formatNumber(receipt.wallet.balance)} {currencySymbol}
               {receipt.expiresAt ? ` · Actif jusqu’au ${formatDate(receipt.expiresAt)}` : ''}
-              {receipt.forever ? ' · À toi pour toujours' : ''}
             </p>
             {isCardTheme && (
               <p className="mt-1 text-xs text-white/60">
@@ -899,7 +936,8 @@ function PurchaseReceiptBanner({
                 <span className="font-mono">/rl</span>.
               </p>
             )}
-            {!isPack && !isCardTheme && !hasInventoryView && (
+            {isSkin && <p className="mt-1 text-xs text-white/60">Équipe ton skin dans Ascension → Personnage.</p>}
+            {!isPack && !isSkin && !isCardTheme && !hasInventoryView && (
               <p className="mt-1 text-xs text-white/60">
                 Retrouve tes cosmétiques actifs dans <span className="font-mono">/me</span> (onglet Inventaire).
               </p>
@@ -917,14 +955,14 @@ function PurchaseReceiptBanner({
               <Package size={16} />
               Ouvrir mes packs
             </button>
-          ) : hasInventoryView ? (
+          ) : isSkin || hasInventoryView ? (
             <button
               type="button"
-              onClick={() => navigate('inventory')}
+              onClick={() => navigate(isSkin ? 'ascension' : 'inventory')}
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-glow-cyan to-glow-violet px-4 py-2 text-sm font-bold text-night-950 transition hover:brightness-110"
             >
               <Backpack size={16} />
-              {isCardTheme ? 'Équiper dans l’inventaire' : 'Voir mon inventaire'}
+              {isSkin ? 'Ouvrir Ascension' : isCardTheme ? 'Équiper dans l’inventaire' : 'Voir mon inventaire'}
             </button>
           ) : (
             <button
@@ -1085,6 +1123,9 @@ export function Shop({
             if (item.packTier) {
               return { ...item, ownedPacks: result.packStock[item.packTier] };
             }
+            if (item.id === result.itemId && item.ascensionSkin) {
+              return { ...item, ascensionSkin: { ...item.ascensionSkin, owned: true } };
+            }
             if (item.id === result.itemId && item.forever) {
               return { ...item, forever: { ...item.forever, owned: true } };
             }
@@ -1201,6 +1242,8 @@ export function Shop({
                 navigate={navigate}
                 onRequestBuy={setPending}
               />
+            ) : entry.item.ascensionSkin ? (
+              <AscensionSkinCard key={entry.item.id} item={entry.item} shop={shop} navigate={navigate} onRequestBuy={setPending} />
             ) : entry.item.colorPicker ? (
               <ColorRoleCard key={entry.item.id} item={entry.item} shop={shop} user={user} delay={100 + index * 60} onRequestBuy={setPending} />
             ) : (

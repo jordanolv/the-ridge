@@ -20,6 +20,7 @@ import {
   SHOP_CATEGORIES,
   SHOP_ITEMS,
 } from './catalog';
+import { ASTRONAUT_SKIN, skinOffer } from '../../shared/ascension/skins';
 
 test('la quantité reste entre 1 et le plafond', () => {
   assert.equal(clampQuantity(0), 1);
@@ -127,4 +128,27 @@ test('le design équipé survit à une location tant qu’il est loué ou achet�
   assert.equal(cardThemeAfterPurchase('aurore', 'aurore'), 'aurore');
   assert.equal(cardThemeAfterPurchase('crepuscule', 'aurore'), null);
   assert.equal(cardThemeAfterPurchase('2026', 'aurore', ['2026']), '2026');
+});
+
+test('Iron Man à 750 RC et Astronaute à 500 RC, achetés une fois, masqués si aucun prix valide', () => {
+  const skins = SHOP_ITEMS.filter(item => item.ascensionSkin);
+  assert.deepEqual(skins.map(skin => [skin.id, skin.ascensionSkin, skin.price]), [
+    ['ascension-skin', 'iron-man', 750],
+    ['ascension-skin-astronaute', 'astronaute', 500],
+  ]);
+  for (const skin of skins) {
+    assert.equal(skin.category, 'cosmetics');
+    assert.equal(skin.durationDays, undefined);
+    assert.equal(skin.variants, undefined);
+    assert.equal(skin.soon, false);
+    assert.doesNotMatch(skin.description, /à vie|permanent|toujours/i);
+  }
+  assert.equal(skinOffer({ ...ASTRONAUT_SKIN, price: null }).soon, true);
+  assert.equal(skinOffer({ ...ASTRONAUT_SKIN, price: 0 }).soon, true);
+});
+
+test('un article acheté à vie ne précise pas de durée dans sa description', () => {
+  for (const item of SHOP_ITEMS.filter(entry => entry.cardTheme || entry.ascensionSkin)) {
+    assert.doesNotMatch(item.description, /à vie|permanent|toujours/i, item.id);
+  }
 });

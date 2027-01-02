@@ -1,3 +1,4 @@
+import { SKINS, skinOffer } from '../../../src/shared/ascension/skins';
 import type {
   ChangelogSummary,
   CollectionMountain,
@@ -13,6 +14,7 @@ import type {
   PartiesSummary,
   PartyCard,
   ShopBuyResult,
+  ShopItemInfo,
   ShopSummary,
   ShowCard,
   StatScope,
@@ -575,6 +577,19 @@ const sampleShopState: ShopSummary = {
       },
       forever: null,
     },
+    ...SKINS.map((skin): ShopItemInfo => ({
+      ...skinOffer(skin),
+      category: 'cosmetics',
+      durationDays: null,
+      packTier: null,
+      packCards: null,
+      ownedPacks: null,
+      colorPicker: false,
+      variants: [],
+      activeRental: null,
+      forever: null,
+      ascensionSkin: { id: skin.id, owned: false },
+    })),
     {
       id: 'profile-theme',
       category: 'cosmetics',
@@ -595,7 +610,7 @@ const sampleShopState: ShopSummary = {
       id: 'card-theme-2026',
       category: 'cosmetics',
       label: 'Design 2026',
-      description: 'Un autre design pour les images de tes commandes (/me, /rl), à toi pour toujours : équipe-le ou retire-le à volonté.',
+      description: 'Un autre design pour les images de tes commandes (/me, /rl) : équipe-le ou retire-le à volonté.',
       price: 750,
       durationDays: null,
       soon: false,
@@ -618,12 +633,14 @@ export function sampleShop(): ShopSummary {
   return structuredClone(sampleShopState);
 }
 
+export const sampleOwnedSkinIds = () => sampleShopState.items.flatMap(item => item.ascensionSkin?.owned ? [item.ascensionSkin.id] : []);
+
 export function sampleBuyShopItem(input: { itemId: string; variantId?: string; quantity?: number }): ShopBuyResult {
   const item = sampleShopState.items.find(candidate => candidate.id === input.itemId);
   if (!item) return { ok: false, reason: 'item' };
   if (item.soon) return { ok: false, reason: 'soon' };
-  if (item.forever?.owned) return { ok: false, reason: 'owned', wallet: structuredClone(sampleShopState.wallet) };
-  const qty = item.forever ? 1 : Math.min(sampleShopState.maxQuantity, Math.max(1, Math.trunc(input.quantity ?? 1)));
+  if (item.forever?.owned || item.ascensionSkin?.owned) return { ok: false, reason: 'owned', wallet: structuredClone(sampleShopState.wallet) };
+  const qty = item.forever || item.ascensionSkin ? 1 : Math.min(sampleShopState.maxQuantity, Math.max(1, Math.trunc(input.quantity ?? 1)));
   const total = item.price * qty;
 
   if ((item.colorPicker || item.variants.length > 0) && !input.variantId) {
@@ -656,6 +673,7 @@ export function sampleBuyShopItem(input: { itemId: string; variantId?: string; q
     item.activeRental = { variantId: input.variantId ?? null, variantLabel, expiresAt };
   }
   if (item.forever) item.forever.owned = true;
+  if (item.ascensionSkin) item.ascensionSkin.owned = true;
 
   return {
     ok: true,
@@ -668,7 +686,8 @@ export function sampleBuyShopItem(input: { itemId: string; variantId?: string; q
     quantity: qty,
     total,
     expiresAt,
-    forever: item.forever !== null,
+    forever: Boolean(item.forever || item.ascensionSkin),
+    ascensionSkin: item.ascensionSkin?.id,
     packTier: item.packTier,
     wallet: structuredClone(sampleShopState.wallet),
     packStock: { ...sampleShopState.packStock },

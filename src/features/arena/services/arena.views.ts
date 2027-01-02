@@ -5,6 +5,7 @@ import { rc } from '../../../shared/economy/currency';
 import type { ArenaAnnouncement, ArenaEditionRecord } from '../arena.ports';
 import type { AnyDiscipline } from '../discipline';
 import { describeFormat } from '../formats/format.rules';
+import { podiumSize } from '../formats/phases';
 import { placements } from '../formats/tournament';
 import { nextEventAt, scheduleView, tournamentOf } from './arena-view';
 
@@ -26,7 +27,9 @@ export function entrantLabel(edition: ArenaEditionRecord, id: string | null): st
 export function rewardsLine(edition: ArenaEditionRecord): string {
   const { champion, finalist, semifinalist } = edition.rewards;
   const currency = `${rc()} ${getBranding().currencyName}`;
-  return `🏆 Champion **${champion}** · 🥈 Finaliste **${finalist}** · 🥉 3e et 4e **${semifinalist}** — en ${currency}`;
+  const count = podiumSize(edition);
+  const bronze = count >= 3 ? ` · 🥉 ${count === 3 ? '3e' : '3e et 4e'} **${semifinalist}**` : '';
+  return `🏆 Champion **${champion}** · 🥈 Finaliste **${finalist}**${bronze} — en ${currency}`;
 }
 
 function lastPlayedStep(edition: ArenaEditionRecord): string {
@@ -41,7 +44,10 @@ function hoursLine(hours: readonly number[]): string {
 
 export function formatLine(edition: ArenaEditionRecord, discipline: AnyDiscipline): string {
   return [
-    `**${edition.size}** ${discipline.view.participant.many}, complétés par des bots. ${describeFormat(edition.format, edition.size)}`,
+    edition.fillBots === false
+      ? `Jusqu’à **${edition.size}** ${discipline.view.participant.many}, sans bots. Dès 2 inscrits, le format s’adapte au tirage.`
+      : `**${edition.size}** ${discipline.view.participant.many}, complétés par des bots.`,
+    describeFormat(edition.format, edition.size),
     `Des matchs se jouent ${hoursLine(edition.matchHours)}.`,
   ].join(' ');
 }

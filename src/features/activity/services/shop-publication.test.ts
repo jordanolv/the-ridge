@@ -121,7 +121,7 @@ test('écho boutique : rôle coloré (uni et dégradé), Design 2026 à vie et p
   assert.equal(foreverCard.accentColor, SHOP_ECHO_ACCENT);
   assert.match(foreverCard.text, /Design 2026/);
   assert.match(foreverCard.text, /750/);
-  assert.match(foreverCard.text, /débloqué à vie/);
+  assert.doesNotMatch(foreverCard.text, /à vie|permanent|toujours/i);
 
   const gradientOutcome = await h.service.publish(
     purchaseOf('role-color', { userId: 'u2', variantId: 'ff8800-3498db', quantity: 2, requestId: 'req-grad-1' }),
@@ -209,6 +209,7 @@ test('ActivityShopService.buyWith publie un écho uniquement sur achat neuf et n
       activeRentals: async () => [],
       activeCardTheme: async () => null,
       ownedCardThemes: async () => [],
+      ownedSkinIds: async () => [],
       supportsGradient: () => true,
       purchase: async () => ({
         ok: true,

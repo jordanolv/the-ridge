@@ -43,14 +43,8 @@ function itemSummary(item: ShopItem, variant: ShopVariant | undefined): string {
 
 function purchaseMeta({ item, quantity, total, expiresAt }: PublishedShopPurchase): string {
   const parts = [`**${total.toLocaleString('fr-FR')}** ${rc()}`];
-  if (item.cardTheme) {
-    parts.push('débloqué à vie');
-  } else if (item.durationDays) {
-    parts.push(quantityLabel(item, quantity));
-    if (expiresAt) parts.push(`jusqu’au <t:${Math.floor(expiresAt.getTime() / 1000)}:D>`);
-  } else {
-    parts.push(quantityLabel(item, quantity));
-  }
+  if (!item.cardTheme && !item.ascensionSkin) parts.push(quantityLabel(item, quantity));
+  if (item.durationDays && expiresAt) parts.push(`jusqu’au <t:${Math.floor(expiresAt.getTime() / 1000)}:D>`);
   return `-# ${parts.join(' · ')}`;
 }
 

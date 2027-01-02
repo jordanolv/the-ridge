@@ -525,7 +525,7 @@ const contents = (message: FakeMessage) => (JSON.parse(message.json) as RawCompo
 });
 
 async function launchFormat(harness: Harness, format: FormatConfig, size: number) {
-  const edition = await harness.lifecycle.launch({ startsAt: '2026-12-26T19:00:00.000Z', size, matchHours: [21], format, settings: { gameSeconds: 150 }, rewards: DEFAULT_REWARDS });
+  const edition = await harness.lifecycle.launch({ startsAt: '2026-12-26T19:00:00.000Z', size, fillBots: true, matchHours: [21], format, settings: { gameSeconds: 150 }, rewards: DEFAULT_REWARDS });
   await harness.player.saveProfile({ id: '1', displayName: 'Membre 1' }, { stats: ARCHETYPES[0].stats, car: DEFAULT_CAR });
   await harness.player.register({ id: '1', displayName: 'Membre 1' }, 'join');
   await harness.lifecycle.forceNext();

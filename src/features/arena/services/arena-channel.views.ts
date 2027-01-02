@@ -174,7 +174,7 @@ export function awardsMessage(edition: ArenaEditionRecord, discipline: AnyDiscip
         [
           `🥇 **Champion : ${entrantLabel(edition, champion)}**${prizeSuffix(edition, champion, rewards.champion)}`,
           `🥈 Finaliste : ${entrantLabel(edition, finalist)}${prizeSuffix(edition, finalist, rewards.finalist)}`,
-          thirds.length > 0 ? `🥉 3e et 4e : ${thirds.join(' · ')}` : '',
+          thirds.length > 0 ? `🥉 ${thirds.length === 1 ? '3e' : '3e et 4e'} : ${thirds.join(' · ')}` : '',
         ]
           .filter(Boolean)
           .join('\n'),

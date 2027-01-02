@@ -17,6 +17,7 @@ export interface StoredEdition {
   status: ArenaEditionStatus;
   startsAt: Date | string;
   size?: number;
+  fillBots?: boolean;
   matchHours?: number[];
   formatConfig?: FormatConfig;
   settings?: unknown;
@@ -109,6 +110,7 @@ export function toEditionRecord<Profile, Settings>(doc: StoredEdition, disciplin
     status: doc.status,
     startsAt: toDate(doc.startsAt),
     size: structure.size,
+    fillBots: doc.fillBots !== false,
     matchHours: structure.matchHours,
     format: structure.format,
     settings: discipline.readSettings(doc.settings ?? doc.config),

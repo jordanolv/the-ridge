@@ -26,7 +26,12 @@ export const ascensionEndpoints = (membersFor: (client: BotClient) => ActivityMe
       res.json(await AscensionService.menu(player(res)));
     });
     router.post('/api/activity/ascension/character', ...guard, async (req, res) => {
-      if (!(await AscensionService.setCharacter(player(res), req.body?.characterId))) {
+      const result = await AscensionService.setCharacter(player(res), req.body?.characterId);
+      if (result === 'locked') {
+        res.status(403).json({ error: 'Ce personnage n’est pas débloqué.' });
+        return;
+      }
+      if (result === 'unknown') {
         res.status(400).json({ error: 'Personnage inconnu' });
         return;
       }

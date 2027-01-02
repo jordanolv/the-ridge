@@ -69,6 +69,7 @@ describe('suppression logique des éditions sur une vraie Mongo', { skip: MONGO_
       status: 'registration',
       startsAt: new Date(input.startsAt),
       size: input.size,
+      fillBots: false,
       matchHours: input.matchHours,
       format: input.format,
       settings: input.settings,
@@ -84,6 +85,7 @@ describe('suppression logique des éditions sur une vraie Mongo', { skip: MONGO_
       engineVersion: rocketLeague.version,
     });
     assert.equal(created.number, 6);
+    assert.equal((await repository.byId(created.id))?.fillBots, false);
   });
 
   test('un salon dont la suppression est en attente reste suivi par le cron, même archivé', async () => {

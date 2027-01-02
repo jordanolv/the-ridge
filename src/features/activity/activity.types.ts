@@ -419,6 +419,7 @@ export interface ShopItemInfo {
   activeRental: ShopRentalInfo | null;
   /** Design de carte vendu à vie : un seul achat, `owned` une fois acheté. */
   forever: { themeId: string; owned: boolean } | null;
+  ascensionSkin?: { id: string; owned: boolean };
 }
 
 export interface ShopPackBudget {
@@ -461,6 +462,7 @@ export type ShopBuyResult =
       total: number;
       expiresAt: number | null;
       forever: boolean;
+      ascensionSkin?: string;
       packTier: ExpeditionTierName | null;
       wallet: ShopWalletInfo;
       packStock: Record<ExpeditionTierName, number>;

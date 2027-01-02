@@ -12,14 +12,17 @@ const safeName = (name: string) => escapeMarkdown(name).replace(/@/g, '@\u200b')
 
 const since = (date: Date | null) => (date ? ` · <t:${Math.floor(date.getTime() / 1000)}:R>` : '');
 
-function recordLine(line: AscensionRecordLine): string {
-  const holder = `${placeMarker(line.rank)} **${safeName(line.displayName)}** · ${line.characterName} — \`${line.time}\``;
+type CharacterEmoji = (characterId: string) => string | undefined;
+
+function recordLine(line: AscensionRecordLine, emoji: CharacterEmoji): string {
+  const bust = emoji(line.characterId);
+  const holder = `${bust ? bust + ' ' : ''}${placeMarker(line.rank)} **${safeName(line.displayName)}** · ${line.characterName} — \`${line.time}\``;
   return line.rank === 1 ? holder + since(line.achievedAt) : holder;
 }
 
-function courseBlock(course: AscensionCourseRecords): string {
+function courseBlock(course: AscensionCourseRecords, emoji: CharacterEmoji): string {
   const heading = `**⛰️ ${course.name}** · ${course.difficulty}`;
-  const lines = course.top.length ? course.top.map(recordLine) : ['-# Aucun chrono pour l’instant : la voie est libre.'];
+  const lines = course.top.length ? course.top.map(line => recordLine(line, emoji)) : ['-# Aucun chrono pour l’instant : la voie est libre.'];
   return [heading, ...lines].join('\n');
 }
 
@@ -32,14 +35,14 @@ function shownCourses(courses: readonly AscensionCourseRecords[]): readonly Asce
   return courses.filter(course => kept.has(course));
 }
 
-function boardText(courses: readonly AscensionCourseRecords[]): string {
+function boardText(courses: readonly AscensionCourseRecords[], emoji: CharacterEmoji): string {
   const shown = shownCourses(courses);
   const hidden = courses.length - shown.length;
   const more = hidden > 0 ? [`-# + ${hidden} autre${hidden > 1 ? 's' : ''} voie${hidden > 1 ? 's' : ''} à découvrir dans Ascension.`] : [];
-  return [...shown.map(courseBlock), ...more].join('\n\n');
+  return [...shown.map(course => courseBlock(course, emoji)), ...more].join('\n\n');
 }
 
-export function ascensionRecordsPanel(courses: readonly AscensionCourseRecords[]): ContainerBuilder {
+export function ascensionRecordsPanel(courses: readonly AscensionCourseRecords[], emoji: CharacterEmoji = () => undefined): ContainerBuilder {
   const container = new ContainerBuilder();
   if (!hasRecords(courses)) {
     container.addTextDisplayComponents(text =>
@@ -49,7 +52,7 @@ export function ascensionRecordsPanel(courses: readonly AscensionCourseRecords[]
     container
       .addTextDisplayComponents(text => text.setContent(['## 🧗 Records Ascension', '-# 👑 record absolu de chaque voie, suivi du podium.'].join('\n')))
       .addSeparatorComponents(separator => separator.setDivider(false).setSpacing(SeparatorSpacingSize.Small))
-      .addTextDisplayComponents(text => text.setContent(boardText(courses)));
+      .addTextDisplayComponents(text => text.setContent(boardText(courses, emoji)));
   }
   return container
     .addSeparatorComponents(separator => separator.setDivider(false).setSpacing(SeparatorSpacingSize.Small))

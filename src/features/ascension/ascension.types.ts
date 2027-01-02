@@ -18,6 +18,7 @@ export interface AscensionCourseSummary extends AscensionCourseInfo {
 }
 
 export interface AscensionMenu {
+  ownedSkinIds: string[];
   characterId: string;
   courses: AscensionCourseSummary[];
 }
