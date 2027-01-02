@@ -25,11 +25,11 @@ function grabScreen(path) {
   execFileSync('sh', ['-c', 'xwd -root -silent | convert xwd:- "$0"', path]);
 }
 
-/** Pixels qui diffèrent entre deux captures, dans un cadre donné (coordonnées écran). */
-async function diff(page, a, b, frame) {
+/** Pixels qui diffèrent entre deux captures, dans un cadre donné, hors zones masquées (coordonnées écran). */
+async function diff(page, a, b, frame, masks) {
   const [left, right] = [a, b].map(path => `data:image/png;base64,${readFileSync(path).toString('base64')}`);
   return page.evaluate(
-    async ({ left, right, frame }) => {
+    async ({ left, right, frame, masks }) => {
       const pixels = async src => {
         const image = new Image();
         image.src = src;
@@ -43,7 +43,9 @@ async function diff(page, a, b, frame) {
       let count = 0;
       let minX = Infinity;
       let maxX = -Infinity;
+      const masked = (x, y) => masks.some(m => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
       for (let i = 0; i < p.length; i += 4) {
+        if (masked(frame.x + (i / 4) % frame.width, frame.y + Math.floor(i / 4 / frame.width))) continue;
         if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 6) {
           count++;
           const x = (i / 4) % frame.width;
@@ -53,8 +55,14 @@ async function diff(page, a, b, frame) {
       }
       return { count, from: frame.x + minX, to: frame.x + maxX };
     },
-    { left, right, frame },
+    { left, right, frame, masks },
   );
+}
+
+/** Les aperçus animés (skins d'Ascension) changent d'une capture à l'autre : ce n'est pas une bande. */
+async function animatedCanvases(page, toolbar) {
+  const boxes = await page.locator('main canvas').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  return boxes.map(box => ({ x: Math.floor(box.x), y: Math.floor(box.y + toolbar), width: Math.ceil(box.width) + 1, height: Math.ceil(box.height) + 1 }));
 }
 
 /**
@@ -101,6 +109,7 @@ async function scenario(browser, mode, { name, query, scrollToEnd = false, hover
 
   const toolbar = HEIGHT - (await page.evaluate(() => window.innerHeight));
   const frame = await cardsFrame(page, toolbar);
+  const masks = await animatedCanvases(page, toolbar);
   const sidebar = page.locator('aside nav button');
   const path = [];
   for (const index of [0, 1, 2, 3]) path.push({ spot: `sidebar-${index}`, point: center(await sidebar.nth(index).boundingBox()) });
@@ -129,7 +138,7 @@ async function scenario(browser, mode, { name, query, scrollToEnd = false, hover
     await page.screenshot({ path: `${shot}-page.png` });
     await page.waitForTimeout(150);
     grabScreen(`${shot}-reference.png`);
-    const result = await diff(page, `${shot}-ecran.png`, `${shot}-reference.png`, frame);
+    const result = await diff(page, `${shot}-ecran.png`, `${shot}-reference.png`, frame, masks);
     if (result.count > 50) seams.push(`${spot} : ${result.count} px (x ${result.from}–${result.to})`);
   }
 
