@@ -9,7 +9,7 @@ const ACCENT_COLOR = 0xf4a261;
 const PODIUM_WINDOW_MS = 60 * 60 * 1000;
 
 const unix = (date: Date) => Math.floor(date.getTime() / 1000);
-const medal = (rank: number) => MEDALS[rank - 1] ?? `#${rank}`;
+export const medal = (rank: number) => MEDALS[rank - 1] ?? `#${rank}`;
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 export function revealedQuiz(quiz: HubQuizState, now: Date): RevealedQuiz | null {
@@ -18,7 +18,7 @@ export function revealedQuiz(quiz: HubQuizState, now: Date): RevealedQuiz | null
   return last;
 }
 
-export function settledResults(results: HubResult[], active: ActiveHubGame[], now: Date): HubResult[] {
+export function settledResults(results: readonly HubResult[], active: readonly ActiveHubGame[], now: Date): HubResult[] {
   return results.filter(result => {
     if (result.at.getTime() > now.getTime()) return false;
     const running = active.find(game => game.game === result.game);

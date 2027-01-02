@@ -1,26 +1,72 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, SeparatorSpacingSize } from 'discord.js';
 import { withBanner } from '../../../shared/discord/banners';
 import type { PanelFile } from '../../../shared/discord/panel-messages';
+import { toParisDayYMD } from '../../../shared/time/day-split';
 import { gamesHubButtonId } from '../games-hub-ids';
-import { HUB_GAME_LABELS, type HubGame } from '../games-hub.types';
+import { HUB_GAME_LABELS, type ActiveHubGame, type HubGame, type HubResult } from '../games-hub.types';
+import { medal, settledResults } from './games-hub-replies';
 
 export const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const ACCENT_COLOR = 0xf4a261;
 
+export interface DayWinner {
+  userId: string;
+  rank: number;
+}
+
+export interface GamesHubPanelDay {
+  date: string;
+  game: HubGame | null;
+  /** Par rang puis par heure, un membre une seule fois à sa meilleure place. */
+  winners?: DayWinner[];
+}
+
 export interface GamesHubPanelData {
   today: string;
   /** Lundi → dimanche, `game` absent les jours sans jeu planifié. */
-  week: { date: string; game: HubGame | null }[];
+  week: GamesHubPanelDay[];
   gameHours: Record<HubGame, string>;
   quiz: { enabled: boolean; postHour: number; revealHour: number };
 }
 
+function dayWinners(results: readonly HubResult[]): DayWinner[] {
+  const ordered = [...results].sort((a, b) => a.rank - b.rank || a.at.getTime() - b.at.getTime());
+  const seen = new Set<string>();
+  return ordered.flatMap(({ userId, rank }) => (seen.has(userId) ? [] : (seen.add(userId), [{ userId, rank }])));
+}
+
+export function withWeekWinners(
+  week: readonly GamesHubPanelDay[],
+  results: readonly HubResult[],
+  active: readonly ActiveHubGame[],
+  now: Date,
+): GamesHubPanelDay[] {
+  const settled = settledResults(results, active, now);
+  return week.map(day => ({
+    ...day,
+    winners: dayWinners(settled.filter(result => result.game === day.game && toParisDayYMD(result.at) === day.date)),
+  }));
+}
+
+const mention = (userId: string) => `<@${userId}>`;
+
+function pastWinnersText(winners: readonly DayWinner[]): string {
+  if (winners.some(winner => winner.rank > 1)) return winners.map(winner => `${medal(winner.rank)} ${mention(winner.userId)}`).join(' · ');
+  return `🏆 ${winners.map(winner => mention(winner.userId)).join(', ')}`;
+}
+
+function todayWinnerText(winners: readonly DayWinner[]): string {
+  const champion = winners.filter(winner => winner.rank === 1).at(-1);
+  return champion ? ` · 🏆 ${mention(champion.userId)}` : '';
+}
+
 export function weekProgramLines(data: GamesHubPanelData): string[] {
-  return data.week.map(({ date, game }, index) => {
+  return data.week.map(({ date, game, winners = [] }, index) => {
     const day = DAY_LABELS[index] ?? date;
-    if (date < data.today) return `-# ~~${day}~~`;
+    if (date < data.today) return game && winners.length ? `-# ~~${day}~~ · ${HUB_GAME_LABELS[game]} · ${pastWinnersText(winners)}` : `-# ~~${day}~~`;
     const slot = game ? `${HUB_GAME_LABELS[game]} · ${data.gameHours[game]}` : '*repos*';
-    return date === data.today ? `▶️ **${day} — aujourd'hui** · ${slot}` : `**${day}** · ${slot}`;
+    if (date !== data.today) return `**${day}** · ${slot}`;
+    return `▶️ **${day} — aujourd'hui** · ${slot}${game ? todayWinnerText(winners) : ''}`;
   });
 }
 
