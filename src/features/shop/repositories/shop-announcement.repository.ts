@@ -25,22 +25,4 @@ export const shopAnnouncements = {
       $addToSet: { announcedItemKeys: { $each: keys } }, $unset: { claimedAt: 1 },
     });
   },
-
-  async due(guildId: string, now: Date): Promise<ShopAnnouncement[]> {
-    return Announcement.find({ guildId, deletedAt: null, expiresAt: { $lte: now } }).lean();
-  },
-
-  async claimDeletion(messageId: string, now: Date) {
-    const result = await Announcement.updateOne({
-      messageId, deletedAt: null, expiresAt: { $lte: now },
-      $or: [{ deletionClaimedAt: null }, { deletionClaimedAt: { $lte: stale(now) } }],
-    }, { $set: { deletionClaimedAt: now } });
-    return result.modifiedCount === 1;
-  },
-
-  async finishDeletion(messageId: string, deletionClaimedAt: Date, done: boolean) {
-    await Announcement.updateOne({ messageId, deletionClaimedAt }, {
-      $unset: { deletionClaimedAt: 1 }, ...(done && { $set: { deletedAt: deletionClaimedAt } }),
-    });
-  },
 };

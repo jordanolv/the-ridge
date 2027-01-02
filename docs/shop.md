@@ -304,7 +304,8 @@ L'id de l'article d'Iron Man reste `ascension-skin` : reçus et annonces déjà 
 Comme un design à vie, le débit, le droit (`profil.ownedAscensionSkins`) et le reçu `shop:<requestId>`
 s'écrivent dans **une seule** mise à jour refusée si le droit existe déjà
 (`UserService.buyAscensionSkinForever`). Un skin acheté s'équipe dans Ascension → Personnage. Un nouveau
-skin est annoncé 24 h dans le salon du Refuge ; deux skins annoncés ensemble partagent une seule image.
+skin est annoncé dans le salon du Refuge, où l'annonce reste jusqu'à ce qu'on la supprime à la main ; deux skins
+annoncés ensemble partagent une seule image.
 
 ---
 
