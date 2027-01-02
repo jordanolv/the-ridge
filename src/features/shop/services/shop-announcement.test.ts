@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Guild, MessageCreateOptions, RESTJSONErrorCodes } from 'discord.js';
+import { Guild, MessageCreateOptions } from 'discord.js';
 import { ASTRONAUT_SKIN, IRON_MAN_SKIN } from '../../../shared/ascension/skins';
 import { SHOP_ITEMS } from '../catalog';
 import { ShopAnnouncement } from '../models/shop-announcement.model';
@@ -10,7 +10,6 @@ import { ShopAnnouncementService } from './shop-announcement.service';
 import { announcementView } from './shop-announcement.view';
 
 const now = new Date('2026-01-01T00:00:00Z');
-const tomorrow = new Date('2026-01-02T00:00:00Z');
 const iron = SHOP_ITEMS.find(item => item.ascensionSkin === 'iron-man')!;
 const astronaut = SHOP_ITEMS.find(item => item.ascensionSkin === 'astronaute')!;
 
@@ -41,23 +40,9 @@ function fixture(options?: { record?: (message: ShopAnnouncement) => Promise<voi
       records.push(message);
     },
     async finish(_, __, keys) { keys.forEach(key => known.add(key)); locked = false; },
-    async due(id, date) { return records.filter(r => r.guildId === id && !r.deletedAt && r.expiresAt <= date); },
-    async claimDeletion(id, date) {
-      const row = records.find(r => r.messageId === id)!;
-      if (row.deletionClaimedAt) return false;
-      row.deletionClaimedAt = date;
-      return true;
-    },
-    async finishDeletion(id, date, done) {
-      const row = records.find(r => r.messageId === id)!;
-      assert.equal(row.deletionClaimedAt, date);
-      if (done) row.deletedAt = date;
-      delete row.deletionClaimedAt;
-    },
   }, message => warnings.push(message), 0);
   const publish = (channelId: string | null = 'panel', items = SHOP_ITEMS) => service.publish(guild, channelId, items, now);
-  const expire = (date = tomorrow) => service.expire(guild, date);
-  return { publish, expire, known, sent, records, warnings, channel, rest, removed };
+  return { service, publish, known, sent, records, warnings, channel, rest, removed };
 }
 
 test('premier lancement concurrent puis redémarrage : les deux skins, une fois', async () => {
@@ -66,7 +51,6 @@ test('premier lancement concurrent puis redémarrage : les deux skins, une fois'
   await publish();
   assert.equal(sent.length, 1);
   assert.deepEqual(records[0].itemKeys, ['ascension-skin:iron-man', 'ascension-skin:astronaute']);
-  assert.deepEqual(records[0].expiresAt, tomorrow);
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
   assert.equal(sent[0].flags, undefined);
   assert.equal(sent[0].content, undefined);
@@ -113,33 +97,13 @@ test('salon absent ou envoi refusé : réessai possible', async () => {
   assert.ok(known.has('ascension-skin:iron-man'));
 });
 
-test('expiration à 24 h, erreur transitoire puis reprise concurrente', async () => {
-  const { publish, expire, records, rest, removed } = fixture();
+test('annonce jamais supprimée automatiquement, pas d’échéance enregistrée', async () => {
+  const { service, publish, records, removed } = fixture();
   await publish();
-  await expire(new Date(+tomorrow - 1));
-  assert.equal(removed.length, 0);
-  const remove = rest.delete;
-  rest.delete = async () => { throw new Error('timeout'); };
-  await expire();
-  assert.equal(records[0].deletedAt, undefined);
-  assert.equal(records[0].deletionClaimedAt, undefined);
-  rest.delete = remove;
-  await Promise.all([expire(), expire()]);
-  assert.deepEqual(removed, ['/channels/panel/messages/1']);
-  assert.equal(records[0].deletedAt, tomorrow);
+  assert.equal('expire' in service, false);
+  assert.equal('expiresAt' in records[0], false);
+  assert.deepEqual(removed, []);
 });
-
-for (const [name, warn] of [['UnknownMessage', false], ['UnknownChannel', false], ['MissingPermissions', true], ['MissingAccess', true]] as const) {
-  test(`expiration : ${name} traité une seule fois`, async () => {
-    const { publish, expire, records, rest, warnings } = fixture();
-    await publish();
-    rest.delete = async () => { throw { code: RESTJSONErrorCodes[name] }; };
-    await expire();
-    await expire();
-    assert.equal(records[0].deletedAt, tomorrow);
-    assert.equal(warnings.length, Number(warn));
-  });
-}
 
 for (const [skin, item] of [[IRON_MAN_SKIN, iron], [ASTRONAUT_SKIN, astronaut]] as const) {
   test(`aperçu PNG ${skin.name} 1080 × 540`, () => {
